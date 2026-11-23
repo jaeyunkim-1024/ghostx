@@ -21,7 +21,10 @@
     <ItemGroup>
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.dll" />
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.pdb" />
-      <_GxPluginFiles Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'MemoryPack.Core'" />
+      <!-- 라이브러리 빌드는 패키지 DLL을 출력에 안 넣으므로 NuGet 캐시에서 직접 복사.
+           System.Runtime.CompilerServices.Unsafe 는 Unity에 내장이라 복사하지 않음 (중복 충돌 방지). -->
+      <_GxPluginFiles Include="$(NuGetPackageRoot)memorypack.core\1.22.0\lib\netstandard2.1\MemoryPack.Core.dll" />
+      <_GxPluginFiles Include="$(NuGetPackageRoot)system.collections.immutable\6.0.0\lib\netstandard2.0\System.Collections.Immutable.dll" />
     </ItemGroup>
     <MakeDir Directories="$(UnityPluginDir)" />
     <Copy SourceFiles="@(_GxPluginFiles)" DestinationFolder="$(UnityPluginDir)" SkipUnchangedFiles="true" />
