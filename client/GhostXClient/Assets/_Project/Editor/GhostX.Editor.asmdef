@@ -1,0 +1,21 @@
+{
+    "name": "GhostX.Editor",
+    "rootNamespace": "GhostX.EditorTools",
+    "references": [
+        "GhostX.Rendering",
+        "GhostX.Lookdev",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

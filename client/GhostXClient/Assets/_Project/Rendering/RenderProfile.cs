@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace GhostX.Rendering
+{
+    // =====================================================================
+    // 렌더 프로파일 = 룩뎁에서 사용자가 정한 "확정값".
+    // - ScriptableObject(RenderProfile) 안에 순수 데이터(RenderProfileData)를 담고,
+    //   데이터는 JsonUtility 로 data/render_profile.json 에 그대로 저장/로드한다.
+    // - 기본값 = 렌더 기준 §6-1 (프리셋 "원작풍+").
+    // - 비교용 프리셋 "원작 재현(2010)" = 원작 레시피 (AA 없음, 실제 그림자/AO 없음).
+    // - JSON 의 enum 값은 정수로 저장된다 (각 enum 주석 참고).
+    // =====================================================================
+
+    /// <summary>램프 종류. 0=원본 cartoon.bmp, 1=cartoon_dark.bmp, 2=단계(직접 지정)</summary>
+    public enum RampSource { Original = 0, Dark = 1, CustomStep = 2 }
+
+    /// <summary>램프 곱 방식. 0=원작 감마 곱(D3D9과 같은 화면), 1=선형 곱(Blender 비교 렌더와 같은 화면, 그늘이 더 밝음)</summary>
+    public enum RampColorSpace { OriginalGamma = 0, Linear = 1 }
+
+    /// <summary>톤매핑. 0=None(기준), 1=Neutral, 2=ACES</summary>
+    public enum TonemapChoice { None = 0, Neutral = 1, ACES = 2 }
+
+    /// <summary>후처리 AA. 0=없음, 1=FXAA, 2=SMAA, 3=TAA</summary>
+    public enum PostAAChoice { None = 0, FXAA = 1, SMAA = 2, TAA = 3 }
+
+    /// <summary>대상 분류 (대상별 덮어쓰기용). 0=캐릭터 1=요괴병기 2=몬스터 3=NPC 4=맵 5=이펙트</summary>
+    public enum RenderTargetCategory { Character = 0, Yokai = 1, Monster = 2, Npc = 3, Map = 4, Effect = 5 }
+
+    /// <summary>텍스처 세트. 0=원본, 1=업스케일 A, 2=업스케일 B (모델 반입 후 사용)</summary>
+    public enum TextureSetChoice { Original = 0, UpscaleA = 1, UpscaleB = 2 }
+
+    [Serializable]
+    public class ToonSettings
+    {
+        [Tooltip("램프 종류")] public RampSource ramp = RampSource.Original;
+        [Tooltip("원작 감마 곱(기준) / 선형 곱")] public RampColorSpace rampSpace = RampColorSpace.OriginalGamma;
+        [Tooltip("밝음·그늘 경계 이동 (램프 U 에 더함)")] [Range(-0.5f, 0.5f)] public float rampShift = 0f;
+        [Tooltip("N·L 배율 (클수록 경계가 앞당겨지고 단단해짐)")] [Range(0.25f, 4f)] public float rampScale = 1f;
+        [Header("단계 램프 (ramp = CustomStep 일 때)")]
+        [Range(0f, 1f)] public float stepThreshold = 0.3f;
+        [Range(0f, 0.5f)] public float stepSoftness = 0.02f;
+        [Range(0f, 1f)] public float stepShadow = 113f / 255f;
+        [Range(0f, 1f)] public float stepLit = 253f / 255f;
+        [Tooltip("그늘 색조 (흰색 = 원작 그대로)")] public Color shadowTint = Color.white;
+        [Tooltip("SSAO 를 직접광(램프)에 곱하는 세기. Blender v2 = 0.55")] [Range(0f, 1f)] public float aoStrength = 0.55f;
+        [Tooltip("추가 광원(점·스포트) 세기")] [Range(0f, 2f)] public float additionalLights = 1f;
+    }
+
+    [Serializable]
+    public class OutlineSettings
+    {
+        public bool enabled = true;
+        [Tooltip("두께 (px, 1080p 화면 기준. 해상도에 비례해 같은 굵기감)")] [Range(0f, 8f)] public float widthPx = 2.6f;
+        public Color color = Color.black;
+        [Tooltip("거리 감쇠 지수. 0=거리 무관 고정 px, 0.5=원작(sqrt), 1=월드 두께")] [Range(0f, 1f)] public float distanceFalloff = 0.5f;
+        [Tooltip("이 거리(m)에서 widthPx 그대로")] [Range(1f, 50f)] public float referenceDistance = 11f;
+        [Range(0f, 4f)] public float minWidthPx = 0.75f;
+        [Range(1f, 16f)] public float maxWidthPx = 8f;
+    }
+
+    [Serializable]
+    public class LightingSettings
+    {
+        [Tooltip("주광 회전 (오일러). 기본값 = 비교 렌더의 원본 광원 방향을 Unity 좌표로 옮긴 값")]
+        public Vector3 mainLightEuler = new Vector3(40f, 145f, 0f);
+        [Range(0f, 3f)] public float mainLightIntensity = 1f;
+        public Color mainLightColor = Color.white;
+        [Tooltip("환경광 색 (기준: 0 = 그늘을 띄우지 않음)")] public Color ambientColor = Color.white;
+        [Range(0f, 1f)] public float ambientIntensity = 0f;
+        public bool shadows = true;
+        public bool softShadows = true;
+        [Tooltip("1=Low 2=Medium 3=High")] [Range(1, 3)] public int softShadowQuality = 2;
+        [Range(0f, 1f)] public float shadowStrength = 1f;
+        [Range(5f, 150f)] public float shadowDistance = 40f;
+    }
+
+    [Serializable]
+    public class PostSettings
+    {
+        public TonemapChoice tonemapping = TonemapChoice.None;
+        [Range(-3f, 3f)] public float exposure = 0f;
+        [Range(-100f, 100f)] public float saturation = 0f;
+        [Range(-100f, 100f)] public float contrast = 0f;
+        [Tooltip("기준 §6-1: 블룸 금지. allowBloom 이 false 면 Applier 가 항상 끈다 (L2 이펙트 확인용으로만 켬)")]
+        public bool allowBloom = false;
+        [Range(0f, 5f)] public float bloomIntensity = 0f;
+        [Range(0f, 2f)] public float bloomThreshold = 0.9f;
+        public bool ssao = true;
+        [Tooltip("URP SSAO 세기")] [Range(0f, 4f)] public float ssaoIntensity = 0.6f;
+        [Tooltip("URP SSAO 반경 (m). Blender v2 AO 거리 0.25")] [Range(0.05f, 2f)] public float ssaoRadius = 0.25f;
+        [Range(0f, 1f)] public float vignette = 0f;
+    }
+
+    [Serializable]
+    public class QualitySettingsData
+    {
+        [Range(0.5f, 2f)] public float renderScale = 1f;
+        [Tooltip("1, 2, 4, 8")] public int msaa = 4;
+        public PostAAChoice postAA = PostAAChoice.None;
+        public TextureSetChoice textureSet = TextureSetChoice.UpscaleA;
+        [Tooltip("256 ~ 4096")] public int shadowResolution = 2048;
+        [Range(1, 4)] public int shadowCascades = 2;
+    }
+
+    [Serializable]
+    public class CameraSettings
+    {
+        public Color background = new Color(0.53f, 0.60f, 0.66f, 1f);
+        [Header("게임 시점 (원작 쿼터뷰 — 정확한 값 미확인, 조절해서 확정)")]
+        [Range(10f, 90f)] public float fov = 35f;
+        [Range(2f, 40f)] public float distance = 11f;
+        [Range(0f, 89f)] public float pitch = 42f;
+        [Range(-180f, 180f)] public float yaw = 180f;
+        [Range(0f, 3f)] public float targetHeight = 1f;
+    }
+
+    [Serializable]
+    public class TargetOverride
+    {
+        public RenderTargetCategory category = RenderTargetCategory.Character;
+        public bool outlineEnabled = true;
+        [Range(0f, 4f)] public float outlineWidthMul = 1f;
+        [Range(-0.5f, 0.5f)] public float rampShift = 0f;
+
+        public TargetOverride() { }
+        public TargetOverride(RenderTargetCategory c) { category = c; }
+    }
+
+    [Serializable]
+    public class RenderProfileData
+    {
+        public const int CurrentVersion = 1;
+        public const string StandardName = "원작풍+";
+        public const string Original2010Name = "원작 재현(2010)";
+
+        public int version = CurrentVersion;
+        public string presetName = StandardName;
+        public string note = "렌더 기준 §6-1 (2026-11-23 확정)";
+
+        public ToonSettings toon = new ToonSettings();
+        public OutlineSettings outline = new OutlineSettings();
+        public LightingSettings lighting = new LightingSettings();
+        public PostSettings post = new PostSettings();
+        public QualitySettingsData quality = new QualitySettingsData();
+        public CameraSettings camera = new CameraSettings();
+        public List<TargetOverride> overrides = new List<TargetOverride>();
+
+        /// <summary>렌더 기준 §6-1 = "원작풍+" (기본값).</summary>
+        public static RenderProfileData CreateStandard()
+        {
+            var d = new RenderProfileData();
+            d.presetName = StandardName;
+            d.note = "렌더 기준 §6-1: 선명도만 올림(MSAA·검은 윤곽선), 색 원본(톤매핑 None·보정 0), 원본 램프, 실제 그림자 + 약한 AO, 림·블룸·그늘 밝히기 없음";
+            foreach (RenderTargetCategory c in Enum.GetValues(typeof(RenderTargetCategory)))
+                d.overrides.Add(new TargetOverride(c));
+            return d;
+        }
+
+        /// <summary>원작 2010 레시피 (A/B 비교용). 실제 그림자·AO·AA 없음, 윤곽선 조금 굵게.</summary>
+        public static RenderProfileData CreateOriginal2010()
+        {
+            var d = CreateStandard();
+            d.presetName = Original2010Name;
+            d.note = "원작 2010 레시피: N·L→cartoon.bmp, 검은 실루엣 윤곽선(sqrt 거리), 실제 그림자 없음(원작은 원형 그림자 데칼), AO·AA 없음";
+            d.toon.aoStrength = 0f;
+            d.outline.widthPx = 3.0f;           // Blender 비교: 원작 0.0035 vs v2 0.0030 (v2 가 "조금 얇게")
+            d.lighting.shadows = false;
+            d.lighting.softShadows = false;
+            d.post.ssao = false;
+            d.quality.msaa = 1;
+            d.quality.postAA = PostAAChoice.None;
+            d.quality.textureSet = TextureSetChoice.Original;
+            return d;
+        }
+
+        public RenderProfileData Clone() => JsonUtility.FromJson<RenderProfileData>(JsonUtility.ToJson(this));
+
+        public string ToJson(bool pretty = true) => JsonUtility.ToJson(this, pretty);
+
+        public static RenderProfileData FromJson(string json)
+        {
+            var d = CreateStandard();               // 누락 필드는 기준값 유지
+            d.overrides.Clear();
+            JsonUtility.FromJsonOverwrite(json, d);
+            d.Sanitize();
+            return d;
+        }
+
+        public static bool TryLoadFile(string path, out RenderProfileData data)
+        {
+            data = null;
+            try
+            {
+                if (!File.Exists(path)) return false;
+                data = FromJson(File.ReadAllText(path));
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[GhostX.Rendering] 프로파일 읽기 실패: {path}\n{e.Message}");
+                return false;
+            }
+        }
+
+        public void SaveFile(string path)
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(path, ToJson(true) + "\n", new System.Text.UTF8Encoding(false));
+        }
+
+        public TargetOverride GetOverride(RenderTargetCategory c)
+        {
+            if (overrides == null) return null;
+            for (int i = 0; i < overrides.Count; i++)
+                if (overrides[i] != null && overrides[i].category == c) return overrides[i];
+            return null;
+        }
+
+        public void Sanitize()
+        {
+            toon ??= new ToonSettings();
+            outline ??= new OutlineSettings();
+            lighting ??= new LightingSettings();
+            post ??= new PostSettings();
+            quality ??= new QualitySettingsData();
+            camera ??= new CameraSettings();
+            overrides ??= new List<TargetOverride>();
+            foreach (RenderTargetCategory c in Enum.GetValues(typeof(RenderTargetCategory)))
+                if (GetOverride(c) == null) overrides.Add(new TargetOverride(c));
+            quality.msaa = quality.msaa >= 8 ? 8 : quality.msaa >= 4 ? 4 : quality.msaa >= 2 ? 2 : 1;
+            quality.shadowResolution = Mathf.ClosestPowerOfTwo(Mathf.Clamp(quality.shadowResolution, 256, 4096));
+            quality.shadowCascades = Mathf.Clamp(quality.shadowCascades, 1, 4);
+            lighting.softShadowQuality = Mathf.Clamp(lighting.softShadowQuality, 1, 3);
+            if (string.IsNullOrEmpty(presetName)) presetName = "이름 없음";
+        }
+    }
+
+    /// <summary>
+    /// 에셋 형태의 렌더 프로파일. 데이터는 <see cref="data"/>, JSON 은 data/render_profile.json.
+    /// </summary>
+    [CreateAssetMenu(menuName = "GhostX/Render Profile", fileName = "RenderProfile")]
+    public class RenderProfile : ScriptableObject
+    {
+        public RenderProfileData data = RenderProfileData.CreateStandard();
+
+        public string ToJson(bool pretty = true) => data.ToJson(pretty);
+
+        public void LoadJson(string json) => data = RenderProfileData.FromJson(json);
+
+        public static RenderProfile CreateRuntime(RenderProfileData d)
+        {
+            var p = CreateInstance<RenderProfile>();
+            p.name = d.presetName;
+            p.data = d;
+            return p;
+        }
+
+        private void OnValidate() => data?.Sanitize();
+    }
+
+    /// <summary>원본 램프 값 (cartoon.bmp / cartoon_dark.bmp 64x1, R 채널, /255). 에셋을 못 읽을 때의 보조값.</summary>
+    public static class OriginalRamps
+    {
+        // 02.Content/00.Blender/00.원본모델/raw/Shader/cartoon.bmp (한국판·중국판 동일 파일, SHA256 B2969025…)
+        public static readonly byte[] Cartoon =
+        {
+            113,117,116,120,122,125,129,130,136,138,142,146,149,153,159,162,
+            166,169,173,178,183,186,191,196,200,205,210,214,217,222,224,228,
+            232,236,240,242,243,246,250,251,253,253,253,253,253,253,253,253,
+            253,253,253,253,253,253,253,253,253,253,253,253,253,253,253,253
+        };
+
+        // 같은 폴더 cartoon_dark.bmp
+        public static readonly byte[] CartoonDark =
+        {
+            82,87,92,98,103,106,109,112,113,116,118,119,120,120,120,120,
+            120,120,120,120,122,123,125,126,128,130,132,133,136,136,139,140,
+            143,143,144,146,147,148,148,149,150,150,150,150,151,151,151,151,
+            151,151,151,151,151,151,151,151,151,151,151,151,151,151,151,151
+        };
+    }
+}

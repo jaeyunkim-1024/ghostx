@@ -31,6 +31,8 @@ client/GhostXClient/[Ll]ogs/
 client/GhostXClient/[Uu]ser[Ss]ettings/
 client/GhostXClient/[Mm]emoryCaptures/
 client/GhostXClient/[Rr]ecordings/
+# 룩뎁 스크린샷 (로컬 전용)
+client/GhostXClient/[Ss]creenshots/
 client/GhostXClient/*.csproj
 client/GhostXClient/*.sln
 client/GhostXClient/*.slnx

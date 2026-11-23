@@ -1,0 +1,135 @@
+{
+    "version": 1,
+    "presetName": "원작풍+",
+    "note": "렌더 기준 §6-1: 선명도만 올림(MSAA·검은 윤곽선), 색 원본(톤매핑 None·보정 0), 원본 램프, 실제 그림자 + 약한 AO, 림·블룸·그늘 밝히기 없음",
+    "toon": {
+        "ramp": 0,
+        "rampSpace": 0,
+        "rampShift": 0.0,
+        "rampScale": 1.0,
+        "stepThreshold": 0.3,
+        "stepSoftness": 0.02,
+        "stepShadow": 0.443137,
+        "stepLit": 0.992157,
+        "shadowTint": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+        },
+        "aoStrength": 0.55,
+        "additionalLights": 1.0
+    },
+    "outline": {
+        "enabled": true,
+        "widthPx": 2.6,
+        "color": {
+            "r": 0.0,
+            "g": 0.0,
+            "b": 0.0,
+            "a": 1.0
+        },
+        "distanceFalloff": 0.5,
+        "referenceDistance": 11.0,
+        "minWidthPx": 0.75,
+        "maxWidthPx": 8.0
+    },
+    "lighting": {
+        "mainLightEuler": {
+            "x": 40.0,
+            "y": 145.0,
+            "z": 0.0
+        },
+        "mainLightIntensity": 1.0,
+        "mainLightColor": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+        },
+        "ambientColor": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+        },
+        "ambientIntensity": 0.0,
+        "shadows": true,
+        "softShadows": true,
+        "softShadowQuality": 2,
+        "shadowStrength": 1.0,
+        "shadowDistance": 40.0
+    },
+    "post": {
+        "tonemapping": 0,
+        "exposure": 0.0,
+        "saturation": 0.0,
+        "contrast": 0.0,
+        "allowBloom": false,
+        "bloomIntensity": 0.0,
+        "bloomThreshold": 0.9,
+        "ssao": true,
+        "ssaoIntensity": 0.6,
+        "ssaoRadius": 0.25,
+        "vignette": 0.0
+    },
+    "quality": {
+        "renderScale": 1.0,
+        "msaa": 4,
+        "postAA": 0,
+        "textureSet": 1,
+        "shadowResolution": 2048,
+        "shadowCascades": 2
+    },
+    "camera": {
+        "background": {
+            "r": 0.53,
+            "g": 0.6,
+            "b": 0.66,
+            "a": 1.0
+        },
+        "fov": 35.0,
+        "distance": 11.0,
+        "pitch": 42.0,
+        "yaw": 180.0,
+        "targetHeight": 1.0
+    },
+    "overrides": [
+        {
+            "category": 0,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        },
+        {
+            "category": 1,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        },
+        {
+            "category": 2,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        },
+        {
+            "category": 3,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        },
+        {
+            "category": 4,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        },
+        {
+            "category": 5,
+            "outlineEnabled": true,
+            "outlineWidthMul": 1.0,
+            "rampShift": 0.0
+        }
+    ]
+}
