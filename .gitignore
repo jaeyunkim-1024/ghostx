@@ -1,0 +1,64 @@
+# ===== 비밀값 (절대 커밋 금지) =====
+.env
+*.env
+!*.env.example
+secrets/
+*.pem
+*.key
+deploy/ghostx.env
+
+# ===== .NET =====
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.nupkg
+
+# ===== JetBrains / VS Code =====
+.idea/
+*.DotSettings.user
+.vscode/
+
+# ===== Unity (client/GhostXClient) =====
+client/GhostXClient/[Ll]ibrary/
+client/GhostXClient/[Tt]emp/
+client/GhostXClient/[Oo]bj/
+client/GhostXClient/[Bb]uild/
+client/GhostXClient/[Bb]uilds/
+client/GhostXClient/[Ll]ogs/
+client/GhostXClient/[Uu]ser[Ss]ettings/
+client/GhostXClient/[Mm]emoryCaptures/
+client/GhostXClient/[Rr]ecordings/
+client/GhostXClient/*.csproj
+client/GhostXClient/*.sln
+client/GhostXClient/*.slnx
+# GhostX.Shared 빌드 산출물 (자동 복사)
+client/GhostXClient/Assets/Plugins/GhostX/
+# data/*.csv 자동 복사본
+client/GhostXClient/Assets/StreamingAssets/data/
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+crashlytics-buildid.txt
+
+# ===== Kotlin / Gradle (admin-server) =====
+admin-server/.gradle/
+admin-server/build/
+admin-server/out/
+
+# ===== Node / Next.js (admin-web) =====
+admin-web/node_modules/
+admin-web/.next/
+admin-web/out/
+admin-web/.env*.local
+
+# ===== 로컬 Docker 볼륨 =====
+deploy/mysql-data/
+deploy/redis-data/
+
+# ===== OS =====
+Thumbs.db
+Desktop.ini
+.DS_Store

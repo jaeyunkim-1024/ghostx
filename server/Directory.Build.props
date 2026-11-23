@@ -1,0 +1,11 @@
+<Project>
+  <!-- server/ 아래 모든 프로젝트 공통 -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>  <!-- GhostX.Shared(netstandard2.1, C# 9)는 자기 csproj에서 disable -->
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Authors>GhostX Remake</Authors>
+    <Company>GhostX Remake (private, non-commercial)</Company>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>
