@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54f8e1e6e3ab57a4f88cda1b6de4abcc, type: 3}
+  m_Name: RenderProfile_Original2010
+  m_EditorClassIdentifier: GhostX.Rendering::GhostX.Rendering.RenderProfile
+  data:
+    version: 1
+    presetName: "\uC6D0\uC791 \uC7AC\uD604(2010)"
+    note: "\uC6D0\uC791 2010 \uB808\uC2DC\uD53C: N\xB7L\u2192cartoon.bmp, \uAC80\uC740
+      \uC2E4\uB8E8\uC5E3 \uC724\uACFD\uC120(sqrt \uAC70\uB9AC), \uC2E4\uC81C \uADF8\uB9BC\uC790
+      \uC5C6\uC74C(\uC6D0\uC791\uC740 \uC6D0\uD615 \uADF8\uB9BC\uC790 \uB370\uCE7C),
+      AO\xB7AA \uC5C6\uC74C"
+    toon:
+      ramp: 0
+      rampSpace: 0
+      rampShift: 0
+      rampScale: 1
+      stepThreshold: 0.3
+      stepSoftness: 0.02
+      stepShadow: 0.44313726
+      stepLit: 0.99215686
+      shadowTint: {r: 1, g: 1, b: 1, a: 1}
+      aoStrength: 0
+      additionalLights: 1
+    outline:
+      enabled: 1
+      widthPx: 3
+      color: {r: 0, g: 0, b: 0, a: 1}
+      distanceFalloff: 0.5
+      referenceDistance: 11
+      minWidthPx: 0.75
+      maxWidthPx: 8
+    lighting:
+      mainLightEuler: {x: 40, y: 145, z: 0}
+      mainLightIntensity: 1
+      mainLightColor: {r: 1, g: 1, b: 1, a: 1}
+      ambientColor: {r: 1, g: 1, b: 1, a: 1}
+      ambientIntensity: 0
+      shadows: 0
+      softShadows: 0
+      softShadowQuality: 2
+      shadowStrength: 1
+      shadowDistance: 40
+    post:
+      tonemapping: 0
+      exposure: 0
+      saturation: 0
+      contrast: 0
+      allowBloom: 0
+      bloomIntensity: 0
+      bloomThreshold: 0.9
+      ssao: 0
+      ssaoIntensity: 0.6
+      ssaoRadius: 0.25
+      vignette: 0
+    quality:
+      renderScale: 1
+      msaa: 1
+      postAA: 0
+      textureSet: 0
+      shadowResolution: 2048
+      shadowCascades: 2
+    camera:
+      background: {r: 0.53, g: 0.6, b: 0.66, a: 1}
+      fov: 35
+      distance: 11
+      pitch: 42
+      yaw: 180
+      targetHeight: 1
+    overrides:
+    - category: 0
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
+    - category: 1
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
+    - category: 2
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
+    - category: 3
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
+    - category: 4
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
+    - category: 5
+      outlineEnabled: 1
+      outlineWidthMul: 1
+      rampShift: 0
