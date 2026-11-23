@@ -22,9 +22,10 @@
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.dll" />
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.pdb" />
       <!-- 라이브러리 빌드는 패키지 DLL을 출력에 안 넣으므로 NuGet 캐시에서 직접 복사.
-           System.Runtime.CompilerServices.Unsafe 는 Unity에 내장이라 복사하지 않음 (중복 충돌 방지). -->
+           Unity 6.3은 플러그인 참조용 Unsafe를 제공하지 않으므로 함께 복사 (2026-11-24 Editor.log 확인). -->
       <_GxPluginFiles Include="$(NuGetPackageRoot)memorypack.core\1.22.0\lib\netstandard2.1\MemoryPack.Core.dll" />
       <_GxPluginFiles Include="$(NuGetPackageRoot)system.collections.immutable\6.0.0\lib\netstandard2.0\System.Collections.Immutable.dll" />
+      <_GxPluginFiles Include="$(NuGetPackageRoot)system.runtime.compilerservices.unsafe\6.0.0\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" />
     </ItemGroup>
     <MakeDir Directories="$(UnityPluginDir)" />
     <Copy SourceFiles="@(_GxPluginFiles)" DestinationFolder="$(UnityPluginDir)" SkipUnchangedFiles="true" />
