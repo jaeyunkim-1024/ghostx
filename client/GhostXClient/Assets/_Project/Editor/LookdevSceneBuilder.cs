@@ -86,7 +86,7 @@ namespace GhostX.EditorTools
             light.shadows = LightShadows.Soft;
             light.intensity = 1f;
             lightGo.transform.rotation = Quaternion.Euler(standard.data.lighting.mainLightEuler);
-            lightGo.GetUniversalAdditionalLightData();
+            light.GetUniversalAdditionalLightData();
             RenderSettings.sun = light;
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = Color.black;
