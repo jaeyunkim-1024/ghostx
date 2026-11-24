@@ -43,24 +43,6 @@ public static partial class ApiSupport
 
     // ---- 정적 데이터 ----
 
-    /// <summary>설정 Data:Dir, 없으면 실행 위치·현재 폴더에서 위로 올라가며 data/player.csv 를 찾는다.</summary>
-    public static string FindDataDir(IConfiguration cfg, string contentRoot)
-    {
-        var configured = cfg["Data:Dir"];
-        if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(configured);
-        foreach (var start in new[] { contentRoot, Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
-        {
-            var d = new DirectoryInfo(start);
-            while (d != null)
-            {
-                var p = Path.Combine(d.FullName, "data");
-                if (File.Exists(Path.Combine(p, "player.csv"))) return p;
-                d = d.Parent;
-            }
-        }
-        throw new DirectoryNotFoundException("data/ 폴더를 찾지 못함 — 설정 Data:Dir (환경변수 Data__Dir) 로 지정하세요.");
-    }
-
     public static MapDef TownMap(GameData data) =>
         data.Maps.Values.Where(m => m.Kind == MapKind.Town).OrderBy(m => m.Id).First();
 }

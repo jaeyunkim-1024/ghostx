@@ -1,0 +1,58 @@
+using GhostX.GameServer.Auth;
+using GhostX.GameServer.Net;
+using GhostX.Server.Core;
+using GhostX.Server.Core.Auth;
+using GhostX.Server.Core.Db;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace GhostX.GameServer;
+
+/// <summary>호스트 구성 (Program 과 테스트가 같이 씀)</summary>
+public static class GameServerApp
+{
+    /// <summary>설정을 읽어 호스트를 만든다. 문제가 있으면 (null, 오류 메시지)</summary>
+    public static (IHost? Host, string? Error) Build(string[] args, Action<IConfigurationBuilder>? extraConfig = null)
+    {
+        var builder = Host.CreateApplicationBuilder(args);
+        extraConfig?.Invoke(builder.Configuration);
+        var cfg = builder.Configuration;
+
+        var cs = cfg.GetConnectionString(GxDb.ConnectionName);
+        if (string.IsNullOrWhiteSpace(cs)) return (null, $"DB 연결 문자열 없음: 환경변수 ConnectionStrings__{GxDb.ConnectionName} (로컬: . deploy/dev-env.ps1)");
+        var jwtKey = cfg["Jwt:Key"];
+        if (string.IsNullOrWhiteSpace(jwtKey)) return (null, "JWT 비밀키 없음: 환경변수 Jwt__Key (API 와 같은 값)");
+
+        var data = GxData.Load(cfg, builder.Environment.ContentRootPath);
+        var tokens = new GxTokens(jwtKey);
+
+        builder.Services.AddSingleton(new GxDb(cs));
+        builder.Services.AddSingleton(tokens);
+        builder.Services.AddSingleton(data);
+        builder.Services.AddSingleton<TicketGate>();
+        builder.Services.AddSingleton<CharacterStore>();
+        builder.Services.Configure<GameServerOptions>(cfg.GetSection("GameServer"));
+        builder.Services.AddSingleton<TcpGameServer>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<TcpGameServer>());
+
+        var host = builder.Build();
+        var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GhostX.GameServer");
+        var migrated = DbMigrator.Upgrade(cs, log);
+        if (!migrated.Ok) return (null, $"DB 마이그레이션 실패: {migrated.Error}");
+        return (host, null);
+    }
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        var (host, error) = Build(args);
+        if (host == null)
+        {
+            Console.Error.WriteLine(error);
+            return 2;
+        }
+        await host.RunAsync();
+        return 0;
+    }
+}

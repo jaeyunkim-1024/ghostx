@@ -30,11 +30,7 @@ if (string.IsNullOrWhiteSpace(jwtKey))
 }
 
 var tokens = new GxTokens(jwtKey);
-var data = GameData.LoadAndValidate(n =>
-{
-    var p = Path.Combine(ApiSupport.FindDataDir(cfg, builder.Environment.ContentRootPath), n);
-    return File.Exists(p) ? File.ReadAllText(p) : null;
-});
+var data = GhostX.Server.Core.GxData.Load(cfg, builder.Environment.ContentRootPath);
 
 builder.Services.AddSingleton(new GxDb(cs));
 builder.Services.AddSingleton(tokens);

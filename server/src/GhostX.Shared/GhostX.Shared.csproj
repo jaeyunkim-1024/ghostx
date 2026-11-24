@@ -1,9 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 클라(Unity)·서버 공용. UnityEngine / ASP.NET 참조 금지 (설계 06 §5-2). -->
+  <!-- 클라(Unity)·서버 공용. UnityEngine / ASP.NET 참조 금지 (설계 06 §5-2).
+       두 가지로 빌드: netstandard2.1 = Unity 용(C# 9), net10.0 = 서버 용.
+       MemoryPack 은 .NET 7+ 에서 인터페이스 static abstract 를 쓰므로, 서버가 netstandard 빌드를 쓰면 TypeLoadException (2026-11-25 확인).
+       코드는 C# 9 범위로만 쓴다 (net10 빌드도 같은 소스). -->
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
-    <LangVersion>9.0</LangVersion>               <!-- Unity 6 C# 9 에 맞춤 -->
+    <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
+    <LangVersion Condition="'$(TargetFramework)' == 'netstandard2.1'">9.0</LangVersion>
+    <LangVersion Condition="'$(TargetFramework)' != 'netstandard2.1'">latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>     <!-- C# 9 에는 global using 없음 -->
     <RootNamespace>GhostX.Shared</RootNamespace>
@@ -18,7 +22,7 @@
     <UnityPluginDir>$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets\Plugins\GhostX\</UnityPluginDir>
     <UnityStreamingDataDir>$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets\StreamingAssets\data\</UnityStreamingDataDir>
   </PropertyGroup>
-  <Target Name="CopyToUnity" AfterTargets="Build" Condition="Exists('$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets')">
+  <Target Name="CopyToUnity" AfterTargets="Build" Condition="'$(TargetFramework)' == 'netstandard2.1' And Exists('$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets')">
     <ItemGroup>
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.dll" />
       <_GxPluginFiles Include="$(OutDir)GhostX.Shared.pdb" />

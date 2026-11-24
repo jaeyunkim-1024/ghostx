@@ -1,0 +1,119 @@
+using System.Collections.Generic;
+using MemoryPack;
+
+namespace GhostX.Shared.Net
+{
+    // 0x00xx 시스템 메시지 (설계 06 §3-4). C2S_* = 클라→서버, S2C_* = 서버→클라.
+    // Unity C# 9 이라 record 대신 partial class + 속성. 필드 순서가 직렬화 순서 — 바꾸면 Protocol 버전을 올릴 것.
+
+    /// <summary>접속 직후 첫 메시지. 프로토콜·데이터 버전이 서버와 다르면 Kick</summary>
+    [MemoryPackable]
+    public partial class C2S_Hello
+    {
+        public int ProtocolVersion { get; set; }
+        /// <summary>GameData.Version (data/*.csv 해시)</summary>
+        public string DataVersion { get; set; } = "";
+        public string ClientVersion { get; set; } = "";
+    }
+
+    [MemoryPackable]
+    public partial class S2C_HelloAck
+    {
+        public int ProtocolVersion { get; set; }
+        public string DataVersion { get; set; } = "";
+        /// <summary>서버 시각 (Unix ms)</summary>
+        public long ServerTime { get; set; }
+    }
+
+    /// <summary>API 가 준 입장 티켓 (JWT 30초, 1회용)</summary>
+    [MemoryPackable]
+    public partial class C2S_Auth
+    {
+        public string Ticket { get; set; } = "";
+    }
+
+    [MemoryPackable]
+    public partial class S2C_AuthResult
+    {
+        public CharacterInfo Character { get; set; } = new CharacterInfo();
+        public List<ItemSlotInfo> Items { get; set; } = new List<ItemSlotInfo>();
+        public List<SkillInfo> Skills { get; set; } = new List<SkillInfo>();
+    }
+
+    /// <summary>하트비트. 클라가 5초마다, 서버는 바로 Pong. 30초 동안 아무 메시지가 없으면 서버가 끊음</summary>
+    [MemoryPackable]
+    public partial class C2S_Ping
+    {
+        public long ClientTime { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class S2C_Pong
+    {
+        public long ClientTime { get; set; }
+        public long ServerTime { get; set; }
+    }
+
+    /// <summary>서버가 끊기 직전에 이유를 알림</summary>
+    [MemoryPackable]
+    public partial class S2C_Kick
+    {
+        public KickReason Reason { get; set; }
+        public string Message { get; set; } = "";
+    }
+
+    public enum KickReason : byte
+    {
+        None = 0,
+        VersionMismatch = 1,
+        BadTicket = 2,
+        DuplicateLogin = 3,
+        AccountDisabled = 4,
+        Timeout = 5,
+        Protocol = 6,
+        TooManyMessages = 7,
+        ServerShutdown = 8,
+        Admin = 9,
+    }
+
+    // ---- 공용 자료형 ----
+
+    [MemoryPackable]
+    public partial class CharacterInfo
+    {
+        public long CharId { get; set; }
+        public string Name { get; set; } = "";
+        public byte Gender { get; set; }
+        public int AppearanceId { get; set; }
+        public short Level { get; set; }
+        public long Exp { get; set; }
+        public long Gold { get; set; }
+        public int Hp { get; set; }
+        public int Mp { get; set; }
+        public int MapId { get; set; }
+        public float PosX { get; set; }
+        public float PosZ { get; set; }
+        public short Dir { get; set; }
+        /// <summary>장착 무기의 요괴병기 계열 (0 = 무기 없음)</summary>
+        public int FamilyId { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class ItemSlotInfo
+    {
+        public long ItemUid { get; set; }
+        public int ItemId { get; set; }
+        /// <summary>0 가방 1 장비</summary>
+        public byte Container { get; set; }
+        public short Slot { get; set; }
+        public int Count { get; set; }
+        public byte Enhance { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class SkillInfo
+    {
+        public int SkillId { get; set; }
+        public byte Level { get; set; }
+    }
+}

@@ -1,0 +1,172 @@
+using System.Buffers;
+using System.Net.Sockets;
+using Dapper;
+using GhostX.GameServer.Net;
+using GhostX.Server.Core.Auth;
+using GhostX.Server.Core.Db;
+using GhostX.Shared.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using MySqlConnector;
+
+namespace GhostX.GameServer.Tests;
+
+/// <summary>
+/// 실제 게임 서버를 임의 포트로 띄우고 MySQL 테스트 DB(ghostx_test_game)를 쓴다.
+/// 연결 문자열은 GX_TEST_DB 에서 DB 이름만 바꿔 씀 (API 테스트와 테이블이 겹치지 않게). 없으면 건너뜀.
+/// </summary>
+public sealed class GameServerFixture : IAsyncLifetime
+{
+    public const string JwtKey = "test-only-jwt-key-0123456789-abcdefghijklmnop";
+    public static string? TestDb
+    {
+        get
+        {
+            var cs = Environment.GetEnvironmentVariable("GX_TEST_DB");
+            return cs == null ? null : new MySqlConnectionStringBuilder(cs) { Database = "ghostx_test_game" }.ConnectionString;
+        }
+    }
+
+    public IHost Host { get; private set; } = null!;
+    public TcpGameServer Server { get; private set; } = null!;
+    public int Port { get; private set; }
+    public GxTokens Tokens { get; } = new(JwtKey);
+    public string DataVersion { get; private set; } = "";
+
+    public async Task InitializeAsync()
+    {
+        if (TestDb == null) return;
+        var m = DbMigrator.Upgrade(TestDb);
+        if (!m.Ok) throw new InvalidOperationException(m.Error);
+        await using (var c = new MySqlConnection(TestDb))
+        {
+            await c.OpenAsync();   // 한 연결에서 FOREIGN_KEY_CHECKS=0 → TRUNCATE (닫힌 연결이면 Dapper 가 명령마다 새 연결을 씀)
+            var tables = (await c.QueryAsync<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> 'schemaversions'")).ToList();
+            await c.ExecuteAsync("SET FOREIGN_KEY_CHECKS = 0");
+            foreach (var t in tables) await c.ExecuteAsync($"TRUNCATE TABLE `{t}`");
+            await c.ExecuteAsync("SET FOREIGN_KEY_CHECKS = 1");
+        }
+
+        var (host, err) = GameServerApp.Build(Array.Empty<string>(), b => b.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:GhostX"] = TestDb,
+            ["Jwt:Key"] = JwtKey,
+            ["GameServer:Bind"] = "127.0.0.1",
+            ["GameServer:Port"] = "0",
+            ["GameServer:HelloTimeoutSeconds"] = "2",
+            ["GameServer:AuthTimeoutSeconds"] = "2",
+            ["GameServer:IdleTimeoutSeconds"] = "3",
+            ["GameServer:MaxMessagesPerSecond"] = "50",
+            ["Logging:LogLevel:Default"] = "Warning",
+        }));
+        Host = host ?? throw new InvalidOperationException(err);
+        await Host.StartAsync();
+        Server = Host.Services.GetRequiredService<TcpGameServer>();
+        Port = await Server.Started.WaitAsync(TimeSpan.FromSeconds(10));
+        DataVersion = Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>().Version;
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Host != null) { await Host.StopAsync(); Host.Dispose(); }
+    }
+
+    static int s_seq;
+
+    /// <summary>계정 + 캐릭터(세검 T1 장착, 물약 10) 하나 만들기</summary>
+    public async Task<(long AccountId, long CharId)> SeedAsync(int status = 0)
+    {
+        var n = Interlocked.Increment(ref s_seq);
+        await using var c = new MySqlConnection(TestDb);
+        var acc = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO account (email, name, password_hash, status) VALUES (@e, '테스트', 'x', @status); SELECT LAST_INSERT_ID();",
+            new { e = $"gs{n}_{Guid.NewGuid():N}@test.local", status });
+        var ch = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id) VALUES (@acc, 0, @name, 0, 100, 50, 1); SELECT LAST_INSERT_ID();",
+            new { acc, name = $"게임{n}" });
+        await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 2111, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
+        await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id) VALUES (@ch, 3001)", new { ch });
+        return (acc, ch);
+    }
+
+    public async Task<long?> OnlineCharAsync(long accountId)
+    {
+        await using var c = new MySqlConnection(TestDb);
+        return await c.ExecuteScalarAsync<long?>("SELECT online_char_id FROM account WHERE account_id = @accountId", new { accountId });
+    }
+
+    public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(Port);
+}
+
+/// <summary>프레임 단위로 보내고 받는 테스트용 클라 (Unity 클라와 같은 FrameCodec·MessageRegistry 사용)</summary>
+public sealed class TestClient : IAsyncDisposable
+{
+    readonly TcpClient _tcp = new() { NoDelay = true };
+    NetworkStream _stream = null!;
+    byte[] _buf = new byte[64 * 1024];
+    int _len;
+
+    public static async Task<TestClient> ConnectAsync(int port)
+    {
+        var c = new TestClient();
+        await c._tcp.ConnectAsync("127.0.0.1", port);
+        c._stream = c._tcp.GetStream();
+        return c;
+    }
+
+    public Task SendAsync(object msg) => SendRawAsync(FrameCodec.Encode(msg));
+    public async Task SendRawAsync(byte[] bytes) => await _stream.WriteAsync(bytes);
+
+    /// <summary>다음 메시지. 연결이 닫히면 null</summary>
+    public async Task<object?> ReceiveAsync(int timeoutMs = 5000)
+    {
+        using var cts = new CancellationTokenSource(timeoutMs);
+        while (true)
+        {
+            var seq = new ReadOnlySequence<byte>(_buf, 0, _len);
+            var r = FrameCodec.TryRead(ref seq, out var id, out var body);
+            if (r == FrameCodec.ReadResult.Frame)
+            {
+                var msg = MessageRegistry.Deserialize(id, body.ToArray());
+                var consumed = _len - (int)seq.Length;
+                Buffer.BlockCopy(_buf, consumed, _buf, 0, _len - consumed);
+                _len -= consumed;
+                return msg;
+            }
+            int n;
+            try { n = await _stream.ReadAsync(_buf.AsMemory(_len), cts.Token); }
+            catch (IOException) { return null; }
+            if (n == 0) return null;
+            _len += n;
+        }
+    }
+
+    public async Task<T> ReceiveAsync<T>(int timeoutMs = 5000) where T : class
+    {
+        var m = await ReceiveAsync(timeoutMs);
+        return m as T ?? throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 를 기대했는데 {m?.GetType().Name ?? "연결 종료"} — {(m as S2C_Kick)?.Message}");
+    }
+
+    /// <summary>Kick 을 받고 연결이 닫히는지</summary>
+    public async Task<S2C_Kick> ExpectKickAsync(int timeoutMs = 5000)
+    {
+        var kick = await ReceiveAsync<S2C_Kick>(timeoutMs);
+        Xunit.Assert.Null(await ReceiveAsync(timeoutMs));
+        return kick;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _tcp.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
+
+public sealed class DbFactAttribute : FactAttribute
+{
+    public DbFactAttribute()
+    {
+        if (GameServerFixture.TestDb == null) Skip = "GX_TEST_DB 없음 (. deploy/dev-env.ps1 실행 후 테스트)";
+    }
+}
