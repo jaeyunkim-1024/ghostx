@@ -20,3 +20,4 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 | 파일 | 내용 |
 |------|------|
 | `001_init.sql` | account, email_verification, character(직업 없음 · gender), character_item/skill/quickslot, item_log, admin_account, server_command, live_override |
+| `002_character_soft_delete.sql` | 삭제된 캐릭터가 슬롯·이름을 막지 않게: slot·name NULL 허용(삭제 시 slot NULL, 이름은 7일 뒤 NULL) |

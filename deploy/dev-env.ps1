@@ -1,18 +1,45 @@
-﻿# 로컬 개발용: deploy/.env 의 DB 계정으로 이 PowerShell 세션에 연결 문자열을 넣는다.
+﻿# 로컬 개발용: deploy/.env 값을 이 PowerShell 세션의 환경변수로 넣는다 (값은 화면에 출력하지 않음).
 # 사용 (리포 루트에서):  . deploy/dev-env.ps1   ← 앞의 점(.) 필수 (현재 세션에 적용)
-# 그다음: dotnet run --project server/src/GhostX.Api            (시작 시 마이그레이션 적용)
+# 그다음: dotnet run --project server/src/GhostX.Api            (시작 시 마이그레이션 적용, http://127.0.0.1:5000)
 #        dotnet run --project server/src/GhostX.Api -- --migrate (적용만 하고 끝)
+#
+#   .env 키                → 환경변수
+#   MYSQL_USER/PASSWORD    → ConnectionStrings__GhostX
+#   JWT_KEY                → Jwt__Key            (없으면 무작위로 만들어 .env 에 추가)
+#   GMAIL_USER             → Mail__GmailUser     (비어 있으면 API 는 개발 모드: 인증 코드를 로그에 출력)
+#   GMAIL_APP_PASSWORD     → Mail__GmailAppPassword
 $envFile = Join-Path $PSScriptRoot ".env"
 if (-not (Test-Path $envFile)) { Write-Error "deploy/.env 가 없습니다. .env.example 을 복사해 비밀번호를 정하세요."; return }
 
-$vals = @{}
-foreach ($line in Get-Content $envFile) {
-    if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
-    $k, $v = $line -split '=', 2
-    $vals[$k.Trim()] = $v.Trim()
+function Read-GxEnv {
+    $vals = @{}
+    foreach ($line in Get-Content $envFile -Encoding UTF8) {
+        if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
+        $k, $v = $line -split '=', 2
+        $vals[$k.Trim()] = $v.Trim()
+    }
+    return $vals
 }
+$vals = Read-GxEnv
+
 $user = $vals['MYSQL_USER']; $pw = $vals['MYSQL_PASSWORD']
 if (-not $user -or -not $pw) { Write-Error "deploy/.env 에 MYSQL_USER / MYSQL_PASSWORD 가 필요합니다."; return }
-
 $env:ConnectionStrings__GhostX = "Server=127.0.0.1;Port=3306;Database=ghostx;User ID=$user;Password=$pw;SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
-Write-Host "ConnectionStrings__GhostX 설정됨 (user=$user, db=ghostx @127.0.0.1:3306)"
+# API 통합 테스트용 별도 DB (테스트가 테이블을 비우므로 개발 DB 와 분리). 없으면 DB 테스트는 건너뜀
+$env:GX_TEST_DB = "Server=127.0.0.1;Port=3306;Database=ghostx_test;User ID=$user;Password=$pw;SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
+
+if (-not $vals['JWT_KEY']) {
+    $bytes = New-Object byte[] 48
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $key = [Convert]::ToBase64String($bytes)
+    Add-Content -Path $envFile -Encoding UTF8 -Value "`n# API·게임 서버 공용 JWT 서명 키 (dev-env.ps1 이 자동 생성). 바꾸면 기존 로그인 토큰이 모두 무효`nJWT_KEY=$key"
+    $vals['JWT_KEY'] = $key
+    Write-Host "JWT_KEY 를 새로 만들어 deploy/.env 에 추가했습니다."
+}
+$env:Jwt__Key = $vals['JWT_KEY']
+
+$env:Mail__GmailUser = $vals['GMAIL_USER']
+$env:Mail__GmailAppPassword = $vals['GMAIL_APP_PASSWORD']
+$mail = if ($vals['GMAIL_USER'] -and $vals['GMAIL_APP_PASSWORD']) { "Gmail SMTP" } else { "개발 모드(코드를 로그에 출력)" }
+
+Write-Host "환경변수 설정됨: DB(user=$user, ghostx @127.0.0.1:3306) · JWT 키 · 메일 $mail"
