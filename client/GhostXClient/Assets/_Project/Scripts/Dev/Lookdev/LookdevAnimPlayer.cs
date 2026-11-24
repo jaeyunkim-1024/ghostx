@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace GhostX.Lookdev
@@ -18,15 +16,6 @@ namespace GhostX.Lookdev
 
         private static readonly List<LookdevAnimPlayer> s_All = new List<LookdevAnimPlayer>();
         public static Kind CurrentKind { get; private set; } = Kind.Idle;
-
-        private static readonly Dictionary<Kind, string[]> Tokens = new Dictionary<Kind, string[]>
-        {
-            { Kind.Idle,   new[] { "STAND", "WAIT" } },
-            { Kind.Run,    new[] { "RUN", "WALK" } },
-            { Kind.Attack, new[] { "ATK_1", "ATK1", "ATK" } },
-        };
-
-        private static readonly Regex CharSource = new Regex(@"^c\d+_", RegexOptions.Compiled);
 
         [Tooltip("동작 재생 후 모델 맨 아래가 부모(자리) 높이보다 낮으면 그만큼 올린다. 요괴병기 통합세트는 원점이 캐릭터 기준이라 부품이 바닥 아래로 내려감")]
         public bool liftToGround = true;
@@ -80,46 +69,13 @@ namespace GhostX.Lookdev
         public void Play(Kind kind)
         {
             if (_anim == null) return;
-            var names = new List<string>();
-            foreach (AnimationState s in _anim) names.Add(s.name);
-            var picks = Pick(names, kind);
-            if (picks.Count == 0 && kind != Kind.Idle) picks = Pick(names, Kind.Idle);
-            if (picks.Count == 0) return;
-
-            _anim.Stop();
+            // 클립 고르기 규칙은 런타임 클라와 공용 (GhostX.Client.View.AnimClipPicker)
+            var k = kind == Kind.Run ? GhostX.Client.View.AnimKind.Run
+                  : kind == Kind.Attack ? GhostX.Client.View.AnimKind.Attack
+                  : GhostX.Client.View.AnimKind.Idle;
             transform.localPosition = _baseLocalPos;
+            if (!GhostX.Client.View.AnimClipPicker.Play(_anim, k)) return;
             _liftFrames = 3;
-            foreach (var n in picks)
-            {
-                var st = _anim[n];
-                st.wrapMode = WrapMode.Loop;
-                st.time = 0f;
-                st.weight = 1f;
-                st.enabled = true;
-            }
-        }
-
-        /// <summary>부품(그룹)마다 동작 토큰에 가장 잘 맞는 클립 하나씩.</summary>
-        private static List<string> Pick(List<string> names, Kind kind)
-        {
-            var result = new List<string>();
-            foreach (var token in Tokens[kind])
-            {
-                var groups = new Dictionary<string, string>();
-                foreach (var n in names.OrderBy(x => x.Length).ThenBy(x => x, System.StringComparer.Ordinal))
-                {
-                    var u = n.ToUpperInvariant();
-                    // 끝이 토큰으로 끝나거나 "+..." 앞부분이 토큰으로 끝나는 것만 (ATK_1 이 ATKD_1 에 걸리지 않게)
-                    var head = u.Split('+')[0];
-                    if (!(head.EndsWith("_" + token) || head == token)) continue;
-                    var idx = head.LastIndexOf("_" + token, System.StringComparison.Ordinal);
-                    var group = idx > 0 ? head.Substring(0, idx) : "";
-                    if (CharSource.IsMatch(n)) group = "c";   // 캐릭터 원본 파일 여러 개 → 하나만
-                    if (!groups.ContainsKey(group)) groups[group] = n;
-                }
-                if (groups.Count > 0) { result.AddRange(groups.Values); break; }
-            }
-            return result;
         }
     }
 }

@@ -3,6 +3,7 @@
     "rootNamespace": "GhostX.Lookdev",
     "references": [
         "GhostX.Rendering",
+        "GhostX.Client",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.InputSystem"

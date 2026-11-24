@@ -1,0 +1,138 @@
+@import url("unity-theme://default");
+
+/* GhostX 클라 UI 어두운 테마 (룩뎁 패널 테마에서 시작, 클라 전용 파일).
+   기본 런타임 테마는 버튼·입력칸이 밝은 회색이라 패널의 밝은 글자와 겹쳐 안 읽힘 → 컨트롤 배경을 어둡게, 글자를 밝게. */
+
+:root {
+    --gx-text: rgb(235, 235, 235);
+    --gx-text-dim: rgb(190, 190, 195);
+    --gx-ctrl-bg: rgb(48, 52, 60);
+    --gx-ctrl-hover: rgb(64, 70, 80);
+    --gx-ctrl-active: rgb(80, 120, 190);
+    --gx-ctrl-border: rgb(90, 96, 108);
+    --gx-input-bg: rgb(28, 31, 36);
+    --gx-accent: rgb(110, 170, 255);
+}
+
+/* 라벨 */
+.unity-label,
+.unity-base-field__label {
+    color: var(--gx-text);
+}
+
+/* 버튼 */
+.unity-button {
+    background-color: var(--gx-ctrl-bg);
+    border-color: var(--gx-ctrl-border);
+    color: var(--gx-text);
+}
+.unity-button:hover {
+    background-color: var(--gx-ctrl-hover);
+}
+.unity-button:active {
+    background-color: var(--gx-ctrl-active);
+}
+
+/* 입력칸 (텍스트 · 슬라이더 숫자칸) */
+.unity-base-text-field__input,
+.unity-text-field__input,
+.unity-base-field__input {
+    background-color: var(--gx-input-bg);
+    border-color: var(--gx-ctrl-border);
+    color: var(--gx-text);
+}
+.unity-text-element--inner-input-field-component,
+.unity-base-text-field__input > .unity-text-element {
+    color: var(--gx-text);
+}
+.unity-base-text-field:focus > .unity-base-text-field__input {
+    border-color: var(--gx-accent);
+}
+
+/* 드롭다운 필드 */
+.unity-base-popup-field__input,
+.unity-popup-field__input {
+    background-color: var(--gx-ctrl-bg);
+    border-color: var(--gx-ctrl-border);
+    color: var(--gx-text);
+}
+.unity-base-popup-field__text {
+    color: var(--gx-text);
+}
+.unity-base-popup-field__arrow {
+    -unity-background-image-tint-color: var(--gx-text);
+}
+
+/* 드롭다운 펼친 목록 (패널 밖 루트에 붙음) */
+.unity-base-dropdown__container-inner {
+    background-color: rgb(36, 39, 45);
+    border-color: var(--gx-ctrl-border);
+}
+.unity-base-dropdown__label {
+    color: var(--gx-text);
+}
+.unity-base-dropdown__item:hover {
+    background-color: var(--gx-ctrl-active);
+}
+.unity-base-dropdown__checkmark {
+    -unity-background-image-tint-color: var(--gx-text);
+}
+
+/* 슬라이더 */
+.unity-base-slider__tracker {
+    background-color: rgb(70, 75, 85);
+    border-color: rgb(70, 75, 85);
+}
+.unity-base-slider__dragger {
+    background-color: rgb(200, 205, 215);
+    border-color: rgb(120, 125, 135);
+}
+.unity-base-slider:hover .unity-base-slider__dragger {
+    background-color: rgb(235, 238, 245);
+}
+
+/* 체크박스 */
+.unity-toggle__checkmark {
+    background-color: var(--gx-input-bg);
+    border-color: var(--gx-ctrl-border);
+    -unity-background-image-tint-color: var(--gx-accent);
+}
+.unity-toggle__text {
+    color: var(--gx-text);
+}
+
+/* 접기 묶음 */
+.unity-foldout__text {
+    color: var(--gx-text);
+    -unity-font-style: bold;
+}
+.unity-foldout__checkmark {
+    -unity-background-image-tint-color: var(--gx-text-dim);
+}
+.unity-foldout__toggle:hover .unity-foldout__text {
+    color: var(--gx-accent);
+}
+
+/* 스크롤바 */
+.unity-scroller {
+    background-color: rgba(0, 0, 0, 0);
+}
+.unity-scroller .unity-base-slider__tracker {
+    background-color: rgb(30, 33, 38);
+}
+.unity-scroller .unity-base-slider__dragger {
+    background-color: rgb(90, 96, 108);
+}
+.unity-repeat-button {
+    background-color: rgb(30, 33, 38);
+    border-color: rgb(30, 33, 38);
+}
+
+/* 주요 버튼 */
+.gx-primary {
+    background-color: rgb(60, 100, 170);
+    border-color: rgb(90, 130, 200);
+}
+.gx-primary:hover {
+    background-color: rgb(75, 120, 195);
+}

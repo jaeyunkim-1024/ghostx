@@ -4,6 +4,7 @@
     "references": [
         "GhostX.Rendering",
         "GhostX.Lookdev",
+        "GhostX.Client",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime"
     ],

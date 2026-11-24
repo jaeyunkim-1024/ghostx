@@ -1,0 +1,158 @@
+using System;
+using System.Threading.Tasks;
+using GhostX.Shared;
+using GhostX.Shared.Api;
+using GhostX.Shared.Net;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace GhostX.Client.Net
+{
+    /// <summary>
+    /// 접속 흐름과 메시지 배달 (씬을 넘어 유지, DontDestroyOnLoad).
+    /// Hello → HelloAck → Auth(티켓) → AuthResult → EnterMap → 마을 씬 로드 → (TownController 가 MapReady)
+    /// 씬을 불러오는 동안은 배달을 멈춰 두고, TownController 가 Handler 를 걸면 이어서 배달한다.
+    /// Kick·연결 끊김 → Boot 씬(로그인 화면)으로, 이유는 LastNotice 로 전달.
+    /// </summary>
+    public sealed class NetPump : MonoBehaviour
+    {
+        public const string BootScene = "Boot";
+        public const string TownScene = "Town";
+
+        static NetPump _instance;
+        public static NetPump Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    var go = new GameObject("GhostX NetPump");
+                    DontDestroyOnLoad(go);
+                    _instance = go.AddComponent<NetPump>();
+                }
+                return _instance;
+            }
+        }
+
+        /// <summary>만들지 않고 있으면 돌려줌 (종료·파괴 중에 새로 만들지 않게)</summary>
+        public static NetPump Existing => _instance;
+
+        public GameConnection Connection { get; private set; }
+        public S2C_AuthResult Auth { get; private set; }
+        /// <summary>마을 씬이 시작할 때 읽을 입장 정보</summary>
+        public S2C_EnterMap PendingEnter { get; set; }
+        /// <summary>게임 중 메시지 처리기 (TownController). null 이면 배달 대기</summary>
+        public Action<object> Handler { get; set; }
+        /// <summary>로그인 화면에 띄울 마지막 알림 (Kick 이유 등)</summary>
+        public static string LastNotice { get; set; }
+
+        float _pingTimer;
+        bool _loadingTown;
+        TaskCompletionSource<string> _entering;
+
+        /// <summary>입장 티켓으로 접속해 AuthResult 까지. 실패하면 이유 문자열, 성공하면 null (이후 마을 씬으로 넘어감)</summary>
+        public async Task<string> EnterAsync(EnterResponse enter)
+        {
+            Disconnect(null);
+            Auth = null; PendingEnter = null; Handler = null;
+            var c = new GameConnection();
+            try { await c.ConnectAsync(enter.Host, enter.Port); }
+            catch (Exception e) { return e.Message; }
+
+            Connection = c;
+            _entering = new TaskCompletionSource<string>();
+            _ticket = enter.Ticket;
+            c.Send(new C2S_Hello { ProtocolVersion = GxVersion.Protocol, DataVersion = ClientData.Data.Version, ClientVersion = ClientConfig.ClientVersion });
+            var done = await Task.WhenAny(_entering.Task, Task.Delay(10000));
+            if (done != _entering.Task) { Disconnect("입장 응답이 없습니다."); return "입장 응답이 없습니다."; }
+            return _entering.Task.Result;
+        }
+
+        string _ticket;
+
+        public void Send(object msg) => Connection?.Send(msg);
+
+        /// <summary>연결 끊고 (reason 이 있으면) 로그인 화면으로</summary>
+        public void Disconnect(string reason)
+        {
+            var c = Connection;
+            Connection = null;
+            Handler = null;
+            c?.Close("로그아웃");
+            if (reason != null) GoToBoot(reason);
+        }
+
+        void GoToBoot(string reason)
+        {
+            LastNotice = reason;
+            _entering?.TrySetResult(reason);
+            if (SceneManager.GetActiveScene().name != BootScene) SceneManager.LoadScene(BootScene);
+        }
+
+        void Update()
+        {
+            var c = Connection;
+            if (c == null) return;
+
+            if (c.IsClosed)
+            {
+                Connection = null;
+                Handler = null;
+                GoToBoot(c.CloseReason ?? "연결이 끊어졌습니다.");
+                return;
+            }
+
+            _pingTimer += Time.unscaledDeltaTime;
+            if (_pingTimer >= ClientConfig.PingInterval)
+            {
+                _pingTimer = 0f;
+                c.Send(new C2S_Ping { ClientTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            }
+
+            // 한 프레임에 최대 500개 (몰려와도 프레임이 멈추지 않게)
+            for (int i = 0; i < 500; i++)
+            {
+                if (_loadingTown && Handler == null) break;   // 씬 로드 중: 배달 보류
+                if (!c.Inbox.TryPeek(out var msg)) break;
+                if (Handler == null && !IsFlowMessage(msg)) break;
+                c.Inbox.TryDequeue(out msg);
+                Dispatch(msg);
+                if (Connection != c) return;
+            }
+        }
+
+        static bool IsFlowMessage(object m) =>
+            m is S2C_HelloAck || m is S2C_AuthResult || m is S2C_EnterMap || m is S2C_Kick || m is S2C_Pong;
+
+        void Dispatch(object msg)
+        {
+            switch (msg)
+            {
+                case S2C_HelloAck _:
+                    Connection.Send(new C2S_Auth { Ticket = _ticket });
+                    _ticket = null;
+                    return;
+                case S2C_AuthResult a:
+                    Auth = a;
+                    return;
+                case S2C_Pong _:
+                    return;
+                case S2C_Kick k:
+                    Debug.Log($"[GhostX] Kick {k.Reason}: {k.Message}");
+                    Disconnect(k.Message);
+                    return;
+                case S2C_EnterMap e when Handler == null:
+                    PendingEnter = e;
+                    _loadingTown = true;
+                    _entering?.TrySetResult(null);
+                    var op = SceneManager.LoadSceneAsync(TownScene);
+                    if (op == null) { Disconnect("마을 씬을 불러올 수 없습니다 (Build Settings 확인)."); return; }
+                    op.completed += _ => _loadingTown = false;
+                    return;
+            }
+            Handler?.Invoke(msg);
+        }
+
+        void OnApplicationQuit() => Connection?.Close("종료");
+    }
+}

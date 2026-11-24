@@ -1,0 +1,41 @@
+using System.IO;
+using GhostX.Shared.Data;
+using UnityEngine;
+
+namespace GhostX.Client
+{
+    /// <summary>
+    /// 정적 데이터 (StreamingAssets/data/*.csv — GhostX.Shared 빌드 때 data/ 에서 복사됨).
+    /// 서버와 같은 로더라 GameData.Version(dataVersion)도 같은 값 → Hello 에 실어 보냄.
+    /// </summary>
+    public static class ClientData
+    {
+        static GameData _data;
+
+        public static GameData Data
+        {
+            get
+            {
+                if (_data != null) return _data;
+                var dir = Path.Combine(Application.streamingAssetsPath, "data");
+                _data = GameData.Load(name =>
+                {
+                    var p = Path.Combine(dir, name);
+                    return File.Exists(p) ? File.ReadAllText(p) : null;
+                });
+                Debug.Log($"[GhostX] 정적 데이터 로드 dataVersion {_data.ShortVersion} ({dir})");
+                return _data;
+            }
+        }
+
+        public static string FamilyName(int familyId) =>
+            Data.Families.TryGetValue(familyId, out var f) ? f.Name : "-";
+
+        /// <summary>이동 속도 m/s = 기본 × 계열 배율</summary>
+        public static float MoveSpeed(int familyId)
+        {
+            var mul = Data.Families.TryGetValue(familyId, out var f) ? f.MoveMul : 1f;
+            return Data.Player.MoveSpeed * mul;
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "GhostX.Client",
+    "rootNamespace": "GhostX.Client",
+    "references": [
+        "GhostX.Rendering",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
