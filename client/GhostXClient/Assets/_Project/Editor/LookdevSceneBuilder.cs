@@ -293,10 +293,9 @@ namespace GhostX.EditorTools
             var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath);
             if (theme == null) Debug.LogWarning($"[GhostX] UI 테마를 찾지 못함: {ThemePath} (패널 스타일이 비어 보일 수 있음)");
             ps.themeStyleSheet = theme;
-            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = new Vector2Int(1920, 1080);
-            ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            ps.match = 1f;
+            // 개발 패널은 화면 크기와 상관없이 실제 픽셀 크기 (화면 비례 축소 시 Game 창이 작으면 글자가 8px 까지 작아짐)
+            ps.scaleMode = PanelScaleMode.ConstantPixelSize;
+            ps.scale = 1f;
             EditorUtility.SetDirty(ps);
             return ps;
         }

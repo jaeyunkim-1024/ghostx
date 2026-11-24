@@ -88,7 +88,7 @@ namespace GhostX.Lookdev
             ps.backgroundColor = new Color(0.08f, 0.09f, 0.11f, 0.90f);
             ps.paddingLeft = 8; ps.paddingRight = 8; ps.paddingTop = 6; ps.paddingBottom = 6;
             ps.borderTopLeftRadius = 6; ps.borderTopRightRadius = 6; ps.borderBottomLeftRadius = 6; ps.borderBottomRightRadius = 6;
-            ps.fontSize = 12;
+            ps.fontSize = 13;
             ps.color = new Color(0.92f, 0.92f, 0.92f);
             root.Add(_panel);
 
@@ -250,6 +250,10 @@ namespace GhostX.Lookdev
                     row.Add(Btn($"{i + 1}.{rig.viewpoints[i].name}", () => rig.GoViewpoint(idx)));
                 }
             }
+            var animRow = Row(f);
+            animRow.Add(Btn("동작: 대기", () => { LookdevAnimPlayer.PlayAll(LookdevAnimPlayer.Kind.Idle); Status("동작: 대기"); }));
+            animRow.Add(Btn("달리기", () => { LookdevAnimPlayer.PlayAll(LookdevAnimPlayer.Kind.Run); Status("동작: 달리기"); }));
+            animRow.Add(Btn("공격", () => { LookdevAnimPlayer.PlayAll(LookdevAnimPlayer.Kind.Attack); Status("동작: 공격"); }));
             f.Add(Btn("스크린샷 4장 저장 (고정 시점)", () =>
             {
                 if (screenshots == null) { Status("LookdevScreenshots 없음"); return; }
@@ -328,7 +332,7 @@ namespace GhostX.Lookdev
             var msaa = new[] { 1, 2, 4, 8 };
             Choice(f, "MSAA", new[] { "끔", "2x", "4x", "8x" }, () => Mathf.Max(0, Array.IndexOf(msaa, Edit.quality.msaa)), v => Edit.quality.msaa = msaa[v]);
             Choice(f, "후처리 AA", new[] { "없음", "FXAA", "SMAA", "TAA" }, () => (int)Edit.quality.postAA, v => Edit.quality.postAA = (PostAAChoice)v);
-            Choice(f, "텍스처 세트(모델 반입 후)", new[] { "원본", "업스케일 A", "업스케일 B" }, () => (int)Edit.quality.textureSet, v => Edit.quality.textureSet = (TextureSetChoice)v);
+            Choice(f, "텍스처 세트", new[] { "원본", "업스케일 A (x4)", "업스케일 B (x2)" }, () => (int)Edit.quality.textureSet, v => Edit.quality.textureSet = (TextureSetChoice)v);
             var res = new[] { 512, 1024, 2048, 4096 };
             Choice(f, "그림자 해상도", new[] { "512", "1024", "2048", "4096" }, () => Mathf.Max(0, Array.IndexOf(res, Edit.quality.shadowResolution)), v => Edit.quality.shadowResolution = res[v]);
             SlideInt(f, "그림자 캐스케이드", 1, 4, () => Edit.quality.shadowCascades, v => Edit.quality.shadowCascades = v);
