@@ -58,6 +58,9 @@ public sealed class GameServerFixture : IAsyncLifetime
             ["GameServer:AuthTimeoutSeconds"] = "2",
             ["GameServer:IdleTimeoutSeconds"] = "3",
             ["GameServer:MaxMessagesPerSecond"] = "50",
+            // GX_TEST_REDIS 가 있으면 채팅이 실제 Redis 를 거침 (테스트 전용 채널이라 개발 서버와 섞이지 않음)
+            ["Redis:Connection"] = Environment.GetEnvironmentVariable("GX_TEST_REDIS"),
+            ["Redis:ChatChannel"] = $"ghostx:test:chat:{Guid.NewGuid():N}",
             ["Logging:LogLevel:Default"] = "Warning",
         }));
         Host = host ?? throw new InvalidOperationException(err);
@@ -148,11 +151,45 @@ public sealed class TestClient : IAsyncDisposable
         return m as T ?? throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 를 기대했는데 {m?.GetType().Name ?? "연결 종료"} — {(m as S2C_Kick)?.Message}");
     }
 
-    /// <summary>Kick 을 받고 연결이 닫히는지</summary>
+    /// <summary>T 가 (조건까지 맞게) 올 때까지 다른 메시지는 건너뜀. Kick·연결 종료면 실패</summary>
+    public async Task<T> ReceiveUntilAsync<T>(Func<T, bool>? match = null, int timeoutMs = 5000) where T : class
+    {
+        var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            var left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+            if (left <= 0) throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 가 {timeoutMs}ms 안에 오지 않음");
+            object? m;
+            try { m = await ReceiveAsync(left); }
+            catch (OperationCanceledException) { throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 가 {timeoutMs}ms 안에 오지 않음"); }
+            if (m is T t && (match == null || match(t))) return t;
+            if (m == null) throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 를 기다리는 중 연결 종료");
+            if (m is S2C_Kick k && typeof(T) != typeof(S2C_Kick)) throw new Xunit.Sdk.XunitException($"{typeof(T).Name} 를 기다리는 중 Kick {k.Reason}: {k.Message}");
+        }
+    }
+
+    /// <summary>timeoutMs 동안 조건에 맞는 T 가 오지 않음을 확인 (다른 메시지는 건너뜀)</summary>
+    public async Task ExpectNoneAsync<T>(Func<T, bool> match, int timeoutMs = 400) where T : class
+    {
+        var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            var left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+            if (left <= 0) return;
+            object? m;
+            try { m = await ReceiveAsync(left); }
+            catch (OperationCanceledException) { return; }
+            if (m is T t && match(t)) throw new Xunit.Sdk.XunitException($"오면 안 되는 {typeof(T).Name} 를 받음");
+            if (m == null) return;
+        }
+    }
+
+    /// <summary>Kick 을 받고 연결이 닫히는지 (그 전에 온 다른 메시지는 건너뜀)</summary>
     public async Task<S2C_Kick> ExpectKickAsync(int timeoutMs = 5000)
     {
-        var kick = await ReceiveAsync<S2C_Kick>(timeoutMs);
-        Xunit.Assert.Null(await ReceiveAsync(timeoutMs));
+        var kick = await ReceiveUntilAsync<S2C_Kick>(timeoutMs: timeoutMs);
+        object? rest;
+        do { rest = await ReceiveAsync(timeoutMs); } while (rest != null);
         return kick;
     }
 
@@ -162,6 +199,10 @@ public sealed class TestClient : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 }
+
+/// <summary>소켓 테스트는 서버·DB 하나를 같이 쓰므로 한 묶음(순서대로 실행)</summary>
+[CollectionDefinition("game")]
+public sealed class GameCollection : ICollectionFixture<GameServerFixture> { }
 
 public sealed class DbFactAttribute : FactAttribute
 {

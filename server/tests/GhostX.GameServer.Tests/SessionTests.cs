@@ -3,7 +3,8 @@ using GhostX.Shared.Net;
 
 namespace GhostX.GameServer.Tests;
 
-public class SessionTests : IClassFixture<GameServerFixture>
+[Collection("game")]
+public class SessionTests
 {
     readonly GameServerFixture _f;
     public SessionTests(GameServerFixture f) => _f = f;
@@ -45,7 +46,7 @@ public class SessionTests : IClassFixture<GameServerFixture>
         Assert.Equal(ch, await _f.OnlineCharAsync(acc));
 
         await c.SendAsync(new C2S_Ping { ClientTime = 1234 });
-        Assert.Equal(1234, (await c.ReceiveAsync<S2C_Pong>()).ClientTime);
+        Assert.Equal(1234, (await c.ReceiveUntilAsync<S2C_Pong>()).ClientTime);
 
         await c.DisposeAsync();
         await WaitUntilAsync(async () => await _f.OnlineCharAsync(acc) == null);
@@ -106,7 +107,7 @@ public class SessionTests : IClassFixture<GameServerFixture>
         Assert.Equal(ch, await _f.OnlineCharAsync(acc));
 
         await b.SendAsync(new C2S_Ping { ClientTime = 7 });
-        Assert.Equal(7, (await b.ReceiveAsync<S2C_Pong>()).ClientTime);
+        Assert.Equal(7, (await b.ReceiveUntilAsync<S2C_Pong>()).ClientTime);
     }
 
     [DbFact]

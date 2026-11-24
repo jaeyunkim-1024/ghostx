@@ -38,6 +38,10 @@ if (-not $vals['JWT_KEY']) {
 }
 $env:Jwt__Key = $vals['JWT_KEY']
 
+# 채팅 Redis (docker compose 의 gx-redis, 127.0.0.1 전용·비밀번호 없음). 게임 서버 테스트도 같은 Redis 의 테스트 전용 채널 사용
+$env:Redis__Connection = "127.0.0.1:6379"
+$env:GX_TEST_REDIS = "127.0.0.1:6379"
+
 $env:Mail__GmailUser = $vals['GMAIL_USER']
 $env:Mail__GmailAppPassword = $vals['GMAIL_APP_PASSWORD']
 $mail = if ($vals['GMAIL_USER'] -and $vals['GMAIL_APP_PASSWORD']) { "Gmail SMTP" } else { "개발 모드(코드를 로그에 출력)" }

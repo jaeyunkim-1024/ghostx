@@ -1,5 +1,6 @@
 using GhostX.GameServer.Auth;
 using GhostX.GameServer.Net;
+using GhostX.GameServer.World;
 using GhostX.Server.Core;
 using GhostX.Server.Core.Auth;
 using GhostX.Server.Core.Db;
@@ -34,6 +35,16 @@ public static class GameServerApp
         builder.Services.AddSingleton<TicketGate>();
         builder.Services.AddSingleton<CharacterStore>();
         builder.Services.Configure<GameServerOptions>(cfg.GetSection("GameServer"));
+
+        // 월드: 먼저 시작하고 소켓 서버보다 나중에 멈춤 (호스트는 등록 역순으로 멈춤 → 남은 플레이어 저장)
+        builder.Services.AddSingleton<SaveWorker>();
+        var redis = cfg["Redis:Connection"];
+        builder.Services.AddSingleton<IChatBus>(sp => string.IsNullOrWhiteSpace(redis)
+            ? new InMemoryChatBus()
+            : new RedisChatBus(redis, sp.GetRequiredService<ILoggerFactory>().CreateLogger<RedisChatBus>(), cfg["Redis:ChatChannel"]));
+        builder.Services.AddSingleton<GameWorld>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<GameWorld>());
+
         builder.Services.AddSingleton<TcpGameServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TcpGameServer>());
 

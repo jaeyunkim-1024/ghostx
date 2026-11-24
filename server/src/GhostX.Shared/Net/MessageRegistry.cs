@@ -19,6 +19,20 @@ namespace GhostX.Shared.Net
         public const ushort Pong = 0x0006;
         public const ushort Kick = 0x0007;
 
+        // 0x01xx 필드·이동
+        public const ushort EnterMap = 0x0101;
+        public const ushort MapReady = 0x0102;
+        public const ushort EntitySpawn = 0x0103;
+        public const ushort EntityDespawn = 0x0104;
+        public const ushort Move = 0x0105;
+        public const ushort EntityMoveBatch = 0x0106;
+        public const ushort MoveCorrect = 0x0107;
+
+        // 0x05xx 채팅
+        public const ushort Chat = 0x0501;
+        public const ushort ChatBroadcast = 0x0502;
+        public const ushort SystemNotice = 0x0503;
+
         static readonly Dictionary<ushort, Type> s_byId = new Dictionary<ushort, Type>();
         static readonly Dictionary<Type, ushort> s_byType = new Dictionary<Type, ushort>();
 
@@ -31,6 +45,18 @@ namespace GhostX.Shared.Net
             Add<C2S_Ping>(Ping);
             Add<S2C_Pong>(Pong);
             Add<S2C_Kick>(Kick);
+
+            Add<S2C_EnterMap>(EnterMap);
+            Add<C2S_MapReady>(MapReady);
+            Add<S2C_EntitySpawn>(EntitySpawn);
+            Add<S2C_EntityDespawn>(EntityDespawn);
+            Add<C2S_Move>(Move);
+            Add<S2C_EntityMoveBatch>(EntityMoveBatch);
+            Add<S2C_MoveCorrect>(MoveCorrect);
+
+            Add<C2S_Chat>(Chat);
+            Add<S2C_ChatBroadcast>(ChatBroadcast);
+            Add<S2C_SystemNotice>(SystemNotice);
         }
 
         static void Add<T>(ushort id)

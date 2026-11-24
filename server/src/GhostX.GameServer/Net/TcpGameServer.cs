@@ -35,6 +35,7 @@ public sealed class TcpGameServer : BackgroundService
     readonly GameData _data;
     readonly TicketGate _tickets;
     readonly CharacterStore _store;
+    readonly GhostX.GameServer.World.GameWorld _world;
     readonly ILogger<TcpGameServer> _log;
     readonly ILoggerFactory _logs;
 
@@ -44,9 +45,10 @@ public sealed class TcpGameServer : BackgroundService
     readonly TaskCompletionSource<int> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Socket? _listener;
 
-    public TcpGameServer(IOptions<GameServerOptions> opt, GameData data, TicketGate tickets, CharacterStore store, ILoggerFactory logs)
+    public TcpGameServer(IOptions<GameServerOptions> opt, GameData data, TicketGate tickets, CharacterStore store,
+                         GhostX.GameServer.World.GameWorld world, ILoggerFactory logs)
     {
-        _opt = opt.Value; _data = data; _tickets = tickets; _store = store; _logs = logs;
+        _opt = opt.Value; _data = data; _tickets = tickets; _store = store; _world = world; _logs = logs;
         _log = logs.CreateLogger<TcpGameServer>();
     }
 
@@ -97,6 +99,7 @@ public sealed class TcpGameServer : BackgroundService
         finally
         {
             _sessions.TryRemove(s.Id, out _);
+            if (s.CharId != 0) _world.Leave(s);   // 월드가 룸에서 빼고 위치 저장 (밀려난 세션이면 월드가 무시)
             // 이 세션이 아직 그 계정의 대표일 때만 접속 기록 해제 (중복 접속으로 밀려난 세션은 건드리지 않음)
             if (s.AccountId != 0 && _byAccount.TryRemove(new KeyValuePair<long, GameSession>(s.AccountId, s)))
             {
@@ -125,8 +128,8 @@ public sealed class TcpGameServer : BackgroundService
             default:
                 if (s.State == GameSession.Phase.InGame)
                 {
-                    // W6: 월드 틱 루프로 넘김. 지금은 받기만 함
-                    _log.LogDebug("세션 {Id} 처리기 없는 메시지 0x{Msg:X4}", s.Id, msgId);
+                    // 게임 중 메시지는 월드 입력 큐로 (로직 스레드가 다음 틱에 처리)
+                    _world.Post(s, msg);
                     return default;
                 }
                 s.Kick(KickReason.Protocol, $"지금 단계({s.State})에서 보낼 수 없는 메시지입니다.");
@@ -171,6 +174,7 @@ public sealed class TcpGameServer : BackgroundService
         await _store.SetOnlineAsync(s.AccountId, s.CharId);
         s.State = GameSession.Phase.InGame;
         s.Send(loaded.Result);
+        _world.Join(s, loaded.Result);   // → 다음 틱에 S2C_EnterMap
         _log.LogInformation("입장 {Name} (계정 {Account}, 캐릭터 {Char}){Dup}", s.CharName, s.AccountId, s.CharId, old != null ? " — 기존 세션 밀어냄" : "");
     }
 
