@@ -1,6 +1,9 @@
 # 맵 (MVP: 마을 1 + 던전 1). kind: town / dungeon
-# spawn_x/z = 입장·부활 위치(던전은 입구). 좌표는 임시 — L2 맵 조립(W7 전) 때 실제 맵 기준으로 교체
-# max_players: 마을 = 동시 접속, 던전 = 파티 인원 상한
-id,name,kind,max_players,spawn_x,spawn_z,dir
-1,마을,town,50,0,0,0
-101,던전 1,dungeon,4,0,0,0
+# 마을 = 원작 시작 마을 120 쇼핑타운 (L2, 2026-11-25: 보석상점 128·의류점 129·기지 121 이 모두 120 으로 이어지는 허브, 설정집 첫 거점)
+#   spawn = 기지 문(2121) 바로 앞 걷는 칸, portal = 원작 시티맵 출구(rangelist code 4000) 중심 — 근거 data/maps/map_120_walk.json
+#   이동 판정은 data/maps/map_<id>_walk.json 이 있으면 그것(원작 rangelist + keepoutlist)
+# 던전 1(101) 좌표는 임시 — 원작 던전 조립 전 (spawns.csv 와 같은 일자 던전)
+# max_players: 마을 = 동시 접속, 던전 = 파티 인원 상한. portal_radius 0 = 포털 없음
+id,name,kind,max_players,spawn_x,spawn_z,dir,portal_x,portal_z,portal_radius
+120,쇼핑타운,town,50,-53.5,-11.0,0,-66.25,-33.0,7
+101,던전 1,dungeon,4,0,0,0,0,0,0

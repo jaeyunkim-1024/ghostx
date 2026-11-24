@@ -23,8 +23,15 @@ public sealed class Player
     public long Exp { get; set; }
     /// <summary>최종 전투 스탯 (StatCalc, 레벨업·장비 변경 때 다시 계산)</summary>
     public PlayerStats Stats { get; set; } = new PlayerStats();
-    /// <summary>장착 중인 아이템 id (무기·방어구·장신구) — 스탯 계산용. 장비 변경은 W10</summary>
+    /// <summary>장착 중인 아이템 id (무기·방어구·장신구) — 스탯 계산용 (Items 의 장비 칸에서 다시 만듦)</summary>
     public List<int> Equipped { get; } = new();
+    /// <summary>가방·장비 (item_uid → 칸). DB 반영이 끝난 상태만 담는다</summary>
+    public Dictionary<long, InvItem> Items { get; } = new();
+    /// <summary>인벤 DB 작업이 진행 중이면 true — 그동안 다른 인벤 요청은 Busy (칸 계획이 겹치지 않게, 임시 단순화)</summary>
+    public bool InvBusy { get; set; }
+    /// <summary>소비 아이템 id → 다음 사용 가능 시각</summary>
+    public Dictionary<int, DateTime> NextItemAt { get; } = new();
+    public long Gold { get; set; }
     /// <summary>배운 스킬 id</summary>
     public HashSet<int> Skills { get; } = new();
     /// <summary>스킬별 다음 사용 가능 시각</summary>
@@ -66,6 +73,7 @@ public sealed class Player
         Hp = c.Hp;
         Mp = c.Mp;
         Exp = c.Exp;
+        Gold = c.Gold;
         X = c.PosX;
         Z = c.PosZ;
         Dir = c.Dir;
@@ -79,4 +87,22 @@ public sealed class Player
     };
 
     public EntityMove ToMove() => new() { EntityId = CharId, X = X, Z = Z, Dir = Dir, State = State };
+
+    public IEnumerable<InvItem> Bag => Items.Values.Where(i => i.Container == 0);
+    public InvItem? EquippedAt(int slot) => Items.Values.FirstOrDefault(i => i.Container == 1 && i.Slot == slot);
+}
+
+/// <summary>character_item 한 행 (메모리)</summary>
+public sealed class InvItem
+{
+    public long Uid { get; set; }
+    public int ItemId { get; set; }
+    /// <summary>0 가방 1 장비</summary>
+    public byte Container { get; set; }
+    public short Slot { get; set; }
+    public int Count { get; set; }
+    public byte Enhance { get; set; }
+
+    public ItemSlotInfo ToInfo() => new() { ItemUid = Uid, ItemId = ItemId, Container = Container, Slot = Slot, Count = Count, Enhance = Enhance };
+    public static InvItem From(ItemSlotInfo i) => new() { Uid = i.ItemUid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = i.Enhance };
 }

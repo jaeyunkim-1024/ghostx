@@ -24,6 +24,49 @@ public static class GxData
         throw new DirectoryNotFoundException("data/ 폴더를 찾지 못함 — 설정 Data:Dir (환경변수 Data__Dir) 로 지정하세요.");
     }
 
+    /// <summary>
+    /// data/maps/map_&lt;id&gt;_walk.json → 맵 id → 이동 판정 (L2). 파일이 없는 맵은 사전에 없음(→ 서버는 넓은 경계만 검사).
+    /// 형식: data/maps/README.md
+    /// </summary>
+    public static Dictionary<int, WalkArea> LoadWalkAreas(IConfiguration cfg, params string[] starts)
+    {
+        var result = new Dictionary<int, WalkArea>();
+        var dir = Path.Combine(FindDataDir(cfg, starts), "maps");
+        if (!Directory.Exists(dir)) return result;
+        foreach (var f in Directory.EnumerateFiles(dir, "map_*_walk.json"))
+        {
+            var a = ParseWalk(File.ReadAllText(f));
+            result[a.MapId] = a;
+        }
+        return result;
+    }
+
+    public static WalkArea ParseWalk(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var rects = new List<WalkArea.Rect>();
+        foreach (var r in root.GetProperty("rects").EnumerateArray())
+            rects.Add(new WalkArea.Rect
+            {
+                X0 = r.GetProperty("x0").GetSingle(), X1 = r.GetProperty("x1").GetSingle(),
+                Z0 = r.GetProperty("z0").GetSingle(), Z1 = r.GetProperty("z1").GetSingle(),
+                Code = r.GetProperty("code").GetInt32(),
+            });
+        var boxes = new List<WalkArea.Box>();
+        if (root.TryGetProperty("keepouts", out var ks))
+            foreach (var k in ks.EnumerateArray())
+            {
+                var min = k.GetProperty("min"); var max = k.GetProperty("max");
+                boxes.Add(new WalkArea.Box
+                {
+                    MinX = Math.Min(min[0].GetSingle(), max[0].GetSingle()), MaxX = Math.Max(min[0].GetSingle(), max[0].GetSingle()),
+                    MinZ = Math.Min(min[2].GetSingle(), max[2].GetSingle()), MaxZ = Math.Max(min[2].GetSingle(), max[2].GetSingle()),
+                });
+            }
+        return new WalkArea(root.GetProperty("mapId").GetInt32(), rects, boxes);
+    }
+
     /// <summary>읽고 검증까지 (오류가 있으면 예외 — 서버 시작 중단)</summary>
     public static GameData Load(IConfiguration cfg, params string[] starts)
     {

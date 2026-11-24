@@ -57,17 +57,25 @@ public sealed partial class GameWorld : IHostedService
 
     /// <summary>파티 초대 유효 시간 (임시: 원작 값 미확인)</summary>
     public static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
-    /// <summary>
-    /// 마을 던전 포털 (임시): maps.csv 에 포털 좌표가 없어 마을 입장 위치를 포털로 보고, 이 반경(m) 안에서만 입장.
-    /// L2 맵 조립 때 원작 포털 위치로 교체.
-    /// </summary>
-    public const float PortalRadius = 6f;
+    /// <summary>maps.csv 에 포털이 없는 마을이면 입장 위치 이 반경(m) 을 포털로 봄 (임시 대체 규칙)</summary>
+    public const float FallbackPortalRadius = 6f;
 
-    public GameWorld(GameData data, IChatBus chat, SaveWorker save, ILogger<GameWorld> log)
+    /// <summary>맵 id → 원작 이동 판정 (data/maps/map_&lt;id&gt;_walk.json, L2). 없는 맵은 ±MapHalfSize 만</summary>
+    readonly IReadOnlyDictionary<int, WalkArea> _walk;
+
+    /// <summary>운영값 (live_override → W14). 로직 스레드에서만</summary>
+    public RuntimeSettings Settings { get; } = new();
+
+    public GameWorld(GameData data, IChatBus chat, SaveWorker save, IReadOnlyDictionary<int, WalkArea> walk, ILogger<GameWorld> log)
     {
-        _data = data; _chat = chat; _save = save; _log = log;
+        _data = data; _chat = chat; _save = save; _walk = walk; _log = log;
         foreach (var m in data.Maps.Values.Where(m => m.Kind == MapKind.Town)) _rooms[m.Id] = new Room(m);
     }
+
+    /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
+    bool Walkable(int mapId, float x, float z) =>
+        float.IsFinite(x) && float.IsFinite(z) && Math.Abs(x) <= MapHalfSize && Math.Abs(z) <= MapHalfSize
+        && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z));
 
     public uint Tick => _tick;
     /// <summary>테스트·상태 확인용 (로직 스레드 밖에서 읽으면 근사값)</summary>
@@ -134,6 +142,8 @@ public sealed partial class GameWorld : IHostedService
                 case InvokeInput i: i.Action(); break;
             }
         }
+        // 6. 드롭 만료·독점 해제 (던전 인스턴스만 드롭이 생김)
+        if (_tick % 5 == 0) foreach (var r in _instances.Values) UpdateDrops(r, DateTime.UtcNow);
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
         foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
@@ -172,10 +182,11 @@ public sealed partial class GameWorld : IHostedService
         }
 
         var p = new Player(s, c);
-        var weapon = auth.Items.FirstOrDefault(i => i.Container == 1 && i.Slot == 0);
-        p.WeaponItemId = weapon?.ItemId ?? 0;
+        foreach (var it in auth.Items) p.Items[it.ItemUid] = InvItem.From(it);
         foreach (var sk in auth.Skills) p.Skills.Add(sk.SkillId);
-        ApplyStats(p, auth.Items.Where(i => i.Container == 1).Select(i => i.ItemId));
+        RefreshEquipment(p);
+        // 저장된 위치가 이 맵의 걷는 곳이 아니면(예전 임시 마을 좌표 등) 입장 위치로
+        if (!Walkable(room.MapId, p.X, p.Z)) { p.X = room.Map.SpawnX; p.Z = room.Map.SpawnZ; p.Dir = (short)room.Map.Dir; }
         if (p.Hp <= 0)
         {
             // 죽은 채로 끝났으면 마을에서 HP 50% 로 (설계 §6-4 부활 규칙)
@@ -257,7 +268,7 @@ public sealed partial class GameWorld : IHostedService
     void SaveCharacter(Player p)
     {
         _save.Enqueue(new SaveWorker.CharacterSave(p.CharId, p.Room.Map.Kind == MapKind.Town, p.Room.MapId, p.X, p.Z, p.Dir,
-            (int)(DateTime.UtcNow - p.JoinedAt).TotalSeconds, p.Level, p.Exp, Math.Max(0, p.Hp), p.Mp));
+            (int)(DateTime.UtcNow - p.JoinedAt).TotalSeconds, p.Level, p.Exp, Math.Max(0, p.Hp), p.Mp, p.Gold));
     }
 
     // ------------------------------------------------------------------ 메시지
@@ -289,6 +300,12 @@ public sealed partial class GameWorld : IHostedService
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
             case C2S_UseSkill us: OnUseSkill(p, us); break;
             case C2S_Revive rv: OnRevive(p, rv.ToTown); break;
+            case C2S_Pickup pu: OnPickup(p, pu.DropId); break;
+            case C2S_Equip eq: OnEquip(p, eq.ItemUid); break;
+            case C2S_Unequip ue: OnUnequip(p, ue.EquipSlot); break;
+            case C2S_UseItem ui: OnUseItem(p, ui.ItemUid); break;
+            case C2S_DiscardItem di: OnDiscard(p, di.ItemUid, di.Count); break;
+            case C2S_SetQuickslot qs: OnSetQuickslot(p, qs); break;
         }
     }
 
@@ -378,8 +395,14 @@ public sealed partial class GameWorld : IHostedService
     static void DungeonResult(Player p, DungeonResultCode code, string message, int mapId = 0, long instanceId = 0) =>
         p.Session.Send(new S2C_DungeonEnterResult { Code = code, Message = message, MapId = mapId, InstanceId = instanceId });
 
-    static bool NearPortal(Player p) =>
-        !p.Room.IsInstance && (p.X - p.Room.Map.SpawnX) * (p.X - p.Room.Map.SpawnX) + (p.Z - p.Room.Map.SpawnZ) * (p.Z - p.Room.Map.SpawnZ) <= PortalRadius * PortalRadius;
+    /// <summary>마을 던전 포털 근처인지 — maps.csv portal_x/z/radius (원작 시티맵 출구), 없으면 입장 위치 6m (임시)</summary>
+    static bool NearPortal(Player p)
+    {
+        if (p.Room.IsInstance) return false;
+        var m = p.Room.Map;
+        var (px, pz, r) = m.PortalRadius > 0 ? (m.PortalX, m.PortalZ, m.PortalRadius) : (m.SpawnX, m.SpawnZ, FallbackPortalRadius);
+        return (p.X - px) * (p.X - px) + (p.Z - pz) * (p.Z - pz) <= r * r;
+    }
 
     /// <summary>
     /// 던전 입장 (설계 §3-5 line ~311): 파티장(혼자면 본인)이 마을 포털 근처에서 요청 →
@@ -443,9 +466,8 @@ public sealed partial class GameWorld : IHostedService
         var dist = MathF.Sqrt(dx * dx + dz * dz);
         var allowed = p.MoveSpeed * (float)elapsed * MoveTolerance + MoveSlack;
 
-        bool valid = float.IsFinite(m.X) && float.IsFinite(m.Z)
-                     && Math.Abs(m.X) <= MapHalfSize && Math.Abs(m.Z) <= MapHalfSize
-                     && dist <= allowed;
+        // 속도 검사 + 원작 맵 판정(rangelist 안, keepout 밖 — L2)
+        bool valid = dist <= allowed && Walkable(p.Room.MapId, m.X, m.Z);
         if (!valid)
         {
             p.Session.Send(new S2C_MoveCorrect { Seq = m.Seq, X = p.X, Z = p.Z });

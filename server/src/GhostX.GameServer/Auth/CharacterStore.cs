@@ -62,6 +62,8 @@ public sealed class CharacterStore
             new { charId })).ToList();
         var skills = (await c.QueryAsync<(int SkillId, int Level)>(
             "SELECT skill_id, level FROM character_skill WHERE char_id = @charId ORDER BY skill_id", new { charId })).ToList();
+        var quick = (await c.QueryAsync<(int Slot, int Kind, long RefId)>(
+            "SELECT slot, kind, ref_id FROM character_quickslot WHERE char_id = @charId ORDER BY slot", new { charId })).ToList();
 
         var weapon = items.FirstOrDefault(i => i.Container == 1 && i.Slot == 0);
         int family = weapon != null && _data.Items.TryGetValue(weapon.ItemId, out var w) ? w.Family : 0;
@@ -79,6 +81,7 @@ public sealed class CharacterStore
                 ItemUid = i.ItemUid, ItemId = i.ItemId, Container = (byte)i.Container, Slot = (short)i.Slot, Count = i.Count, Enhance = (byte)i.Enhance,
             }).ToList(),
             Skills = skills.Select(s => new SkillInfo { SkillId = s.SkillId, Level = (byte)s.Level }).ToList(),
+            Quickslots = quick.Select(q => new QuickslotInfo { Slot = (byte)q.Slot, Kind = (QuickslotKind)q.Kind, RefId = q.RefId }).ToList(),
         });
     }
 

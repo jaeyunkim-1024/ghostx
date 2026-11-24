@@ -41,7 +41,7 @@ public class PartyDungeonTests
         var state = await a.Client.ReceiveUntilAsync<S2C_PartyState>(s => s.Members.Count == 2);
         Assert.Equal(a.CharId, state.LeaderId);
         Assert.Equal(new[] { a.CharId, b.CharId }, state.Members.Select(m => m.CharId));
-        Assert.All(state.Members, m => Assert.Equal(1, m.MapId));
+        Assert.All(state.Members, m => Assert.Equal(GameServerFixture.TownId, m.MapId));
 
         await b.Client.SendAsync(new C2S_Chat { Channel = ChatChannel.Party, Text = "파티 안녕" });
         await a.Client.ReceiveUntilAsync<S2C_ChatBroadcast>(c => c.Channel == ChatChannel.Party && c.Text == "파티 안녕");
@@ -143,7 +143,7 @@ public class PartyDungeonTests
         await b.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
         await b.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.NotLeader);
         // 마을은 던전이 아님
-        await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 1 });
+        await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = GameServerFixture.TownId });
         await a.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.BadMap);
 
         await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
@@ -167,24 +167,24 @@ public class PartyDungeonTests
 
         // 나가기 → 마을, 마지막 사람이 나가면 인스턴스 파괴
         await a.Client.SendAsync(new C2S_DungeonLeave());
-        Assert.Equal(1, (await a.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        Assert.Equal(GameServerFixture.TownId, (await a.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
         await b.Client.ReceiveUntilAsync<S2C_EntityDespawn>(d => d.EntityId == a.CharId);
         Assert.Equal(before + 1, _f.DungeonInstances);
         await b.Client.SendAsync(new C2S_DungeonLeave());
-        Assert.Equal(1, (await b.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        Assert.Equal(GameServerFixture.TownId, (await b.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
         await WaitAsync(() => _f.DungeonInstances == before);
     }
 
     [DbFact]
     public async Task Far_from_portal_is_refused_for_leader_and_members()
     {
-        var far = await _f.JoinAsync(posX: 30f);
+        var far = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _f1 = far.Client;
         await far.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
         await far.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.FarFromPortal);
 
         var leader = await _f.JoinAsync();
-        var farMember = await _f.JoinAsync(posX: 30f);
+        var farMember = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _l = leader.Client; await using var _m = farMember.Client;
         await FormPartyAsync(leader, farMember);
         await leader.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });

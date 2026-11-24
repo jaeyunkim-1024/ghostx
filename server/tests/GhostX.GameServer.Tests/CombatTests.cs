@@ -155,7 +155,7 @@ public class CombatTests
         await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1001, 0.8f, 0));
         await c.ReceiveUntilAsync<S2C_EntityDie>(d => d.EntityId == j.CharId, timeoutMs: 5000);
         await c.SendAsync(new C2S_Revive { ToTown = true });
-        var town = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 1);
+        var town = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
         Assert.Equal(50, town.Self.Hp);
         Assert.False(town.Self.Dead);
     }

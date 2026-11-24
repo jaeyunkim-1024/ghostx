@@ -38,6 +38,7 @@ namespace GhostX.Shared.Net
         public CharacterInfo Character { get; set; } = new CharacterInfo();
         public List<ItemSlotInfo> Items { get; set; } = new List<ItemSlotInfo>();
         public List<SkillInfo> Skills { get; set; } = new List<SkillInfo>();
+        public List<QuickslotInfo> Quickslots { get; set; } = new List<QuickslotInfo>();
     }
 
     /// <summary>하트비트. 클라가 5초마다, 서버는 바로 Pong. 30초 동안 아무 메시지가 없으면 서버가 끊음</summary>

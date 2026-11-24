@@ -159,6 +159,10 @@ namespace GhostX.Shared.Data
     {
         public int Id { get; set; }
         public string Name { get; set; } = "";
+        /// <summary>마을의 던전 포털 (원작 시티맵 출구 등). PortalRadius 0 = 포털 정보 없음</summary>
+        public float PortalX { get; set; }
+        public float PortalZ { get; set; }
+        public float PortalRadius { get; set; }
         public MapKind Kind { get; set; }
         public int MaxPlayers { get; set; }
         public float SpawnX { get; set; }

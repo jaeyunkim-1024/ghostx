@@ -146,7 +146,8 @@ public sealed partial class GameWorld
         m.Threat.Clear();
         m.TargetId = 0;
         m.PatternPending = false;
-        m.RespawnAt = m.Def.Respawn > 0 ? now.AddSeconds(m.Def.Respawn) : DateTime.MaxValue;
+        var respawn = Settings.RespawnFor(m.Def.Id, m.Def.Respawn);   // 운영값 respawn.{몬스터} / respawn.mult
+        m.RespawnAt = m.Def.Respawn > 0 && respawn > 0 ? now.AddSeconds(respawn) : DateTime.MaxValue;
         m.Room.Broadcast(new S2C_EntityDie { EntityId = m.EntityId, KillerId = killer.CharId });
 
         GiveExp(m, killer);
@@ -155,9 +156,18 @@ public sealed partial class GameWorld
         if (m.Def.Boss) OnDungeonCleared(m.Room);
     }
 
-    /// <summary>W10 자리: 드롭 굴림(drops.csv)·골드(gold_min~max)·소유권(막타 파티 10초) — 지금은 비어 있음</summary>
+    /// <summary>W10: 드롭 굴림(drops.csv)·골드(gold_min~max)·소유권(막타 파티 10초) — GameWorld.Items.cs</summary>
     partial void OnMonsterLootPartial(Monster m, Player killer);
     void OnMonsterLoot(Monster m, Player killer) => OnMonsterLootPartial(m, killer);
+
+    /// <summary>파티 중 같은 룸·30m 안·살아 있는 인원 (막타 친 사람이 항상 첫 번째) — 경험치·골드 분배 공용</summary>
+    List<Player> ShareMembers(Monster m, Player killer)
+    {
+        var list = new List<Player> { killer };
+        if (killer.Party != null)
+            list.AddRange(killer.Party.Members.Where(x => x != killer && x.Room == m.Room && !x.Dead && Dist(x.X, x.Z, m.X, m.Z) <= ExpRules.PartyShareRange));
+        return list;
+    }
 
     /// <summary>설계 §6-4: 막타 친 사람의 파티 중 같은 룸·30m 안 인원에게 균등 (보너스 1+0.1(n−1)), 5레벨 이상 낮은 몹 ×0.5</summary>
     void GiveExp(Monster m, Player killer)
@@ -167,9 +177,10 @@ public sealed partial class GameWorld
             : new List<Player>();
         if (!members.Contains(killer)) members.Add(killer);
 
+        var baseExp = (int)Math.Round(m.Def.Exp * Settings.ExpMult, MidpointRounding.AwayFromZero);   // 운영값 exp.mult
         foreach (var p in members)
         {
-            var amount = ExpRules.ForMember(m.Def.Exp, members.Count, p.Level, m.Def.Level);
+            var amount = ExpRules.ForMember(baseExp, members.Count, p.Level, m.Def.Level);
             if (amount <= 0) continue;
             AddExp(p, amount);
         }

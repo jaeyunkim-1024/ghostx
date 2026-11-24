@@ -163,6 +163,10 @@ namespace GhostX.Shared.Data
                     Id = r.Int("id"), Name = r.Str("name"), Kind = r.Enum<MapKind>("kind"), MaxPlayers = r.Int("max_players"),
                     SpawnX = r.Float("spawn_x"), SpawnZ = r.Float("spawn_z"), Dir = r.Float("dir"),
                 };
+                if (r.StrOr("portal_radius", "").Length > 0)
+                {
+                    m.PortalX = r.Float("portal_x"); m.PortalZ = r.Float("portal_z"); m.PortalRadius = r.Float("portal_radius");
+                }
                 d.Put(d.Maps, m.Id, m, r);
             }
 

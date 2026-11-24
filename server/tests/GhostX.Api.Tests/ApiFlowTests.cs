@@ -30,7 +30,7 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(3, ch.FamilyId);
         Assert.Equal(2131, ch.WeaponItemId);
         Assert.Equal(1, ch.Level);
-        Assert.Equal(1, ch.MapId);
+        Assert.Equal(120, ch.MapId);   // 원작 시작 마을 쇼핑타운
         Assert.Equal(105, _f.Scalar<int>("SELECT hp FROM `character` WHERE char_id = @id", new { id = ch.Id }));
         Assert.Equal(10, _f.Scalar<int>("SELECT count FROM character_item WHERE char_id = @id AND item_id = 2001", new { id = ch.Id }));
         Assert.Equal(3, _f.Scalar<int>("SELECT COUNT(*) FROM character_skill WHERE char_id = @id", new { id = ch.Id }));

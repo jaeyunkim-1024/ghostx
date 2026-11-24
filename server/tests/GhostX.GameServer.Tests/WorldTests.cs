@@ -37,14 +37,14 @@ public class WorldTests
         await using var b = ja.Client;
 
         // A 는 먼저 준비 → B 의 EnterMap 목록에 있어야 함
-        Assert.Equal(1, ja.Enter.MapId);
+        Assert.Equal(GameServerFixture.TownId, ja.Enter.MapId);
         Assert.Equal(GhostX.Shared.Net.EntityKind.Player, ja.Enter.Self.Kind);
         Assert.Equal(1, ja.Enter.Self.FamilyId);
         Assert.Equal(2111, ja.Enter.Self.WeaponItemId);
         var aInfo = ja.Enter.Entities.Single(e => e.EntityId == aId);
 
         // B 가 준비하면 A 에게 B 가 Spawn
-        await b.SendAsync(new C2S_MapReady { MapId = 1 });
+        await b.SendAsync(new C2S_MapReady { MapId = GameServerFixture.TownId });
         var spawn = await a.ReceiveUntilAsync<S2C_EntitySpawn>(s => s.Entity.EntityId == ja.CharId);
         Assert.StartsWith("게임", spawn.Entity.Name);
 

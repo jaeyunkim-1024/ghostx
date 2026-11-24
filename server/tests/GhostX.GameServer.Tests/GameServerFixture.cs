@@ -78,7 +78,13 @@ public sealed class GameServerFixture : IAsyncLifetime
     static int s_seq;
 
     /// <summary>계정 + 캐릭터(세검 T1 장착, 물약 10) 하나 만들기</summary>
-    public async Task<(long AccountId, long CharId)> SeedAsync(int status = 0, float posX = 0, float posZ = 0)
+    /// <summary>마을 = 원작 120 쇼핑타운 (data/maps.csv). 기본 시작 위치 = 던전 포털 중심 (던전 입장 테스트가 바로 되게)</summary>
+    public const int TownId = 120;
+    public const float PortalX = -66.25f, PortalZ = -33.0f;
+    /// <summary>마을 입장 위치 — 포털에서 약 25m (포털 밖)</summary>
+    public const float SpawnX = -53.5f, SpawnZ = -11.0f;
+
+    public async Task<(long AccountId, long CharId)> SeedAsync(int status = 0, float posX = PortalX, float posZ = PortalZ)
     {
         var n = Interlocked.Increment(ref s_seq);
         await using var c = new MySqlConnection(TestDb);
@@ -86,7 +92,7 @@ public sealed class GameServerFixture : IAsyncLifetime
             "INSERT INTO account (email, name, password_hash, status) VALUES (@e, '테스트', 'x', @status); SELECT LAST_INSERT_ID();",
             new { e = $"gs{n}_{Guid.NewGuid():N}@test.local", status });
         var ch = await c.ExecuteScalarAsync<long>(
-            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 100, 50, 1, @posX, @posZ); SELECT LAST_INSERT_ID();",
+            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 100, 50, 120, @posX, @posZ); SELECT LAST_INSERT_ID();",
             new { acc, name = $"게임{n}", posX, posZ });
         await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 2111, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
         await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id) VALUES (@ch, 3001)", new { ch });
@@ -101,12 +107,13 @@ public sealed class GameServerFixture : IAsyncLifetime
 
     public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(Port);
 
-    public sealed record Joined(TestClient Client, long CharId, string Name, S2C_EnterMap Enter);
+    public sealed record Joined(TestClient Client, long CharId, string Name, S2C_EnterMap Enter, S2C_AuthResult Auth);
 
     /// <summary>새 계정·캐릭터로 Hello → Auth → EnterMap (→ MapReady)</summary>
-    public async Task<Joined> JoinAsync(bool ready = true, float posX = 0, float posZ = 0)
+    public async Task<Joined> JoinAsync(bool ready = true, float posX = PortalX, float posZ = PortalZ, Func<long, Task>? beforeJoin = null)
     {
         var (acc, ch) = await SeedAsync(posX: posX, posZ: posZ);
+        if (beforeJoin != null) await beforeJoin(ch);
         var c = await ConnectAsync();
         await c.SendAsync(new C2S_Hello { ProtocolVersion = GhostX.Shared.GxVersion.Protocol, DataVersion = DataVersion });
         await c.ReceiveAsync<S2C_HelloAck>();
@@ -114,7 +121,7 @@ public sealed class GameServerFixture : IAsyncLifetime
         var auth = await c.ReceiveAsync<S2C_AuthResult>();
         var enter = await c.ReceiveUntilAsync<S2C_EnterMap>();
         if (ready) await c.SendAsync(new C2S_MapReady { MapId = enter.MapId });
-        return new Joined(c, ch, auth.Character.Name, enter);
+        return new Joined(c, ch, auth.Character.Name, enter, auth);
     }
 
     public int DungeonInstances => Host.Services.GetRequiredService<GhostX.GameServer.World.GameWorld>().DungeonInstanceCount;

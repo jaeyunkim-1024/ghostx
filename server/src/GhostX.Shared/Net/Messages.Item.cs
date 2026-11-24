@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using MemoryPack;
+
+namespace GhostX.Shared.Net
+{
+    // 0x03xx 아이템 (설계 06 §3-4, §3-5 (C) 드롭 흐름). 인벤 변경은 DB 성공 뒤에만 클라에 통보한다.
+
+    /// <summary>바닥에 떨어진 아이템. 소유자(막타 파티) 10초 독점 → 이후 아무나, 60초 뒤 사라짐</summary>
+    [MemoryPackable]
+    public partial class DropInfo
+    {
+        public long DropId { get; set; }
+        public int ItemId { get; set; }
+        public int Count { get; set; }
+        public float X { get; set; }
+        public float Z { get; set; }
+        /// <summary>독점 중인 캐릭터 id (빈 목록 = 아무나)</summary>
+        public List<long> OwnerIds { get; set; } = new List<long>();
+        /// <summary>독점이 풀리기까지 남은 ms (0 = 이미 풀림)</summary>
+        public int OwnMsLeft { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class S2C_DropSpawn
+    {
+        public List<DropInfo> Drops { get; set; } = new List<DropInfo>();
+    }
+
+    [MemoryPackable]
+    public partial class S2C_DropDespawn
+    {
+        public long DropId { get; set; }
+        /// <summary>주운 사람 (0 = 시간이 지나 사라짐)</summary>
+        public long PickerId { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class C2S_Pickup
+    {
+        public long DropId { get; set; }
+    }
+
+    public enum InventoryReason : byte { Pickup = 1, Use = 2, Discard = 3, Equip = 4, Admin = 5 }
+
+    /// <summary>바뀐 칸 (Count 가 0 이면 그 칸이 비었다는 뜻 — ItemUid 로 지움)</summary>
+    [MemoryPackable]
+    public partial class S2C_InventoryDelta
+    {
+        public InventoryReason Reason { get; set; }
+        public List<ItemSlotInfo> Changed { get; set; } = new List<ItemSlotInfo>();
+        public List<long> Removed { get; set; } = new List<long>();
+    }
+
+    /// <summary>가방의 장비를 그 종류의 장비 칸에 (이미 있으면 서로 바꿈)</summary>
+    [MemoryPackable]
+    public partial class C2S_Equip
+    {
+        public long ItemUid { get; set; }
+    }
+
+    /// <summary>장비 칸(0 무기 1 방어구 2 장신구) → 가방 빈 칸</summary>
+    [MemoryPackable]
+    public partial class C2S_Unequip
+    {
+        public byte EquipSlot { get; set; }
+    }
+
+    /// <summary>소비 아이템 사용 (물약)</summary>
+    [MemoryPackable]
+    public partial class C2S_UseItem
+    {
+        public long ItemUid { get; set; }
+    }
+
+    /// <summary>버리기 (가방 아이템만, Count 개 — 0 이면 전부)</summary>
+    [MemoryPackable]
+    public partial class C2S_DiscardItem
+    {
+        public long ItemUid { get; set; }
+        public int Count { get; set; }
+    }
+
+    [MemoryPackable]
+    public partial class S2C_GoldDelta
+    {
+        public long Delta { get; set; }
+        public long Gold { get; set; }
+    }
+
+    public enum ItemResultCode : byte
+    {
+        Ok = 0, NotFound = 1, TooFar = 2, NotOwner = 3, BagFull = 4, Busy = 5, NotEquipment = 6,
+        NotUsable = 7, Cooldown = 8, Dead = 9, DbError = 10, BadRequest = 11,
+    }
+
+    /// <summary>아이템 요청 실패·안내</summary>
+    [MemoryPackable]
+    public partial class S2C_ItemResult
+    {
+        public ItemResultCode Code { get; set; }
+        public string Message { get; set; } = "";
+    }
+
+    /// <summary>룸에 외형 갱신 (무기를 바꾸면 계열·모션이 바뀜)</summary>
+    [MemoryPackable]
+    public partial class S2C_EquipChanged
+    {
+        public long EntityId { get; set; }
+        public int WeaponItemId { get; set; }
+        public int FamilyId { get; set; }
+    }
+
+    public enum QuickslotKind : byte { Empty = 0, Skill = 1, Item = 2 }
+
+    [MemoryPackable]
+    public partial class QuickslotInfo
+    {
+        public byte Slot { get; set; }
+        public QuickslotKind Kind { get; set; }
+        /// <summary>skill_id 또는 item_id</summary>
+        public long RefId { get; set; }
+    }
+
+    /// <summary>퀵슬롯 저장 (클라 표시용, 서버는 DB 에 저장만). Kind=Empty 면 비움</summary>
+    [MemoryPackable]
+    public partial class C2S_SetQuickslot
+    {
+        public byte Slot { get; set; }
+        public QuickslotKind Kind { get; set; }
+        public long RefId { get; set; }
+    }
+}

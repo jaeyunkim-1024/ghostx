@@ -32,6 +32,9 @@ public static class GameServerApp
         builder.Services.AddSingleton(new GxDb(cs));
         builder.Services.AddSingleton(tokens);
         builder.Services.AddSingleton(data);
+        // 원작 맵 이동 판정 (L2, data/maps/map_<id>_walk.json)
+        builder.Services.AddSingleton<IReadOnlyDictionary<int, GhostX.Shared.Data.WalkArea>>(
+            GxData.LoadWalkAreas(cfg, builder.Environment.ContentRootPath));
         builder.Services.AddSingleton<TicketGate>();
         builder.Services.AddSingleton<CharacterStore>();
         builder.Services.Configure<GameServerOptions>(cfg.GetSection("GameServer"));

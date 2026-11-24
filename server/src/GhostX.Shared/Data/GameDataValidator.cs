@@ -126,6 +126,8 @@ namespace GhostX.Shared.Data
             {
                 if (m.MaxPlayers < 1) e.Add($"maps.csv 맵 {m.Id}: max_players < 1");
                 if (m.Kind == MapKind.Town && m.Spawns.Count > 0) e.Add($"maps.csv 맵 {m.Id}: 마을에 몬스터 스폰이 있음");
+                if (m.PortalRadius < 0) e.Add($"maps.csv 맵 {m.Id}: portal_radius < 0");
+                if (m.Kind == MapKind.Dungeon && m.PortalRadius > 0) e.Add($"maps.csv 맵 {m.Id}: 던전에는 포털을 두지 않음 (마을 포털에서 입장)");
             }
             foreach (var s in d.Spawns)
             {

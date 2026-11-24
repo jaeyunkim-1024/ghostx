@@ -41,6 +41,20 @@ namespace GhostX.Shared.Net
         public const ushort SkillFail = 0x020A;
         public const ushort SelfStats = 0x020B;
 
+        // 0x03xx 아이템
+        public const ushort DropSpawn = 0x0301;
+        public const ushort DropDespawn = 0x0302;
+        public const ushort Pickup = 0x0303;
+        public const ushort InventoryDelta = 0x0304;
+        public const ushort Equip = 0x0305;
+        public const ushort Unequip = 0x0306;
+        public const ushort UseItem = 0x0307;
+        public const ushort GoldDelta = 0x0308;
+        public const ushort ItemResult = 0x0309;
+        public const ushort DiscardItem = 0x030A;
+        public const ushort SetQuickslot = 0x030B;
+        public const ushort EquipChanged = 0x030C;
+
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
         public const ushort PartyInvited = 0x0402;
@@ -93,6 +107,19 @@ namespace GhostX.Shared.Net
             Add<S2C_SkillWarning>(SkillWarning);
             Add<S2C_SkillFail>(SkillFail);
             Add<S2C_SelfStats>(SelfStats);
+
+            Add<S2C_DropSpawn>(DropSpawn);
+            Add<S2C_DropDespawn>(DropDespawn);
+            Add<C2S_Pickup>(Pickup);
+            Add<S2C_InventoryDelta>(InventoryDelta);
+            Add<C2S_Equip>(Equip);
+            Add<C2S_Unequip>(Unequip);
+            Add<C2S_UseItem>(UseItem);
+            Add<S2C_GoldDelta>(GoldDelta);
+            Add<S2C_ItemResult>(ItemResult);
+            Add<C2S_DiscardItem>(DiscardItem);
+            Add<C2S_SetQuickslot>(SetQuickslot);
+            Add<S2C_EquipChanged>(EquipChanged);
 
             Add<C2S_PartyInvite>(PartyInvite);
             Add<S2C_PartyInvited>(PartyInvited);

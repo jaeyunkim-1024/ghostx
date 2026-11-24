@@ -38,6 +38,9 @@ public sealed class Room
     public void Add(Player p) { _players[p.CharId] = p; p.Room = this; }
     public bool Remove(Player p) => _players.Remove(p.CharId);
 
+    /// <summary>바닥 드롭 (dropId → 드롭)</summary>
+    public Dictionary<long, Drop> Drops { get; } = new();
+
     public void AddMonster(Monster m) => _monsters[m.EntityId] = m;
     public bool RemoveMonster(Monster m) => _monsters.Remove(m.EntityId);
     public Monster? FindMonster(long id) => _monsters.TryGetValue(id, out var m) ? m : null;
