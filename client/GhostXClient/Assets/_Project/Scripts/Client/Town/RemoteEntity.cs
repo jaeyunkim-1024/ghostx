@@ -24,7 +24,7 @@ namespace GhostX.Client.Town
 
         public void Init(EntityInfo info)
         {
-            transform.SetPositionAndRotation(new Vector3(info.X, 0f, info.Z), CharacterView.DirToRotation(info.Dir));
+            transform.SetPositionAndRotation(new Vector3(info.X, GroundHeight.Sample(info.X, info.Z, 0f), info.Z), CharacterView.DirToRotation(info.Dir));
             Push(info.X, info.Z, info.Dir, info.State);
         }
 
@@ -57,6 +57,7 @@ namespace GhostX.Client.Town
                 pos = Vector3.Lerp(from.Pos, to.Pos, t);
                 dir = Mathf.LerpAngle(from.Dir, to.Dir, t);
             }
+            pos.y = GroundHeight.Sample(pos.x, pos.z, transform.position.y);   // 서버는 x·z 만 — 높이는 바닥을 따라감
             transform.SetPositionAndRotation(pos, CharacterView.DirToRotation(dir));
             View.SetState(renderTime >= _snaps[_snaps.Count - 1].Time ? _snaps[_snaps.Count - 1].State : to.State);
 

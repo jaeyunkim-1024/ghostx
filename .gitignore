@@ -68,3 +68,7 @@ Desktop.ini
 # 룩뎁 샘플 모델 (02.Content 에서 메뉴 'GhostX/Lookdev/샘플 모델 반입·배치' 로 복사, 원작 에셋이라 리포 제외)
 client/GhostXClient/Assets/_Project/Art/LookdevSamples/
 client/GhostXClient/Assets/_Project/Art/LookdevSamples.meta
+
+# 원작 맵 조립 결과 (메뉴 'GhostX/Map/마을 조립' 이 02.Content 에서 복사·생성, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/Maps/
+client/GhostXClient/Assets/_Project/Art/Maps.meta

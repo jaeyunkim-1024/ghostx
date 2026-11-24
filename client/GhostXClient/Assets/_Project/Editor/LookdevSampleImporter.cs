@@ -144,7 +144,7 @@ namespace GhostX.EditorTools
 
         // ------------------------------------------------------------------ 복사
 
-        static string FindWorkspaceRoot()
+        internal static string FindWorkspaceRoot()
         {
             var d = new DirectoryInfo(Application.dataPath);
             while (d != null)
@@ -155,10 +155,10 @@ namespace GhostX.EditorTools
             return null;
         }
 
-        static string ToFull(string assetPath) =>
+        internal static string ToFull(string assetPath) =>
             Path.GetFullPath(Path.Combine(Application.dataPath, "..", assetPath));
 
-        static void CopyIfChanged(string src, string dst)
+        internal static void CopyIfChanged(string src, string dst)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             var si = new FileInfo(src);
@@ -168,7 +168,7 @@ namespace GhostX.EditorTools
         }
 
         /// <summary>업스케일 png 이름 → 경로. 한국판 우선, 없으면 중국판.</summary>
-        static Dictionary<string, string> BuildUpscaleIndex(string root)
+        internal static Dictionary<string, string> BuildUpscaleIndex(string root)
         {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var edition in new[] { "한국판", "중국판" })
@@ -185,7 +185,7 @@ namespace GhostX.EditorTools
         }
 
         /// <summary>glb JSON 청크의 images[].name (없으면 uri).</summary>
-        static List<string> ReadGlbImageNames(string path)
+        internal static List<string> ReadGlbImageNames(string path)
         {
             var result = new List<string>();
             using (var fs = File.OpenRead(path))
@@ -230,7 +230,7 @@ namespace GhostX.EditorTools
             finally { AssetDatabase.StopAssetEditing(); }
         }
 
-        static void Configure(string assetPath, int maxSize)
+        internal static void Configure(string assetPath, int maxSize)
         {
             var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
             if (ti == null) return;
@@ -241,7 +241,7 @@ namespace GhostX.EditorTools
             if (dirty) ti.SaveAndReimport();
         }
 
-        static int ReadPngWidth(string path)
+        internal static int ReadPngWidth(string path)
         {
             try
             {
@@ -431,7 +431,7 @@ namespace GhostX.EditorTools
         static readonly string[] BaseColorProps = { "baseColorFactor", "_BaseColor", "_Color" };
 
         /// <summary>glTFast 머티리얼 → GX_Toon 머티리얼 (glb 이름 + 원래 머티리얼 이름으로 저장, 다시 실행 시 재사용).</summary>
-        static Material ToToon(Shader shader, Material src, string glbKey, out Texture baseTex)
+        internal static Material ToToon(Shader shader, Material src, string glbKey, out Texture baseTex, string matDir = null)
         {
             baseTex = null;
             if (src == null) return null;
@@ -442,7 +442,7 @@ namespace GhostX.EditorTools
                 if (src.HasProperty(p)) { color = src.GetColor(p); break; }
 
             var safe = Regex.Replace(src.name, @"[^\w\-]+", "_");
-            var path = $"{MatDir}/{glbKey}__{safe}.mat";
+            var path = $"{matDir ?? MatDir}/{glbKey}__{safe}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null)
             {

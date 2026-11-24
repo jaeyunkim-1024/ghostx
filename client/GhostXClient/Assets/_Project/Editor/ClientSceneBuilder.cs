@@ -13,8 +13,9 @@ using UnityEngine.UIElements;
 namespace GhostX.EditorTools
 {
     /// <summary>
-    /// GhostX/Client/씬 만들기 — Boot(로그인·캐릭터 선택) + Town(임시 평지 마을) 씬을 코드로 만들고 Build Settings 에 등록.
-    /// 원작 맵 조립(L2) 전이라 마을은 바닥 판 + 원점 표시. 렌더는 룩뎁 확정 프로파일(StreamingAssets render_profile.json).
+    /// GhostX/Client/씬 만들기 — Boot(로그인·캐릭터 선택) + Town(마을) 씬을 코드로 만들고 Build Settings 에 등록.
+    /// 마을: GhostX/Map/마을 조립 으로 만든 원작 쇼핑타운(map_120) 프리팹이 있으면 그것, 없으면 바닥 판 + 원점 표시.
+    /// 렌더는 룩뎁 확정 프로파일(StreamingAssets render_profile.json).
     /// 캐릭터 모델은 룩뎁 샘플(Art/LookdevSamples, 리포 밖)이 있으면 연결, 없으면 실행 중 캡슐.
     /// </summary>
     public static class ClientSceneBuilder
@@ -136,7 +137,25 @@ namespace GhostX.EditorTools
             applier.rampOriginal = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampOriginalPath);
             applier.rampDark = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampDarkPath);
 
-            // 임시 평지 (200m × 200m) + 원점 표시
+            // 원작 마을 (메뉴 GhostX/Map/마을 조립 결과) 이 있으면 그것, 없으면 임시 평지
+            var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(MapAssembler.TownMapId));
+            if (mapPrefab != null)
+            {
+                var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(mapPrefab);
+                mapGo.name = $"Map {MapAssembler.TownMapId} (원작 쇼핑타운)";
+            }
+            else BuildFlatGround(shader);
+
+            // HUD + 마을 진행
+            BuildHudAndController(panel, shader, cam, follow);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, TownPath);
+        }
+
+        static void BuildFlatGround(Shader shader)
+        {
+            // 임시 평지 (200m × 200m) + 원점 표시 — 원작 맵 조립 전
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground (임시 평지 — L2 맵 조립 전)";
             ground.transform.localScale = new Vector3(20f, 1f, 20f);
@@ -157,8 +176,10 @@ namespace GhostX.EditorTools
                 pillar.transform.localScale = new Vector3(1.5f, 3f, 1.5f);
                 pillar.GetComponent<Renderer>().sharedMaterial = Mat(shader, "GX_Pillar", new Color(0.60f, 0.50f, 0.40f), outline: true);
             }
+        }
 
-            // HUD + 마을 진행
+        static void BuildHudAndController(PanelSettings panel, Shader shader, Camera cam, FollowCamera follow)
+        {
             var hudGo = new GameObject("Town HUD (채팅·이름표)");
             var doc = hudGo.AddComponent<UIDocument>();
             doc.panelSettings = panel;
@@ -172,9 +193,6 @@ namespace GhostX.EditorTools
             ctrl.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
             ctrl.FollowCam = follow;
             ctrl.Hud = hud;
-
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene, TownPath);
         }
 
         static Material Mat(Shader shader, string name, Color color, bool outline)

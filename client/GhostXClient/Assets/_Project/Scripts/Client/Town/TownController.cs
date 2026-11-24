@@ -9,7 +9,7 @@ namespace GhostX.Client.Town
     /// <summary>
     /// 마을 씬 (설계 §3-5 (A)(B)): NetPump 가 받아 둔 S2C_EnterMap 으로 나와 주변 개체를 만들고 C2S_MapReady.
     /// 이후 Spawn/Despawn/MoveBatch/MoveCorrect/Chat/Notice 를 처리.
-    /// 원작 맵 조립(L2)은 아직 — 씬은 임시 평지.
+    /// 맵: 메뉴 GhostX/Map/마을 조립 으로 만든 원작 마을 프리팹이 있으면 그것(걷는 영역·바닥 높이 포함), 없으면 임시 평지.
     /// </summary>
     public sealed class TownController : MonoBehaviour
     {
@@ -40,8 +40,19 @@ namespace GhostX.Client.Town
             // 나
             var self = enter.Self;
             var view = CharacterView.Create($"Me {self.Name}", self, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
-            view.transform.SetPositionAndRotation(new Vector3(self.X, 0f, self.Z), CharacterView.DirToRotation(self.Dir));
+            var start = new Vector3(self.X, 0f, self.Z);
+            var area = MapWalkArea.Current;
+            bool moved = false;
+            if (area != null && !area.IsWalkable(start.x, start.z))
+            {
+                // 서버의 입장 위치가 원작 맵의 걷는 영역 밖 (maps.csv 스폰 좌표가 아직 원작 위치가 아닐 때) → 가장 가까운 걷는 곳으로
+                start = area.NearestWalkable(start);
+                moved = true;
+            }
+            start.y = GroundHeight.Sample(start.x, start.z, 0f);
+            view.transform.SetPositionAndRotation(start, CharacterView.DirToRotation(self.Dir));
             _me = view.gameObject.AddComponent<LocalPlayer>();
+            if (moved) _me.QueueSync(0.6f);
             _me.View = view;
             _me.CameraTransform = FollowCam != null ? FollowCam.transform : null;
             _me.MoveSpeed = ClientData.MoveSpeed(self.FamilyId);

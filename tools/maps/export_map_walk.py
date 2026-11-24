@@ -1,0 +1,137 @@
+"""원작 맵 판정(rangelist·keepoutlist)을 서버용 JSON 으로 내보낸다 (L2, 설계 06 "맵 충돌: 원본 XML 그대로, 안 A").
+
+사용 (리포 루트에서):
+    python -I tools/maps/export_map_walk.py 120            # 맵 하나
+    python -I tools/maps/export_map_walk.py 120 121 128    # 여러 개
+    python -I tools/maps/export_map_walk.py --all          # raw/Map 의 모든 map_*.xml
+
+입력: <작업폴더>/02.Content/00.Blender/00.원본모델/raw/Map/map_<id>.xml (리포 밖, 원작 자료)
+출력: data/maps/map_<id>_walk.json  (형식은 data/maps/README.md)
+
+좌표는 **게임 좌표** (= Unity 월드 = 서버 x·z) 로 바꿔 쓴다: 원작 (x, y, z) → (−x, y, −z).
+  원작 D3D 왼손 좌표 → glb 변환이 Z 를 뒤집고 glTFast 가 X 를 뒤집어 결과적으로 Y축 180° 회전.
+  클라 메뉴 GhostX/Map/마을 조립 (Assets/_Project/Editor/MapAssembler.cs) 과 같은 규칙.
+"""
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
+OUT_DIR = os.path.join(REPO, "data", "maps")
+
+
+def find_raw_map_dir():
+    d = REPO
+    while True:
+        cand = os.path.join(d, "02.Content", "00.Blender", "00.원본모델", "raw", "Map")
+        if os.path.isdir(cand):
+            return cand
+        parent = os.path.dirname(d)
+        if parent == d:
+            raise SystemExit("02.Content/00.Blender/00.원본모델/raw/Map 을 찾지 못함 (리포 위 폴더에서 찾음)")
+        d = parent
+
+
+def section(text, tag):
+    m = re.search(rf"<{tag}>(.*?)</{tag}>", text, re.S)
+    return m.group(1) if m else ""
+
+
+def decode_exit(code):
+    """출구 코드 해석 (추정이지만 route 표와 맞음: 쇼핑타운 120 의 2121/2128/2129 = 120→121·128·129, 4000 = 120→0 시티맵,
+    화이트오로라 기지 121 의 2122/2123/2124/2127 = 루나의 방·의료실·연구소·전투교장, 보석상점·의류점의 1120 = 쇼핑타운으로).
+    0 = 걷는 곳. 4000+맵 = 시티맵(지역 선택 화면), 2000+맵 = 문으로 그 맵, 1000+맵 = 걸어 나가 그 맵, 그 밖 = 그 맵 번호.
+    2001 (→ 1번 맵 = 로비) 은 뜻을 모름."""
+    if code == 0:
+        return None
+    if code >= 4000:
+        return {"code": code, "kind": "city", "toMap": code - 4000}
+    if code >= 2000:
+        return {"code": code, "kind": "door", "toMap": code - 2000}
+    if code >= 1000:
+        return {"code": code, "kind": "walk", "toMap": code - 1000}
+    return {"code": code, "kind": "edge", "toMap": code}
+
+
+def r2(v):
+    return round(v, 3) + 0.0   # -0.0 → 0.0
+
+
+def export(map_id, raw_dir):
+    path = os.path.join(raw_dir, f"map_{map_id}.xml")
+    if not os.path.isfile(path):
+        print(f"  map_{map_id}.xml 없음 — 건너뜀")
+        return None
+    text = open(path, "rb").read().decode("cp949", errors="replace")
+
+    rects, exits = [], []
+    for m in re.finditer(r"<object>\s*(-?\d+)\s*:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*</object>",
+                         section(text, "rangelist")):
+        code = int(m.group(1))
+        x0, x1, z0, z1, slope = (float(m.group(i)) for i in range(2, 7))
+        g = {"x0": r2(-max(x0, x1)), "x1": r2(-min(x0, x1)), "z0": r2(-max(z0, z1)), "z1": r2(-min(z0, z1)),
+             "slope": slope, "code": code}
+        rects.append(g)
+        e = decode_exit(code)
+        if e:
+            e.update({k: g[k] for k in ("x0", "x1", "z0", "z1")})
+            e["center"] = [r2((g["x0"] + g["x1"]) / 2), r2((g["z0"] + g["z1"]) / 2)]
+            exits.append(e)
+
+    keepouts = []
+    for m in re.finditer(r"<info>\s*([^:<]+):([^<]+)</info>", section(text, "keepoutlist")):
+        a = [float(v) for v in m.group(1).split()]
+        b = [float(v) for v in m.group(2).split()]
+        ga = [-a[0], a[1], -a[2]]
+        gb = [-b[0], b[1], -b[2]]
+        keepouts.append({"min": [r2(min(ga[i], gb[i])) for i in range(3)], "max": [r2(max(ga[i], gb[i])) for i in range(3)]})
+
+    cam = [m.group(1).strip() for m in re.finditer(r"<info>(.*?)</info>", section(text, "caminfo"))]
+    bg = re.search(r"<color>\s*(-?\d+)", section(text, "bgcolor"))
+    bg_hex = None
+    if bg:
+        v = int(bg.group(1)) & 0xFFFFFFFF
+        bg_hex = "#%06X" % (v & 0xFFFFFF)
+
+    walk = [r for r in rects]
+    xs = [r["x0"] for r in walk] + [r["x1"] for r in walk]
+    zs = [r["z0"] for r in walk] + [r["z1"] for r in walk]
+    out = {
+        "mapId": map_id,
+        "source": f"raw/Map/map_{map_id}.xml",
+        "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+        "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+        "bounds": {"x0": min(xs), "x1": max(xs), "z0": min(zs), "z1": max(zs)} if walk else None,
+        "rects": rects,
+        "exits": exits,
+        "keepouts": keepouts,
+        "camInfoRaw": cam,
+        "bgColor": bg_hex,
+    }
+    os.makedirs(OUT_DIR, exist_ok=True)
+    dst = os.path.join(OUT_DIR, f"map_{map_id}_walk.json")
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print(f"  map_{map_id}: 사각형 {len(rects)} (출구 {len(exits)}) · keepout {len(keepouts)} → {os.path.relpath(dst, REPO)}")
+    return out
+
+
+def main(argv):
+    raw = find_raw_map_dir()
+    if not argv or argv == ["--help"]:
+        print(__doc__)
+        return 1
+    if argv == ["--all"]:
+        ids = sorted(int(m.group(1)) for f in os.listdir(raw) for m in [re.match(r"map_(\d+)\.xml$", f)] if m)
+    else:
+        ids = [int(a) for a in argv]
+    for i in ids:
+        export(i, raw)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
