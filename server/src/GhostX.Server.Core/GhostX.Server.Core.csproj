@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\GhostX.Shared\GhostX.Shared.csproj" />
@@ -9,5 +9,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <PackageReference Include="dbup-mysql" Version="6.1.0" />
+    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- 마이그레이션 SQL 은 deploy/db/migrations 한 곳에만 두고 어셈블리에 넣는다 (설계 06 §2-4: C# DbUp 한 곳에서 관리).
+       리소스 이름 = GhostX.Migrations.<파일명> → DbUp 기록(schemaversions)에도 이 이름으로 남음 -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\deploy\db\migrations\*.sql" LogicalName="GhostX.Migrations.%(Filename)%(Extension)" />
+  </ItemGroup>
 
 </Project>
