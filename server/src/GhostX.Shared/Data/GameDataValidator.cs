@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace GhostX.Shared.Data
+{
+    /// <summary>
+    /// 정적 데이터 의미 검사. 문제 목록을 돌려준다 (빈 목록 = 통과).
+    /// DataTool validate·서버 시작·테스트가 같은 검사를 쓴다.
+    /// </summary>
+    public static class GameDataValidator
+    {
+        public static List<string> Validate(GameData d)
+        {
+            var e = new List<string>(d.LoadIssues);
+
+            // 직업
+            if (d.Classes.Count == 0) e.Add("classes.csv: 직업이 하나도 없음");
+            foreach (var c in d.Classes.Values)
+            {
+                string w = $"classes.csv 직업 {c.Id}";
+                if (c.MaxLevel < 1) e.Add($"{w}: max_level < 1");
+                if (c.HpBase <= 0 || c.MpBase < 0 || c.AtkBase <= 0 || c.DefBase < 0) e.Add($"{w}: 기본 스탯 값 이상 (hp/atk > 0, mp/def ≥ 0)");
+                if (c.HpPerLv < 0 || c.MpPerLv < 0 || c.AtkPerLv < 0 || c.DefPerLv < 0) e.Add($"{w}: 레벨당 증가량이 음수");
+                if (c.CritRate < 0 || c.CritRate > 1) e.Add($"{w}: crit_rate 는 0~1");
+                if (c.CritMul < 1) e.Add($"{w}: crit_mul < 1");
+                if (c.MoveSpeed <= 0) e.Add($"{w}: move_speed ≤ 0");
+                if (c.RegenRate < 0 || c.RegenRate > 1) e.Add($"{w}: regen_rate 는 0~1");
+                foreach (var s in c.StartItems)
+                {
+                    if (!d.Items.TryGetValue(s.ItemId, out var it)) e.Add($"{w}: start_items 의 아이템 {s.ItemId} 없음");
+                    else if (s.Count < 1 || s.Count > it.Stack) e.Add($"{w}: start_items 아이템 {s.ItemId} 개수 {s.Count} (1~{it.Stack})");
+                }
+
+                // 경험치표: 1 ~ max_level-1 이 빠짐없이
+                for (int lv = 1; lv < c.MaxLevel; lv++)
+                    if (d.ExpToNext(lv) <= 0) e.Add($"exp.csv: 레벨 {lv} → {lv + 1} 필요량 없음 (직업 {c.Id} 만렙 {c.MaxLevel})");
+            }
+
+            // 경험치
+            var seenLv = new HashSet<int>();
+            long prev = 0;
+            foreach (var r in d.ExpRows)
+            {
+                if (!seenLv.Add(r.Level)) e.Add($"exp.csv: 레벨 {r.Level} 중복");
+                if (r.Need <= 0) e.Add($"exp.csv: 레벨 {r.Level} need ≤ 0");
+                if (r.Need < prev) e.Add($"exp.csv: 레벨 {r.Level} need {r.Need} 가 앞 레벨({prev})보다 작음");
+                prev = r.Need;
+            }
+
+            // 스킬
+            foreach (var s in d.Skills.Values)
+            {
+                string w = $"skills.csv 스킬 {s.Id}";
+                if (s.Coef < 0 || s.Flat < 0 || s.Mp < 0 || s.Cooldown < 0 || s.Cast < 0) e.Add($"{w}: 음수 값");
+                if (s.Shape == SkillShape.Single && s.Range <= 0) e.Add($"{w}: single 인데 range ≤ 0");
+                if (s.Shape == SkillShape.Circle && s.Radius <= 0) e.Add($"{w}: circle 인데 radius ≤ 0");
+            }
+
+            // 아이템
+            foreach (var i in d.Items.Values)
+            {
+                string w = $"items.csv 아이템 {i.Id}";
+                if (i.Stack < 1) e.Add($"{w}: stack < 1");
+                if (i.IsEquipment && i.Stack != 1) e.Add($"{w}: 장비는 stack 1");
+                if (i.Type == ItemType.Consumable && i.Hp <= 0 && i.Mp <= 0) e.Add($"{w}: 소비 아이템인데 효과(hp/mp) 없음");
+                if (i.Crit < 0 || i.Crit > 1) e.Add($"{w}: crit 는 0~1");
+            }
+
+            // 몬스터 + 드롭
+            foreach (var m in d.Monsters.Values)
+            {
+                string w = $"monsters.csv 몬스터 {m.Id}";
+                if (m.Level < 1) e.Add($"{w}: level < 1");
+                if (m.Hp <= 0 || m.Atk < 0 || m.Def < 0) e.Add($"{w}: hp > 0, atk/def ≥ 0");
+                if (m.AttackInterval <= 0 || m.AttackRange <= 0 || m.MoveSpeed <= 0) e.Add($"{w}: attack_interval/attack_range/move_speed > 0");
+                if (m.AggroRange < m.AttackRange) e.Add($"{w}: aggro_range({m.AggroRange}) < attack_range({m.AttackRange})");
+                if (m.Exp < 0) e.Add($"{w}: exp < 0");
+                if (m.GoldMin < 0 || m.GoldMax < m.GoldMin) e.Add($"{w}: gold_min ≤ gold_max, 0 이상");
+                if (m.Respawn < 0) e.Add($"{w}: respawn < 0");
+                if (m.SkillId != 0)
+                {
+                    if (!d.Skills.TryGetValue(m.SkillId, out var sk)) e.Add($"{w}: skill {m.SkillId} 없음");
+                    else if (sk.User != SkillUser.Monster) e.Add($"{w}: skill {m.SkillId} 는 몬스터용(user=monster)이 아님");
+                }
+                foreach (var g in m.Drops)
+                {
+                    string gw = $"drops.csv 몬스터 {m.Id} 그룹 {g.Group}";
+                    if (g.Chance <= 0 || g.Chance > 1) e.Add($"{gw}: chance 는 0 초과 1 이하");
+                    if (g.TotalWeight <= 0) e.Add($"{gw}: weight 합이 0");
+                    var dupItems = g.Entries.GroupBy(x => x.ItemId).Where(x => x.Count() > 1).Select(x => x.Key).ToList();
+                    foreach (var di in dupItems) e.Add($"{gw}: 아이템 {di} 이 같은 그룹에 두 번");
+                    foreach (var en in g.Entries)
+                    {
+                        string ew = $"drops.csv:{en.Line}";
+                        if (!d.Items.TryGetValue(en.ItemId, out var it)) e.Add($"{ew}: 아이템 {en.ItemId} 없음");
+                        else if (en.Count < 1 || en.Count > it.Stack) e.Add($"{ew}: count {en.Count} (1~{it.Stack})");
+                        if (en.Weight <= 0) e.Add($"{ew}: weight ≤ 0");
+                    }
+                }
+            }
+
+            // 맵 + 스폰
+            if (!d.Maps.Values.Any(m => m.Kind == MapKind.Town)) e.Add("maps.csv: 마을(town) 맵이 없음");
+            foreach (var m in d.Maps.Values)
+            {
+                if (m.MaxPlayers < 1) e.Add($"maps.csv 맵 {m.Id}: max_players < 1");
+                if (m.Kind == MapKind.Town && m.Spawns.Count > 0) e.Add($"maps.csv 맵 {m.Id}: 마을에 몬스터 스폰이 있음");
+            }
+            foreach (var s in d.Spawns)
+            {
+                string w = $"spawns.csv 스폰 {s.Id}";
+                if (!d.Monsters.ContainsKey(s.MonsterId)) e.Add($"{w}: 몬스터 {s.MonsterId} 없음");
+                if (s.Count < 1) e.Add($"{w}: count < 1");
+                if (s.Radius < 0) e.Add($"{w}: radius < 0");
+            }
+
+            return e;
+        }
+    }
+}

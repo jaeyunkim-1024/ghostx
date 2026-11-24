@@ -1,0 +1,9 @@
+# 스킬 (설계 06 §6-2). 데미지 raw = ATK × coef + flat
+# shape: single = 단일(range 안 대상 1), circle = 원형(radius, 시전자 기준 / 몬스터 스킬은 대상 위치 기준)
+# cast = 시전 전 대기(초). 보스 내려찍기는 1.5초 전 바닥 표시
+# user: player / monster
+id,name,user,coef,flat,mp,cooldown,cast,shape,range,radius
+3001,기본 공격,player,1.0,0,0,0.8,0,single,2.0,0
+3002,강타,player,1.8,5,8,4,0,single,2.5,0
+3003,회전베기,player,1.2,0,15,8,0,circle,0,3.0
+3901,보스 내려찍기,monster,2.0,0,0,10,1.5,circle,0,5.0

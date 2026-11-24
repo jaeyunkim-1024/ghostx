@@ -16,6 +16,7 @@
   <!-- 빌드 후 Unity 프로젝트로 DLL 복사 (Unity 프로젝트가 생기면 자동 동작) -->
   <PropertyGroup>
     <UnityPluginDir>$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets\Plugins\GhostX\</UnityPluginDir>
+    <UnityStreamingDataDir>$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets\StreamingAssets\data\</UnityStreamingDataDir>
   </PropertyGroup>
   <Target Name="CopyToUnity" AfterTargets="Build" Condition="Exists('$(MSBuildThisFileDirectory)..\..\..\client\GhostXClient\Assets')">
     <ItemGroup>
@@ -30,6 +31,12 @@
     <MakeDir Directories="$(UnityPluginDir)" />
     <Copy SourceFiles="@(_GxPluginFiles)" DestinationFolder="$(UnityPluginDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="GhostX.Shared → Unity Plugins 복사: $(UnityPluginDir)" />
+    <!-- 정적 데이터 data/*.csv → StreamingAssets/data (클라가 같은 로더로 읽음, 설계 06 §5-2). 복사본은 gitignore -->
+    <ItemGroup>
+      <_GxDataFiles Include="$(MSBuildThisFileDirectory)..\..\..\data\*.csv" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_GxDataFiles)" DestinationFolder="$(UnityStreamingDataDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="data/*.csv → $(UnityStreamingDataDir)" />
   </Target>
 
 </Project>

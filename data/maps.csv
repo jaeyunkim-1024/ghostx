@@ -1,0 +1,6 @@
+# 맵 (MVP: 마을 1 + 던전 1). kind: town / dungeon
+# spawn_x/z = 입장·부활 위치(던전은 입구). 좌표는 임시 — L2 맵 조립(W7 전) 때 실제 맵 기준으로 교체
+# max_players: 마을 = 동시 접속, 던전 = 파티 인원 상한
+id,name,kind,max_players,spawn_x,spawn_z,dir
+1,마을,town,50,0,0,0
+101,던전 1,dungeon,4,0,0,0

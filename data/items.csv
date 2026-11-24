@@ -1,0 +1,12 @@
+# 아이템 (설계 06 §6-5). type: consumable / weapon / armor / accessory / material
+# 효과 열은 해당 없으면 0. crit 은 비율(0.03 = 3%). cooldown 은 소비 아이템 재사용 대기(초)
+# 마력 물약 쿨타임은 설계에 없어 체력 물약과 같은 1초로 둠 (임시)
+id,name,type,stack,hp,mp,atk,def,crit,cooldown
+2001,체력 물약(소),consumable,99,50,0,0,0,0,1
+2002,마력 물약(소),consumable,99,0,30,0,0,0,1
+2101,무기 T1,weapon,1,0,0,5,0,0,0
+2102,무기 T2,weapon,1,0,0,12,0,0,0
+2201,방어구 T1,armor,1,20,0,0,3,0,0
+2202,방어구 T2,armor,1,50,0,0,7,0,0
+2301,장신구 T2,accessory,1,0,0,0,0,0.03,0
+2901,재료 A,material,99,0,0,0,0,0,0
