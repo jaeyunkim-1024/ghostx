@@ -125,6 +125,55 @@ namespace GhostX.Client.Town
 
         public bool IsTyping => _typing;
 
+        /// <summary>다른 창(가방 등)을 붙일 UI 뿌리</summary>
+        public VisualElement UiRoot { get { EnsureBuilt(); return _root; } }
+
+        // ---- 바닥 드롭 이름표 (개체 이름표와 같은 방식, CharacterView 가 아닌 Transform 기준) ----
+        sealed class WorldLabel
+        {
+            public Label L;
+            public float Height;
+        }
+        readonly Dictionary<Transform, WorldLabel> _worldLabels = new Dictionary<Transform, WorldLabel>();
+
+        public void AddWorldLabel(Transform t, string text, Color color, float height)
+        {
+            EnsureBuilt();
+            if (t == null || _worldLabels.ContainsKey(t)) return;
+            var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = false };
+            l.style.position = Position.Absolute;
+            l.style.width = 180;
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.fontSize = 12;
+            l.style.color = color;
+            l.style.unityTextOutlineColor = Color.black;
+            l.style.unityTextOutlineWidth = 1f;
+            _tagLayer.Add(l);
+            _worldLabels[t] = new WorldLabel { L = l, Height = height };
+        }
+
+        public void SetWorldLabel(Transform t, string text, Color color)
+        {
+            if (t == null || !_worldLabels.TryGetValue(t, out var w)) return;
+            w.L.text = text;
+            w.L.style.color = color;
+        }
+
+        public void RemoveWorldLabel(Transform t)
+        {
+            if (t == null || !_worldLabels.TryGetValue(t, out var w)) return;
+            w.L.RemoveFromHierarchy();
+            _worldLabels.Remove(t);
+        }
+
+        /// <summary>던전 입장 버튼: 마을에서는 포털 가까이일 때만 켬 (던전 안의 '나가기' 는 항상)</summary>
+        public void SetDungeonEnabled(bool enabled, string hint)
+        {
+            EnsureBuilt();
+            _dungeonBtn.SetEnabled(enabled || _inDungeon);
+            _dungeonBtn.tooltip = enabled || _inDungeon ? "" : hint;
+        }
+
         void Start() => EnsureBuilt();
 
         /// <summary>UI 만들기 — 다른 컴포넌트의 Start 가 먼저 불러도 되게 처음 쓸 때 만든다</summary>
@@ -439,6 +488,20 @@ namespace GhostX.Client.Town
                 kv.Value.Box.style.left = p.x - 80;
                 kv.Value.Box.style.top = p.y - 14;
             }
+
+            List<Transform> gone = null;
+            foreach (var kv in _worldLabels)
+            {
+                if (kv.Key == null) { (gone ??= new List<Transform>()).Add(kv.Key); continue; }
+                var world = kv.Key.position + Vector3.up * kv.Value.Height;
+                bool show = kv.Key.gameObject.activeInHierarchy && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;
+                kv.Value.L.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!show) continue;
+                var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
+                kv.Value.L.style.left = p.x - 90;
+                kv.Value.L.style.top = p.y - 10;
+            }
+            if (gone != null) foreach (var t in gone) { _worldLabels[t].L.RemoveFromHierarchy(); _worldLabels.Remove(t); }
 
             for (int i = _floaters.Count - 1; i >= 0; i--)
             {

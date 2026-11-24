@@ -76,3 +76,7 @@ client/GhostXClient/Assets/_Project/Art/Maps.meta
 # 원작 몬스터 모델 (메뉴 'GhostX/Client/몹 모델 반입' 으로 02.Content 에서 복사, 리포 제외)
 client/GhostXClient/Assets/_Project/Art/Mobs/
 client/GhostXClient/Assets/_Project/Art/Mobs.meta
+
+# 손에 드는 원작 무기 모델 (메뉴 GhostX/Client/무기 모델 반입 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/Weapons/
+client/GhostXClient/Assets/_Project/Art/Weapons.meta

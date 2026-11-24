@@ -1,24 +1,37 @@
+using System.Collections.Generic;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
 
 namespace GhostX.Client.Net
 {
     /// <summary>
-    /// 씬이 바뀌어도 유지되는 내 상태 (마을 ↔ 던전): 스탯·경험치·파티. NetPump 가 들고 있고 필드 씬이 읽고 고친다.
+    /// 씬이 바뀌어도 유지되는 내 상태 (마을 ↔ 던전): 스탯·경험치·파티·가방·장비·골드·퀵슬롯.
+    /// NetPump 가 들고 있고 필드 씬이 읽고 고친다. 가방은 서버가 DB 에 반영한 뒤 보내는 S2C_InventoryDelta 로만 바뀐다.
     /// </summary>
     public sealed class SessionState
     {
+        public const int BagSlots = 30;
+        public const int EquipSlots = 3;   // 0 무기 1 방어구 2 장신구
+        public const int QuickSlots = 10;
+
         public long CharId;
         public string Name = "";
         public int FamilyId;
+        public int WeaponItemId;
         public short Level = 1;
         public long Exp;
         public long Need;
         public int Hp, MaxHp, Mp, MaxMp;
+        public long Gold;
         public bool Dead;
         public int MapId;
         public MapKind MapKind = MapKind.Town;
         public S2C_PartyState Party = new S2C_PartyState();
+
+        /// <summary>item_uid → 칸 (container 0 가방 / 1 장비)</summary>
+        public readonly Dictionary<long, ItemSlotInfo> Items = new Dictionary<long, ItemSlotInfo>();
+        /// <summary>퀵슬롯 0~9 (null = 빔). 0~2 는 스킬 바, 3~6 은 아이템 칸(키 4~7)</summary>
+        public readonly QuickslotInfo[] Quick = new QuickslotInfo[QuickSlots];
 
         public bool InParty => Party != null && Party.PartyId != 0 && Party.Members.Count > 0;
         public bool IsLeader => InParty && Party.LeaderId == CharId;
@@ -29,12 +42,61 @@ namespace GhostX.Client.Net
             var s = new SessionState
             {
                 CharId = c.CharId, Name = c.Name, FamilyId = c.FamilyId, Level = c.Level, Exp = c.Exp,
-                Hp = c.Hp, Mp = c.Mp, MapId = c.MapId,
+                Hp = c.Hp, Mp = c.Mp, MapId = c.MapId, Gold = c.Gold,
             };
             s.MaxMp = (int)System.Math.Round(data.Player.Mp(c.Level));
             s.MaxHp = c.Hp;
             s.Need = System.Math.Max(0, data.ExpToNext(c.Level));
+            foreach (var i in a.Items) s.Items[i.ItemUid] = i;
+            if (a.Quickslots != null)
+                foreach (var q in a.Quickslots)
+                    if (q.Slot < QuickSlots && q.Kind != QuickslotKind.Empty) s.Quick[q.Slot] = q;
+            s.WeaponItemId = s.EquippedItemId(0);
             return s;
+        }
+
+        /// <summary>장비 칸의 아이템 (없으면 null)</summary>
+        public ItemSlotInfo Equipped(int slot)
+        {
+            foreach (var i in Items.Values) if (i.Container == 1 && i.Slot == slot) return i;
+            return null;
+        }
+
+        public int EquippedItemId(int slot) => Equipped(slot)?.ItemId ?? 0;
+
+        /// <summary>가방 칸 (없으면 null)</summary>
+        public ItemSlotInfo BagAt(int slot)
+        {
+            foreach (var i in Items.Values) if (i.Container == 0 && i.Slot == slot) return i;
+            return null;
+        }
+
+        /// <summary>가방에 있는 그 아이템 개수 합 (퀵슬롯 표시)</summary>
+        public int CountInBag(int itemId)
+        {
+            int n = 0;
+            foreach (var i in Items.Values) if (i.Container == 0 && i.ItemId == itemId) n += i.Count;
+            return n;
+        }
+
+        /// <summary>그 아이템의 가방 칸 하나 (사용할 때) — 개수가 적은 칸부터 써서 칸을 빨리 비움</summary>
+        public ItemSlotInfo FirstInBag(int itemId)
+        {
+            ItemSlotInfo best = null;
+            foreach (var i in Items.Values)
+                if (i.Container == 0 && i.ItemId == itemId && (best == null || i.Count < best.Count)) best = i;
+            return best;
+        }
+
+        public void ApplyDelta(S2C_InventoryDelta d)
+        {
+            foreach (var uid in d.Removed) Items.Remove(uid);
+            foreach (var c in d.Changed)
+            {
+                if (c.Count <= 0) Items.Remove(c.ItemUid);
+                else Items[c.ItemUid] = c;
+            }
+            WeaponItemId = EquippedItemId(0);
         }
     }
 }

@@ -62,6 +62,7 @@ namespace GhostX.Client.Town
             if (_me == null || S == null) return;
             CombatInput();
             CooldownHud();
+            UpdateItems();
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }
@@ -102,6 +103,9 @@ namespace GhostX.Client.Town
             System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var h in hits)
             {
+                // 바닥 드롭을 누르면 줍기 (W10)
+                var drop = h.collider.GetComponent<DropView>();
+                if (drop != null) { if (!S.Dead) Pickup(drop); return; }
                 var v = h.collider.GetComponentInParent<CharacterView>();
                 if (v == null || v == _meView) continue;
                 if (!_others.TryGetValue(v.EntityId, out var r) || r.Dead) continue;

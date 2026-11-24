@@ -20,6 +20,10 @@ namespace GhostX.Client.View
         public float Radius = 0.5f;
 
         Animation _anim;
+        Shader _toon;
+        readonly List<GameObject> _weaponParts = new List<GameObject>();
+        /// <summary>지금 들고 있는 무기의 요괴병기 계열 (-1 = 아직 안 정함)</summary>
+        public int WeaponFamily { get; private set; } = -1;
         MoveState _state = (MoveState)255;
         AnimKind _loopKind = AnimKind.Idle;
         float _oneShotLeft;
@@ -56,6 +60,7 @@ namespace GhostX.Client.View
             view.EntityId = info.EntityId;
             view.DisplayName = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;
             view.Kind = info.Kind;
+            view._toon = toon;
 
             if (prefab != null)
             {
@@ -172,6 +177,59 @@ namespace GhostX.Client.View
             if (_oneShotLeft <= 0f) return;
             _oneShotLeft -= Time.deltaTime;
             if (_oneShotLeft <= 0f && !_dead) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+        }
+
+        /// <summary>
+        /// 손에 드는 무기 (요괴병기 계열별 원작 대표 무기, WeaponLook). 장비를 바꿔 계열이 달라지면 다시 부른다.
+        /// 원작 부착: 무기 모델을 캐릭터 뼈의 자식으로, pos·scale 만 (회전 보정 없음, 무기 루트 Dummy01 회전은 쓰지 않음).
+        /// 캡슐(모델 없음)이거나 무기 모델이 반입되지 않았으면 그리지 않는다.
+        /// </summary>
+        public void SetWeapon(int familyId, ModelCatalog weapons)
+        {
+            if (familyId == WeaponFamily) return;
+            WeaponFamily = familyId;
+            foreach (var w in _weaponParts) if (w != null) Destroy(w);
+            _weaponParts.Clear();
+            if (weapons == null || Kind != EntityKind.Player) return;
+            var model = transform.Find("Model");
+            if (model == null) return;
+
+            foreach (var part in WeaponLook.For(familyId))
+            {
+                var prefab = weapons.Find(part.Model);
+                if (prefab == null) continue;
+                var parent = string.IsNullOrEmpty(part.Bone) ? transform : FindDeep(model, part.Bone);
+                if (parent == null) { Debug.LogWarning($"[GhostX] 무기 뼈 '{part.Bone}' 없음 ({DisplayName})"); continue; }
+
+                var go = Instantiate(prefab, parent);
+                go.name = "Weapon " + part.Model;
+                go.transform.localPosition = part.Pos;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = part.Scale;
+                if (go.transform.childCount == 1)
+                {
+                    var root = go.transform.GetChild(0);
+                    if (root.name.StartsWith("Dummy")) { root.localRotation = Quaternion.identity; root.localPosition = Vector3.zero; }
+                }
+                if (_toon != null) ToToon(go, _toon);
+                foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+                var anim = go.GetComponentInChildren<Animation>(true);
+                if (anim != null) { anim.playAutomatically = false; anim.Stop(); }
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                if (_dead) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                _weaponParts.Add(go);
+            }
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var r = FindDeep(t.GetChild(i), name);
+                if (r != null) return r;
+            }
+            return null;
         }
 
         /// <summary>서버 방향(0~359, 0 = +Z, 시계 방향 = Unity Y 회전)</summary>

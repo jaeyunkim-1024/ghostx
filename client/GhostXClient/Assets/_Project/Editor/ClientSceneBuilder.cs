@@ -211,6 +211,7 @@ namespace GhostX.EditorTools
             ctrl.MalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MalePath);
             ctrl.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
             ctrl.MobCatalog = MobModelImporter.Load();
+            ctrl.WeaponCatalog = WeaponModelImporter.Load();
             ctrl.FollowCam = follow;
             ctrl.Hud = hud;
         }

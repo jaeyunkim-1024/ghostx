@@ -21,6 +21,8 @@ namespace GhostX.Client.Town
         public GameObject FemalePrefab;
         /// <summary>몬스터 모델 (메뉴 GhostX/Client/몹 모델 반입, 없으면 캡슐)</summary>
         public ModelCatalog MobCatalog;
+        /// <summary>손에 드는 요괴병기 모델 (메뉴 GhostX/Client/무기 모델 반입, 없으면 무기 안 그림)</summary>
+        public ModelCatalog WeaponCatalog;
         public FollowCamera FollowCam;
         public TownHud Hud;
 
@@ -57,7 +59,8 @@ namespace GhostX.Client.Town
             bool moved = false;
             if (area != null && !area.IsWalkable(start.x, start.z))
             {
-                // 서버의 입장 위치가 원작 맵의 걷는 영역 밖 → 가장 가까운 걷는 곳으로 (서버 좌표가 원작 위치가 아닐 때)
+                // 서버(W10)도 같은 판정이라 보통은 걷는 곳 안이다. 그래도 밖이면(맵 자료·좌표가 어긋난 경우) 가장 가까운 걷는 곳으로 옮기고 한 번 알림
+                Debug.LogWarning($"[GhostX] 입장 위치 ({start.x:F1}, {start.z:F1}) 가 맵 {_mapId} 걷는 영역 밖 — 가까운 곳으로 보정");
                 start = area.NearestWalkable(start);
                 moved = true;
             }
@@ -89,10 +92,11 @@ namespace GhostX.Client.Town
                 Hud.SetSelf(S);
                 Hud.SetParty(S, PartyHp);
                 Hud.AddNotice(InDungeon
-                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택·자동 공격 · 1·2·3 스킬 · Esc 선택 해제"
-                    : "WASD 이동 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · 오른쪽 위 던전 입장");
+                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택·자동 공격 · 1·2·3 스킬 · Z 줍기 · 4~7 물약 · I 가방"
+                    : "WASD 이동 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · I 가방 · 던전 포털 근처에서 오른쪽 위 던전 입장");
             }
             InitCombat();
+            InitItems();
 
             foreach (var e in enter.Entities) Spawn(e);
 
@@ -159,9 +163,9 @@ namespace GhostX.Client.Town
                     Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). 오른쪽 위 '던전 나가기' 로 귀환");
                     break;
 
-                // ---- 전투 (TownController.Combat.cs) ----
+                // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
-                    HandleCombat(msg);
+                    if (!HandleItems(msg)) HandleCombat(msg);
                     break;
             }
         }
@@ -177,6 +181,7 @@ namespace GhostX.Client.Town
             else if (e.Kind == EntityKind.Player) view = CharacterView.Create($"Player {e.Name}", e, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
             else return;   // NPC 는 아직 없음
 
+            if (e.Kind == EntityKind.Player) view.SetWeapon(e.FamilyId, WeaponCatalog);
             var r = view.gameObject.AddComponent<RemoteEntity>();
             r.View = view;
             r.Init(e);
