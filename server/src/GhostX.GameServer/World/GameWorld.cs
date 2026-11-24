@@ -39,12 +39,26 @@ public sealed class GameWorld : IHostedService
     readonly SaveWorker _save;
     readonly ILogger<GameWorld> _log;
 
+    /// <summary>마을 상시 룸 (mapId → 룸, InstanceId 0)</summary>
     readonly Dictionary<int, Room> _rooms = new();
+    /// <summary>던전 인스턴스 (instanceId → 룸). 마지막 인원이 나가면 파괴</summary>
+    readonly Dictionary<long, Room> _instances = new();
+    long _nextInstanceId;
     /// <summary>charId → 플레이어</summary>
     readonly Dictionary<long, Player> _players = new();
+    /// <summary>초대받은 사람 charId → (초대한 사람 charId, 만료). 한 사람당 마지막 초대 하나</summary>
+    readonly Dictionary<long, (long InviterId, DateTime Expires)> _invites = new();
     Thread? _thread;
     volatile bool _stopping;
     uint _tick;
+
+    /// <summary>파티 초대 유효 시간 (임시: 원작 값 미확인)</summary>
+    public static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// 마을 던전 포털 (임시): maps.csv 에 포털 좌표가 없어 마을 입장 위치를 포털로 보고, 이 반경(m) 안에서만 입장.
+    /// L2 맵 조립 때 원작 포털 위치로 교체.
+    /// </summary>
+    public const float PortalRadius = 6f;
 
     public GameWorld(GameData data, IChatBus chat, SaveWorker save, ILogger<GameWorld> log)
     {
@@ -55,6 +69,7 @@ public sealed class GameWorld : IHostedService
     public uint Tick => _tick;
     /// <summary>테스트·상태 확인용 (로직 스레드 밖에서 읽으면 근사값)</summary>
     public int PlayerCount => _players.Count;
+    public int DungeonInstanceCount => _instances.Count;
 
     // ---- 다른 스레드에서 부르는 입구 ----
     public void Join(GameSession s, S2C_AuthResult auth) => _inputs.Writer.TryWrite(new JoinInput(s, auth));
@@ -117,6 +132,13 @@ public sealed class GameWorld : IHostedService
         }
         // 7. 룸별 변경분 송신
         foreach (var r in _rooms.Values) r.FlushMoves(_tick);
+        foreach (var r in _instances.Values) r.FlushMoves(_tick);
+        // 만료된 파티 초대 정리 (1초마다)
+        if (_tick % TickHz == 0 && _invites.Count > 0)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var k in _invites.Where(kv => kv.Value.Expires < now).Select(kv => kv.Key).ToList()) _invites.Remove(k);
+        }
     }
 
     // ------------------------------------------------------------------ 입장·퇴장
@@ -126,11 +148,13 @@ public sealed class GameWorld : IHostedService
         if (s.IsClosed) return;
         var c = auth.Character;
 
-        // 같은 캐릭터가 아직 월드에 있으면(중복 접속으로 밀려난 세션) 그 위치를 이어받고 빼낸다
-        if (_players.TryGetValue(c.CharId, out var old))
+        // 같은 캐릭터가 아직 월드에 있으면(중복 접속으로 밀려난 세션) 그 위치·파티를 이어받고 빼낸다
+        Player? old = null;
+        if (_players.TryGetValue(c.CharId, out old))
         {
             c.PosX = old.X; c.PosZ = old.Z; c.Dir = old.Dir; c.MapId = old.Room.MapId;
-            RemovePlayer(old, save: false);
+            _players.Remove(old.CharId);
+            RemoveFromRoom(old);
         }
 
         var room = _rooms.TryGetValue(c.MapId, out var r) ? r : DefaultTown();
@@ -151,14 +175,22 @@ public sealed class GameWorld : IHostedService
 
         _players[p.CharId] = p;
         room.Add(p);
-        s.Send(new S2C_EnterMap
+        SendEnterMap(p);
+
+        if (old?.Party is { } party)
         {
-            MapId = room.MapId,
-            ServerTick = _tick,
-            Self = p.ToInfo(),
-            Entities = room.Players.Where(o => o != p && o.Ready).Select(o => o.ToInfo()).ToList(),
-        });
+            party.Replace(old, p);
+            party.Send(party.ToState());
+        }
     }
+
+    void SendEnterMap(Player p) => p.Session.Send(new S2C_EnterMap
+    {
+        MapId = p.Room.MapId,
+        ServerTick = _tick,
+        Self = p.ToInfo(),
+        Entities = p.Room.Players.Where(o => o != p && o.Ready).Select(o => o.ToInfo()).ToList(),
+    });
 
     Room DefaultTown() => _rooms.Values.OrderBy(r => r.MapId).First();
 
@@ -170,12 +202,41 @@ public sealed class GameWorld : IHostedService
             RemovePlayer(p, save: true);
     }
 
+    /// <summary>접속 종료: 위치 저장 → 룸에서 빼기 → 파티 탈퇴(설계: 끊기면 파티에서 빠짐) → 초대 정리</summary>
     void RemovePlayer(Player p, bool save)
     {
-        _players.Remove(p.CharId);
-        p.Room.Remove(p);
-        if (p.Ready) p.Room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
         if (save) SavePosition(p);
+        _players.Remove(p.CharId);
+        RemoveFromRoom(p);
+        if (p.Party != null) LeaveParty(p);
+        _invites.Remove(p.CharId);
+        foreach (var k in _invites.Where(kv => kv.Value.InviterId == p.CharId).Select(kv => kv.Key).ToList()) _invites.Remove(k);
+    }
+
+    /// <summary>룸에서 빼고 남에게 Despawn. 던전 인스턴스가 비면 파괴</summary>
+    void RemoveFromRoom(Player p)
+    {
+        var room = p.Room;
+        if (!room.Remove(p)) return;
+        if (p.Ready) room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
+        if (room.IsInstance && room.Count == 0)
+        {
+            _instances.Remove(room.InstanceId);
+            _log.LogInformation("던전 인스턴스 {Id} (맵 {Map}) 파괴 · {Sec:F0}초 유지", room.InstanceId, room.MapId, (DateTime.UtcNow - room.CreatedAt).TotalSeconds);
+        }
+    }
+
+    /// <summary>다른 룸으로 옮김 → 새 룸 기준 EnterMap. 클라가 다시 MapReady 를 보내야 남에게 보임</summary>
+    void MovePlayerTo(Player p, Room target, float x, float z, short dir)
+    {
+        RemoveFromRoom(p);
+        p.X = x; p.Z = z; p.Dir = dir;
+        p.State = MoveState.Idle;
+        p.Ready = false;
+        p.Dirty = false;
+        p.LastMoveAt = DateTime.UtcNow;
+        target.Add(p);
+        SendEnterMap(p);
     }
 
     void SavePosition(Player p)
@@ -203,7 +264,156 @@ public sealed class GameWorld : IHostedService
             case C2S_Chat c:
                 OnChat(p, c);
                 break;
+            case C2S_PartyInvite pi: OnPartyInvite(p, pi.TargetId); break;
+            case C2S_PartyAnswer pa: OnPartyAnswer(p, pa.InviterId, pa.Accept); break;
+            case C2S_PartyLeave:
+                if (p.Party == null) PartyResult(p, PartyResultCode.NotInParty, "파티에 들어가 있지 않습니다.");
+                else LeaveParty(p);
+                break;
+            case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
+            case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
+            case C2S_DungeonLeave: OnDungeonLeave(p); break;
         }
+    }
+
+    // ------------------------------------------------------------------ 파티
+
+    static void PartyResult(Player p, PartyResultCode code, string message) =>
+        p.Session.Send(new S2C_PartyResult { Code = code, Message = message });
+
+    void OnPartyInvite(Player p, long targetId)
+    {
+        if (targetId == p.CharId) { PartyResult(p, PartyResultCode.Self, "자기 자신은 초대할 수 없습니다."); return; }
+        if (!_players.TryGetValue(targetId, out var target)) { PartyResult(p, PartyResultCode.NotFound, "접속해 있지 않은 캐릭터입니다."); return; }
+        if (p.Party != null && p.Party.Leader != p) { PartyResult(p, PartyResultCode.NotLeader, "파티장만 초대할 수 있습니다."); return; }
+        if (p.Party is { IsFull: true }) { PartyResult(p, PartyResultCode.Full, $"파티는 {Party.MaxMembers}명까지입니다."); return; }
+        if (target.Party != null) { PartyResult(p, PartyResultCode.AlreadyInParty, $"{target.Name}님은 이미 파티에 들어가 있습니다."); return; }
+
+        _invites[target.CharId] = (p.CharId, DateTime.UtcNow + InviteLifetime);
+        target.Session.Send(new S2C_PartyInvited { InviterId = p.CharId, InviterName = p.Name });
+        PartyResult(p, PartyResultCode.Ok, $"{target.Name}님을 파티에 초대했습니다.");
+    }
+
+    void OnPartyAnswer(Player p, long inviterId, bool accept)
+    {
+        if (!_invites.TryGetValue(p.CharId, out var inv) || inv.InviterId != inviterId || inv.Expires < DateTime.UtcNow)
+        {
+            PartyResult(p, PartyResultCode.NoInvite, "초대가 없거나 시간이 지났습니다.");
+            return;
+        }
+        _invites.Remove(p.CharId);
+        if (!_players.TryGetValue(inviterId, out var inviter)) { PartyResult(p, PartyResultCode.NotFound, "초대한 사람이 접속을 종료했습니다."); return; }
+        if (!accept)
+        {
+            PartyResult(inviter, PartyResultCode.Declined, $"{p.Name}님이 파티 초대를 거절했습니다.");
+            return;
+        }
+        if (p.Party != null) { PartyResult(p, PartyResultCode.AlreadyInParty, "이미 파티에 들어가 있습니다."); return; }
+        if (inviter.Party != null && inviter.Party.Leader != inviter) { PartyResult(p, PartyResultCode.NotLeader, "초대한 사람이 더 이상 파티장이 아닙니다."); return; }
+        if (inviter.Party is { IsFull: true }) { PartyResult(p, PartyResultCode.Full, $"파티가 가득 찼습니다 ({Party.MaxMembers}명)."); return; }
+
+        var party = inviter.Party ?? new Party(inviter);
+        party.Add(p);
+        party.Send(party.ToState());
+    }
+
+    /// <summary>탈퇴 (끊김 포함). 파티장이면 다음 사람에게 위임, 1명만 남으면 해산</summary>
+    void LeaveParty(Player p)
+    {
+        var party = p.Party;
+        if (party == null) return;
+        party.Remove(p);
+        p.Session.Send(Party.None);
+        AfterMemberRemoved(party);
+    }
+
+    void AfterMemberRemoved(Party party)
+    {
+        if (party.Members.Count <= 1)
+        {
+            foreach (var m in party.Members.ToList())
+            {
+                party.Remove(m);
+                m.Session.Send(Party.None);
+                PartyResult(m, PartyResultCode.Ok, "파티가 해산됐습니다.");
+            }
+            return;
+        }
+        party.Send(party.ToState());
+    }
+
+    void OnPartyKick(Player p, long targetId)
+    {
+        var party = p.Party;
+        if (party == null) { PartyResult(p, PartyResultCode.NotInParty, "파티에 들어가 있지 않습니다."); return; }
+        if (party.Leader != p) { PartyResult(p, PartyResultCode.NotLeader, "파티장만 추방할 수 있습니다."); return; }
+        if (targetId == p.CharId) { PartyResult(p, PartyResultCode.Self, "자기 자신은 추방할 수 없습니다. 탈퇴를 이용하세요."); return; }
+        var target = party.Members.FirstOrDefault(m => m.CharId == targetId);
+        if (target == null) { PartyResult(p, PartyResultCode.NotFound, "파티원이 아닙니다."); return; }
+
+        party.Remove(target);
+        target.Session.Send(Party.None);
+        PartyResult(target, PartyResultCode.Kicked, "파티에서 추방됐습니다.");
+        AfterMemberRemoved(party);
+    }
+
+    // ------------------------------------------------------------------ 던전
+
+    static void DungeonResult(Player p, DungeonResultCode code, string message, int mapId = 0, long instanceId = 0) =>
+        p.Session.Send(new S2C_DungeonEnterResult { Code = code, Message = message, MapId = mapId, InstanceId = instanceId });
+
+    static bool NearPortal(Player p) =>
+        !p.Room.IsInstance && (p.X - p.Room.Map.SpawnX) * (p.X - p.Room.Map.SpawnX) + (p.Z - p.Room.Map.SpawnZ) * (p.Z - p.Room.Map.SpawnZ) <= PortalRadius * PortalRadius;
+
+    /// <summary>
+    /// 던전 입장 (설계 §3-5 line ~311): 파티장(혼자면 본인)이 마을 포털 근처에서 요청 →
+    /// 파티원 전원 같은 마을·포털 근처·생존 확인 → 인스턴스 룸 생성 → 전원 마을에서 빼고 던전 EnterMap
+    /// </summary>
+    void OnDungeonEnter(Player p, int mapId)
+    {
+        if (p.Room.IsInstance) { DungeonResult(p, DungeonResultCode.AlreadyInDungeon, "이미 던전 안에 있습니다."); return; }
+        if (!_data.Maps.TryGetValue(mapId, out var map) || map.Kind != MapKind.Dungeon) { DungeonResult(p, DungeonResultCode.BadMap, "들어갈 수 없는 던전입니다."); return; }
+        if (p.Party != null && p.Party.Leader != p) { DungeonResult(p, DungeonResultCode.NotLeader, "던전 입장은 파티장만 할 수 있습니다."); return; }
+        if (!NearPortal(p)) { DungeonResult(p, DungeonResultCode.FarFromPortal, "던전 입구 가까이에서 입장해 주세요."); return; }
+
+        var members = p.Party?.Members.ToList() ?? new List<Player> { p };
+        var notReady = members.FirstOrDefault(m => m.Room != p.Room || !NearPortal(m) || m.Hp <= 0);
+        if (notReady != null)
+        {
+            DungeonResult(p, DungeonResultCode.MemberNotReady, $"{notReady.Name}님이 던전 입구에 없습니다. 파티원 모두 입구 근처에 모여 주세요.");
+            return;
+        }
+
+        var room = new Room(map, ++_nextInstanceId);
+        _instances[room.InstanceId] = room;
+        _log.LogInformation("던전 인스턴스 {Id} (맵 {Map}) 생성 · {Count}명 · 파티장 {Leader}", room.InstanceId, map.Id, members.Count, p.Name);
+
+        foreach (var m in members)
+        {
+            DungeonResult(m, DungeonResultCode.Ok, "던전에 입장합니다.", map.Id, room.InstanceId);
+            MovePlayerTo(m, room, map.SpawnX, map.SpawnZ, (short)map.Dir);
+        }
+        p.Party?.Send(p.Party.ToState());   // 파티원 맵 표시 갱신
+    }
+
+    void OnDungeonLeave(Player p)
+    {
+        if (!p.Room.IsInstance) return;
+        var town = DefaultTown();
+        MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);
+        p.Party?.Send(p.Party.ToState());
+    }
+
+    /// <summary>W9: 보스가 죽으면 부른다 → 인스턴스 안 모두에게 클리어 알림 (한 번만). 귀환은 각자 C2S_DungeonLeave</summary>
+    internal void OnDungeonCleared(Room room)
+    {
+        if (!room.IsInstance || room.Cleared) return;
+        room.Cleared = true;
+        room.Broadcast(new S2C_DungeonClear
+        {
+            MapId = room.MapId, InstanceId = room.InstanceId,
+            ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
+        });
     }
 
     void OnMove(Player p, C2S_Move m)
@@ -252,8 +462,17 @@ public sealed class GameWorld : IHostedService
                     Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 });
                 break;
+            case ChatChannel.Party:
+                // 파티원은 모두 이 서버에 있으므로 버스(Redis)를 거치지 않고 바로 전달
+                if (p.Party == null) { p.Session.Send(new S2C_SystemNotice { Text = "파티에 들어가 있지 않습니다." }); return; }
+                p.Party.Send(new S2C_ChatBroadcast
+                {
+                    Channel = ChatChannel.Party, SenderId = p.CharId, SenderName = p.Name, Text = text,
+                    Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                });
+                break;
             default:
-                p.Session.Send(new S2C_SystemNotice { Text = "파티 채팅은 파티 기능과 함께 열립니다." });
+                p.Session.Send(new S2C_SystemNotice { Text = "알 수 없는 채팅 채널입니다." });
                 break;
         }
     }

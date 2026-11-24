@@ -78,7 +78,7 @@ public sealed class GameServerFixture : IAsyncLifetime
     static int s_seq;
 
     /// <summary>계정 + 캐릭터(세검 T1 장착, 물약 10) 하나 만들기</summary>
-    public async Task<(long AccountId, long CharId)> SeedAsync(int status = 0)
+    public async Task<(long AccountId, long CharId)> SeedAsync(int status = 0, float posX = 0, float posZ = 0)
     {
         var n = Interlocked.Increment(ref s_seq);
         await using var c = new MySqlConnection(TestDb);
@@ -86,8 +86,8 @@ public sealed class GameServerFixture : IAsyncLifetime
             "INSERT INTO account (email, name, password_hash, status) VALUES (@e, '테스트', 'x', @status); SELECT LAST_INSERT_ID();",
             new { e = $"gs{n}_{Guid.NewGuid():N}@test.local", status });
         var ch = await c.ExecuteScalarAsync<long>(
-            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id) VALUES (@acc, 0, @name, 0, 100, 50, 1); SELECT LAST_INSERT_ID();",
-            new { acc, name = $"게임{n}" });
+            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 100, 50, 1, @posX, @posZ); SELECT LAST_INSERT_ID();",
+            new { acc, name = $"게임{n}", posX, posZ });
         await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 2111, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
         await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id) VALUES (@ch, 3001)", new { ch });
         return (acc, ch);
@@ -100,6 +100,24 @@ public sealed class GameServerFixture : IAsyncLifetime
     }
 
     public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(Port);
+
+    public sealed record Joined(TestClient Client, long CharId, string Name, S2C_EnterMap Enter);
+
+    /// <summary>새 계정·캐릭터로 Hello → Auth → EnterMap (→ MapReady)</summary>
+    public async Task<Joined> JoinAsync(bool ready = true, float posX = 0, float posZ = 0)
+    {
+        var (acc, ch) = await SeedAsync(posX: posX, posZ: posZ);
+        var c = await ConnectAsync();
+        await c.SendAsync(new C2S_Hello { ProtocolVersion = GhostX.Shared.GxVersion.Protocol, DataVersion = DataVersion });
+        await c.ReceiveAsync<S2C_HelloAck>();
+        await c.SendAsync(new C2S_Auth { Ticket = Tokens.IssueTicket(acc, ch) });
+        var auth = await c.ReceiveAsync<S2C_AuthResult>();
+        var enter = await c.ReceiveUntilAsync<S2C_EnterMap>();
+        if (ready) await c.SendAsync(new C2S_MapReady { MapId = enter.MapId });
+        return new Joined(c, ch, auth.Character.Name, enter);
+    }
+
+    public int DungeonInstances => Host.Services.GetRequiredService<GhostX.GameServer.World.GameWorld>().DungeonInstanceCount;
 }
 
 /// <summary>프레임 단위로 보내고 받는 테스트용 클라 (Unity 클라와 같은 FrameCodec·MessageRegistry 사용)</summary>

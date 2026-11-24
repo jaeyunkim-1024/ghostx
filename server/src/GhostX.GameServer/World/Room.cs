@@ -11,9 +11,15 @@ public sealed class Room
 {
     public MapDef Map { get; }
     public int MapId => Map.Id;
+    /// <summary>0 = 마을 상시 룸, 1 이상 = 던전 인스턴스 (맵 정의 + 인스턴스 id 로 구분)</summary>
+    public long InstanceId { get; }
+    public bool IsInstance => InstanceId != 0;
+    public DateTime CreatedAt { get; } = DateTime.UtcNow;
+    /// <summary>W9: 보스 처치 후 true (클리어 알림을 한 번만)</summary>
+    public bool Cleared { get; set; }
     readonly Dictionary<long, Player> _players = new();
 
-    public Room(MapDef map) => Map = map;
+    public Room(MapDef map, long instanceId = 0) { Map = map; InstanceId = instanceId; }
 
     public IReadOnlyCollection<Player> Players => _players.Values;
     public int Count => _players.Count;

@@ -28,6 +28,21 @@ namespace GhostX.Shared.Net
         public const ushort EntityMoveBatch = 0x0106;
         public const ushort MoveCorrect = 0x0107;
 
+        // 0x04xx 파티
+        public const ushort PartyInvite = 0x0401;
+        public const ushort PartyInvited = 0x0402;
+        public const ushort PartyAnswer = 0x0403;
+        public const ushort PartyLeave = 0x0404;
+        public const ushort PartyKick = 0x0405;
+        public const ushort PartyState = 0x0406;
+        public const ushort PartyResult = 0x0407;
+
+        // 0x06xx 던전
+        public const ushort DungeonEnterReq = 0x0601;
+        public const ushort DungeonEnterResult = 0x0602;
+        public const ushort DungeonClear = 0x0603;
+        public const ushort DungeonLeave = 0x0604;
+
         // 0x05xx 채팅
         public const ushort Chat = 0x0501;
         public const ushort ChatBroadcast = 0x0502;
@@ -53,6 +68,19 @@ namespace GhostX.Shared.Net
             Add<C2S_Move>(Move);
             Add<S2C_EntityMoveBatch>(EntityMoveBatch);
             Add<S2C_MoveCorrect>(MoveCorrect);
+
+            Add<C2S_PartyInvite>(PartyInvite);
+            Add<S2C_PartyInvited>(PartyInvited);
+            Add<C2S_PartyAnswer>(PartyAnswer);
+            Add<C2S_PartyLeave>(PartyLeave);
+            Add<C2S_PartyKick>(PartyKick);
+            Add<S2C_PartyState>(PartyState);
+            Add<S2C_PartyResult>(PartyResult);
+
+            Add<C2S_DungeonEnterReq>(DungeonEnterReq);
+            Add<S2C_DungeonEnterResult>(DungeonEnterResult);
+            Add<S2C_DungeonClear>(DungeonClear);
+            Add<C2S_DungeonLeave>(DungeonLeave);
 
             Add<C2S_Chat>(Chat);
             Add<S2C_ChatBroadcast>(ChatBroadcast);

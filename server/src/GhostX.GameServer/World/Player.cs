@@ -20,6 +20,8 @@ public sealed class Player
     public float MoveSpeed { get; set; }
 
     public Room Room { get; set; } = null!;
+    /// <summary>들어가 있는 파티 (없으면 null)</summary>
+    public Party? Party { get; set; }
     public float X { get; set; }
     public float Z { get; set; }
     public short Dir { get; set; }
