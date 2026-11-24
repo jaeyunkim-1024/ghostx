@@ -1,0 +1,20 @@
+# GhostX 관리자 서버 (설계 06 §4-8). 127.0.0.1:7900 에만 — 외부 포트 안 엶, 내 PC 에서 SSH 터널로만 (deploy/admin-tunnel.ps1)
+# 설치: sudo cp ghostx-admin.service /etc/systemd/system/ && sudo systemctl enable --now ghostx-admin
+[Unit]
+Description=GhostX Admin Server (127.0.0.1:7900)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ghostx
+WorkingDirectory=/opt/ghostx/admin
+# 메모리 예상 ~400MB (설계 §4-6). A1 4GB 기준 상한
+ExecStart=/usr/bin/java -Xmx384m -jar /opt/ghostx/admin/admin-server.jar
+EnvironmentFile=/etc/ghostx/env
+Environment=GX_DATA_DIR=/opt/ghostx/data
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# GhostX — Caddy (443, HTTPS 자동 인증서) → API 127.0.0.1:5000 (설계 06 §3-1, §4-6)
+# 도메인은 미정 (무료 DuckDNS 등). 실행 환경변수 GX_DOMAIN 에 넣거나 아래 자리표시자를 바꾼다.
+#   예: GX_DOMAIN=ghostx-example.duckdns.org
+# 설치: sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# 게임 서버(7777)·관리자(7900)는 Caddy 를 거치지 않는다.
+
+{$GX_DOMAIN:ghostx.example.invalid} {
+	encode gzip
+
+	# 게임 API 만 공개
+	reverse_proxy 127.0.0.1:5000
+
+	# 요청 본문 상한 (가입·로그인 JSON 만 다룸)
+	request_body {
+		max_size 64KB
+	}
+
+	log {
+		output file /var/log/caddy/ghostx-access.log {
+			roll_keep 7
+		}
+	}
+}

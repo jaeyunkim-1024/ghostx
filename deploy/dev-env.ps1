@@ -46,4 +46,10 @@ $env:Mail__GmailUser = $vals['GMAIL_USER']
 $env:Mail__GmailAppPassword = $vals['GMAIL_APP_PASSWORD']
 $mail = if ($vals['GMAIL_USER'] -and $vals['GMAIL_APP_PASSWORD']) { "Gmail SMTP" } else { "개발 모드(코드를 로그에 출력)" }
 
+# 관리자 서버 (admin-server, Spring Boot): 같은 DB 계정. 관리자 테스트는 ghostx_test_admin DB 를 씀
+$env:SPRING_DATASOURCE_USERNAME = $user
+$env:SPRING_DATASOURCE_PASSWORD = $pw
+# .env 의 ADMIN_INITIAL_PASSWORD (10자 이상) → admin_account 가 비어 있을 때만 'admin' 생성에 쓰임. 없으면 생성 안 함
+$env:GX_ADMIN_INITIAL_PASSWORD = $vals['ADMIN_INITIAL_PASSWORD']
+
 Write-Host "환경변수 설정됨: DB(user=$user, ghostx @127.0.0.1:3306) · JWT 키 · 메일 $mail"

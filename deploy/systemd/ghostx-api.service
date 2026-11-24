@@ -1,0 +1,23 @@
+# GhostX 게임 API (설계 06 §4-6). Caddy(443) → 127.0.0.1:5000
+# 설치: sudo cp ghostx-api.service /etc/systemd/system/ && sudo systemctl enable --now ghostx-api
+[Unit]
+Description=GhostX API (가입·로그인·캐릭터)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ghostx
+WorkingDirectory=/opt/ghostx/api
+ExecStart=/opt/ghostx/api/GhostX.Api
+# 비밀값(DB 계정·JWT 키·Gmail 앱 비밀번호)은 이 파일에만 — git 제외, 권한 600
+EnvironmentFile=/etc/ghostx/env
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=Data__Dir=/opt/ghostx/data
+Restart=always
+RestartSec=3
+# 로그는 journald (journalctl -u ghostx-api)
+
+[Install]
+WantedBy=multi-user.target

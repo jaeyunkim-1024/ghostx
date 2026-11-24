@@ -1,0 +1,38 @@
+# GhostX 관리자 서버 (설계 06 §4-8). 127.0.0.1:7900 에만 뜬다 — 밖에서는 SSH 터널로만.
+# 비밀값은 환경변수로만:
+#   SPRING_DATASOURCE_USERNAME / SPRING_DATASOURCE_PASSWORD   (로컬: . deploy/dev-env.ps1 이 deploy/.env 에서 채움)
+#   GX_ADMIN_INITIAL_PASSWORD   (admin_account 가 비어 있을 때 첫 'admin' 계정 비밀번호. 생성 뒤에는 필요 없음)
+server:
+  address: 127.0.0.1
+  port: 7900
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        name: GXADMIN
+        http-only: true
+        same-site: strict
+
+spring:
+  application:
+    name: ghostx-admin
+  datasource:
+    url: ${GX_ADMIN_DB_URL:jdbc:mysql://127.0.0.1:3306/ghostx?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true&useSSL=false}
+  # 스키마는 C# DbUp(deploy/db/migrations)이 관리 — 여기서는 만들지도 검사하지도 않음
+  sql:
+    init:
+      mode: never
+
+gx:
+  # data/*.csv 위치. 비우면 실행 위치에서 위로 올라가며 data/player.csv 를 찾음 (VM: /opt/ghostx/data)
+  data-dir: ${GX_DATA_DIR:}
+  admin:
+    initial-password: ${GX_ADMIN_INITIAL_PASSWORD:}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    root: info

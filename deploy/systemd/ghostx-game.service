@@ -1,0 +1,24 @@
+# GhostX 게임 서버 (설계 06 §3·§4). TCP 7777 (친구 접속용, 방화벽 전체 허용)
+# 설치: sudo cp ghostx-game.service /etc/systemd/system/ && sudo systemctl enable --now ghostx-game
+[Unit]
+Description=GhostX GameServer (TCP 7777)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ghostx
+WorkingDirectory=/opt/ghostx/game
+ExecStart=/opt/ghostx/game/GhostX.GameServer
+EnvironmentFile=/etc/ghostx/env
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=GameServer__Bind=0.0.0.0
+Environment=GameServer__Port=7777
+Environment=Data__Dir=/opt/ghostx/data
+# 종료 시 남은 플레이어 위치 저장 시간
+TimeoutStopSec=20
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

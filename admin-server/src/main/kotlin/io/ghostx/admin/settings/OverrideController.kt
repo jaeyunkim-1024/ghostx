@@ -1,0 +1,94 @@
+package io.ghostx.admin.settings
+
+import io.ghostx.admin.command.CommandType
+import io.ghostx.admin.command.ServerCommands
+import io.ghostx.admin.meta.GameMeta
+import io.ghostx.admin.web.badRequest
+import io.ghostx.admin.web.notFound
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDateTime
+
+/**
+ * 운영값 live_override (설계 §2-2, §4-8): CSV 기본값 위에 덮어씀. 적용 순서 = CSV → live_override(몬스터별) → 전체 배율.
+ * 바꾸면 SETTINGS_RELOAD 명령을 같이 넣어 게임 서버가 다시 읽게 한다.
+ *
+ * 키 (임시 규칙 — 게임 서버 W14 와 맞출 것):
+ *   drop.mult            전체 드롭 확률 배율 (0~100)
+ *   drop.{몬스터}.g{그룹}  해당 몬스터·그룹 드롭 확률 (0~1)
+ *   respawn.mult         전체 리스폰 시간 배율 (0~100)
+ *   respawn.{몬스터}      해당 몬스터 리스폰 초 (0 이상)
+ *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
+ */
+@RestController
+@RequestMapping("/admin/overrides")
+class OverrideController(
+	private val jdbc: JdbcClient,
+	private val commands: ServerCommands,
+	private val meta: GameMeta,
+) {
+	data class Override(val key: String, val value: Double, val updatedAt: LocalDateTime)
+	data class ValueRequest(val value: Double)
+	data class Saved(val key: String, val value: Double?, val reloadCommandId: Long)
+
+	@GetMapping
+	fun list(): List<Override> =
+		jdbc.sql("SELECT setting_key, value, updated_at FROM live_override ORDER BY setting_key")
+			.query { rs, _ -> Override(rs.getString(1), rs.getDouble(2), rs.getObject(3, LocalDateTime::class.java)) }.list()
+
+	@PutMapping("/{key}")
+	@Transactional
+	fun put(@PathVariable key: String, @RequestBody req: ValueRequest): Saved {
+		validate(key, req.value)
+		jdbc.sql(
+			"INSERT INTO live_override (setting_key, value) VALUES (:k, :v) ON DUPLICATE KEY UPDATE value = VALUES(value)"
+		).param("k", key).param("v", req.value).update()
+		return Saved(key, req.value, commands.enqueue(CommandType.SETTINGS_RELOAD))
+	}
+
+	@DeleteMapping("/{key}")
+	@Transactional
+	fun delete(@PathVariable key: String): Saved {
+		val n = jdbc.sql("DELETE FROM live_override WHERE setting_key = :k").param("k", key).update()
+		if (n == 0) notFound("운영값 $key")
+		return Saved(key, null, commands.enqueue(CommandType.SETTINGS_RELOAD))
+	}
+
+	/** 값은 그대로 두고 게임 서버에 다시 읽으라고만 */
+	@PostMapping("/reload")
+	fun reload(): Saved = Saved("*", null, commands.enqueue(CommandType.SETTINGS_RELOAD))
+
+	private fun validate(key: String, v: Double) {
+		if (!v.isFinite()) badRequest("값이 숫자가 아닙니다.")
+		val m = KEY.matchEntire(key) ?: badRequest(
+			"알 수 없는 키 '$key' — drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult"
+		)
+		val (kind, target, group) = m.destructured
+		when {
+			target == "mult" -> if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
+			kind == "drop" -> {
+				val mon = meta.monster(target.toInt()) ?: badRequest("몬스터 $target 이 data/monsters.csv 에 없습니다.")
+				if (group.isEmpty()) badRequest("드롭 키는 drop.${mon.id}.g{그룹} 형식입니다.")
+				if (v < 0 || v > 1) badRequest("드롭 확률은 0~1 입니다.")
+			}
+			kind == "respawn" -> {
+				meta.monster(target.toInt()) ?: badRequest("몬스터 $target 이 data/monsters.csv 에 없습니다.")
+				if (group.isNotEmpty()) badRequest("리스폰 키는 respawn.{몬스터} 형식입니다.")
+				if (v < 0) badRequest("리스폰 시간은 0 이상입니다.")
+			}
+			else -> badRequest("${kind}.mult 만 지원합니다.")
+		}
+	}
+
+	companion object {
+		val KEY = Regex("""^(drop|respawn|exp|gold)\.(mult|\d{1,9})(?:\.g(\d{1,3}))?$""")
+	}
+}
