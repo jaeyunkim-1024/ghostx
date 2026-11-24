@@ -1,6 +1,6 @@
 # 클라 실행·확인 순서
 
-밤사이 작업(W7~W10 클라, L2 마을)은 Unity DLL 을 붙인 따로 빌드로만 확인했다. Unity 에디터에서 아래 순서로 처음 확인한다.
+밤사이 작업(W7~W10·W14 클라, L2 마을)은 Unity DLL 을 붙인 따로 빌드로만 확인했다. Unity 에디터에서 아래 순서로 처음 확인한다. 서버·클라 프로토콜 = 6.
 
 ## 1. 준비 (리포 루트, PowerShell)
 
@@ -24,19 +24,34 @@ dotnet build server/src/GhostX.Shared                  # 최신 Shared DLL·data
 
 아이템 아이콘 반입 메뉴는 없다 — 원작 아이콘 묶음(`raw/interface/icon_item_*.png`)과 아이템 번호의 대응을 찾지 못해 종류별 색 칸 + 글자로 그린다.
 
-## 3. 서버 (터미널마다 `. deploy/dev-env.ps1` 먼저)
+## 3. 서버 4개 (터미널마다 리포 루트에서 `. deploy/dev-env.ps1` 먼저)
 
-```powershell
-dotnet run --project server/src/GhostX.Api          # 가입·로그인·캐릭터 (127.0.0.1:5000)
-dotnet run --project server/src/GhostX.GameServer   # 게임 서버 (7777)
-# (선택) 관리자: cd admin-server; .\gradlew.bat bootRun   /   cd admin-web; npm run dev
-```
+| 순서 | 명령 | 주소 |
+|---|---|---|
+| 1 | `dotnet run --project server/src/GhostX.Api` | 가입·로그인·캐릭터 http://127.0.0.1:5000 (시작 때 DB 마이그레이션) |
+| 2 | `dotnet run --project server/src/GhostX.GameServer` | 게임 서버 TCP 7777 |
+| 3 | `cd admin-server; .\gradlew.bat bootRun` | 관리자 서버 http://127.0.0.1:7900 (관리 기능을 볼 때만) |
+| 4 | `cd admin-web; npm run dev` (처음 한 번 `npm install`) | 관리자 대시보드 http://localhost:3000 |
+
+- 관리자 첫 로그인: 아이디 **admin**, 비밀번호 = `deploy/.env` 의 `ADMIN_INITIAL_PASSWORD` (관리자 서버가 처음 뜰 때 이 값으로 계정을 만듦 — 로그인 후 「비밀번호 변경」 권장).
+- 게임 서버는 관리자 명령(`server_command`)을 5초마다 읽어 다음 틱에 실행한다 → 대시보드에서 누르고 **최대 5초 안에** 게임 화면에 보인다.
 
 ## 4. Play
 
 1. `Assets/_Project/Scenes/Boot.unity` 를 열고 Play
 2. 가입(메일로 온 6자리 코드) 또는 로그인 → 캐릭터 만들기(성별·요괴병기 계열) → 입장
 3. 두 명이 서로 보이는지는 두 번째 클라가 필요: `File → Build Profiles` 에서 Windows 빌드 → 만든 exe 를 띄워 다른 계정으로 접속
+
+## 5. 관리자 대시보드로 확인하기 (게임에 들어가 있는 상태에서)
+
+| 대시보드에서 | 게임 화면에서 보이는 것 |
+|---|---|
+| 캐릭터 → 아이템 지급 | 화면 위 노란 배너 「관리자가 ○○ n개를 지급했습니다.」 + 채팅창 `[관리자 지급] ○○ n개`, 가방에 들어옴. 가방이 꽉 차 있으면 명령 기록에 실패로 남음 |
+| 캐릭터 → 이름 변경 | 내 머리 위 이름표·왼쪽 위 내 정보·파티창 이름이 바뀌고 채팅창에 「캐릭터 이름이 바뀌었습니다」. 다른 사람 화면에서도 내 이름표가 바뀜 |
+| 캐릭터 → 이동 (마을) | 화면 위 노란 배너 「10초 후 쇼핑타운(으)로 이동합니다. (10)」 이 1초마다 줄어듦 → 끝나면 그 위치로 순간이동. 접속 중이 아니면 DB 위치만 바뀜 |
+| 계정 → 킥 / 비활성화 | 로그인 화면으로 돌아가며 「관리자에 의해 연결이 종료됐습니다.」 표시. 비활성화된 계정은 다시 로그인하면 거부 |
+| 운영값 저장 (드롭 배율 등) | 화면 변화 없음 — 다음 드롭·리스폰부터 반영 (자동으로 SETTINGS_RELOAD) |
+| 명령 기록 | 위 명령이 대기(0) → 완료(1) / 실패(2, 사유) 로 바뀌는지 |
 
 ## 조작
 

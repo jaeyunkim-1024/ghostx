@@ -202,16 +202,19 @@ namespace GhostX.Client.Town
 
         void OnInventoryDelta(S2C_InventoryDelta d)
         {
-            if (d.Reason == InventoryReason.Pickup)
+            if (d.Reason == InventoryReason.Pickup || d.Reason == InventoryReason.Admin)
             {
-                // 늘어난 것만 알림 (겹친 칸은 개수 차이)
+                // 늘어난 것만 알림 (겹친 칸은 개수 차이). 관리자 지급(W14 ITEM_GRANT)은 따로 표시
+                bool admin = d.Reason == InventoryReason.Admin;
                 foreach (var c in d.Changed)
                 {
                     S.Items.TryGetValue(c.ItemUid, out var before);
                     var gained = c.Count - (before?.Count ?? 0);
-                    if (gained > 0 && ClientData.Data.Items.TryGetValue(c.ItemId, out var def))
-                        Hud?.AddNotice(gained > 1 ? $"{def.Name} {gained}개를 주웠습니다." : $"{def.Name} 을(를) 주웠습니다.");
+                    if (gained <= 0 || !ClientData.Data.Items.TryGetValue(c.ItemId, out var def)) continue;
+                    if (admin) Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개");
+                    else Hud?.AddNotice(gained > 1 ? $"{def.Name} {gained}개를 주웠습니다." : $"{def.Name} 을(를) 주웠습니다.");
                 }
+                // 배너는 서버가 같이 보내는 S2C_ServerNotice("관리자가 … 지급했습니다") 가 띄움 — 여기서 또 띄우지 않음
             }
             S.ApplyDelta(d);
             _inv?.Refresh(S);

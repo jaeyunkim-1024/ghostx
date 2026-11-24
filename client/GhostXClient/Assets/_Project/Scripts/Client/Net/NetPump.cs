@@ -143,7 +143,10 @@ namespace GhostX.Client.Net
                     return;
                 case S2C_Kick k:
                     Debug.Log($"[GhostX] Kick {k.Reason}: {k.Message}");
-                    Disconnect(k.Message);
+                    // 관리자 킥(W14 ACCOUNT_KICK): 서버 문구가 비어 있어도 로그인 화면에 이유가 남게
+                    Disconnect(k.Reason == KickReason.Admin && string.IsNullOrEmpty(k.Message)
+                        ? "관리자에 의해 연결이 종료됐습니다."
+                        : k.Message);
                     return;
                 case S2C_EnterMap e:
                     // 맵이 바뀜 (첫 입장, 던전 입장·퇴장, 마을 부활) → 맵 종류에 맞는 씬을 새로 불러오고, 그동안 배달 보류

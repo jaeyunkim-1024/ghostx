@@ -163,6 +163,14 @@ namespace GhostX.Client.Town
                     Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). 오른쪽 위 '던전 나가기' 로 귀환");
                     break;
 
+                // ---- 운영 (W14: 관리자 명령) ----
+                case S2C_ServerNotice sn:
+                    OnServerNotice(sn);
+                    break;
+                case S2C_EntityRenamed rn:
+                    OnRenamed(rn);
+                    break;
+
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
                     if (!HandleItems(msg)) HandleCombat(msg);
