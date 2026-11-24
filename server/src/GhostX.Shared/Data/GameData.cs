@@ -16,10 +16,13 @@ namespace GhostX.Shared.Data
         /// <summary>읽는 파일 (이 순서로 dataVersion 해시)</summary>
         public static readonly string[] Files =
         {
-            "classes.csv", "exp.csv", "skills.csv", "items.csv", "monsters.csv", "drops.csv", "maps.csv", "spawns.csv",
+            "player.csv", "families.csv", "exp.csv", "skills.csv", "items.csv", "monsters.csv", "drops.csv", "maps.csv", "spawns.csv",
         };
 
-        public Dictionary<int, ClassDef> Classes { get; } = new Dictionary<int, ClassDef>();
+        /// <summary>플레이어 공통 기본 스탯 (직업 없음)</summary>
+        public PlayerBaseDef Player { get; private set; } = new PlayerBaseDef();
+        /// <summary>요괴병기 계열 (1 세검 · 2 이도 · 3 대검 · 4 탑승 · 5 너클)</summary>
+        public Dictionary<int, FamilyDef> Families { get; } = new Dictionary<int, FamilyDef>();
         /// <summary>인덱스 = 레벨 (0 은 비움). Exp[L] = L → L+1 필요량</summary>
         public List<ExpRow> ExpRows { get; } = new List<ExpRow>();
         public Dictionary<int, SkillDef> Skills { get; } = new Dictionary<int, SkillDef>();
@@ -65,11 +68,13 @@ namespace GhostX.Shared.Data
             var d = new GameData();
             d.Version = ComputeVersion(texts);
 
-            foreach (var r in Table(texts, "classes.csv").Rows)
+            var playerRows = Table(texts, "player.csv").Rows;
+            if (playerRows.Count != 1) throw new GameDataException($"player.csv: 데이터 줄은 정확히 1줄이어야 함 (지금 {playerRows.Count})");
             {
-                var c = new ClassDef
+                var r = playerRows[0];
+                d.Player = new PlayerBaseDef
                 {
-                    Id = r.Int("id"), Name = r.Str("name"), MaxLevel = r.Int("max_level"),
+                    MaxLevel = r.Int("max_level"),
                     HpBase = r.Float("hp_base"), HpPerLv = r.Float("hp_per_lv"),
                     MpBase = r.Float("mp_base"), MpPerLv = r.Float("mp_per_lv"),
                     AtkBase = r.Float("atk_base"), AtkPerLv = r.Float("atk_per_lv"),
@@ -79,7 +84,18 @@ namespace GhostX.Shared.Data
                     RegenDelay = r.Float("regen_delay"), RegenRate = r.Float("regen_rate"),
                     StartItems = ParseStacks(r, "start_items"),
                 };
-                d.Put(d.Classes, c.Id, c, r);
+            }
+
+            foreach (var r in Table(texts, "families.csv").Rows)
+            {
+                var f = new FamilyDef
+                {
+                    Id = r.Int("id"), Name = r.Str("name"),
+                    AtkMul = r.Float("atk_mul"), HpMul = r.Float("hp_mul"), DefAdd = r.Float("def_add"), CritAdd = r.Float("crit_add"),
+                    AttackInterval = r.Float("attack_interval"), AttackRange = r.Float("attack_range"),
+                    MoveMul = r.Float("move_mul"), StartWeapon = r.Int("start_weapon"),
+                };
+                d.Put(d.Families, f.Id, f, r);
             }
 
             foreach (var r in Table(texts, "exp.csv").Rows)
@@ -102,7 +118,7 @@ namespace GhostX.Shared.Data
             {
                 var i = new ItemDef
                 {
-                    Id = r.Int("id"), Name = r.Str("name"), Type = r.Enum<ItemType>("type"), Stack = r.Int("stack"),
+                    Id = r.Int("id"), Name = r.Str("name"), Type = r.Enum<ItemType>("type"), Family = r.Int("family"), Stack = r.Int("stack"),
                     Hp = r.Int("hp"), Mp = r.Int("mp"), Atk = r.Int("atk"), Def = r.Int("def"),
                     Crit = r.Float("crit"), Cooldown = r.Float("cooldown"),
                 };

@@ -1,10 +1,10 @@
-﻿using GhostX.Shared;
+using GhostX.Shared;
 using GhostX.Shared.Data;
 
 // GhostX.DataTool — data/*.csv 검증, dataVersion 해시 (설계 06 §5-1)
 //   dotnet run --project server/src/GhostX.DataTool -- validate [data 폴더]
 //   dotnet run --project server/src/GhostX.DataTool -- hash [data 폴더]
-// data 폴더를 안 주면 현재 폴더에서 위로 올라가며 data/classes.csv 를 찾는다.
+// data 폴더를 안 주면 현재 폴더에서 위로 올라가며 data/player.csv 를 찾는다.
 // 종료 코드: 0 통과 · 1 데이터 오류 · 2 사용법/경로 오류
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -43,7 +43,7 @@ switch (cmd)
     case "validate":
         Console.WriteLine($"GhostX DataTool · protocol {GxVersion.Protocol}");
         Console.WriteLine($"data: {dir}");
-        Console.WriteLine($"  직업 {data.Classes.Count} · 경험치 {data.ExpRows.Count}단계 · 스킬 {data.Skills.Count} · 아이템 {data.Items.Count}");
+        Console.WriteLine($"  만렙 {data.Player.MaxLevel} · 계열 {data.Families.Count} ({string.Join("·", data.Families.Values.OrderBy(f => f.Id).Select(f => f.Name))}) · 경험치 {data.ExpRows.Count}단계 · 스킬 {data.Skills.Count} · 아이템 {data.Items.Count}");
         Console.WriteLine($"  몬스터 {data.Monsters.Count} (드롭 그룹 {data.Monsters.Values.Sum(m => m.Drops.Count)}) · 맵 {data.Maps.Count} · 스폰 {data.Spawns.Count} ({data.Spawns.Sum(s => s.Count)}마리)");
         Console.WriteLine($"  dataVersion {data.Version}");
         var errors = GameDataValidator.Validate(data);
@@ -67,7 +67,7 @@ static string? FindDataDir()
     while (d != null)
     {
         var p = Path.Combine(d.FullName, "data");
-        if (File.Exists(Path.Combine(p, "classes.csv"))) return p;
+        if (File.Exists(Path.Combine(p, "player.csv"))) return p;
         d = d.Parent;
     }
     return null;

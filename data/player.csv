@@ -1,0 +1,5 @@
+# 플레이어 공통 기본 스탯 (설계 06 §6-1). 원작처럼 직업 없음 — 남·여 동일, 차이는 장착한 요괴병기 계열(families.csv)
+# 스탯 = base + per_lv × (레벨 - 1). 계열 배율은 그 위에 곱함
+# start_items = 공통 지급 item_id:개수;... (무기는 고른 계열의 start_weapon)
+max_level,hp_base,hp_per_lv,mp_base,mp_per_lv,atk_base,atk_per_lv,def_base,def_per_lv,crit_rate,crit_mul,move_speed,regen_delay,regen_rate,start_items
+10,100,20,50,8,10,3,5,1.5,0.05,1.5,5.0,5,0.02,2001:10

@@ -13,11 +13,10 @@ namespace GhostX.Shared.Data
         {
             var e = new List<string>(d.LoadIssues);
 
-            // 직업
-            if (d.Classes.Count == 0) e.Add("classes.csv: 직업이 하나도 없음");
-            foreach (var c in d.Classes.Values)
+            // 플레이어 기본 스탯
             {
-                string w = $"classes.csv 직업 {c.Id}";
+                var c = d.Player;
+                string w = "player.csv";
                 if (c.MaxLevel < 1) e.Add($"{w}: max_level < 1");
                 if (c.HpBase <= 0 || c.MpBase < 0 || c.AtkBase <= 0 || c.DefBase < 0) e.Add($"{w}: 기본 스탯 값 이상 (hp/atk > 0, mp/def ≥ 0)");
                 if (c.HpPerLv < 0 || c.MpPerLv < 0 || c.AtkPerLv < 0 || c.DefPerLv < 0) e.Add($"{w}: 레벨당 증가량이 음수");
@@ -28,12 +27,27 @@ namespace GhostX.Shared.Data
                 foreach (var s in c.StartItems)
                 {
                     if (!d.Items.TryGetValue(s.ItemId, out var it)) e.Add($"{w}: start_items 의 아이템 {s.ItemId} 없음");
+                    else if (it.Type == ItemType.Weapon) e.Add($"{w}: start_items 에 무기 {s.ItemId} — 무기는 families.csv start_weapon 으로");
                     else if (s.Count < 1 || s.Count > it.Stack) e.Add($"{w}: start_items 아이템 {s.ItemId} 개수 {s.Count} (1~{it.Stack})");
                 }
 
                 // 경험치표: 1 ~ max_level-1 이 빠짐없이
                 for (int lv = 1; lv < c.MaxLevel; lv++)
-                    if (d.ExpToNext(lv) <= 0) e.Add($"exp.csv: 레벨 {lv} → {lv + 1} 필요량 없음 (직업 {c.Id} 만렙 {c.MaxLevel})");
+                    if (d.ExpToNext(lv) <= 0) e.Add($"exp.csv: 레벨 {lv} → {lv + 1} 필요량 없음 (만렙 {c.MaxLevel})");
+            }
+
+            // 요괴병기 계열
+            if (d.Families.Count == 0) e.Add("families.csv: 계열이 하나도 없음");
+            foreach (var f in d.Families.Values)
+            {
+                string w = $"families.csv 계열 {f.Id}";
+                if (f.Id < 1 || f.Id > 9) e.Add($"{w}: id 는 1~9 (무기 ID 첫 자리)");
+                if (f.AtkMul <= 0 || f.HpMul <= 0 || f.MoveMul <= 0) e.Add($"{w}: atk_mul/hp_mul/move_mul > 0");
+                if (f.DefAdd < 0 || f.CritAdd < 0 || f.CritAdd > 1) e.Add($"{w}: def_add ≥ 0, crit_add 0~1");
+                if (f.AttackInterval <= 0 || f.AttackRange <= 0) e.Add($"{w}: attack_interval/attack_range > 0");
+                if (!d.Items.TryGetValue(f.StartWeapon, out var sw)) e.Add($"{w}: start_weapon {f.StartWeapon} 없음");
+                else if (sw.Type != ItemType.Weapon || sw.Family != f.Id) e.Add($"{w}: start_weapon {f.StartWeapon} 은 이 계열의 무기가 아님");
+                if (!d.Items.Values.Any(i => i.Type == ItemType.Weapon && i.Family == f.Id)) e.Add($"{w}: 이 계열 무기가 items.csv 에 없음");
             }
 
             // 경험치
@@ -64,6 +78,13 @@ namespace GhostX.Shared.Data
                 if (i.IsEquipment && i.Stack != 1) e.Add($"{w}: 장비는 stack 1");
                 if (i.Type == ItemType.Consumable && i.Hp <= 0 && i.Mp <= 0) e.Add($"{w}: 소비 아이템인데 효과(hp/mp) 없음");
                 if (i.Crit < 0 || i.Crit > 1) e.Add($"{w}: crit 는 0~1");
+                if (i.Type == ItemType.Weapon)
+                {
+                    if (!d.Families.ContainsKey(i.Family)) e.Add($"{w}: 무기 family {i.Family} 가 families.csv 에 없음");
+                    else if (i.Id.ToString().Length >= 3 && i.Id.ToString()[2] - '0' != i.Family)
+                        e.Add($"{w}: 무기 ID 규칙 21{{계열}}{{티어}} 와 family {i.Family} 가 다름");
+                }
+                else if (i.Family != 0) e.Add($"{w}: 무기가 아닌데 family {i.Family}");
             }
 
             // 몬스터 + 드롭

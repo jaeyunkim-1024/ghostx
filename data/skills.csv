@@ -2,6 +2,8 @@
 # shape: single = 단일(range 안 대상 1), circle = 원형(radius, 시전자 기준 / 몬스터 스킬은 대상 위치 기준)
 # cast = 시전 전 대기(초). 보스 내려찍기는 1.5초 전 바닥 표시
 # user: player / monster
+# 3001 기본 공격의 cooldown(간격)·range 는 장착 무기 계열(families.csv attack_interval/attack_range)이 덮어씀. 여기 값 = 세검 기준
+# 3002·3003 은 MVP 공용 스킬. 원작은 스킬이 무기마다 붙음 → 원작 무기 변환(★) 때 무기별 스킬로 교체
 id,name,user,coef,flat,mp,cooldown,cast,shape,range,radius
 3001,기본 공격,player,1.0,0,0,0.8,0,single,2.0,0
 3002,강타,player,1.8,5,8,4,0,single,2.5,0

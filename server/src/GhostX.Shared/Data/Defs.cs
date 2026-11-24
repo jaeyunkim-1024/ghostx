@@ -16,11 +16,12 @@ namespace GhostX.Shared.Data
         public int Count { get; set; }
     }
 
-    /// <summary>classes.csv — 스탯 = base + per_lv × (레벨 - 1)</summary>
-    public sealed class ClassDef
+    /// <summary>
+    /// player.csv — 플레이어 공통 기본 스탯 (직업 없음, 남녀 동일). 스탯 = base + per_lv × (레벨 - 1).
+    /// 계열 배율(<see cref="FamilyDef"/>)은 그 위에 적용.
+    /// </summary>
+    public sealed class PlayerBaseDef
     {
-        public int Id { get; set; }
-        public string Name { get; set; } = "";
         public int MaxLevel { get; set; }
         public float HpBase { get; set; }
         public float HpPerLv { get; set; }
@@ -44,6 +45,28 @@ namespace GhostX.Shared.Data
         public float Atk(int level) => AtkBase + AtkPerLv * (level - 1);
         public float Def(int level) => DefBase + DefPerLv * (level - 1);
     }
+
+    /// <summary>
+    /// families.csv — 요괴병기 계열 (1 세검 · 2 이도 · 3 대검 · 4 탑승 · 5 너클, 무기 ID 첫 자리).
+    /// 장착한 무기의 계열이 전투 성격을 정한다. 최종 ATK = (기본 + 무기) × AtkMul.
+    /// </summary>
+    public sealed class FamilyDef
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public float AtkMul { get; set; }
+        public float HpMul { get; set; }
+        public float DefAdd { get; set; }
+        public float CritAdd { get; set; }
+        /// <summary>기본 공격 간격(초) — 스킬 3001 값을 덮어씀</summary>
+        public float AttackInterval { get; set; }
+        /// <summary>기본 공격 사거리(m)</summary>
+        public float AttackRange { get; set; }
+        public float MoveMul { get; set; }
+        /// <summary>캐릭터 생성 시 이 계열을 고르면 받는 무기</summary>
+        public int StartWeapon { get; set; }
+    }
+
 
     /// <summary>exp.csv — level → level+1 필요 경험치</summary>
     public sealed class ExpRow
@@ -74,6 +97,8 @@ namespace GhostX.Shared.Data
         public int Id { get; set; }
         public string Name { get; set; } = "";
         public ItemType Type { get; set; }
+        /// <summary>무기 계열 (families.csv id). 무기가 아니면 0</summary>
+        public int Family { get; set; }
         public int Stack { get; set; }
         public int Hp { get; set; }
         public int Mp { get; set; }
