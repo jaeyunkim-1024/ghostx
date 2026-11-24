@@ -5,7 +5,7 @@ namespace GhostX.Shared
     /// </summary>
     public static class GxVersion
     {
-        /// <summary>패킷 구조가 바뀔 때마다 올린다. 1 = W5 시스템 메시지, 2 = W6 필드·이동·채팅, 3 = W8 파티·던전</summary>
-        public const int Protocol = 3;
+        /// <summary>패킷 구조가 바뀔 때마다 올린다. 1 = W5 시스템 메시지, 2 = W6 필드·이동·채팅, 3 = W8 파티·던전, 4 = W9 전투·몬스터</summary>
+        public const int Protocol = 4;
     }
 }

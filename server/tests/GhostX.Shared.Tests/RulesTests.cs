@@ -1,0 +1,114 @@
+using GhostX.Shared.Data;
+using GhostX.Shared.Rules;
+
+namespace GhostX.Shared.Tests;
+
+public class RulesTests
+{
+    static GameData Data()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null && !File.Exists(Path.Combine(d.FullName, "data", "player.csv"))) d = d.Parent;
+        return GameData.LoadFromDirectory(Path.Combine(d!.FullName, "data"));
+    }
+
+    [Fact]
+    public void Design_example_player_hits_monster_a_about_15()
+    {
+        // 설계 §6-2 예: Lv1(ATK 10 + 무기 5 = 15) 기본공격 → 몬스터A(DEF 2) ≈ 15 → HP 60 이면 4~5대
+        var exp = CombatFormula.Expected(15, 1.0, 0, 2, 1, 1);
+        Assert.InRange(exp, 14.5, 15.0);
+        var rng = new Random(1234);
+        int hp = 60, hits = 0;
+        var counts = new List<int>();
+        for (int trial = 0; trial < 200; trial++)
+        {
+            hp = 60; hits = 0;
+            while (hp > 0) { hp -= CombatFormula.Roll(15, 1.0, 0, 2, 1, 1, 0.05, 1.5, rng).Damage; hits++; }
+            counts.Add(hits);
+        }
+        Assert.InRange(counts.Average(), 3.8, 5.0);
+        Assert.All(counts, c => Assert.InRange(c, 3, 5));
+    }
+
+    [Fact]
+    public void Design_example_monster_a_hits_lv1_with_armor_about_7()
+    {
+        // 설계 §6-3 검산: 몬스터A(ATK 8, Lv1) → Lv1(DEF 5+방어구 3) ≈ 7
+        Assert.Equal(7, (int)Math.Round(CombatFormula.Expected(8, 1.0, 0, 8, 1, 1)));
+        // 보스 내려찍기는 Lv6 파티원(DEF ~18)에게 약 50
+        Assert.InRange(CombatFormula.Expected(30, 2.0, 0, 18, 7, 6), 50, 56);
+    }
+
+    [Fact]
+    public void Variance_crit_level_clamp_and_minimum_one()
+    {
+        var rng = new Random(7);
+        for (int i = 0; i < 500; i++)
+        {
+            var h = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 0, 1.5, rng);
+            Assert.InRange(h.Damage, 90, 110);
+            Assert.False(h.Crit);
+        }
+        var always = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 1.0, 1.5, new Random(1));
+        Assert.True(always.Crit);
+        Assert.InRange(always.Damage, 135, 165);
+
+        Assert.Equal(1.3, CombatFormula.LevelFactor(30, 1));
+        Assert.Equal(0.5, CombatFormula.LevelFactor(1, 30));
+        Assert.Equal(1.05, CombatFormula.LevelFactor(6, 5), 6);
+        Assert.Equal(1, CombatFormula.Roll(1, 0.01, 0, 10000, 1, 30, 0, 1, new Random(1)).Damage);
+    }
+
+    [Fact]
+    public void Stats_by_weapon_family()
+    {
+        var d = Data();
+        var segeom = StatCalc.Compute(d, 1, new[] { 2111 });
+        Assert.Equal(15f, segeom.Atk, 3);          // (10 + 5) × 1.00
+        Assert.Equal(100, segeom.MaxHp);
+        Assert.Equal(0.8f, segeom.AttackInterval);
+        Assert.Equal(1, segeom.FamilyId);
+
+        var daegeom = StatCalc.Compute(d, 1, new[] { 2131, 2201 });
+        Assert.Equal(21f, daegeom.Atk, 3);         // 15 × 1.40
+        Assert.Equal(125, daegeom.MaxHp);          // 100 × 1.05 + 방어구 20
+        Assert.Equal(9f, daegeom.Def, 3);          // 5 + 3 + 1
+        Assert.Equal(2.6f, daegeom.AttackRange);
+
+        var mount = StatCalc.Compute(d, 10, new[] { 2142 });
+        Assert.Equal((37 + 12) * 0.85f, mount.Atk, 3);
+        Assert.Equal(336, mount.MaxHp);            // 280 × 1.2
+        Assert.Equal(6.5f, mount.MoveSpeed, 3);    // 5 × 1.3
+
+        var knuckle = StatCalc.Compute(d, 1, new[] { 2151, 2301 });
+        Assert.Equal(0.05f + 0.05f + 0.03f, knuckle.CritRate, 4);
+
+        var bare = StatCalc.Compute(d, 1, Array.Empty<int>());
+        Assert.Equal(0, bare.FamilyId);
+        Assert.Equal(10f, bare.Atk);
+    }
+
+    [Fact]
+    public void Exp_party_bonus_low_level_penalty_and_level_up()
+    {
+        var d = Data();
+        Assert.Equal(12, ExpRules.ForMember(12, 1, 1, 1));
+        Assert.Equal(7, ExpRules.ForMember(12, 2, 1, 1));        // 12 × 1.1 / 2 = 6.6
+        Assert.Equal(1200 * 1.3 / 4, ExpRules.PartyShare(1200, 4), 6);
+        Assert.Equal(6, ExpRules.ForMember(12, 1, 6, 1));        // 5레벨 이상 낮음 → ×0.5
+        Assert.Equal(12, ExpRules.ForMember(12, 1, 5, 1));       // 4레벨 차이는 그대로
+
+        var g = ExpRules.Add(d, 1, 45, 12);                      // 57 ≥ 50 → Lv2, 7 남음
+        Assert.Equal(2, g.Level);
+        Assert.Equal(7, g.Exp);
+        Assert.Equal(1, g.LevelsGained);
+
+        var big = ExpRules.Add(d, 1, 0, 9740);                   // 누적 9,740 = 만렙
+        Assert.Equal(10, big.Level);
+        Assert.Equal(0, big.Exp);
+        var capped = ExpRules.Add(d, 10, 0, 500);
+        Assert.Equal(10, capped.Level);
+        Assert.Equal(0, capped.Exp);
+    }
+}

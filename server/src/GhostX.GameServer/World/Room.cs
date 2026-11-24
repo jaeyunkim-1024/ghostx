@@ -18,14 +18,36 @@ public sealed class Room
     /// <summary>W9: 보스 처치 후 true (클리어 알림을 한 번만)</summary>
     public bool Cleared { get; set; }
     readonly Dictionary<long, Player> _players = new();
+    readonly Dictionary<long, Monster> _monsters = new();
 
-    public Room(MapDef map, long instanceId = 0) { Map = map; InstanceId = instanceId; }
+    /// <summary>인스턴스 전용 난수 (시드는 생성 때 로그로 남김 → 재현용)</summary>
+    public Random Rng { get; }
+    public int Seed { get; }
+
+    public Room(MapDef map, long instanceId = 0, int? seed = null)
+    {
+        Map = map; InstanceId = instanceId;
+        Seed = seed ?? Random.Shared.Next();
+        Rng = new Random(Seed);
+    }
 
     public IReadOnlyCollection<Player> Players => _players.Values;
     public int Count => _players.Count;
+    public IReadOnlyCollection<Monster> Monsters => _monsters.Values;
 
     public void Add(Player p) { _players[p.CharId] = p; p.Room = this; }
     public bool Remove(Player p) => _players.Remove(p.CharId);
+
+    public void AddMonster(Monster m) => _monsters[m.EntityId] = m;
+    public bool RemoveMonster(Monster m) => _monsters.Remove(m.EntityId);
+    public Monster? FindMonster(long id) => _monsters.TryGetValue(id, out var m) ? m : null;
+    public Player? FindPlayer(long id) => _players.TryGetValue(id, out var p) ? p : null;
+
+    /// <summary>EnterMap 에 실을 개체: 준비된 다른 플레이어 + 살아 있는 몬스터</summary>
+    public List<EntityInfo> VisibleFor(Player self) =>
+        _players.Values.Where(o => o != self && o.Ready).Select(o => o.ToInfo())
+            .Concat(_monsters.Values.Where(m => m.Alive).Select(m => m.ToInfo()))
+            .ToList();
 
     /// <summary>룸 안 모두에게 (except 제외)</summary>
     public void Broadcast(object msg, Player? except = null)
@@ -34,18 +56,20 @@ public sealed class Room
             if (p != except) p.Session.Send(msg);
     }
 
-    /// <summary>틱 끝: 움직인 개체를 모아 각자에게 (자기 이동은 빼고) 보낸다</summary>
+    /// <summary>틱 끝: 움직인 개체(플레이어·몬스터)를 모아 각자에게 (자기 이동은 빼고) 보낸다</summary>
     public void FlushMoves(uint tick)
     {
-        List<Player>? moved = null;
+        List<EntityMove>? moves = null;
         foreach (var p in _players.Values)
-            if (p.Dirty) { (moved ??= new List<Player>()).Add(p); p.Dirty = false; }
-        if (moved == null) return;
+            if (p.Dirty) { (moves ??= new List<EntityMove>()).Add(p.ToMove()); p.Dirty = false; }
+        foreach (var m in _monsters.Values)
+            if (m.Dirty) { (moves ??= new List<EntityMove>()).Add(m.ToMove()); m.Dirty = false; }
+        if (moves == null) return;
 
-        var all = moved.Select(m => m.ToMove()).ToList();
         foreach (var p in _players.Values)
         {
-            var list = moved.Contains(p) ? all.Where(m => m.EntityId != p.CharId).ToList() : all;
+            var own = moves.Any(x => x.EntityId == p.CharId);
+            var list = own ? moves.Where(m => m.EntityId != p.CharId).ToList() : moves;
             if (list.Count > 0) p.Session.Send(new S2C_EntityMoveBatch { ServerTick = tick, Moves = list });
         }
     }

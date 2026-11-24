@@ -29,6 +29,12 @@ namespace GhostX.Shared.Net
         public MoveState State { get; set; }
         public int Hp { get; set; }
         public int MaxHp { get; set; }
+        /// <summary>몬스터: monsters.csv id (플레이어 0)</summary>
+        public int MonsterId { get; set; }
+        /// <summary>몬스터 외형 모델 (monsters.csv model, 예 "m00062"). 플레이어는 빈 값</summary>
+        public string Model { get; set; } = "";
+        /// <summary>죽어 있음 (부활 대기 플레이어 등)</summary>
+        public bool Dead { get; set; }
     }
 
     [MemoryPackable]

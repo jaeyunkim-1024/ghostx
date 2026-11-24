@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using GhostX.GameServer.Net;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +14,7 @@ namespace GhostX.GameServer.World;
 /// 다른 스레드(세션 수신, 채팅 버스)는 Post() 로 입력 큐에 넣기만 한다.
 /// 틱 순서: 1 입력 큐 비우기 → (2~6 이동 검증은 입력 처리 때, 전투·AI 는 W9) → 7 룸별 변경분 송신.
 /// </summary>
-public sealed class GameWorld : IHostedService
+public sealed partial class GameWorld : IHostedService
 {
     public const int TickHz = 20;
     public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(1000.0 / TickHz);
@@ -32,6 +33,8 @@ public sealed class GameWorld : IHostedService
     sealed record LeaveInput(GameSession Session) : Input;
     sealed record MessageInput(GameSession Session, object Message) : Input;
     sealed record ChatInput(S2C_ChatBroadcast Chat) : Input;
+    /// <summary>테스트·운영 도구용: 로직 스레드에서 실행</summary>
+    sealed record InvokeInput(Action Action) : Input;
 
     readonly Channel<Input> _inputs = Channel.CreateUnbounded<Input>(new UnboundedChannelOptions { SingleReader = true });
     readonly GameData _data;
@@ -90,7 +93,7 @@ public sealed class GameWorld : IHostedService
         _stopping = true;
         _thread?.Join(TimeSpan.FromSeconds(5));
         // 남은 플레이어 위치 저장
-        foreach (var p in _players.Values) SavePosition(p);
+        foreach (var p in _players.Values) SaveCharacter(p);
         _players.Clear();
         await _save.DrainAsync();
         await _chat.DisposeAsync();
@@ -128,15 +131,19 @@ public sealed class GameWorld : IHostedService
                 case LeaveInput l: OnLeave(l.Session); break;
                 case MessageInput m: OnMessage(m.Session, m.Message); break;
                 case ChatInput c: DeliverChat(c.Chat); break;
+                case InvokeInput i: i.Action(); break;
             }
         }
+        // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
+        var now = DateTime.UtcNow;
+        foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
+        if (_tick % TickHz == 0) Regen(now);
         // 7. 룸별 변경분 송신
         foreach (var r in _rooms.Values) r.FlushMoves(_tick);
         foreach (var r in _instances.Values) r.FlushMoves(_tick);
         // 만료된 파티 초대 정리 (1초마다)
         if (_tick % TickHz == 0 && _invites.Count > 0)
         {
-            var now = DateTime.UtcNow;
             foreach (var k in _invites.Where(kv => kv.Value.Expires < now).Select(kv => kv.Key).ToList()) _invites.Remove(k);
         }
     }
@@ -167,9 +174,16 @@ public sealed class GameWorld : IHostedService
         var p = new Player(s, c);
         var weapon = auth.Items.FirstOrDefault(i => i.Container == 1 && i.Slot == 0);
         p.WeaponItemId = weapon?.ItemId ?? 0;
-        var fam = _data.Families.TryGetValue(p.FamilyId, out var f) ? f : null;
-        p.MaxHp = (int)Math.Round(_data.Player.Hp(p.Level) * (fam?.HpMul ?? 1f));
-        p.MoveSpeed = _data.Player.MoveSpeed * (fam?.MoveMul ?? 1f);
+        foreach (var sk in auth.Skills) p.Skills.Add(sk.SkillId);
+        ApplyStats(p, auth.Items.Where(i => i.Container == 1).Select(i => i.ItemId));
+        if (p.Hp <= 0)
+        {
+            // 죽은 채로 끝났으면 마을에서 HP 50% 로 (설계 §6-4 부활 규칙)
+            p.Hp = Math.Max(1, p.MaxHp / 2);
+            if (room.Map.Kind == MapKind.Town) { p.X = room.Map.SpawnX; p.Z = room.Map.SpawnZ; }
+        }
+        p.Hp = Math.Min(p.Hp, p.MaxHp);
+        p.Mp = Math.Clamp(p.Mp, 0, p.MaxMp);
         p.X = Math.Clamp(p.X, -MapHalfSize, MapHalfSize);
         p.Z = Math.Clamp(p.Z, -MapHalfSize, MapHalfSize);
 
@@ -189,7 +203,7 @@ public sealed class GameWorld : IHostedService
         MapId = p.Room.MapId,
         ServerTick = _tick,
         Self = p.ToInfo(),
-        Entities = p.Room.Players.Where(o => o != p && o.Ready).Select(o => o.ToInfo()).ToList(),
+        Entities = p.Room.VisibleFor(p),
     });
 
     Room DefaultTown() => _rooms.Values.OrderBy(r => r.MapId).First();
@@ -205,7 +219,7 @@ public sealed class GameWorld : IHostedService
     /// <summary>접속 종료: 위치 저장 → 룸에서 빼기 → 파티 탈퇴(설계: 끊기면 파티에서 빠짐) → 초대 정리</summary>
     void RemovePlayer(Player p, bool save)
     {
-        if (save) SavePosition(p);
+        if (save) SaveCharacter(p);
         _players.Remove(p.CharId);
         RemoveFromRoom(p);
         if (p.Party != null) LeaveParty(p);
@@ -239,11 +253,11 @@ public sealed class GameWorld : IHostedService
         SendEnterMap(p);
     }
 
-    void SavePosition(Player p)
+    /// <summary>위치(마을일 때만 — 던전 위치는 저장 안 함) + 레벨·경험치·HP·MP</summary>
+    void SaveCharacter(Player p)
     {
-        if (p.Room.Map.Kind != MapKind.Town) return;   // 던전 위치는 저장하지 않음
-        _save.Enqueue(new SaveWorker.PositionSave(p.CharId, p.Room.MapId, p.X, p.Z, p.Dir,
-            (int)(DateTime.UtcNow - p.JoinedAt).TotalSeconds));
+        _save.Enqueue(new SaveWorker.CharacterSave(p.CharId, p.Room.Map.Kind == MapKind.Town, p.Room.MapId, p.X, p.Z, p.Dir,
+            (int)(DateTime.UtcNow - p.JoinedAt).TotalSeconds, p.Level, p.Exp, Math.Max(0, p.Hp), p.Mp));
     }
 
     // ------------------------------------------------------------------ 메시지
@@ -273,6 +287,8 @@ public sealed class GameWorld : IHostedService
             case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
             case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
+            case C2S_UseSkill us: OnUseSkill(p, us); break;
+            case C2S_Revive rv: OnRevive(p, rv.ToTown); break;
         }
     }
 
@@ -386,7 +402,9 @@ public sealed class GameWorld : IHostedService
 
         var room = new Room(map, ++_nextInstanceId);
         _instances[room.InstanceId] = room;
-        _log.LogInformation("던전 인스턴스 {Id} (맵 {Map}) 생성 · {Count}명 · 파티장 {Leader}", room.InstanceId, map.Id, members.Count, p.Name);
+        SpawnMonsters(room, members.Count);
+        _log.LogInformation("던전 인스턴스 {Id} (맵 {Map}) 생성 · {Count}명 · 파티장 {Leader} · 몬스터 {Mobs} · 시드 {Seed}",
+            room.InstanceId, map.Id, members.Count, p.Name, room.Monsters.Count, room.Seed);
 
         foreach (var m in members)
         {
@@ -418,7 +436,7 @@ public sealed class GameWorld : IHostedService
 
     void OnMove(Player p, C2S_Move m)
     {
-        if (!p.Ready) return;
+        if (!p.Ready || p.Dead) return;
         var now = DateTime.UtcNow;
         var elapsed = Math.Min((now - p.LastMoveAt).TotalSeconds, MaxMoveElapsed);
         var dx = m.X - p.X; var dz = m.Z - p.Z;

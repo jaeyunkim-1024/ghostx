@@ -28,6 +28,19 @@ namespace GhostX.Shared.Net
         public const ushort EntityMoveBatch = 0x0106;
         public const ushort MoveCorrect = 0x0107;
 
+        // 0x02xx 전투
+        public const ushort UseSkill = 0x0201;
+        public const ushort SkillCast = 0x0202;
+        public const ushort DamageBatch = 0x0203;
+        public const ushort EntityDie = 0x0204;
+        public const ushort Revive = 0x0205;
+        public const ushort Respawn = 0x0206;
+        public const ushort ExpGain = 0x0207;
+        public const ushort LevelUp = 0x0208;
+        public const ushort SkillWarning = 0x0209;
+        public const ushort SkillFail = 0x020A;
+        public const ushort SelfStats = 0x020B;
+
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
         public const ushort PartyInvited = 0x0402;
@@ -68,6 +81,18 @@ namespace GhostX.Shared.Net
             Add<C2S_Move>(Move);
             Add<S2C_EntityMoveBatch>(EntityMoveBatch);
             Add<S2C_MoveCorrect>(MoveCorrect);
+
+            Add<C2S_UseSkill>(UseSkill);
+            Add<S2C_SkillCast>(SkillCast);
+            Add<S2C_DamageBatch>(DamageBatch);
+            Add<S2C_EntityDie>(EntityDie);
+            Add<C2S_Revive>(Revive);
+            Add<S2C_Respawn>(Respawn);
+            Add<S2C_ExpGain>(ExpGain);
+            Add<S2C_LevelUp>(LevelUp);
+            Add<S2C_SkillWarning>(SkillWarning);
+            Add<S2C_SkillFail>(SkillFail);
+            Add<S2C_SelfStats>(SelfStats);
 
             Add<C2S_PartyInvite>(PartyInvite);
             Add<S2C_PartyInvited>(PartyInvited);
