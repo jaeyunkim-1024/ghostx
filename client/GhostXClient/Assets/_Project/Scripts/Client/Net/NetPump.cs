@@ -18,6 +18,7 @@ namespace GhostX.Client.Net
     {
         public const string BootScene = "Boot";
         public const string TownScene = "Town";
+        public const string DungeonScene = "Dungeon";
 
         static NetPump _instance;
         public static NetPump Instance
@@ -39,6 +40,8 @@ namespace GhostX.Client.Net
 
         public GameConnection Connection { get; private set; }
         public S2C_AuthResult Auth { get; private set; }
+        /// <summary>씬을 넘어 유지되는 내 상태 (스탯·경험치·파티)</summary>
+        public SessionState State { get; private set; }
         /// <summary>마을 씬이 시작할 때 읽을 입장 정보</summary>
         public S2C_EnterMap PendingEnter { get; set; }
         /// <summary>게임 중 메시지 처리기 (TownController). null 이면 배달 대기</summary>
@@ -54,7 +57,7 @@ namespace GhostX.Client.Net
         public async Task<string> EnterAsync(EnterResponse enter)
         {
             Disconnect(null);
-            Auth = null; PendingEnter = null; Handler = null;
+            Auth = null; State = null; PendingEnter = null; Handler = null;
             var c = new GameConnection();
             try { await c.ConnectAsync(enter.Host, enter.Port); }
             catch (Exception e) { return e.Message; }
@@ -134,6 +137,7 @@ namespace GhostX.Client.Net
                     return;
                 case S2C_AuthResult a:
                     Auth = a;
+                    State = SessionState.FromAuth(a, ClientData.Data);
                     return;
                 case S2C_Pong _:
                     return;
@@ -141,12 +145,23 @@ namespace GhostX.Client.Net
                     Debug.Log($"[GhostX] Kick {k.Reason}: {k.Message}");
                     Disconnect(k.Message);
                     return;
-                case S2C_EnterMap e when Handler == null:
+                case S2C_EnterMap e:
+                    // 맵이 바뀜 (첫 입장, 던전 입장·퇴장, 마을 부활) → 맵 종류에 맞는 씬을 새로 불러오고, 그동안 배달 보류
                     PendingEnter = e;
+                    Handler = null;
                     _loadingTown = true;
                     _entering?.TrySetResult(null);
-                    var op = SceneManager.LoadSceneAsync(TownScene);
-                    if (op == null) { Disconnect("마을 씬을 불러올 수 없습니다 (Build Settings 확인)."); return; }
+                    var kind = ClientData.Data.Maps.TryGetValue(e.MapId, out var map) ? map.Kind : GhostX.Shared.Data.MapKind.Town;
+                    if (State != null)
+                    {
+                        State.MapId = e.MapId;
+                        State.MapKind = kind;
+                        State.Dead = false;
+                        if (e.Self.MaxHp > 0) { State.MaxHp = e.Self.MaxHp; State.Hp = e.Self.Hp; }
+                    }
+                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonScene : TownScene;
+                    var op = SceneManager.LoadSceneAsync(scene);
+                    if (op == null) { Disconnect($"{scene} 씬을 불러올 수 없습니다 (메뉴 GhostX/Client/씬 만들기 → Build Settings 확인)."); return; }
                     op.completed += _ => _loadingTown = false;
                     return;
             }

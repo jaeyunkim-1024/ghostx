@@ -6,8 +6,8 @@ using UnityEngine;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 남의 캐릭터: 받은 위치를 시간과 함께 쌓아 두고 100ms 늦게 따라가며 보간 (설계 §3-5 B).
-    /// 서버는 20Hz 로 변경분만 보내므로, 멈춰 있으면 마지막 위치에 머문다.
+    /// 남의 개체(플레이어·몬스터): 받은 위치를 시간과 함께 쌓아 두고 100ms 늦게 따라가며 보간 (설계 §3-5 B).
+    /// 서버는 20Hz 로 변경분만 보내므로, 멈춰 있으면 마지막 위치에 머문다. HP·레벨·사망도 들고 있다.
     /// </summary>
     public sealed class RemoteEntity : MonoBehaviour
     {
@@ -20,12 +20,29 @@ namespace GhostX.Client.Town
         }
 
         public CharacterView View;
+        public long Id;
+        public EntityKind Kind;
+        public string Name = "";
+        public int Level;
+        public int Hp, MaxHp;
+        public bool Dead;
+        /// <summary>죽은 뒤 모델을 숨길 때까지 남은 시간 (사망 모션 보여주기)</summary>
+        public float HideAfterDeath = -1f;
         readonly List<Snap> _snaps = new List<Snap>();
 
         public void Init(EntityInfo info)
         {
-            transform.SetPositionAndRotation(new Vector3(info.X, GroundHeight.Sample(info.X, info.Z, 0f), info.Z), CharacterView.DirToRotation(info.Dir));
-            Push(info.X, info.Z, info.Dir, info.State);
+            Id = info.EntityId; Kind = info.Kind; Name = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;
+            Level = info.Level; Hp = info.Hp; MaxHp = info.MaxHp; Dead = info.Dead;
+            Teleport(info.X, info.Z, info.Dir, info.State);
+        }
+
+        /// <summary>보간 없이 그 자리로 (부활·리스폰)</summary>
+        public void Teleport(float x, float z, float dir, MoveState state)
+        {
+            _snaps.Clear();
+            transform.SetPositionAndRotation(new Vector3(x, GroundHeight.Sample(x, z, 0f), z), CharacterView.DirToRotation(dir));
+            Push(x, z, dir, state);
         }
 
         public void Push(float x, float z, float dir, MoveState state)
@@ -34,9 +51,21 @@ namespace GhostX.Client.Town
             if (_snaps.Count > 32) _snaps.RemoveRange(0, _snaps.Count - 32);
         }
 
+        /// <summary>대상을 향해 돌기 (시전 연출)</summary>
+        public void Face(Vector3 target)
+        {
+            var d = target - transform.position; d.y = 0f;
+            if (d.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+        }
+
         void Update()
         {
-            if (_snaps.Count == 0) return;
+            if (HideAfterDeath > 0f)
+            {
+                HideAfterDeath -= Time.deltaTime;
+                if (HideAfterDeath <= 0f && Dead) View.SetModelVisible(false);
+            }
+            if (_snaps.Count == 0 || Dead) return;
             var renderTime = Time.time - ClientConfig.InterpolationDelay;
 
             // renderTime 을 감싸는 두 스냅 찾기

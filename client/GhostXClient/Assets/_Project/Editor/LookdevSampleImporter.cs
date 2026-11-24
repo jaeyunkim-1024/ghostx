@@ -256,7 +256,7 @@ namespace GhostX.EditorTools
         }
 
         /// <summary>glTFast 임포터의 Animation Method 를 Legacy 로 (필드 이름은 버전마다 달라 이름에 "nimationMethod" 가 들어간 것을 찾음).</summary>
-        static void EnsureLegacyAnimation(string assetPath)
+        internal static void EnsureLegacyAnimation(string assetPath)
         {
             var imp = AssetImporter.GetAtPath(assetPath);
             if (imp == null) return;

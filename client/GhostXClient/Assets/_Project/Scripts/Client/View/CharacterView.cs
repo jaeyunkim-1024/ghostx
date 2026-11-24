@@ -5,31 +5,58 @@ using UnityEngine;
 namespace GhostX.Client.View
 {
     /// <summary>
-    /// 캐릭터 겉모습: 성별 모델(룩뎁 샘플 glb, 없으면 캡슐) + GX_Toon 머티리얼 + 대기/달리기 애니.
-    /// 위치·회전은 LocalPlayer / RemotePlayer 가 이 오브젝트(루트)에 준다.
+    /// 개체 겉모습: 플레이어 = 성별 모델(룩뎁 샘플 glb), 몬스터 = monsters.csv model 의 원작 glb(ModelCatalog),
+    /// 없으면 캡슐. GX_Toon 머티리얼, 반복 동작(대기·달리기) + 한 번 동작(공격·피격·사망).
+    /// 위치·회전은 LocalPlayer / RemoteEntity 가 이 오브젝트(루트)에 준다. 클릭 선택용 트리거 콜라이더를 단다.
     /// </summary>
     public sealed class CharacterView : MonoBehaviour
     {
         public long EntityId;
         public string DisplayName;
+        public EntityKind Kind;
         /// <summary>이름표 위치 (머리 위)</summary>
         public float NameHeight = 2.0f;
+        /// <summary>선택 원·경고 원 크기 기준 반지름</summary>
+        public float Radius = 0.5f;
 
         Animation _anim;
         MoveState _state = (MoveState)255;
+        AnimKind _loopKind = AnimKind.Idle;
+        float _oneShotLeft;
+        bool _dead;
+        readonly Dictionary<AnimKind, List<string>> _picks = new Dictionary<AnimKind, List<string>>();
 
         /// <summary>glb 원본 머티리얼 → GX_Toon 변환 캐시 (같은 원본이면 같은 머티리얼 공유)</summary>
         static readonly Dictionary<Material, Material> s_toonCache = new Dictionary<Material, Material>();
 
+        public bool IsDead => _dead;
+
         public static CharacterView Create(string name, EntityInfo info, GameObject malePrefab, GameObject femalePrefab, Shader toon, Transform parent)
+        {
+            var prefab = info.Gender == 1 ? femalePrefab : malePrefab;
+            var color = info.Gender == 1 ? new Color(0.85f, 0.3f, 0.4f) : new Color(0.25f, 0.35f, 0.7f);
+            return Build(name, info, prefab, toon, parent, color, 1f);
+        }
+
+        /// <summary>몬스터: 원작 모델 (없으면 초록 캡슐, 보스는 크게)</summary>
+        public static CharacterView CreateMonster(EntityInfo info, ModelCatalog catalog, Shader toon, Transform parent)
+        {
+            var prefab = catalog != null ? catalog.Find(info.Model) : null;
+            bool boss = info.MaxHp >= 1000;
+            var color = boss ? new Color(0.8f, 0.3f, 0.15f) : new Color(0.35f, 0.65f, 0.30f);
+            var name = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;
+            return Build($"Monster {name}", info, prefab, toon, parent, color, boss ? 2f : 1f);
+        }
+
+        static CharacterView Build(string name, EntityInfo info, GameObject prefab, Shader toon, Transform parent, Color fallbackColor, float fallbackScale)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             var view = root.AddComponent<CharacterView>();
             view.EntityId = info.EntityId;
-            view.DisplayName = info.Name;
+            view.DisplayName = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;
+            view.Kind = info.Kind;
 
-            var prefab = info.Gender == 1 ? femalePrefab : malePrefab;
             if (prefab != null)
             {
                 var model = Instantiate(prefab, root.transform);
@@ -42,30 +69,109 @@ namespace GhostX.Client.View
             }
             else
             {
-                // 샘플 모델이 없는 PC: 캡슐 (Art/LookdevSamples 는 리포 밖 — 메뉴 '샘플 모델 반입·배치' 로 생성)
+                // 모델 파일이 없는 PC: 캡슐 (원작 에셋은 리포 밖 — 반입 메뉴로 생성)
                 var cap = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 cap.name = "Model (캡슐)";
                 Destroy(cap.GetComponent<Collider>());
                 cap.transform.SetParent(root.transform, false);
-                cap.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-                cap.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f);
+                cap.transform.localPosition = new Vector3(0f, 0.9f * fallbackScale, 0f);
+                cap.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f) * fallbackScale;
                 if (toon != null)
                 {
                     var m = new Material(toon);
-                    m.SetColor("_BaseColor", info.Gender == 1 ? new Color(0.85f, 0.3f, 0.4f) : new Color(0.25f, 0.35f, 0.7f));
+                    m.SetColor("_BaseColor", fallbackColor);
                     cap.GetComponent<Renderer>().sharedMaterial = m;
                 }
-                view.NameHeight = 2.1f;
             }
+            view.FitBounds();
             view.SetState(info.State);
+            if (info.Dead) view.SetDeadImmediate();
             return view;
         }
 
+        /// <summary>모델 크기로 이름표 높이·선택 반지름·클릭 콜라이더를 맞춤</summary>
+        void FitBounds()
+        {
+            var rs = GetComponentsInChildren<Renderer>(true);
+            float top = 1.8f, radius = 0.5f;
+            if (rs.Length > 0)
+            {
+                var b = rs[0].bounds;
+                for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                top = Mathf.Clamp(b.max.y - transform.position.y, 0.8f, 12f);
+                radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z), 0.35f, 4f);
+            }
+            NameHeight = top + 0.3f;
+            Radius = radius;
+            var col = gameObject.AddComponent<CapsuleCollider>();
+            col.isTrigger = true;
+            col.center = new Vector3(0f, top * 0.5f, 0f);
+            col.height = top;
+            col.radius = Mathf.Min(radius, top * 0.5f);
+        }
+
+        List<string> Picks(AnimKind k)
+        {
+            if (!_picks.TryGetValue(k, out var l)) { l = AnimClipPicker.PickFor(_anim, k); _picks[k] = l; }
+            return l;
+        }
+
+        /// <summary>대기/달리기 (한 번 동작 중이면 끝난 뒤 이 상태로 돌아감)</summary>
         public void SetState(MoveState s)
         {
-            if (s == _state) return;
+            if (_dead) return;
+            var k = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle;
+            if (s == _state && _oneShotLeft <= 0f) return;
             _state = s;
-            AnimClipPicker.Play(_anim, s == MoveState.Run ? AnimKind.Run : AnimKind.Idle);
+            _loopKind = k;
+            if (_oneShotLeft > 0f && k == AnimKind.Idle) return;   // 공격 모션 중 대기로 바뀌면 끝까지 보여줌
+            _oneShotLeft = 0f;
+            AnimClipPicker.Play(_anim, Picks(k), k);
+        }
+
+        /// <summary>공격·피격 한 번 재생 (사망 중이면 무시)</summary>
+        public void PlayOnce(AnimKind k)
+        {
+            if (_dead || _anim == null) return;
+            var len = AnimClipPicker.Play(_anim, Picks(k), k);
+            _oneShotLeft = len > 0f ? len : 0f;
+        }
+
+        public void PlayDie()
+        {
+            if (_dead) return;
+            _dead = true;
+            _oneShotLeft = 0f;
+            AnimClipPicker.Play(_anim, Picks(AnimKind.Die), AnimKind.Die);
+        }
+
+        /// <summary>이미 죽어 있는 개체로 생성될 때 (모델 숨김)</summary>
+        public void SetDeadImmediate()
+        {
+            _dead = true;
+            SetModelVisible(false);
+        }
+
+        public void Revive()
+        {
+            _dead = false;
+            SetModelVisible(true);
+            _state = (MoveState)255;
+            SetState(MoveState.Idle);
+        }
+
+        public void SetModelVisible(bool v)
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = v;
+            var col = GetComponent<Collider>();
+            if (col != null) col.enabled = v;
+        }
+
+        void Update()
+        {
+            if (_oneShotLeft <= 0f) return;
+            _oneShotLeft -= Time.deltaTime;
+            if (_oneShotLeft <= 0f && !_dead) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
         }
 
         /// <summary>서버 방향(0~359, 0 = +Z, 시계 방향 = Unity Y 회전)</summary>

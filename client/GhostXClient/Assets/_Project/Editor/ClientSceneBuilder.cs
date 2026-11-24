@@ -23,6 +23,7 @@ namespace GhostX.EditorTools
         const string Root = LookdevSceneBuilder.Root;
         public const string BootPath = Root + "/Scenes/Boot.unity";
         public const string TownPath = Root + "/Scenes/Town.unity";
+        public const string DungeonPath = Root + "/Scenes/Dungeon.unity";
         const string MatDir = Root + "/Scenes/ClientMaterials";
         const string UiDir = Root + "/Scripts/Client/UI";
         const string ThemePath = UiDir + "/ClientTheme.tss";
@@ -56,11 +57,13 @@ namespace GhostX.EditorTools
 
             BuildBoot(panel);
             BuildTown(panel, shader);
+            BuildDungeon(panel, shader);
 
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene(BootPath, true),
                 new EditorBuildSettingsScene(TownPath, true),
+                new EditorBuildSettingsScene(DungeonPath, true),
             };
             RenderProfileExporter.EnsureStreamingCopy();
             AssetDatabase.SaveAssets();
@@ -68,9 +71,10 @@ namespace GhostX.EditorTools
 
             EditorSceneManager.OpenScene(BootPath, OpenSceneMode.Single);
             var models = File.Exists(MalePath) && File.Exists(FemalePath) ? "룩뎁 샘플 남·여 모델 연결" : "샘플 모델 없음 → 캡슐로 표시";
-            Debug.Log($"[GhostX] 클라 씬 생성: {BootPath}, {TownPath} ({models})");
+            var mobs = MobModelImporter.Load() != null ? "몹 모델 카탈로그 연결" : "몹 모델 없음 → 캡슐 (메뉴 '몹 모델 반입' 후 다시)";
+            Debug.Log($"[GhostX] 클라 씬 생성: {BootPath}, {TownPath}, {DungeonPath} ({models}, {mobs})");
             EditorUtility.DisplayDialog("GhostX 클라",
-                $"Boot·Town 씬을 만들고 Build Settings 에 등록했습니다.\n캐릭터: {models}\n\nAPI·게임 서버를 켠 뒤 Boot 씬에서 Play ▶", "확인");
+                $"Boot·Town·Dungeon 씬을 만들고 Build Settings 에 등록했습니다.\n캐릭터: {models}\n몬스터: {mobs}\n\nAPI·게임 서버를 켠 뒤 Boot 씬에서 Play ▶", "확인");
         }
 
         // ------------------------------------------------------------------
@@ -93,7 +97,12 @@ namespace GhostX.EditorTools
             EditorSceneManager.SaveScene(scene, BootPath);
         }
 
-        static void BuildTown(PanelSettings panel, Shader shader)
+        static void BuildTown(PanelSettings panel, Shader shader) => BuildField(panel, shader, dungeon: false);
+
+        /// <summary>던전 씬: 원작 던전 맵은 아직 미조립 → 임시 바닥 (spawns.csv 일자 던전 z 0~100 이 들어가게)</summary>
+        static void BuildDungeon(PanelSettings panel, Shader shader) => BuildField(panel, shader, dungeon: true);
+
+        static void BuildField(PanelSettings panel, Shader shader, bool dungeon)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var profile = AssetDatabase.LoadAssetAtPath<RenderProfile>(LookdevSceneBuilder.StandardProfilePath);
@@ -137,29 +146,39 @@ namespace GhostX.EditorTools
             applier.rampOriginal = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampOriginalPath);
             applier.rampDark = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampDarkPath);
 
-            // 원작 마을 (메뉴 GhostX/Map/마을 조립 결과) 이 있으면 그것, 없으면 임시 평지
-            var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(MapAssembler.TownMapId));
-            if (mapPrefab != null)
+            if (dungeon)
             {
-                var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(mapPrefab);
-                mapGo.name = $"Map {MapAssembler.TownMapId} (원작 쇼핑타운)";
+                BuildFlatGround(shader, dungeon: true);
             }
-            else BuildFlatGround(shader);
+            else
+            {
+                // 원작 마을 (메뉴 GhostX/Map/마을 조립 결과) 이 있으면 그것, 없으면 임시 평지
+                var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(MapAssembler.TownMapId));
+                if (mapPrefab != null)
+                {
+                    var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(mapPrefab);
+                    mapGo.name = $"Map {MapAssembler.TownMapId} (원작 쇼핑타운)";
+                }
+                else BuildFlatGround(shader, dungeon: false);
+            }
 
-            // HUD + 마을 진행
+            // HUD + 필드 진행 (마을·던전 같은 컨트롤러)
             BuildHudAndController(panel, shader, cam, follow);
 
             EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene, TownPath);
+            EditorSceneManager.SaveScene(scene, dungeon ? DungeonPath : TownPath);
         }
 
-        static void BuildFlatGround(Shader shader)
+        static void BuildFlatGround(Shader shader, bool dungeon)
         {
-            // 임시 평지 (200m × 200m) + 원점 표시 — 원작 맵 조립 전
+            // 임시 평지 (200m × 200m) + 원점 표시 — 원작 맵 조립 전. 던전은 일자 던전(z 0~100) 가운데로
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground (임시 평지 — L2 맵 조립 전)";
+            ground.name = dungeon ? "Ground (임시 던전 바닥 — 원작 던전 조립 전)" : "Ground (임시 평지 — L2 맵 조립 전)";
             ground.transform.localScale = new Vector3(20f, 1f, 20f);
-            ground.GetComponent<Renderer>().sharedMaterial = Mat(shader, "GX_Ground", new Color(0.42f, 0.45f, 0.40f), outline: false);
+            if (dungeon) ground.transform.position = new Vector3(0f, 0f, 50f);
+            ground.GetComponent<Renderer>().sharedMaterial = dungeon
+                ? Mat(shader, "GX_DungeonGround", new Color(0.30f, 0.28f, 0.34f), outline: false)
+                : Mat(shader, "GX_Ground", new Color(0.42f, 0.45f, 0.40f), outline: false);
             var marker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             marker.name = "Origin (원점·입장 위치)";
             marker.transform.localScale = new Vector3(1.2f, 0.05f, 1.2f);
@@ -191,6 +210,7 @@ namespace GhostX.EditorTools
             ctrl.ToonShader = shader;
             ctrl.MalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MalePath);
             ctrl.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
+            ctrl.MobCatalog = MobModelImporter.Load();
             ctrl.FollowCam = follow;
             ctrl.Hud = hud;
         }
