@@ -51,6 +51,10 @@ public static class GameServerApp
         builder.Services.AddSingleton<TcpGameServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TcpGameServer>());
 
+        // W14 관리자 명령 폴링 — 월드·소켓 뒤에 시작하고 가장 먼저 멈춤
+        builder.Services.AddSingleton<CommandPoller>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<CommandPoller>());
+
         var host = builder.Build();
         var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GhostX.GameServer");
         var migrated = DbMigrator.Upgrade(cs, log);

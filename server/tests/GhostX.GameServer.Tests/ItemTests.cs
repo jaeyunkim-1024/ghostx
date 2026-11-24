@@ -259,6 +259,7 @@ public class ItemTests
         Assert.Equal(5f, s.RespawnFor(1003, 60));
         s.Apply("respawn.mult", 0.5);
         Assert.Equal(10f, s.RespawnFor(1001, 20));
+        Assert.Equal(2.5f, s.RespawnFor(1003, 60));   // 설계 §4-8 순서: 몬스터별 덮어쓰기 5초 → 전체 배율 0.5
 
         // exp.mult 2 → 몬스터 A 12 → 24
         var j = await EnterDungeonAsync();

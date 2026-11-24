@@ -7,7 +7,8 @@ namespace GhostX.Shared.Rules
     /// <summary>
     /// 드롭 굴림 (설계 06 §6-6): 몬스터마다 그룹 여러 개. 그룹마다 chance 로 한 번 굴리고, 나오면 그룹 안에서 weight 로 1개.
     /// 골드는 gold_min~max 따로. 난수는 주입 (서버 = 인스턴스 난수, 테스트 = 고정 시드).
-    /// 운영값: chanceMul (drop.mult), groupChance (drop.{몬스터}.g{그룹} — 있으면 그 그룹 chance 를 덮어씀, 배율 미적용), goldMul (gold.mult).
+    /// 운영값 적용 순서 (설계 06 §4-8): CSV 기본값 → live_override(몬스터별 drop.{몬스터}.g{그룹} 이 있으면 그 값) → 전체 배율(drop.mult).
+    /// goldMul (gold.mult).
     /// </summary>
     public static class DropRoller
     {
@@ -17,7 +18,7 @@ namespace GhostX.Shared.Rules
             foreach (var g in m.Drops)
             {
                 var over = groupChance?.Invoke(g.Group);
-                var chance = over ?? g.Chance * chanceMul;
+                var chance = (over ?? g.Chance) * chanceMul;
                 if (chance <= 0 || g.TotalWeight <= 0) continue;
                 if (chance < 1f && rng.NextDouble() >= chance) continue;
 

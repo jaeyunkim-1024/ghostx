@@ -27,6 +27,7 @@ namespace GhostX.Shared.Net
         public const ushort Move = 0x0105;
         public const ushort EntityMoveBatch = 0x0106;
         public const ushort MoveCorrect = 0x0107;
+        public const ushort EntityRenamed = 0x0108;
 
         // 0x02xx 전투
         public const ushort UseSkill = 0x0201;
@@ -74,6 +75,9 @@ namespace GhostX.Shared.Net
         public const ushort Chat = 0x0501;
         public const ushort ChatBroadcast = 0x0502;
         public const ushort SystemNotice = 0x0503;
+
+        // 0x7Fxx 운영 알림
+        public const ushort ServerNotice = 0x7F01;
 
         static readonly Dictionary<ushort, Type> s_byId = new Dictionary<ushort, Type>();
         static readonly Dictionary<Type, ushort> s_byType = new Dictionary<Type, ushort>();
@@ -133,6 +137,9 @@ namespace GhostX.Shared.Net
             Add<S2C_DungeonEnterResult>(DungeonEnterResult);
             Add<S2C_DungeonClear>(DungeonClear);
             Add<C2S_DungeonLeave>(DungeonLeave);
+
+            Add<S2C_EntityRenamed>(EntityRenamed);
+            Add<S2C_ServerNotice>(ServerNotice);
 
             Add<C2S_Chat>(Chat);
             Add<S2C_ChatBroadcast>(ChatBroadcast);

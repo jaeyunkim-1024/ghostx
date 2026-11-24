@@ -58,6 +58,10 @@ public sealed class GameServerFixture : IAsyncLifetime
             ["GameServer:AuthTimeoutSeconds"] = "2",
             ["GameServer:IdleTimeoutSeconds"] = "3",
             ["GameServer:MaxMessagesPerSecond"] = "50",
+            // W11·W14: 주기 저장 2초, 명령 폴링 0.2초, 관리자 이동 카운트다운 1초 (운영값은 60초·5초·10초)
+            ["GameServer:SaveIntervalSeconds"] = "2",
+            ["GameServer:CommandPollSeconds"] = "0.2",
+            ["GameServer:AdminMoveCountdownSeconds"] = "1",
             // GX_TEST_REDIS 가 있으면 채팅이 실제 Redis 를 거침 (테스트 전용 채널이라 개발 서버와 섞이지 않음)
             ["Redis:Connection"] = Environment.GetEnvironmentVariable("GX_TEST_REDIS"),
             ["Redis:ChatChannel"] = $"ghostx:test:chat:{Guid.NewGuid():N}",

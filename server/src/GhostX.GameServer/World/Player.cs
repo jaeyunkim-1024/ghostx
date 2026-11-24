@@ -9,7 +9,8 @@ public sealed class Player
 {
     public GameSession Session { get; }
     public long CharId { get; }
-    public string Name { get; }
+    /// <summary>관리자 CHAR_RENAME 으로 바뀔 수 있음</summary>
+    public string Name { get; set; }
     public byte Gender { get; }
     public int AppearanceId { get; }
     public short Level { get; set; }
@@ -57,6 +58,16 @@ public sealed class Player
     public DateTime LastMoveAt { get; set; } = DateTime.UtcNow;
     public DateTime JoinedAt { get; } = DateTime.UtcNow;
 
+    // ---- W11 저장 ----
+    /// <summary>play_seconds 에 이미 더한 시점 (저장할 때마다 그 사이 시간만 더함 — 주기 저장으로 중복 누적되지 않게)</summary>
+    public DateTime PlayAccountedAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastSavedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>마지막으로 저장한 값 — 주기 저장은 이것과 다를 때만</summary>
+    public SaveSnapshot LastSaved { get; set; }
+
+    public SaveSnapshot Snapshot(bool hasPosition) =>
+        new(hasPosition, Room.MapId, X, Z, Dir, Level, Exp, Math.Max(0, Hp), Mp, Gold);
+
     /// <summary>채팅 속도 제한 (토큰 버킷: 최대 3개, 1초에 1개 충전)</summary>
     public double ChatTokens { get; set; } = 3;
     public DateTime ChatRefillAt { get; set; } = DateTime.UtcNow;
@@ -91,6 +102,9 @@ public sealed class Player
     public IEnumerable<InvItem> Bag => Items.Values.Where(i => i.Container == 0);
     public InvItem? EquippedAt(int slot) => Items.Values.FirstOrDefault(i => i.Container == 1 && i.Slot == slot);
 }
+
+/// <summary>저장 대상 값 묶음 (같으면 주기 저장 생략)</summary>
+public readonly record struct SaveSnapshot(bool HasPosition, int MapId, float X, float Z, short Dir, short Level, long Exp, int Hp, int Mp, long Gold);
 
 /// <summary>character_item 한 행 (메모리)</summary>
 public sealed class InvItem

@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using Dapper;
 using GhostX.GameServer.Net;
+using GhostX.Server.Core.Db;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
 using GhostX.Shared.Rules;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace GhostX.GameServer.World;
 
@@ -40,7 +43,11 @@ public sealed partial class GameWorld : IHostedService
     readonly GameData _data;
     readonly IChatBus _chat;
     readonly SaveWorker _save;
+    readonly GxDb _db;
+    readonly GameServerOptions _opt;
     readonly ILogger<GameWorld> _log;
+    /// <summary>예약 실행 (관리자 이동 카운트다운 등) — 로직 스레드</summary>
+    readonly List<(DateTime At, Action Act)> _scheduled = new();
 
     /// <summary>마을 상시 룸 (mapId → 룸, InstanceId 0)</summary>
     readonly Dictionary<int, Room> _rooms = new();
@@ -66,9 +73,10 @@ public sealed partial class GameWorld : IHostedService
     /// <summary>운영값 (live_override → W14). 로직 스레드에서만</summary>
     public RuntimeSettings Settings { get; } = new();
 
-    public GameWorld(GameData data, IChatBus chat, SaveWorker save, IReadOnlyDictionary<int, WalkArea> walk, ILogger<GameWorld> log)
+    public GameWorld(GameData data, IChatBus chat, SaveWorker save, IReadOnlyDictionary<int, WalkArea> walk, GxDb db,
+                     IOptions<GameServerOptions> opt, ILogger<GameWorld> log)
     {
-        _data = data; _chat = chat; _save = save; _walk = walk; _log = log;
+        _data = data; _chat = chat; _save = save; _walk = walk; _db = db; _opt = opt.Value; _log = log;
         foreach (var m in data.Maps.Values.Where(m => m.Kind == MapKind.Town)) _rooms[m.Id] = new Room(m);
     }
 
@@ -90,6 +98,7 @@ public sealed partial class GameWorld : IHostedService
     public async Task StartAsync(CancellationToken ct)
     {
         _save.Start();
+        await LoadOverridesAtStartAsync();
         await _chat.StartAsync(c => _inputs.Writer.TryWrite(new ChatInput(c)));
         _log.LogInformation("월드 시작 · {Hz}Hz · 마을 룸 {Rooms} · 채팅 {Bus}", TickHz, _rooms.Count, _chat.Name);
         _thread = new Thread(Loop) { Name = "GhostX.World", IsBackground = true };
@@ -142,6 +151,8 @@ public sealed partial class GameWorld : IHostedService
                 case InvokeInput i: i.Action(); break;
             }
         }
+        // 예약된 일 (관리자 이동 카운트다운 등)
+        RunScheduled(DateTime.UtcNow);
         // 6. 드롭 만료·독점 해제 (던전 인스턴스만 드롭이 생김)
         if (_tick % 5 == 0) foreach (var r in _instances.Values) UpdateDrops(r, DateTime.UtcNow);
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
@@ -151,6 +162,8 @@ public sealed partial class GameWorld : IHostedService
         // 7. 룸별 변경분 송신
         foreach (var r in _rooms.Values) r.FlushMoves(_tick);
         foreach (var r in _instances.Values) r.FlushMoves(_tick);
+        // 8. 주기 저장 체크 (1초마다, 설계 §4-2)
+        if (_tick % TickHz == 0) PeriodicSave(now);
         // 만료된 파티 초대 정리 (1초마다)
         if (_tick % TickHz == 0 && _invites.Count > 0)
         {
@@ -169,7 +182,11 @@ public sealed partial class GameWorld : IHostedService
         Player? old = null;
         if (_players.TryGetValue(c.CharId, out old))
         {
+            // W11: 새 세션의 DB 로드보다 메모리 상태가 최신 → 위치뿐 아니라 레벨·경험치·골드·HP·MP 도 이어받고,
+            // 밀려난 세션 몫의 플레이 시간·상태는 지금 저장 (그 뒤 저장은 새 플레이어 것이라 순서가 꼬이지 않음)
+            SaveCharacter(old);
             c.PosX = old.X; c.PosZ = old.Z; c.Dir = old.Dir; c.MapId = old.Room.MapId;
+            c.Level = old.Level; c.Exp = old.Exp; c.Gold = old.Gold; c.Hp = old.Dead ? 0 : old.Hp; c.Mp = old.Mp;
             _players.Remove(old.CharId);
             RemoveFromRoom(old);
         }
@@ -200,6 +217,7 @@ public sealed partial class GameWorld : IHostedService
 
         _players[p.CharId] = p;
         room.Add(p);
+        p.LastSaved = p.Snapshot(room.Map.Kind == MapKind.Town);
         SendEnterMap(p);
 
         if (old?.Party is { } party)
@@ -262,13 +280,7 @@ public sealed partial class GameWorld : IHostedService
         p.LastMoveAt = DateTime.UtcNow;
         target.Add(p);
         SendEnterMap(p);
-    }
-
-    /// <summary>위치(마을일 때만 — 던전 위치는 저장 안 함) + 레벨·경험치·HP·MP</summary>
-    void SaveCharacter(Player p)
-    {
-        _save.Enqueue(new SaveWorker.CharacterSave(p.CharId, p.Room.Map.Kind == MapKind.Town, p.Room.MapId, p.X, p.Z, p.Dir,
-            (int)(DateTime.UtcNow - p.JoinedAt).TotalSeconds, p.Level, p.Exp, Math.Max(0, p.Hp), p.Mp, p.Gold));
+        SaveCharacter(p);   // W11 이벤트 저장: 맵 이동 (던전으로 들어가면 위치는 빼고 스탯만)
     }
 
     // ------------------------------------------------------------------ 메시지

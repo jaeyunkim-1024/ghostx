@@ -23,6 +23,18 @@ public sealed class GameServerOptions
     public int IdleTimeoutSeconds { get; set; } = 30;
     /// <summary>세션당 초당 메시지 상한 (설계 §4-7 "초당 메시지 제한")</summary>
     public int MaxMessagesPerSecond { get; set; } = 50;
+
+    // ---- W11 저장 정책 ----
+    /// <summary>주기 저장 간격(초) — 바뀐 게 있는 캐릭터만. 원작 값 없음 → 60초 (임시). 강제 종료 시 최대 이만큼 잃음</summary>
+    public double SaveIntervalSeconds { get; set; } = 60;
+    /// <summary>골드가 한 번에 이만큼 이상 바뀌면 바로 저장 (보스 골드 150~200 이 걸리게, 임시)</summary>
+    public long BigGoldChange { get; set; } = 100;
+
+    // ---- W14 관리자 명령 ----
+    /// <summary>server_command 대기열을 읽는 간격(초) — 설계 §4-8 "5초마다 폴링"</summary>
+    public double CommandPollSeconds { get; set; } = 5;
+    /// <summary>CHAR_MOVE 접속 중 캐릭터 이동 전 카운트다운(초) — 설계 예시 "10초 후 이동합니다"</summary>
+    public int AdminMoveCountdownSeconds { get; set; } = 10;
 }
 
 /// <summary>

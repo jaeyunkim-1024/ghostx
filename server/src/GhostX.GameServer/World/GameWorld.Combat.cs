@@ -197,6 +197,7 @@ public sealed partial class GameWorld
             p.Hp = p.MaxHp;   // 레벨업 시 가득 (원작 동작 미확인 — 일반적 관례, 임시)
             p.Mp = p.MaxMp;
             p.Room.Broadcast(new S2C_LevelUp { EntityId = p.CharId, Level = p.Level, Hp = p.Hp, MaxHp = p.MaxHp, Mp = p.Mp, MaxMp = p.MaxMp });
+            SaveCharacter(p);   // W11 이벤트 저장: 레벨업
         }
         var need = p.Level >= _data.Player.MaxLevel ? 0 : _data.ExpToNext(p.Level);
         p.Session.Send(new S2C_ExpGain { Gained = (int)amount, Exp = p.Exp, Level = p.Level, Need = Math.Max(0, need) });
@@ -393,6 +394,7 @@ public sealed partial class GameWorld
         p.State = MoveState.Idle;
         p.Room.Broadcast(new S2C_EntityDie { EntityId = p.CharId, KillerId = killerId });
         foreach (var m in p.Room.Monsters) m.Threat.Remove(p.CharId);
+        SaveCharacter(p);   // W11 이벤트 저장: 사망
     }
 
     /// <summary>설계 §6-4: 경험치 손실 없음, 마을 또는 던전 입구에서 HP 50%</summary>
@@ -414,6 +416,7 @@ public sealed partial class GameWorld
         p.LastMoveAt = DateTime.UtcNow;
         p.Room.Broadcast(new S2C_Respawn { EntityId = p.CharId, X = p.X, Z = p.Z, Hp = p.Hp, MaxHp = p.MaxHp });
         SendSelfStats(p);
+        SaveCharacter(p);   // W11 이벤트 저장: 부활 (마을로 가는 경우는 MovePlayerTo 가 저장)
     }
 
     /// <summary>1초마다: 비전투 regen_delay(5초) 지난 플레이어 HP·MP 를 최대치의 regen_rate(2%) 씩</summary>

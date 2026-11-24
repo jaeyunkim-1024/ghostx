@@ -47,9 +47,9 @@ public sealed class RuntimeSettings
     public float GoldMult { get; set; } = 1f;
     public float ExpMult { get; set; } = 1f;
     public float RespawnMult { get; set; } = 1f;
-    /// <summary>(몬스터 id, 드롭 그룹) → 그 그룹 chance (배율 미적용)</summary>
+    /// <summary>(몬스터 id, 드롭 그룹) → 그 그룹 chance (CSV 대신 이 값, 그 위에 DropMult 가 곱해짐)</summary>
     public Dictionary<(int Monster, int Group), float> DropGroupChance { get; } = new();
-    /// <summary>몬스터 id → 리스폰 초 (배율 미적용)</summary>
+    /// <summary>몬스터 id → 리스폰 초 (CSV 대신 이 값, 그 위에 RespawnMult 가 곱해짐)</summary>
     public Dictionary<int, float> RespawnSeconds { get; } = new();
 
     public void Reset()
@@ -83,6 +83,7 @@ public sealed class RuntimeSettings
         return false;
     }
 
+    /// <summary>설계 06 §4-8 적용 순서: CSV → live_override(몬스터별) → 전체 배율</summary>
     public float RespawnFor(int monsterId, float csvSeconds) =>
-        RespawnSeconds.TryGetValue(monsterId, out var s) ? s : csvSeconds * RespawnMult;
+        (RespawnSeconds.TryGetValue(monsterId, out var s) ? s : csvSeconds) * RespawnMult;
 }

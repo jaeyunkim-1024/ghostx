@@ -42,10 +42,13 @@ public class ItemRulesTests
         Assert.Contains(got, x => x.ItemId == 2001 && x.Count == 5);   // 그룹1 100% 체력×5
         Assert.Contains(got, x => x.ItemId == 2901 && x.Count == 5);   // 그룹4 100% 재료×5
 
-        // drop.mult = 0 → 100% 그룹도 0 (배율이 곱해짐), 덮어쓰기는 배율 무시
+        // drop.mult = 0 → 100% 그룹도 0 (배율이 곱해짐)
         Assert.Empty(DropRoller.Roll(boss, new Random(7), chanceMul: 0f));
-        var only3 = DropRoller.Roll(boss, new Random(7), 0f, g => g == 3 ? 1f : (float?)null);
+        // 설계 06 §4-8 순서: CSV → 몬스터별 덮어쓰기 → 전체 배율. 그룹 3(30%)만 1로, 나머지는 0 으로 덮어씀 → 그룹 3 만
+        var only3 = DropRoller.Roll(boss, new Random(7), 1f, g => g == 3 ? 1f : 0f);
         Assert.Single(only3);
+        // 덮어쓴 값에도 전체 배율이 곱해짐 → 0 배율이면 덮어쓴 그룹도 안 나옴
+        Assert.Empty(DropRoller.Roll(boss, new Random(7), 0f, g => g == 3 ? 1f : (float?)null));
 
         // 골드 범위·배율
         for (int i = 0; i < 200; i++) Assert.InRange(DropRoller.RollGold(boss, new Random(i)), 150, 200);

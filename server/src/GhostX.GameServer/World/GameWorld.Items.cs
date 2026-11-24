@@ -91,8 +91,9 @@ public sealed partial class GameWorld
     void GiveGold(Player p, long amount)
     {
         if (amount <= 0) return;
-        p.Gold += amount;   // 저장은 퇴장·종료 때 (정식 저장 정책 W11)
+        p.Gold += amount;
         p.Session.Send(new S2C_GoldDelta { Delta = amount, Gold = p.Gold });
+        AfterGoldChange(p, amount);   // W11: 큰 변동은 즉시 저장, 나머지는 주기 저장
     }
 
     /// <summary>60초 지난 드롭 치우기 (줍는 중인 건 기다림)</summary>
@@ -227,6 +228,7 @@ public sealed partial class GameWorld
         SendSelfStats(p);
         if (p.WeaponItemId != oldWeapon)
             p.Room.Broadcast(new S2C_EquipChanged { EntityId = p.CharId, WeaponItemId = p.WeaponItemId, FamilyId = p.FamilyId });
+        SaveCharacter(p);   // W11 이벤트 저장: 장비 변경 (최대 HP 등이 바뀜 — 아이템 칸은 이미 트랜잭션으로 저장됨)
     }
 
     // ------------------------------------------------------------------ 소비·버리기
