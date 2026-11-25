@@ -39,6 +39,7 @@ namespace GhostX.Client.Town
             };
             _inv.Refresh(S);
             _meView.SetWeapon(S.FamilyId, WeaponCatalog);
+            _meView.SetArmed(_selfArmedAtEnter, animate: false);
         }
 
         void UpdateItems()
@@ -49,6 +50,7 @@ namespace GhostX.Client.Town
             {
                 // 원작 keyinfo: B 가방, D 실행(줍기), 1~4 아이템 퀵
                 if (kb.bKey.wasPressedThisFrame) _inv?.Toggle();
+                if (kb.tabKey.wasPressedThisFrame && !S.Dead) ToggleArmed();   // 원작 keyinfo key_fettle = Tab "Switch state"
                 if (kb.escapeKey.wasPressedThisFrame && _inv != null && _inv.Visible) _inv.SetVisible(false);
                 if (kb.dKey.wasPressedThisFrame && !S.Dead) PickupNearest();
                 if (kb.digit1Key.wasPressedThisFrame) UseQuick(0);
@@ -183,6 +185,11 @@ namespace GhostX.Client.Town
 
                 case S2C_EquipChanged ec:
                     OnEquipChanged(ec);
+                    return true;
+
+                case S2C_ArmedChanged ac:
+                    if (ac.EntityId == S.CharId) _meView.SetArmed(ac.Armed, animate: true);   // 예측과 같으면 아무 일 없음
+                    else if (_others.TryGetValue(ac.EntityId, out var who)) who.View.SetArmed(ac.Armed, animate: true);
                     return true;
             }
             return false;

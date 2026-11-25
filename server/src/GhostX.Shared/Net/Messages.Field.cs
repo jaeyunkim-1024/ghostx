@@ -36,6 +36,8 @@ namespace GhostX.Shared.Net
         public string Model { get; set; } = "";
         /// <summary>죽어 있음 (부활 대기 플레이어 등)</summary>
         public bool Dead { get; set; }
+        /// <summary>플레이어: 요괴병기를 손에 든 상태(소환). false = 본체가 펫으로 따라다님 (원작 Tab "Switch state")</summary>
+        public bool Armed { get; set; }
     }
 
     [MemoryPackable]

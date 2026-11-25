@@ -35,6 +35,7 @@ public sealed partial class GameWorld
     {
         var eq = p.Items.Values.Where(i => i.Container == 1).OrderBy(i => i.Slot).Select(i => i.ItemId).ToList();
         p.WeaponItemId = p.EquippedAt(BagPlanner.EquipWeapon)?.ItemId ?? 0;
+        if (p.WeaponItemId == 0) p.Armed = false;   // 무기를 빼면 펫도 없음 (EquipChanged 로 클라가 따라감)
         ApplyStats(p, eq);
         p.FamilyId = p.Stats.FamilyId;   // 무기를 빼면 0
         p.Hp = Math.Min(p.Hp, p.MaxHp);

@@ -90,6 +90,13 @@ namespace GhostX.Client.Town
                 if (kb.wKey.wasPressedThisFrame) TryUse(3003, notice: true);
             }
 
+            if (_queuedSkill != 0 && Time.time >= _queuedAt)
+            {
+                var q = _queuedSkill;
+                _queuedSkill = 0;
+                TryUse(q, notice: true);
+            }
+
             // 자동 기본 공격: 살아 있는 몬스터 대상이 사거리 안이고 쿨타임이 끝났으면
             if (_autoAttack && _targetId != 0)
             {
@@ -143,25 +150,30 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>스킬 사용 (클라 검사 후 모션 먼저, 판정은 서버)</summary>
+        int _queuedSkill;
+        float _queuedAt;
+        /// <summary>펫 상태에서 공격 키 → 소환 동작이 손에 무기를 쥘 때까지 기다렸다가 공격</summary>
+        const float SummonThenAttack = 0.45f;
+
         void TryUse(int skillId, bool notice)
         {
             if (!ClientData.Data.Skills.TryGetValue(skillId, out var sk)) return;
+            if (!_meView.Armed && S.WeaponItemId != 0)
+            {
+                _meView.SetArmed(true, animate: true);
+                _pump.Send(new C2S_SetArmed { Armed = true });
+                _queuedSkill = skillId;
+                _queuedAt = Time.time + SummonThenAttack;
+                return;
+            }
             if (!Ready(skillId)) return;
             if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("MP 가 부족합니다."); return; }
 
+            // 원작식 액션: 대상이 없어도 휘두른다. 고른 대상이 사거리 안이면 그쪽, 아니면 서버가 사거리 안 가장 가까운 몬스터(없으면 헛손질)
             long target = 0;
-            if (!IsCircle(skillId))
+            if (!IsCircle(skillId) && _targetId != 0 && _others.TryGetValue(_targetId, out var t)
+                && !t.Dead && t.Kind == EntityKind.Monster && InRange(t, skillId))
             {
-                if (_targetId == 0 || !_others.TryGetValue(_targetId, out var t) || t.Dead || t.Kind != EntityKind.Monster)
-                {
-                    if (notice) Hud?.AddNotice("공격할 대상을 먼저 클릭하세요.");
-                    return;
-                }
-                if (!InRange(t, skillId))
-                {
-                    if (notice || Time.time - _rangeNoticeAt > 2f) { Hud?.AddNotice("사거리 밖입니다. 더 가까이 가세요."); _rangeNoticeAt = Time.time; }
-                    return;
-                }
                 target = t.Id;
                 FaceMe(t.transform.position);
             }

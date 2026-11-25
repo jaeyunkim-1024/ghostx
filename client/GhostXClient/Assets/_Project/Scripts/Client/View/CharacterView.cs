@@ -117,8 +117,16 @@ namespace GhostX.Client.View
 
         List<string> Picks(AnimKind k)
         {
-            if (!_picks.TryGetValue(k, out var l)) { l = AnimClipPicker.PickFor(_anim, k); _picks[k] = l; }
+            k = Eff(k);
+            if (!_picks.TryGetValue(k, out var l)) { l = AnimClipPicker.PickFor(_anim, k, Mathf.Max(0, WeaponFamily)); _picks[k] = l; }
             return l;
+        }
+
+        /// <summary>요괴병기를 든 상태면 대기·달리기를 무기 든 자세로</summary>
+        AnimKind Eff(AnimKind k)
+        {
+            if (Kind != EntityKind.Player || !Armed) return k;
+            return k == AnimKind.Idle ? AnimKind.ArmedIdle : k == AnimKind.Run ? AnimKind.ArmedRun : k;
         }
 
         /// <summary>대기/달리기 (한 번 동작 중이면 끝난 뒤 이 상태로 돌아감)</summary>
@@ -132,6 +140,7 @@ namespace GhostX.Client.View
                 return;
             }
             var k = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle;
+            if (IsJumping) { _state = s; _loopKind = k; return; }   // 공중에서는 착지 뒤에 반영
             if (s == _state && _oneShotLeft <= 0f) return;
             _state = s;
             _loopKind = k;
@@ -144,6 +153,7 @@ namespace GhostX.Client.View
         public void PlayOnce(AnimKind k)
         {
             if (_dead || _anim == null) return;
+            if (IsJumping && (k == AnimKind.Attack || k == AnimKind.Attack2 || k == AnimKind.Attack3)) k = AnimKind.JumpAttack;
             var len = AnimClipPicker.Play(_anim, Picks(k), k);
             _oneShotLeft = len > 0f ? len : 0f;
         }
@@ -176,45 +186,70 @@ namespace GhostX.Client.View
             foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = v;
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = v;
+            ApplyArmedVisibility(v);
         }
 
-        // ---- 점프 (원작 키 S). 높이는 모델만 띄우는 연출 — 위치·판정은 평면 그대로
-        public const float JumpDuration = 0.6f;
+        // ---- 점프 (원작 키 S): 원작 클립 CA_JUMP1(도약) → CA_FALL1(낙하) → CA_LANDING1(착지).
+        // 공중에서 공격하면 CA_X_JATK_1 (원작 점프 공격). 높이는 모델만 띄우는 연출 — 위치·판정은 평면 그대로
         public const float JumpHeight = 1.2f;
-        float _hopT = -1f;
+        const float MinHalf = 0.28f, MaxHalf = 0.55f;
+        float _hopT = -1f, _half = 0.4f;
+        bool _falling;
         public bool IsJumping => _hopT >= 0f;
 
         void StartHop()
         {
             if (_dead) return;
             _hopT = 0f;
-            var len = AnimClipPicker.Play(_anim, Picks(AnimKind.Jump), AnimKind.Jump);
-            _oneShotLeft = len > 0f ? Mathf.Min(len, JumpDuration) : 0f;
+            _falling = false;
+            _oneShotLeft = 0f;
+            var up = AnimClipPicker.Play(_anim, Picks(AnimKind.JumpUp), AnimKind.JumpUp);
+            _half = Mathf.Clamp(up > 0f ? up : 0.4f, MinHalf, MaxHalf);   // 오르는 시간 = 도약 클립 길이
         }
 
         void Hop()
         {
             if (_hopT < 0f) return;
             _hopT += Time.deltaTime;
+            float total = _half * 2f;
+            float t = Mathf.Clamp01(_hopT / total);
+            SetHopHeight(4f * JumpHeight * t * (1f - t));
+
+            if (!_falling && _hopT >= _half)
+            {
+                _falling = true;
+                if (_oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(AnimKind.Fall), AnimKind.Fall);
+            }
+            if (t >= 1f)
+            {
+                _hopT = -1f;
+                SetHopHeight(0f);
+                if (_dead) return;
+                var land = AnimClipPicker.Play(_anim, Picks(AnimKind.Land), AnimKind.Land);
+                _oneShotLeft = land > 0f ? Mathf.Min(land, 0.35f) : 0f;   // 착지 후 바로 다시 움직일 수 있게 짧게
+                if (land <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+            }
+        }
+
+        void SetHopHeight(float y)
+        {
             var model = transform.Find("Model");
             float baseY = 0f;
             if (model == null) { model = transform.Find("Model (캡슐)"); baseY = model != null ? model.localScale.y : 0f; }
-            float t = Mathf.Clamp01(_hopT / JumpDuration);
-            float y = 4f * JumpHeight * t * (1f - t);
-            if (model != null)
-            {
-                var lp = model.localPosition;
-                model.localPosition = new Vector3(lp.x, baseY + y, lp.z);
-            }
-            if (t >= 1f) _hopT = -1f;
+            if (model == null) return;
+            var lp = model.localPosition;
+            model.localPosition = new Vector3(lp.x, baseY + y, lp.z);
         }
 
         void Update()
         {
             Hop();
+            UpdateArmed();
             if (_oneShotLeft <= 0f) return;
             _oneShotLeft -= Time.deltaTime;
-            if (_oneShotLeft <= 0f && !_dead) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+            if (_oneShotLeft > 0f || _dead) return;
+            if (IsJumping) AnimClipPicker.Play(_anim, Picks(AnimKind.Fall), AnimKind.Fall);   // 공중 공격이 끝나면 낙하 자세
+            else AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
         }
 
         /// <summary>
@@ -226,11 +261,16 @@ namespace GhostX.Client.View
         {
             if (familyId == WeaponFamily) return;
             WeaponFamily = familyId;
+            if (familyId <= 0) Armed = false;   // 무기를 빼면 소환할 것도 없음
+            _picks.Clear();   // 동작 세트가 계열을 따라 바뀜 (c1000<계열>)
+            if (!_dead && !IsJumping && _oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
             foreach (var w in _weaponParts) if (w != null) Destroy(w);
             _weaponParts.Clear();
+            if (_pet != null) { Destroy(_pet); _pet = null; _petAnim = null; }
             if (weapons == null || Kind != EntityKind.Player) return;
             var model = transform.Find("Model");
             if (model == null) return;
+            BuildPet(familyId, weapons);
 
             foreach (var part in WeaponLook.For(familyId))
             {
@@ -254,9 +294,141 @@ namespace GhostX.Client.View
                 var anim = go.GetComponentInChildren<Animation>(true);
                 if (anim != null) { anim.playAutomatically = false; anim.Stop(); }
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
-                if (_dead) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 _weaponParts.Add(go);
             }
+            ApplyArmedVisibility(!_dead);
+        }
+
+        // ------------------------------------------------------------------ 요괴병기 펫 ↔ 무기 (원작 소환·회수)
+        // 평소: 본체(xp)가 펫으로 옆에서 따라다니고 캐릭터는 맨손 자세(CA_STAND·CA_RUN).
+        // 소환(Tab·공격): 캐릭터 CA_X_ARMS + 무기 XA_ARMS(손에 나타나 펼침) + 펫 XA_ARMS(뛰어올라 사라짐) → 무기 든 자세(CA_X_STAND·CA_X_RUN).
+        // 회수(Tab): 캐릭터 CA_X_PET + 무기 XA_PET(사라짐) + 펫 XA_PET(내려와 착지). 근거: 02-무기_부착_분석.md
+        /// <summary>펫이 서는 자리 (캐릭터 기준, 뒤쪽 옆) — 원작 값 못 찾음, 임시</summary>
+        static readonly Vector3 PetOffset = new Vector3(0.9f, 0f, -0.7f);
+        const float PetVanish = 0.45f, WeaponVanish = 0.5f;
+
+        public bool Armed { get; private set; }
+        GameObject _pet;
+        Animation _petAnim;
+        float _petHideAt = -1f, _weaponHideAt = -1f, _petBusyUntil;
+        Vector3 _petVel;
+
+        void BuildPet(int familyId, ModelCatalog weapons)
+        {
+            var name = WeaponLook.PetModel(familyId);
+            var prefab = name != null ? weapons.Find(name) : null;
+            if (prefab == null) return;
+            _pet = Instantiate(prefab, transform.parent);
+            _pet.name = $"Pet {name} ({DisplayName})";
+            if (_toon != null) ToToon(_pet, _toon);
+            foreach (var smr in _pet.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+            foreach (var c in _pet.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            _petAnim = _pet.GetComponentInChildren<Animation>(true);
+            if (_petAnim != null) _petAnim.playAutomatically = false;
+            _pet.transform.SetPositionAndRotation(PetSpot(), transform.rotation);
+            PlayNamed(_petAnim, "XA_STAND", WrapMode.Loop);
+        }
+
+        Vector3 PetSpot() => transform.position + transform.rotation * PetOffset;
+
+        /// <summary>소환(true)·회수(false). animate=false 면 연출 없이 바로 (입장·다른 사람 처음 보일 때)</summary>
+        public void SetArmed(bool armed, bool animate)
+        {
+            if (Kind != EntityKind.Player) return;
+            if (armed && WeaponFamily <= 0) armed = false;
+            if (Armed == armed) return;
+            Armed = armed;
+            _petHideAt = _weaponHideAt = -1f;
+            bool show = !_dead && _anim != null;
+            if (!animate || !show)
+            {
+                ApplyArmedVisibility(!_dead);
+                if (!_dead && !IsJumping && _oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+                return;
+            }
+            if (armed)
+            {
+                SetWeaponPartsVisible(true);
+                foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_ARMS", WrapMode.Once);
+                if (_pet != null)
+                {
+                    _pet.SetActive(true);
+                    _petHideAt = Time.time + Mathf.Min(PetVanish, PlayNamed(_petAnim, "XA_ARMS", WrapMode.Once));
+                }
+                if (!IsJumping) PlayOnce(AnimKind.Summon);
+            }
+            else
+            {
+                float len = 0f;
+                foreach (var w in _weaponParts) len = Mathf.Max(len, PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.Once));
+                _weaponHideAt = Time.time + Mathf.Min(WeaponVanish, len > 0f ? len : WeaponVanish);
+                if (_pet != null)
+                {
+                    _pet.SetActive(true);
+                    _pet.transform.SetPositionAndRotation(PetSpot(), transform.rotation);
+                    _petBusyUntil = Time.time + PlayNamed(_petAnim, "XA_PET", WrapMode.Once);
+                }
+                if (!IsJumping) PlayOnce(AnimKind.Unsummon);
+            }
+        }
+
+        void ApplyArmedVisibility(bool alive)
+        {
+            SetWeaponPartsVisible(alive && Armed);
+            if (_pet != null) _pet.SetActive(alive && !Armed);
+        }
+
+        void SetWeaponPartsVisible(bool v)
+        {
+            foreach (var w in _weaponParts)
+                if (w != null) foreach (var r in w.GetComponentsInChildren<Renderer>(true)) r.enabled = v;
+        }
+
+        void UpdateArmed()
+        {
+            if (_petHideAt >= 0f && Time.time >= _petHideAt) { _petHideAt = -1f; if (_pet != null && Armed) _pet.SetActive(false); }
+            if (_weaponHideAt >= 0f && Time.time >= _weaponHideAt) { _weaponHideAt = -1f; if (!Armed) SetWeaponPartsVisible(false); }
+            if (_pet == null || !_pet.activeSelf || Armed) return;
+
+            // 펫 따라오기: 캐릭터 옆 자리로 부드럽게, 멀어지면 달리기 동작
+            var t = _pet.transform;
+            var goal = PetSpot();
+            var before = t.position;
+            if ((goal - before).sqrMagnitude > 400f) t.position = goal;   // 순간이동·맵 이동
+            else t.position = Vector3.SmoothDamp(before, goal, ref _petVel, 0.25f);
+            t.rotation = Quaternion.Slerp(t.rotation, transform.rotation, 10f * Time.deltaTime);
+            if (Time.time < _petBusyUntil || _petAnim == null) return;
+            bool moving = _petVel.sqrMagnitude > 0.5f;
+            var want = moving ? "XA_RUN" : "XA_STAND";
+            if (!IsPlayingNamed(_petAnim, want)) PlayNamed(_petAnim, want, WrapMode.Loop);
+        }
+
+        /// <summary>이름이 suffix 로 끝나는 클립 재생, 길이(초) 돌려줌 (없으면 0)</summary>
+        static float PlayNamed(Animation a, string suffix, WrapMode wrap)
+        {
+            if (a == null) return 0f;
+            foreach (AnimationState s in a)
+            {
+                if (!s.name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase)) continue;
+                s.wrapMode = wrap;
+                a.Stop();
+                s.time = 0f;
+                a.Play(s.name);
+                return s.length;
+            }
+            return 0f;
+        }
+
+        static bool IsPlayingNamed(Animation a, string suffix)
+        {
+            foreach (AnimationState s in a)
+                if (s.enabled && s.name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        void OnDestroy()
+        {
+            if (_pet != null) Destroy(_pet);
         }
 
         static Transform FindDeep(Transform t, string name)

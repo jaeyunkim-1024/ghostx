@@ -311,6 +311,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
             case C2S_UseSkill us: OnUseSkill(p, us); break;
+            case C2S_SetArmed sa: SetArmed(p, sa.Armed); break;
             case C2S_Revive rv: OnRevive(p, rv.ToTown); break;
             case C2S_Pickup pu: OnPickup(p, pu.DropId); break;
             case C2S_Equip eq: OnEquip(p, eq.ItemUid); break;

@@ -50,6 +50,8 @@ public sealed class Player
     public float Z { get; set; }
     public short Dir { get; set; }
     public MoveState State { get; set; }
+    /// <summary>요괴병기 소환 상태 (접속마다 펫 상태로 시작, 저장 안 함)</summary>
+    public bool Armed { get; set; }
 
     /// <summary>C2S_MapReady 를 받았는지. 받기 전에는 남에게 안 보이고 이동도 무시</summary>
     public bool Ready { get; set; }
@@ -94,7 +96,7 @@ public sealed class Player
     {
         EntityId = CharId, Kind = EntityKind.Player, Name = Name, Gender = Gender, AppearanceId = AppearanceId,
         Level = Level, FamilyId = FamilyId, WeaponItemId = WeaponItemId, X = X, Z = Z, Dir = Dir, State = State,
-        Hp = Hp, MaxHp = MaxHp, Dead = Dead,
+        Hp = Hp, MaxHp = MaxHp, Dead = Dead, Armed = Armed,
     };
 
     public EntityMove ToMove() => new() { EntityId = CharId, X = X, Z = Z, Dir = Dir, State = State };

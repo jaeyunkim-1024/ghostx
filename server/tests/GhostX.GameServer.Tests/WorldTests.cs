@@ -120,6 +120,30 @@ public class WorldTests
     }
 
     [DbFact]
+    public async Task Summon_toggle_broadcasts_and_attack_without_target_swings()
+    {
+        var ja = await JoinAsync();
+        var jb = await JoinAsync();
+        await using var a = ja.Client;
+        await using var b = jb.Client;
+        Assert.False(ja.Enter.Self.Armed);   // 접속하면 펫 상태
+
+        // Tab 소환 → 룸 모두에게
+        await a.SendAsync(new C2S_SetArmed { Armed = true });
+        var on = await b.ReceiveUntilAsync<S2C_ArmedChanged>(x => x.EntityId == ja.CharId);
+        Assert.True(on.Armed);
+        await a.SendAsync(new C2S_SetArmed { Armed = false });
+        Assert.False((await b.ReceiveUntilAsync<S2C_ArmedChanged>(x => x.EntityId == ja.CharId)).Armed);
+
+        // 펫 상태에서 대상 없이 공격 → 서버가 소환하고 헛손질도 휘두름이 보임
+        await a.SendAsync(new C2S_UseSkill { Seq = 1, SkillId = 3001, TargetId = 0, Dir = 90 });
+        Assert.True((await b.ReceiveUntilAsync<S2C_ArmedChanged>(x => x.EntityId == ja.CharId)).Armed);
+        var cast = await b.ReceiveUntilAsync<S2C_SkillCast>(x => x.CasterId == ja.CharId);
+        Assert.Equal(3001, cast.SkillId);
+        await a.ExpectNoneAsync<S2C_SkillFail>(f => f.Seq == 1);
+    }
+
+    [DbFact]
     public async Task Duplicate_login_keeps_position_and_replaces_entity()
     {
         var (acc, ch) = await _f.SeedAsync();

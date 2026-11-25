@@ -55,6 +55,8 @@ namespace GhostX.Shared.Net
         public const ushort DiscardItem = 0x030A;
         public const ushort SetQuickslot = 0x030B;
         public const ushort EquipChanged = 0x030C;
+        public const ushort SetArmed = 0x030D;
+        public const ushort ArmedChanged = 0x030E;
 
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
@@ -124,6 +126,8 @@ namespace GhostX.Shared.Net
             Add<C2S_DiscardItem>(DiscardItem);
             Add<C2S_SetQuickslot>(SetQuickslot);
             Add<S2C_EquipChanged>(EquipChanged);
+            Add<C2S_SetArmed>(SetArmed);
+            Add<S2C_ArmedChanged>(ArmedChanged);
 
             Add<C2S_PartyInvite>(PartyInvite);
             Add<S2C_PartyInvited>(PartyInvited);

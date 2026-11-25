@@ -94,7 +94,15 @@ public sealed partial class GameWorld
         if (p.Mp < sk.Mp) { Fail(p, u, SkillFailReason.NoMp); return; }
 
         var targets = new List<Monster>();
-        if (sk.Shape == SkillShape.Single)
+        if (sk.Shape == SkillShape.Single && u.TargetId == 0)
+        {
+            // 원작식 액션: 대상 없이 눌러도 휘두름. 사거리 안에서 가장 가까운 몬스터를 맞히고, 없으면 헛손질 (쿨타임은 돔)
+            var range = basic ? p.Stats.AttackRange : sk.Range;
+            var near = p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= range + RangeSlack)
+                                      .OrderBy(m => Dist(p.X, p.Z, m.X, m.Z)).FirstOrDefault();
+            if (near != null) targets.Add(near);
+        }
+        else if (sk.Shape == SkillShape.Single)
         {
             var m = p.Room.FindMonster(u.TargetId);
             if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
@@ -107,6 +115,7 @@ public sealed partial class GameWorld
             targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack));
         }
 
+        SetArmed(p, true);   // 펫 상태에서 공격하면 소환부터 (클라도 같은 순서로 연출)
         p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
         if (sk.Mp > 0)
         {
@@ -117,7 +126,7 @@ public sealed partial class GameWorld
         p.LastCombatAt = now;
 
         p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
-        if (targets.Count == 0) return;   // 빈 원형 스킬 (헛손질)
+        if (targets.Count == 0) return;   // 헛손질 (빈 원형 스킬, 대상 없는 공격)
 
         var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = p.CharId, SkillId = sk.Id };
         var killed = new List<Monster>();
@@ -132,6 +141,15 @@ public sealed partial class GameWorld
         }
         p.Room.Broadcast(batch);
         foreach (var m in killed) KillMonster(m, p, now);
+    }
+
+    /// <summary>요괴병기 소환·회수. 무기가 없으면 소환할 것이 없음</summary>
+    void SetArmed(Player p, bool armed)
+    {
+        if (armed && (p.WeaponItemId == 0 || p.Dead)) armed = false;
+        if (p.Armed == armed) return;
+        p.Armed = armed;
+        p.Room?.Broadcast(new S2C_ArmedChanged { EntityId = p.CharId, Armed = armed });
     }
 
     void SendSelfStats(Player p) =>

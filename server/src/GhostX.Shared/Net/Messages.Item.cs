@@ -110,6 +110,24 @@ namespace GhostX.Shared.Net
         public int FamilyId { get; set; }
     }
 
+    /// <summary>
+    /// 요괴병기 소환·회수 (원작 Tab). 소환 = 펫(본체 xp)이 사라지고 손에 무기(xa) — 캐릭터 CA_X_ARMS,
+    /// 회수 = 반대로 CA_X_PET. 근거: 02.Content/00.Blender/02-무기_부착_분석.md §소환·회수
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_SetArmed
+    {
+        public bool Armed { get; set; }
+    }
+
+    /// <summary>룸에 소환 상태 변경 (보낸 사람 포함)</summary>
+    [MemoryPackable]
+    public partial class S2C_ArmedChanged
+    {
+        public long EntityId { get; set; }
+        public bool Armed { get; set; }
+    }
+
     public enum QuickslotKind : byte { Empty = 0, Skill = 1, Item = 2 }
 
     [MemoryPackable]

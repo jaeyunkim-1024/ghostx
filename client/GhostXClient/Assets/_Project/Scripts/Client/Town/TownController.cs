@@ -54,6 +54,7 @@ namespace GhostX.Client.Town
             S.Level = self.Level > 0 ? self.Level : S.Level;
             S.FamilyId = self.FamilyId;
             _meView = CharacterView.Create($"Me {self.Name}", self, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
+            _selfArmedAtEnter = self.Armed;
             var start = new Vector3(self.X, 0f, self.Z);
             var area = MapWalkArea.Current;
             bool moved = false;
@@ -92,8 +93,8 @@ namespace GhostX.Client.Town
                 Hud.SetSelf(S);
                 Hud.SetParty(S, PartyHp);
                 Hud.AddNotice(InDungeon
-                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · S 점프 · D 줍기 · 1~4 물약 · B 가방"
-                    : "방향키 이동 · S 점프 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 던전 포털 근처에서 오른쪽 위 던전 입장");
+                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · Tab 요괴병기 소환·회수 · S 점프 · D 줍기 · 1~4 물약 · B 가방"
+                    : "방향키 이동 · S 점프 · Tab 요괴병기 소환·회수 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 던전 포털 근처에서 오른쪽 위 던전 입장");
             }
             InitCombat();
             InitItems();
@@ -103,6 +104,17 @@ namespace GhostX.Client.Town
             _pump.Handler = Handle;
             _pump.PendingEnter = null;
             _pump.Send(new C2S_MapReady { MapId = enter.MapId });
+        }
+
+        bool _selfArmedAtEnter;
+
+        /// <summary>Tab: 소환 ↔ 회수. 화면은 바로 바꾸고(예측) 서버가 룩에 알림</summary>
+        void ToggleArmed()
+        {
+            if (S.WeaponItemId == 0) { Hud?.AddNotice("장착한 요괴병기가 없습니다."); return; }
+            bool next = !_meView.Armed;
+            _meView.SetArmed(next, animate: true);
+            _pump.Send(new C2S_SetArmed { Armed = next });
         }
 
         void OnDestroy()
@@ -189,7 +201,7 @@ namespace GhostX.Client.Town
             else if (e.Kind == EntityKind.Player) view = CharacterView.Create($"Player {e.Name}", e, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
             else return;   // NPC 는 아직 없음
 
-            if (e.Kind == EntityKind.Player) view.SetWeapon(e.FamilyId, WeaponCatalog);
+            if (e.Kind == EntityKind.Player) { view.SetWeapon(e.FamilyId, WeaponCatalog); view.SetArmed(e.Armed, animate: false); }
             var r = view.gameObject.AddComponent<RemoteEntity>();
             r.View = view;
             r.Init(e);

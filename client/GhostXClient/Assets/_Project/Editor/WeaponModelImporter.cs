@@ -8,7 +8,7 @@ using UnityEngine;
 namespace GhostX.EditorTools
 {
     /// <summary>
-    /// GhostX/Client/무기 모델 반입 — 요괴병기 계열별 대표 원작 무기(WeaponLook: xa10001·xa20001·xb20001·xa30001·xa40001·xa50001)를
+    /// GhostX/Client/무기 모델 반입 — 요괴병기 계열별 대표 원작 무기(WeaponLook: xa10001·xa20001·xb20001·xa30001·xa40001·xa50001)와 본체(펫) xp?0001 을
     /// 02.Content/00.Blender/00.원본모델/glb/ARMS 에서 Assets/_Project/Art/Weapons (리포 밖, gitignore) 로 복사하고
     /// WeaponCatalog.asset (모델 이름 → 프리팹) 을 만든다. 씬 만들기 메뉴가 필드 씬에 연결한다. 없으면 손에 무기를 그리지 않는다.
     /// </summary>
