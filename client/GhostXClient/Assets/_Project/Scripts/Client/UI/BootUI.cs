@@ -11,7 +11,7 @@ namespace GhostX.Client.UI
 {
     /// <summary>
     /// Boot 씬 화면: 로그인 / 가입(이메일 인증 코드) / 캐릭터 선택·생성·삭제·입장.
-    /// 직업 없음 — 생성은 이름·성별·시작 요괴병기 계열 (외형은 0 고정, 프리셋은 나중).
+    /// 직업 없음 — 생성은 이름·성별만, 시작 요괴병기는 모두 같음 (외형은 0 고정, 프리셋은 나중).
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class BootUI : MonoBehaviour
@@ -260,11 +260,7 @@ namespace GhostX.Client.UI
             gender.labelElement.style.minWidth = 110; gender.labelElement.style.width = 110;
             p.Add(gender);
 
-            var fams = ClientData.Data.Families.Values.OrderBy(f => f.Id).ToList();
-            var family = new DropdownField("요괴병기 계열", fams.Select(f => f.Name).ToList(), 0);
-            family.labelElement.style.minWidth = 110; family.labelElement.style.width = 110;
-            p.Add(family);
-            p.Add(UiKit.Line("직업 대신 장착한 요괴병기 계열이 전투 성격을 정합니다. 고른 계열의 기본 무기를 받습니다.", UiKit.Dim));
+            p.Add(UiKit.Line("직업은 없습니다. 장착한 요괴병기 계열이 전투 성격을 정합니다.", UiKit.Dim));
 
             p.Add(UiKit.Btn("만들기", () => Run(async () =>
             {
@@ -275,7 +271,6 @@ namespace GhostX.Client.UI
                     Name = nameF.value.Trim(),
                     Gender = gender.index,
                     AppearanceId = 0,
-                    FamilyId = fams[Mathf.Max(0, family.index)].Id,
                 });
                 if (!r.Ok) { ShowError(r.Error); return; }
                 ShowCharacters();

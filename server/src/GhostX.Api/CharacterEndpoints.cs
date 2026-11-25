@@ -70,9 +70,9 @@ public static class CharacterEndpoints
         if (CheckCharacterName(name) is { } e) return Bad(e);
         if (req.Gender is not (0 or 1)) return Bad("성별 값이 올바르지 않습니다.");
         if (req.AppearanceId is < 0 or > 99) return Bad("외형 값이 올바르지 않습니다.");
-        if (!data.Families.TryGetValue(req.FamilyId, out var fam)) return Bad("요괴병기 계열을 골라 주세요.");
 
         var p = data.Player;
+        var fam = data.Families[data.Items[p.StartWeapon].Family];   // 시작 무기의 계열 (HP 배율)
         var town = TownMap(data);
         int hp = (int)Math.Round(p.Hp(1) * fam.HpMul);
         int mp = (int)Math.Round(p.Mp(1));
@@ -104,10 +104,10 @@ public static class CharacterEndpoints
                 : Error(409, ApiErrorCodes.NameTaken, "이미 쓰이는 캐릭터 이름입니다.");
         }
 
-        // 시작 지급: 고른 계열의 T1 무기(장착) + 공통 아이템(가방). 생성 지급은 item_log 에 남기지 않음 (드롭·사용·삭제·관리자 지급만 기록)
+        // 시작 지급: 모두 같은 시작 요괴병기(player.csv start_weapon, 장착) + 공통 아이템(가방). 생성 지급은 item_log 에 남기지 않음 (드롭·사용·삭제·관리자 지급만 기록)
         await c.ExecuteAsync(
             "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@id, @item, 1, 0, 1)",
-            new { id, item = fam.StartWeapon }, tx);
+            new { id, item = p.StartWeapon }, tx);
         int bag = 0;
         foreach (var s in p.StartItems)
             await c.ExecuteAsync(

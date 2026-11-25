@@ -44,6 +44,8 @@ namespace GhostX.EditorTools
         /// </summary>
         const float FloorMaxTop = 0.3f;
         const float FloorMinArea = 50f;
+        /// <summary>같은 높이 바닥 판끼리 띄우는 간격(m). 원작 높이 차 최소 20mm 보다 충분히 작게 (7장이면 12mm)</summary>
+        const float CoplanarStep = 0.002f;
         static readonly string[] FloorNames = { "floor", "badak", "bottom" };
 
         public static string PrefabPath(int mapId) => $"{MapRoot}/map_{mapId}.prefab";
@@ -296,6 +298,7 @@ namespace GhostX.EditorTools
             var upTex = LoadTextures(UpDir);
             var spriteTex = LoadTextures(SpriteDir);
             var toonCache = new Dictionary<Material, Material>();
+            var coplanar = new Dictionary<int, int>();   // 바닥 높이(mm) → 지금까지 놓인 장 수
 
             foreach (var o in map.Objects)
             {
@@ -346,6 +349,22 @@ namespace GhostX.EditorTools
                 if (!o.IsSprite) go.transform.localScale = o.Scale;
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                 placed++;
+
+                if (o.IsSprite)
+                {
+                    // 투명 판은 거리순 정렬이라 카메라가 움직이면 앞뒤가 바뀌어 깜빡임 → 원작 목록 순서로 고정
+                    go.GetComponent<MeshRenderer>().sortingOrder = o.Index;
+                }
+
+                if (!o.IsSprite && IsFloor(go, o.Name))
+                {
+                    // 원작 바닥은 같은 높이 판을 겹쳐 깔아 둠 (map_120: y −4.300 에 7장) → 그대로 두면 z-fighting 깜빡임.
+                    // 원작은 나중에 그린 판이 위 → 같은 높이끼리 목록 순서대로 2mm 씩 올림 (높이 다른 판과의 순서는 유지)
+                    var yKey = Mathf.RoundToInt(go.transform.localPosition.y * 1000f);
+                    coplanar.TryGetValue(yKey, out var nth);
+                    coplanar[yKey] = nth + 1;
+                    if (nth > 0) go.transform.localPosition += new Vector3(0f, nth * CoplanarStep, 0f);
+                }
 
                 if (!o.IsSprite && groundLayer >= 0 && IsFloor(go, o.Name))
                 {

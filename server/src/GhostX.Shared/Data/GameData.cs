@@ -83,6 +83,7 @@ namespace GhostX.Shared.Data
                     MoveSpeed = r.Float("move_speed"),
                     RegenDelay = r.Float("regen_delay"), RegenRate = r.Float("regen_rate"),
                     StartItems = ParseStacks(r, "start_items"),
+                    StartWeapon = r.Int("start_weapon"),
                 };
             }
 
@@ -93,7 +94,7 @@ namespace GhostX.Shared.Data
                     Id = r.Int("id"), Name = r.Str("name"),
                     AtkMul = r.Float("atk_mul"), HpMul = r.Float("hp_mul"), DefAdd = r.Float("def_add"), CritAdd = r.Float("crit_add"),
                     AttackInterval = r.Float("attack_interval"), AttackRange = r.Float("attack_range"),
-                    MoveMul = r.Float("move_mul"), StartWeapon = r.Int("start_weapon"),
+                    MoveMul = r.Float("move_mul"),
                 };
                 d.Put(d.Families, f.Id, f, r);
             }

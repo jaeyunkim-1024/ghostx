@@ -88,7 +88,6 @@ namespace GhostX.Shared.Api
         public string Name { get; set; } = "";
         public int Gender { get; set; }
         public int AppearanceId { get; set; }
-        public int FamilyId { get; set; }
     }
 
     public sealed class EnterResponse

@@ -39,6 +39,8 @@ namespace GhostX.Shared.Data
         /// <summary>초당 최대치 대비 회복 비율</summary>
         public float RegenRate { get; set; }
         public List<ItemStack> StartItems { get; set; } = new List<ItemStack>();
+        /// <summary>새 캐릭터가 장착하고 시작하는 요괴병기 (모두 같음, 계열 선택 없음)</summary>
+        public int StartWeapon { get; set; }
 
         public float Hp(int level) => HpBase + HpPerLv * (level - 1);
         public float Mp(int level) => MpBase + MpPerLv * (level - 1);
@@ -63,8 +65,6 @@ namespace GhostX.Shared.Data
         /// <summary>기본 공격 사거리(m)</summary>
         public float AttackRange { get; set; }
         public float MoveMul { get; set; }
-        /// <summary>캐릭터 생성 시 이 계열을 고르면 받는 무기</summary>
-        public int StartWeapon { get; set; }
     }
 
 

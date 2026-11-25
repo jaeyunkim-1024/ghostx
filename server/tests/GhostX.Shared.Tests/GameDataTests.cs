@@ -46,15 +46,10 @@ public class GameDataTests
         Assert.Equal(18.5f, c.Def(10));
         Assert.Contains(c.StartItems, s => s.ItemId == 2001 && s.Count == 10);
 
-        // 요괴병기 계열 5종 (무기 ID 첫 자리 규칙), 각 계열 시작 무기 = 그 계열 T1
+        // 요괴병기 계열 5종 (무기 ID 첫 자리 규칙). 시작 무기는 모두 같은 세검 T1 (생성 때 계열 선택 없음)
         Assert.Equal(new[] { "세검", "이도", "대검", "탑승", "너클" }, d.Families.Values.OrderBy(f => f.Id).Select(f => f.Name));
-        foreach (var f in d.Families.Values)
-        {
-            var w = d.Items[f.StartWeapon];
-            Assert.Equal(ItemType.Weapon, w.Type);
-            Assert.Equal(f.Id, w.Family);
-            Assert.Equal(5, w.Atk);
-        }
+        Assert.Equal(2111, c.StartWeapon);
+        Assert.Equal(1, d.Items[c.StartWeapon].Family);
         // 기본 공격 효율(atk_mul / 간격)은 탑승 외 1.25 ± 0.03
         foreach (var f in d.Families.Values.Where(f => f.Name != "탑승"))
             Assert.InRange(f.AtkMul / f.AttackInterval, 1.22f, 1.28f);

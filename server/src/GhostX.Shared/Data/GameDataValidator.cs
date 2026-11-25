@@ -27,9 +27,12 @@ namespace GhostX.Shared.Data
                 foreach (var s in c.StartItems)
                 {
                     if (!d.Items.TryGetValue(s.ItemId, out var it)) e.Add($"{w}: start_items 의 아이템 {s.ItemId} 없음");
-                    else if (it.Type == ItemType.Weapon) e.Add($"{w}: start_items 에 무기 {s.ItemId} — 무기는 families.csv start_weapon 으로");
+                    else if (it.Type == ItemType.Weapon) e.Add($"{w}: start_items 에 무기 {s.ItemId} — 무기는 start_weapon 으로");
                     else if (s.Count < 1 || s.Count > it.Stack) e.Add($"{w}: start_items 아이템 {s.ItemId} 개수 {s.Count} (1~{it.Stack})");
                 }
+
+                if (!d.Items.TryGetValue(c.StartWeapon, out var sw)) e.Add($"{w}: start_weapon {c.StartWeapon} 없음");
+                else if (sw.Type != ItemType.Weapon || !d.Families.ContainsKey(sw.Family)) e.Add($"{w}: start_weapon {c.StartWeapon} 은 계열 있는 무기가 아님");
 
                 // 경험치표: 1 ~ max_level-1 이 빠짐없이
                 for (int lv = 1; lv < c.MaxLevel; lv++)
@@ -45,8 +48,6 @@ namespace GhostX.Shared.Data
                 if (f.AtkMul <= 0 || f.HpMul <= 0 || f.MoveMul <= 0) e.Add($"{w}: atk_mul/hp_mul/move_mul > 0");
                 if (f.DefAdd < 0 || f.CritAdd < 0 || f.CritAdd > 1) e.Add($"{w}: def_add ≥ 0, crit_add 0~1");
                 if (f.AttackInterval <= 0 || f.AttackRange <= 0) e.Add($"{w}: attack_interval/attack_range > 0");
-                if (!d.Items.TryGetValue(f.StartWeapon, out var sw)) e.Add($"{w}: start_weapon {f.StartWeapon} 없음");
-                else if (sw.Type != ItemType.Weapon || sw.Family != f.Id) e.Add($"{w}: start_weapon {f.StartWeapon} 은 이 계열의 무기가 아님");
                 if (!d.Items.Values.Any(i => i.Type == ItemType.Weapon && i.Family == f.Id)) e.Add($"{w}: 이 계열 무기가 items.csv 에 없음");
             }
 
