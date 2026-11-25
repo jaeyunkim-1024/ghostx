@@ -80,7 +80,7 @@ public class ItemRulesTests
         var full = Enumerable.Range(0, BagPlanner.BagSlots).Select(i => new BagPlanner.Slot { ItemUid = i + 1, ItemId = 2201, SlotIndex = i, Count = 1 }).ToList();
         Assert.Null(BagPlanner.PlanAdd(full, armor, 1));
         Assert.Null(BagPlanner.FirstFreeSlot(full));
-        Assert.Equal(BagPlanner.EquipWeapon, BagPlanner.EquipSlotOf(data.Items[2131]));
+        Assert.Equal(BagPlanner.EquipWeapon, BagPlanner.EquipSlotOf(data.Items[30001]));
         Assert.Equal(-1, BagPlanner.EquipSlotOf(potion));
     }
 

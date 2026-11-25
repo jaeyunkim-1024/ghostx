@@ -40,7 +40,7 @@ public class WorldTests
         Assert.Equal(GameServerFixture.TownId, ja.Enter.MapId);
         Assert.Equal(GhostX.Shared.Net.EntityKind.Player, ja.Enter.Self.Kind);
         Assert.Equal(1, ja.Enter.Self.FamilyId);
-        Assert.Equal(2111, ja.Enter.Self.WeaponItemId);
+        Assert.Equal(10001, ja.Enter.Self.WeaponItemId);
         var aInfo = ja.Enter.Entities.Single(e => e.EntityId == aId);
 
         // B 가 준비하면 A 에게 B 가 Spawn

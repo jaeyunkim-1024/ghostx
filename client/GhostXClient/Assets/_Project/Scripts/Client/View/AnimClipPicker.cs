@@ -7,7 +7,7 @@ using UnityEngine;
 namespace GhostX.Client.View
 {
     /// <summary>대기·달리기는 반복, 나머지는 한 번 재생 (사망은 마지막 자세 유지)</summary>
-    public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die }
+    public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die, Jump }
 
     /// <summary>
     /// 원작 glb 클립 이름에서 동작을 고른다 (룩뎁 LookdevAnimPlayer 와 같은 규칙, 런타임 공용).
@@ -21,6 +21,7 @@ namespace GhostX.Client.View
         {
             { AnimKind.Idle,    new[] { "STAND", "WAIT" } },
             { AnimKind.Run,     new[] { "RUN", "WALK" } },
+            { AnimKind.Jump,    new[] { "JUMP" } },
             { AnimKind.Attack,  new[] { "ATK_1", "ATK1", "ATK" } },
             { AnimKind.Attack2, new[] { "ATK_2", "ATK2" } },
             { AnimKind.Attack3, new[] { "ATK_3", "ATK3", "WINDMILL" } },
@@ -34,6 +35,7 @@ namespace GhostX.Client.View
         static readonly Dictionary<AnimKind, AnimKind> Fallback = new Dictionary<AnimKind, AnimKind>
         {
             { AnimKind.Run, AnimKind.Idle },
+            { AnimKind.Jump, AnimKind.Idle },
             { AnimKind.Attack, AnimKind.Idle },
             { AnimKind.Attack2, AnimKind.Attack },
             { AnimKind.Attack3, AnimKind.Attack2 },

@@ -28,6 +28,10 @@ namespace GhostX.Client
             }
         }
 
+        /// <summary>요괴병기 이름 (원작 이름). 캐릭터에는 계열을 붙여 보이지 않는다 — 한 사람이 여러 계열 병기를 가짐</summary>
+        public static string WeaponName(int itemId) =>
+            itemId != 0 && Data.Items.TryGetValue(itemId, out var it) ? it.Name : "맨손";
+
         public static string FamilyName(int familyId) =>
             Data.Families.TryGetValue(familyId, out var f) ? f.Name : "-";
 

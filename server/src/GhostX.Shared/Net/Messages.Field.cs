@@ -7,7 +7,8 @@ namespace GhostX.Shared.Net
 
     public enum EntityKind : byte { Player = 1, Monster = 2, Npc = 3 }
 
-    public enum MoveState : byte { Idle = 0, Run = 1 }
+    /// <summary>Jump = 원작 점프(키 S). 서버는 평면 x·z 만 보고 높이는 클라 연출</summary>
+    public enum MoveState : byte { Idle = 0, Run = 1, Jump = 2 }
 
     /// <summary>룸에 보이는 개체 하나 (EnterMap 의 주변 목록, EntitySpawn)</summary>
     [MemoryPackable]

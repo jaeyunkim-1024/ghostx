@@ -151,16 +151,16 @@ public class ItemTests
     {
         var j = await EnterDungeonAsync();
         await using var c = j.Client;
-        var drop = await World.InvokeAsync(() => World.DebugPlaceDrop(j.CharId, 2131, 1, 0.5f, 0, j.CharId));
+        var drop = await World.InvokeAsync(() => World.DebugPlaceDrop(j.CharId, 30001, 1, 0.5f, 0, j.CharId));
         await c.SendAsync(new C2S_Pickup { DropId = drop });
         var sword = (await c.ReceiveUntilAsync<S2C_InventoryDelta>()).Changed.Single();
 
         await c.SendAsync(new C2S_Equip { ItemUid = sword.ItemUid });
         var eq = await c.ReceiveUntilAsync<S2C_InventoryDelta>(d => d.Reason == InventoryReason.Equip);
         Assert.Contains(eq.Changed, x => x.ItemUid == sword.ItemUid && x.Container == 1 && x.Slot == 0);
-        Assert.Contains(eq.Changed, x => x.ItemId == 2111 && x.Container == 0 && x.Slot == sword.Slot);   // 세검은 대검 자리로
+        Assert.Contains(eq.Changed, x => x.ItemId == 10001 && x.Container == 0 && x.Slot == sword.Slot);   // 세검은 대검 자리로
         var changed = await c.ReceiveUntilAsync<S2C_EquipChanged>(e => e.EntityId == j.CharId);
-        Assert.Equal((2131, 3), (changed.WeaponItemId, changed.FamilyId));
+        Assert.Equal((30001, 3), (changed.WeaponItemId, changed.FamilyId));
         var st = await World.InvokeAsync(() => World.DebugPlayer(j.CharId));
         Assert.Equal(3, st.FamilyId);
         Assert.Equal(21f, st.Atk, 3);          // (10 + 5) × 1.40

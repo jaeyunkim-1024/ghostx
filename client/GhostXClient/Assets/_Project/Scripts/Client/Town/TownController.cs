@@ -92,8 +92,8 @@ namespace GhostX.Client.Town
                 Hud.SetSelf(S);
                 Hud.SetParty(S, PartyHp);
                 Hud.AddNotice(InDungeon
-                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택·자동 공격 · 1·2·3 스킬 · Z 줍기 · 4~7 물약 · I 가방"
-                    : "WASD 이동 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · I 가방 · 던전 포털 근처에서 오른쪽 위 던전 입장");
+                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · S 점프 · D 줍기 · 1~4 물약 · B 가방"
+                    : "방향키 이동 · S 점프 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 던전 포털 근처에서 오른쪽 위 던전 입장");
             }
             InitCombat();
             InitItems();

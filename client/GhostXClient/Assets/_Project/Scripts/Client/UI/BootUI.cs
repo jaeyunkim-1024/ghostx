@@ -196,7 +196,7 @@ namespace GhostX.Client.UI
         VisualElement CharacterCard(CharacterSummary c)
         {
             var card = Card();
-            var info = UiKit.Line($"{c.Name}   Lv.{c.Level}   {ClientData.FamilyName(c.FamilyId)}   {(c.Gender == 1 ? "여" : "남")}");
+            var info = UiKit.Line($"{c.Name}   Lv.{c.Level}   {(c.Gender == 1 ? "여" : "남")}   {ClientData.WeaponName(c.WeaponItemId)}");
             info.style.flexGrow = 1;
             card.Add(info);
 

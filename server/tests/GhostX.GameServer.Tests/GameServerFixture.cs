@@ -81,7 +81,7 @@ public sealed class GameServerFixture : IAsyncLifetime
 
     static int s_seq;
 
-    /// <summary>계정 + 캐릭터(세검 T1 장착, 물약 10) 하나 만들기</summary>
+    /// <summary>계정 + 캐릭터(로렐라이 장착, 물약 10) 하나 만들기</summary>
     /// <summary>마을 = 원작 120 쇼핑타운 (data/maps.csv). 기본 시작 위치 = 던전 포털 중심 (던전 입장 테스트가 바로 되게)</summary>
     public const int TownId = 120;
     public const float PortalX = -66.25f, PortalZ = -33.0f;
@@ -98,7 +98,7 @@ public sealed class GameServerFixture : IAsyncLifetime
         var ch = await c.ExecuteScalarAsync<long>(
             "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 100, 50, 120, @posX, @posZ); SELECT LAST_INSERT_ID();",
             new { acc, name = $"게임{n}", posX, posZ });
-        await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 2111, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
+        await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 10001, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
         await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id) VALUES (@ch, 3001)", new { ch });
         return (acc, ch);
     }

@@ -64,24 +64,24 @@ public class RulesTests
     public void Stats_by_weapon_family()
     {
         var d = Data();
-        var segeom = StatCalc.Compute(d, 1, new[] { 2111 });
+        var segeom = StatCalc.Compute(d, 1, new[] { 10001 });
         Assert.Equal(15f, segeom.Atk, 3);          // (10 + 5) × 1.00
         Assert.Equal(100, segeom.MaxHp);
         Assert.Equal(0.8f, segeom.AttackInterval);
         Assert.Equal(1, segeom.FamilyId);
 
-        var daegeom = StatCalc.Compute(d, 1, new[] { 2131, 2201 });
+        var daegeom = StatCalc.Compute(d, 1, new[] { 30001, 2201 });
         Assert.Equal(21f, daegeom.Atk, 3);         // 15 × 1.40
         Assert.Equal(125, daegeom.MaxHp);          // 100 × 1.05 + 방어구 20
         Assert.Equal(9f, daegeom.Def, 3);          // 5 + 3 + 1
         Assert.Equal(2.6f, daegeom.AttackRange);
 
-        var mount = StatCalc.Compute(d, 10, new[] { 2142 });
+        var mount = StatCalc.Compute(d, 10, new[] { 40002 });
         Assert.Equal((37 + 12) * 0.85f, mount.Atk, 3);
         Assert.Equal(336, mount.MaxHp);            // 280 × 1.2
         Assert.Equal(6.5f, mount.MoveSpeed, 3);    // 5 × 1.3
 
-        var knuckle = StatCalc.Compute(d, 1, new[] { 2151, 2301 });
+        var knuckle = StatCalc.Compute(d, 1, new[] { 50001, 2301 });
         Assert.Equal(0.05f + 0.05f + 0.03f, knuckle.CritRate, 4);
 
         var bare = StatCalc.Compute(d, 1, Array.Empty<int>());

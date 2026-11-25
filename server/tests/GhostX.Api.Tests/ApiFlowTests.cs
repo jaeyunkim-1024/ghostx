@@ -23,12 +23,12 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(3, empty!.MaxSlots);
         Assert.Empty(empty.Characters);
 
-        // 생성 = 이름·성별만 → 모두 세검 T1(2111) 장착, HP = 100 × 1.00
+        // 생성 = 이름·성별만 → 모두 로렐라이(10001) 장착, HP = 100 × 1.00
         var res = await http.PostAsJsonAsync("/characters", new CreateCharacterRequest { Slot = 1, Name = "대검전사", Gender = 1, AppearanceId = 2 });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var ch = (await res.Content.ReadFromJsonAsync<CharacterSummary>())!;
         Assert.Equal(1, ch.FamilyId);
-        Assert.Equal(2111, ch.WeaponItemId);
+        Assert.Equal(10001, ch.WeaponItemId);
         Assert.Equal(1, ch.Level);
         Assert.Equal(120, ch.MapId);   // 원작 시작 마을 쇼핑타운
         Assert.Equal(100, _f.Scalar<int>("SELECT hp FROM `character` WHERE char_id = @id", new { id = ch.Id }));

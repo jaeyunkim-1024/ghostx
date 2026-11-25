@@ -82,8 +82,8 @@ namespace GhostX.Shared.Data
                 if (i.Type == ItemType.Weapon)
                 {
                     if (!d.Families.ContainsKey(i.Family)) e.Add($"{w}: 무기 family {i.Family} 가 families.csv 에 없음");
-                    else if (i.Id.ToString().Length >= 3 && i.Id.ToString()[2] - '0' != i.Family)
-                        e.Add($"{w}: 무기 ID 규칙 21{{계열}}{{티어}} 와 family {i.Family} 가 다름");
+                    else if (i.Id < 10000 || i.Id > 99999 || i.Id / 10000 != i.Family)
+                        e.Add($"{w}: 원작 요괴병기 번호(5자리, 첫 자리 = 계열)와 family {i.Family} 가 다름");
                 }
                 else if (i.Family != 0) e.Add($"{w}: 무기가 아닌데 family {i.Family}");
             }

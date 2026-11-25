@@ -1,6 +1,6 @@
 # 플레이어 공통 기본 스탯 (설계 06 §6-1). 원작처럼 직업 없음 — 남·여 동일, 차이는 장착한 요괴병기 계열(families.csv)
 # 스탯 = base + per_lv × (레벨 - 1). 계열 배율은 그 위에 곱함
 # start_items = 공통 지급 item_id:개수;...
-# start_weapon = 모두 같은 첫 요괴병기 (생성 때 계열은 고르지 않음 — 원작처럼 성별만). 원작 첫 지급 무기 근거 못 찾음 → 기본형 세검 T1 (임시)
+# start_weapon = 모두 같은 첫 요괴병기 (생성 때 계열은 고르지 않음 — 원작처럼 성별만). 원작 첫 지급 무기 근거 못 찾음 → 세검 로렐라이(10001, 원작 첫 번호) (임시)
 max_level,hp_base,hp_per_lv,mp_base,mp_per_lv,atk_base,atk_per_lv,def_base,def_per_lv,crit_rate,crit_mul,move_speed,regen_delay,regen_rate,start_items,start_weapon
-10,100,20,50,8,10,3,5,1.5,0.05,1.5,5.0,5,0.02,2001:10,2111
+10,100,20,50,8,10,3,5,1.5,0.05,1.5,5.0,5,0.02,2001:10,10001

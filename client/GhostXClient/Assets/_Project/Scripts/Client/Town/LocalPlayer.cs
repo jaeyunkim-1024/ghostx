@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 내 캐릭터: WASD(카메라 기준)로 바로 움직이고(예측), 이동 중 10Hz + 상태가 바뀌는 순간 C2S_Move.
+    /// 내 캐릭터: 방향키(원작 keyinfo, 화면 기준)로 바로 움직이고(예측), 이동 중 10Hz + 상태가 바뀌는 순간 C2S_Move.
     /// 서버가 거부하면 S2C_MoveCorrect 위치로 스냅 (설계 §3-5 B).
     /// 원작 맵이 있으면 걷는 영역(MapWalkArea) 밖으로는 미리 막고(벽에서 미끄러짐), 높이는 바닥을 따라간다.
     /// </summary>
@@ -34,15 +34,18 @@ namespace GhostX.Client.Town
             Vector2 input = Vector2.zero;
             if (kb != null && (InputBlocked == null || !InputBlocked()))
             {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) input.y -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) input.x += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
+                // 원작 keyinfo: 방향키 이동, S 점프 (A·S·D·Q·W·E 는 공격·스킬 등이라 WASD 이동 없음)
+                if (kb.upArrowKey.isPressed) input.y += 1f;
+                if (kb.downArrowKey.isPressed) input.y -= 1f;
+                if (kb.rightArrowKey.isPressed) input.x += 1f;
+                if (kb.leftArrowKey.isPressed) input.x -= 1f;
+                if (kb.sKey.wasPressedThisFrame && View != null && !View.IsJumping && !View.IsDead) View.SetState(MoveState.Jump);
             }
 
-            var state = input.sqrMagnitude > 0.01f ? MoveState.Run : MoveState.Idle;
+            bool airborne = View != null && View.IsJumping;
+            var state = airborne ? MoveState.Jump : input.sqrMagnitude > 0.01f ? MoveState.Run : MoveState.Idle;
             var pos = transform.position;
-            if (state == MoveState.Run)
+            if (input.sqrMagnitude > 0.01f)
             {
                 // 카메라의 수평 방향 기준
                 var yaw = CameraTransform != null ? CameraTransform.eulerAngles.y : 0f;
@@ -56,7 +59,7 @@ namespace GhostX.Client.Town
             }
             pos.y = GroundHeight.Sample(pos.x, pos.z, pos.y);
             transform.position = pos;
-            View.SetState(state);
+            if (!airborne) View.SetState(state);
 
             if (_syncTimer >= 0f)
             {
@@ -66,7 +69,7 @@ namespace GhostX.Client.Town
 
             _sendTimer += Time.deltaTime;
             bool stateChanged = state != _sentState;
-            if (stateChanged || (state == MoveState.Run && _sendTimer >= ClientConfig.MoveSendInterval && _dirtySinceSend))
+            if (stateChanged || (state != MoveState.Idle && _sendTimer >= ClientConfig.MoveSendInterval && _dirtySinceSend))
                 SendMove(state);
         }
 

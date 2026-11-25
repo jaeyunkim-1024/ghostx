@@ -125,6 +125,12 @@ namespace GhostX.Client.View
         public void SetState(MoveState s)
         {
             if (_dead) return;
+            if (s == MoveState.Jump)
+            {
+                if (_state != MoveState.Jump) StartHop();
+                _state = s;
+                return;
+            }
             var k = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle;
             if (s == _state && _oneShotLeft <= 0f) return;
             _state = s;
@@ -172,8 +178,40 @@ namespace GhostX.Client.View
             if (col != null) col.enabled = v;
         }
 
+        // ---- 점프 (원작 키 S). 높이는 모델만 띄우는 연출 — 위치·판정은 평면 그대로
+        public const float JumpDuration = 0.6f;
+        public const float JumpHeight = 1.2f;
+        float _hopT = -1f;
+        public bool IsJumping => _hopT >= 0f;
+
+        void StartHop()
+        {
+            if (_dead) return;
+            _hopT = 0f;
+            var len = AnimClipPicker.Play(_anim, Picks(AnimKind.Jump), AnimKind.Jump);
+            _oneShotLeft = len > 0f ? Mathf.Min(len, JumpDuration) : 0f;
+        }
+
+        void Hop()
+        {
+            if (_hopT < 0f) return;
+            _hopT += Time.deltaTime;
+            var model = transform.Find("Model");
+            float baseY = 0f;
+            if (model == null) { model = transform.Find("Model (캡슐)"); baseY = model != null ? model.localScale.y : 0f; }
+            float t = Mathf.Clamp01(_hopT / JumpDuration);
+            float y = 4f * JumpHeight * t * (1f - t);
+            if (model != null)
+            {
+                var lp = model.localPosition;
+                model.localPosition = new Vector3(lp.x, baseY + y, lp.z);
+            }
+            if (t >= 1f) _hopT = -1f;
+        }
+
         void Update()
         {
+            Hop();
             if (_oneShotLeft <= 0f) return;
             _oneShotLeft -= Time.deltaTime;
             if (_oneShotLeft <= 0f && !_dead) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);

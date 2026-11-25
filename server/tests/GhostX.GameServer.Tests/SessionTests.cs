@@ -40,7 +40,7 @@ public class SessionTests
         await c.SendAsync(new C2S_Auth { Ticket = _f.Tokens.IssueTicket(acc, ch) });
         var r = await c.ReceiveAsync<S2C_AuthResult>();
         Assert.Equal(ch, r.Character.CharId);
-        Assert.Equal(1, r.Character.FamilyId);   // 세검 T1(2111) 장착
+        Assert.Equal(1, r.Character.FamilyId);   // 로렐라이(10001) 장착
         Assert.Contains(r.Items, i => i.ItemId == 2001 && i.Count == 10 && i.Container == 0);
         Assert.Single(r.Skills);
         Assert.Equal(ch, await _f.OnlineCharAsync(acc));

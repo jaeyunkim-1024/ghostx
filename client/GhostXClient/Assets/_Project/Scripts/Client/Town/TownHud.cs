@@ -599,7 +599,7 @@ namespace GhostX.Client.Town
         {
             EnsureBuilt();
             if (s == null) return;
-            _selfName.text = $"{s.Name}  Lv.{s.Level}  {ClientData.FamilyName(s.FamilyId)}";
+            _selfName.text = $"{s.Name}  Lv.{s.Level}";
             _selfHp.Set(s.Hp, s.MaxHp);
             _selfMp.Set(s.Mp, s.MaxMp);
             if (s.Need > 0) _exp.Set(s.Exp, s.Need, $"EXP {s.Exp} / {s.Need} ({(s.Exp * 100f / s.Need):F1}%)");

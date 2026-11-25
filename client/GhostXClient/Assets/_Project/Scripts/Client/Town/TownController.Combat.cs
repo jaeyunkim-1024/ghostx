@@ -25,6 +25,9 @@ namespace GhostX.Client.Town
         readonly Dictionary<int, float> _cooldown = new Dictionary<int, float>();
         float _rangeNoticeAt;
 
+        /// <summary>원작 keyinfo 순서: 기본 공격 A, 스킬 Q W E R Z X C V</summary>
+        static readonly string[] SkillKeyLabels = { "A", "Q", "W", "E", "R", "Z", "X", "C", "V" };
+
         void InitCombat()
         {
             _ring = GroundMarker.Selection(ToonShader);
@@ -34,7 +37,7 @@ namespace GhostX.Client.Town
             {
                 var id = SkillKeys[i];
                 if (!ClientData.Data.Skills.TryGetValue(id, out var sk)) continue;
-                slots.Add(((i + 1).ToString(), sk.Name, sk.Mp));
+                slots.Add((SkillKeyLabels[Mathf.Min(i, SkillKeyLabels.Length - 1)], sk.Name, sk.Mp));
                 _cooldown[id] = CooldownOf(id);
             }
             Hud.SetSkills(slots);
@@ -81,9 +84,10 @@ namespace GhostX.Client.Town
             if (kb != null)
             {
                 if (kb.escapeKey.wasPressedThisFrame) ClearTarget();
-                if (kb.digit1Key.wasPressedThisFrame) { _autoAttack = true; TryUse(BasicAttack, notice: true); }
-                if (kb.digit2Key.wasPressedThisFrame) TryUse(3002, notice: true);
-                if (kb.digit3Key.wasPressedThisFrame) TryUse(3003, notice: true);
+                // 원작 keyinfo: A 공격, Q W E R Z X C V 스킬 1~8
+                if (kb.aKey.wasPressedThisFrame) { _autoAttack = true; TryUse(BasicAttack, notice: true); }
+                if (kb.qKey.wasPressedThisFrame) TryUse(3002, notice: true);
+                if (kb.wKey.wasPressedThisFrame) TryUse(3003, notice: true);
             }
 
             // 자동 기본 공격: 살아 있는 몬스터 대상이 사거리 안이고 쿨타임이 끝났으면

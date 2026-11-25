@@ -47,13 +47,14 @@ namespace GhostX.Client.Town
             bool typing = Hud != null && Hud.IsTyping;
             if (kb != null && !typing)
             {
-                if (kb.iKey.wasPressedThisFrame) _inv?.Toggle();
+                // 원작 keyinfo: B 가방, D 실행(줍기), 1~4 아이템 퀵
+                if (kb.bKey.wasPressedThisFrame) _inv?.Toggle();
                 if (kb.escapeKey.wasPressedThisFrame && _inv != null && _inv.Visible) _inv.SetVisible(false);
-                if (kb.zKey.wasPressedThisFrame && !S.Dead) PickupNearest();
-                if (kb.digit4Key.wasPressedThisFrame) UseQuick(0);
-                if (kb.digit5Key.wasPressedThisFrame) UseQuick(1);
-                if (kb.digit6Key.wasPressedThisFrame) UseQuick(2);
-                if (kb.digit7Key.wasPressedThisFrame) UseQuick(3);
+                if (kb.dKey.wasPressedThisFrame && !S.Dead) PickupNearest();
+                if (kb.digit1Key.wasPressedThisFrame) UseQuick(0);
+                if (kb.digit2Key.wasPressedThisFrame) UseQuick(1);
+                if (kb.digit3Key.wasPressedThisFrame) UseQuick(2);
+                if (kb.digit4Key.wasPressedThisFrame) UseQuick(3);
             }
 
             // 퀵바 쿨타임 표시
@@ -225,14 +226,14 @@ namespace GhostX.Client.Town
         {
             if (ec.EntityId == S.CharId)
             {
-                bool familyChanged = S.FamilyId != ec.FamilyId;
+                bool weaponChanged = S.WeaponItemId != ec.WeaponItemId;
                 S.FamilyId = ec.FamilyId;
                 S.WeaponItemId = ec.WeaponItemId;
                 if (_me != null) _me.MoveSpeed = ClientData.MoveSpeed(ec.FamilyId);
                 _cooldown[BasicAttack] = CooldownOf(BasicAttack);
                 _meView.SetWeapon(ec.FamilyId, WeaponCatalog);
                 Hud?.SetSelf(S);
-                if (familyChanged) Hud?.AddNotice(ec.FamilyId == 0 ? "무기를 내려놓았습니다." : $"요괴병기 계열: {ClientData.FamilyName(ec.FamilyId)}");
+                if (weaponChanged) Hud?.AddNotice(ec.WeaponItemId == 0 ? "요괴병기를 내려놓았습니다." : $"{ClientData.WeaponName(ec.WeaponItemId)} 장착");
                 return;
             }
             if (_others.TryGetValue(ec.EntityId, out var r)) r.View.SetWeapon(ec.FamilyId, WeaponCatalog);

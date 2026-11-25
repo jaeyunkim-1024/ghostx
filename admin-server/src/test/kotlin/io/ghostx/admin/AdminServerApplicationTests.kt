@@ -135,7 +135,7 @@ class AdminServerApplicationTests {
 		assertContains(cmd["payload"] as String, "2001")
 
 		assertEquals(400, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":99999,"count":1}""").statusCode())
-		assertEquals(400, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":2111,"count":2}""").statusCode())   // 장비는 1개씩
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":10001,"count":2}""").statusCode())   // 장비는 1개씩
 
 		assertEquals(200, c.call("POST", "/admin/characters/$ch/rename", """{"name":"새이름"}""").statusCode())
 		cmd = lastCommand()

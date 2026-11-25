@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 가방 창(I) + 아이템 퀵바(키 4~7).
+    /// 가방 창(B) + 아이템 퀵바(키 1~4, 원작 keyinfo).
     /// - 가방 30칸(6×5) + 장비 3칸(무기·방어구·장신구) + 골드. 칸 위에 마우스 = 설명, 더블클릭 = 사용·장착(장비 칸은 해제),
     ///   오른쪽 클릭 = 메뉴(사용·장착·퀵슬롯 등록·버리기). 버리기는 한 번 더 확인.
     /// - 퀵바: 원작 quick.xml 처럼 아이템 4칸(개수 표시), 스킬 바 오른쪽. 퀵슬롯 번호 3~6 으로 서버에 저장(C2S_SetQuickslot).
@@ -121,7 +121,7 @@ namespace GhostX.Client.Town
             {
                 int q = i;
                 var c = MakeCell("", 52f);
-                var key = new Label((q + 4).ToString()) { pickingMode = PickingMode.Ignore };
+                var key = new Label((q + 1).ToString()) { pickingMode = PickingMode.Ignore };
                 key.style.position = Position.Absolute; key.style.left = 2; key.style.top = 0;
                 key.style.fontSize = 11; key.style.color = UiKit.Notice;
                 c.Add(key);
@@ -275,7 +275,7 @@ namespace GhostX.Client.Town
                 for (int q = 0; q < QuickCount; q++)
                 {
                     int qq = q;
-                    MenuItem($"퀵슬롯 {q + 4} 에 등록", () => OnSetQuick?.Invoke(QuickFirst + qq, item.ItemId));
+                    MenuItem($"퀵슬롯 {q + 1} 에 등록", () => OnSetQuick?.Invoke(QuickFirst + qq, item.ItemId));
                 }
             }
             else if (def.IsEquipment) MenuItem("장착", () => OnEquip?.Invoke(item.ItemUid));
@@ -402,7 +402,7 @@ namespace GhostX.Client.Town
             switch (d.Type)
             {
                 case ItemType.Consumable: lines.Add("소비"); break;
-                case ItemType.Weapon: lines.Add($"무기 · {ClientData.FamilyName(d.Family)} 계열"); break;
+                case ItemType.Weapon: lines.Add($"요괴병기 · {ClientData.FamilyName(d.Family)}"); break;
                 case ItemType.Armor: lines.Add("방어구"); break;
                 case ItemType.Accessory: lines.Add("장신구"); break;
                 case ItemType.Material: lines.Add("재료"); break;
