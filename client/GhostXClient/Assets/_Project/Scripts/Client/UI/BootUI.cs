@@ -26,7 +26,7 @@ namespace GhostX.Client.UI
             _root = GetComponent<UIDocument>().rootVisualElement;
             _root.Clear();
             UiKit.SetKoreanFont(_root);
-            _center = UiKit.Center(_root);
+            _center = UiKit.ScrollCenter(_root);
 
             // 토큰이 남아 있으면(마을에서 끊겨 돌아온 경우) 바로 캐릭터 화면
             if (!string.IsNullOrEmpty(ApiClient.AccessToken)) ShowCharacters();

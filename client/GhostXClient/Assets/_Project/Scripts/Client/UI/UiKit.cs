@@ -49,6 +49,26 @@ namespace GhostX.Client.UI
             return c;
         }
 
+        /// <summary>
+        /// 가운데 정렬 + 화면보다 길면 세로 스크롤 (Boot 화면용 — Game 뷰가 작아도 아래 버튼이 잘리지 않게).
+        /// 내용이 짧으면 화면 높이만큼 늘려 가운데에 둔다.
+        /// </summary>
+        public static VisualElement ScrollCenter(VisualElement root)
+        {
+            var sv = new ScrollView(ScrollViewMode.Vertical);
+            sv.style.position = Position.Absolute;
+            sv.style.left = 0; sv.style.right = 0; sv.style.top = 0; sv.style.bottom = 0;
+            sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            var c = new VisualElement();
+            c.style.alignItems = Align.Center;
+            c.style.justifyContent = Justify.Center;
+            c.style.paddingTop = 16; c.style.paddingBottom = 16;
+            sv.Add(c);
+            sv.contentViewport.RegisterCallback<GeometryChangedEvent>(e => c.style.minHeight = e.newRect.height);
+            root.Add(sv);
+            return c;
+        }
+
         public static Label Title(string text)
         {
             var l = new Label(text);
