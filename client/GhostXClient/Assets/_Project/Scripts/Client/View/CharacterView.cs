@@ -317,7 +317,11 @@ namespace GhostX.Client.View
         {
             var name = WeaponLook.PetModel(familyId);
             var prefab = name != null ? weapons.Find(name) : null;
-            if (prefab == null) return;
+            if (prefab == null)
+            {
+                if (name != null) Debug.LogWarning($"[GhostX] 펫 모델 {name} 이 무기 카탈로그에 없음 → 메뉴 GhostX/Client/무기 모델 반입");
+                return;
+            }
             _pet = Instantiate(prefab, transform.parent);
             _pet.name = $"Pet {name} ({DisplayName})";
             if (_toon != null) ToToon(_pet, _toon);
