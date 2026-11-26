@@ -36,12 +36,12 @@ namespace GhostX.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("GhostX 클라", "플레이 모드를 끄고 다시 실행하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!GhostX.EditorTools.GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             if ((File.Exists(BootPath) || File.Exists(TownPath)) &&
-                !EditorUtility.DisplayDialog("GhostX 클라", "Boot / Town 씬이 이미 있습니다. 새로 만들까요? (덮어씀)", "새로 만들기", "취소"))
+                !GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", "Boot / Town 씬이 이미 있습니다. 새로 만들까요? (덮어씀)", "새로 만들기", "취소"))
                 return;
 
             LookdevSceneBuilder.EnsureFolder(MatDir);
@@ -49,7 +49,7 @@ namespace GhostX.EditorTools
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(LookdevSceneBuilder.ShaderPath);
             if (shader == null)
             {
-                EditorUtility.DisplayDialog("GhostX 클라", $"셰이더를 찾을 수 없습니다: {LookdevSceneBuilder.ShaderPath}", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", $"셰이더를 찾을 수 없습니다: {LookdevSceneBuilder.ShaderPath}", "확인");
                 return;
             }
             SsaoSetup.EnsureSsaoOnActiveRenderers(log: false);
@@ -58,13 +58,16 @@ namespace GhostX.EditorTools
             BuildBoot(panel);
             BuildTown(panel, shader);
             BuildDungeon(panel, shader);
+            var indoor = BuildIndoorTowns(panel, shader);
 
-            EditorBuildSettings.scenes = new[]
+            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>
             {
                 new EditorBuildSettingsScene(BootPath, true),
                 new EditorBuildSettingsScene(TownPath, true),
                 new EditorBuildSettingsScene(DungeonPath, true),
             };
+            foreach (var path in indoor) list.Add(new EditorBuildSettingsScene(path, true));
+            EditorBuildSettings.scenes = list.ToArray();
             RenderProfileExporter.EnsureStreamingCopy();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -73,25 +76,85 @@ namespace GhostX.EditorTools
             var models = File.Exists(MalePath) && File.Exists(FemalePath) ? "룩뎁 샘플 남·여 모델 연결" : "샘플 모델 없음 → 캡슐로 표시";
             var mobs = MobModelImporter.Load() != null ? "몹 모델 카탈로그 연결" : "몹 모델 없음 → 캡슐 (메뉴 '몹 모델 반입' 후 다시)";
             Debug.Log($"[GhostX] 클라 씬 생성: {BootPath}, {TownPath}, {DungeonPath} ({models}, {mobs})");
-            EditorUtility.DisplayDialog("GhostX 클라",
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라",
                 $"Boot·Town·Dungeon 씬을 만들고 Build Settings 에 등록했습니다.\n캐릭터: {models}\n몬스터: {mobs}\n\nAPI·게임 서버를 켠 뒤 Boot 씬에서 Play ▶", "확인");
         }
 
         // ------------------------------------------------------------------
 
+        /// <summary>원작 로비 맵 (캐릭터 선택 무대). 근거: map_1.xml = Map\lobby, 07-시작화면_진입흐름.md</summary>
+        public const int LobbyMapId = 1;
+
+        [MenuItem("GhostX/Map/로비 조립 (캐릭터 선택 map_1)", priority = 3)]
+        public static void AssembleLobby() => MapAssembler.Assemble(LobbyMapId, interactive: true);
+
+        /// <summary>
+        /// Boot 씬 = 원작 시작화면 + 캐릭터 선택. 시작화면은 UI(동영상), 캐릭터 선택은 3D 로비 맵(map_1) 위에 원작 UI.
+        /// 로비 맵 프리팹이 없으면 여기서 조립(map_1), 그래도 없으면 무대 없이 UI 만.
+        /// </summary>
         static void BuildBoot(PanelSettings panel)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var profile = AssetDatabase.LoadAssetAtPath<RenderProfile>(LookdevSceneBuilder.StandardProfilePath);
+            var std = profile != null ? profile.data : RenderProfileData.CreateStandard();
+
+            var lightGo = new GameObject("Main Light (주광)");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.shadows = LightShadows.Soft;
+            lightGo.transform.rotation = Quaternion.Euler(std.lighting.mainLightEuler);
+            light.GetUniversalAdditionalLightData();
+            RenderSettings.sun = light;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.black;
+            RenderSettings.skybox = null;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.10f, 0.11f, 0.14f);
+            cam.backgroundColor = Color.black;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 500f;
+            camGo.AddComponent<AudioListener>();
+            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
-            var ui = new GameObject("Boot UI (로그인·캐릭터)");
+            var renderGo = new GameObject("GX Render (프로파일 적용)");
+            var volume = renderGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 100f;
+            var applier = renderGo.AddComponent<RenderProfileApplier>();
+            applier.profileAsset = profile;
+            applier.mainLight = light;
+            applier.volume = volume;
+            applier.targetCamera = cam;
+            applier.rampOriginal = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampOriginalPath);
+            applier.rampDark = AssetDatabase.LoadAssetAtPath<Texture2D>(LookdevSceneBuilder.RampDarkPath);
+
+            // 로비 맵 (원작 map_1)
+            var lobbyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(LobbyMapId));
+            if (lobbyPrefab == null && MapAssembler.Assemble(LobbyMapId, interactive: false))
+                lobbyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(LobbyMapId));
+            Transform mapRoot = null;
+            if (lobbyPrefab != null)
+            {
+                var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(lobbyPrefab);
+                mapGo.name = "Map 1 (원작 로비 — 캐릭터 선택)";
+                mapRoot = mapGo.transform;
+            }
+
+            var stageGo = new GameObject("Lobby Stage (캐릭터 선택 무대)");
+            var stage = stageGo.AddComponent<LobbyStage>();
+            stage.Cam = cam;
+            stage.MapRoot = mapRoot;
+            stage.ToonShader = AssetDatabase.LoadAssetAtPath<Shader>(LookdevSceneBuilder.ShaderPath);
+            stage.MalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MalePath);
+            stage.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
+            stage.WeaponCatalog = WeaponModelImporter.Load();   // 옆에 떠 있는 합체 전 요괴병기(xp)
+
+            var ui = new GameObject("Boot UI (시작화면·캐릭터 선택)");
             var doc = ui.AddComponent<UIDocument>();
-            doc.panelSettings = panel;
+            doc.panelSettings = FreshPanel(panel);
             ui.AddComponent<BootUI>();
 
             EditorSceneManager.SaveScene(scene, BootPath);
@@ -99,10 +162,26 @@ namespace GhostX.EditorTools
 
         static void BuildTown(PanelSettings panel, Shader shader) => BuildField(panel, shader, dungeon: false);
 
-        /// <summary>던전 씬: 원작 던전 맵은 아직 미조립 → 임시 바닥 (spawns.csv 일자 던전 z 0~100 이 들어가게)</summary>
+        /// <summary>실내 마을 씬 Town_&lt;id&gt; (메뉴 '실내 마을 조립' 결과 프리팹이 있는 맵만). NetPump.TownSceneFor 가 고름</summary>
+        static System.Collections.Generic.List<string> BuildIndoorTowns(PanelSettings panel, Shader shader)
+        {
+            var made = new System.Collections.Generic.List<string>();
+            foreach (var id in MapAssembler.IndoorTownMapIds)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(id));
+                if (prefab == null) continue;
+                var path = $"{Root}/Scenes/Town_{id}.unity";
+                BuildField(panel, shader, dungeon: false, mapId: id, savePath: path);
+                made.Add(path);
+            }
+            if (made.Count == 0) Debug.Log("[GhostX] 실내 마을 프리팹 없음 → 메뉴 GhostX/Map/실내 마을 조립 후 다시 (기지·보석상점·의류점 출구 이동용)");
+            return made;
+        }
+
+        /// <summary>던전 씬: GhostX/Map/던전 조립 결과(map_10010004) 가 있으면 그것, 없으면 임시 바닥</summary>
         static void BuildDungeon(PanelSettings panel, Shader shader) => BuildField(panel, shader, dungeon: true);
 
-        static void BuildField(PanelSettings panel, Shader shader, bool dungeon)
+        static void BuildField(PanelSettings panel, Shader shader, bool dungeon, int mapId = 0, string savePath = null)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var profile = AssetDatabase.LoadAssetAtPath<RenderProfile>(LookdevSceneBuilder.StandardProfilePath);
@@ -148,16 +227,24 @@ namespace GhostX.EditorTools
 
             if (dungeon)
             {
-                BuildFlatGround(shader, dungeon: true);
+                // 원작 악마의 발톱 보스 방 (메뉴 GhostX/Map/던전 조립 결과) 이 있으면 그것, 없으면 임시 평지
+                var dungeonPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(DungeonMapMenu.DungeonMapId));
+                if (dungeonPrefab != null)
+                {
+                    var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(dungeonPrefab);
+                    mapGo.name = $"Map {DungeonMapMenu.DungeonMapId} (원작 악마의 발톱 보스 방)";
+                }
+                else BuildFlatGround(shader, dungeon: true);
             }
             else
             {
                 // 원작 마을 (메뉴 GhostX/Map/마을 조립 결과) 이 있으면 그것, 없으면 임시 평지
-                var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(MapAssembler.TownMapId));
+                int townId = mapId != 0 ? mapId : MapAssembler.TownMapId;
+                var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(townId));
                 if (mapPrefab != null)
                 {
                     var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(mapPrefab);
-                    mapGo.name = $"Map {MapAssembler.TownMapId} (원작 쇼핑타운)";
+                    mapGo.name = $"Map {townId} (원작 마을)";
                 }
                 else BuildFlatGround(shader, dungeon: false);
             }
@@ -166,7 +253,7 @@ namespace GhostX.EditorTools
             BuildHudAndController(panel, shader, cam, follow);
 
             EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene, dungeon ? DungeonPath : TownPath);
+            EditorSceneManager.SaveScene(scene, savePath ?? (dungeon ? DungeonPath : TownPath));
         }
 
         static void BuildFlatGround(Shader shader, bool dungeon)
@@ -201,7 +288,7 @@ namespace GhostX.EditorTools
         {
             var hudGo = new GameObject("Town HUD (채팅·이름표)");
             var doc = hudGo.AddComponent<UIDocument>();
-            doc.panelSettings = panel;
+            doc.panelSettings = FreshPanel(panel);
             var hud = hudGo.AddComponent<TownHud>();
             hud.Cam = cam;
 
@@ -212,6 +299,7 @@ namespace GhostX.EditorTools
             ctrl.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
             ctrl.MobCatalog = MobModelImporter.Load();
             ctrl.WeaponCatalog = WeaponModelImporter.Load();
+            ctrl.NpcCatalog = NpcModelImporter.Load();   // 원작 NPC (제노바 등, npcs.csv) — 없으면 NPC 자리에 Error 로그
             ctrl.FollowCam = follow;
             ctrl.Hud = hud;
         }
@@ -230,6 +318,20 @@ namespace GhostX.EditorTools
             m.SetFloat("_OutlineOn", outline ? 1f : 0f);
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        /// <summary>
+        /// 씬마다 PanelSettings 를 다시 읽어 넣는다. NewScene(Single) 이 열린 씬이 참조하지 않는 에셋을 내리므로,
+        /// 처음 한 번 읽은 참조는 Boot 씬 저장 뒤 '가짜 null' 이 되어 Town·Dungeon·Town_* 의 HUD 가 PanelSettings 없이 저장됐음
+        /// (→ 이름표·포털 이름·채팅 등 HUD 전체가 안 그려짐, 2026-11-25 사용자 신고)
+        /// </summary>
+        static PanelSettings FreshPanel(PanelSettings panel)
+        {
+            if (panel != null) return panel;
+            var ps = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            if (ps == null) ps = LoadOrCreatePanelSettings();
+            if (ps == null) Debug.LogError($"[GhostX] PanelSettings 를 읽지 못함: {PanelSettingsPath} → UI 가 안 그려짐");
+            return ps;
         }
 
         static PanelSettings LoadOrCreatePanelSettings()

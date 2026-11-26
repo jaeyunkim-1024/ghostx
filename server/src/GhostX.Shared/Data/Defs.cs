@@ -5,8 +5,40 @@ namespace GhostX.Shared.Data
     // 정적 정의 (data/*.csv 한 줄 = 객체 하나). 서버·클라가 같은 클래스를 쓴다.
     // Unity C# 9 / netstandard2.1 이라 record·init 대신 일반 속성.
 
-    public enum ItemType { Consumable, Weapon, Armor, Accessory, Material }
-    public enum SkillShape { Single, Circle }
+    /// <summary>Revive = 부활 아이템 (원작 부활의 생령). 직접 쓰지 않고, 쓰러졌을 때 사망 창의 [예] 로 씀</summary>
+    /// <summary>Cube = 큐브 (cubes.csv, 연성 창에서 요혼을 채워 요괴병기로), Soul = 요혼 (souls.csv, 큐브 충전 재료)</summary>
+    public enum ItemType { Consumable, Weapon, Armor, Accessory, Material, Revive, Cube, Soul, Seed /* GX-Seed — 오른쪽 클릭 도감 등록 (arm_items.csv) */ }
+    public enum SkillShape { Single, Circle, Line }
+
+    /// <summary>
+    /// cubes.csv — 원작 list_cube.xml. SoulMax 만큼 요혼을 채우면 Arms(0 이 아닌 칸) 중 하나가 요괴병기로 나옴.
+    /// Origin·OrigId·Png 는 원작 에셋 조회용 (리메이크 id → 출처 → 원작 id). 근거 01.Rebuild/03.원작_동작_분석/14-큐브_요혼.md
+    /// </summary>
+    public sealed class CubeDef
+    {
+        public int Id { get; set; }
+        public int SoulMax { get; set; }
+        /// <summary>원작 후보 칸 그대로 (0 = 빈 칸)</summary>
+        public List<int> Arms { get; } = new List<int>();
+        public string Origin { get; set; } = "";
+        public int OrigId { get; set; }
+        /// <summary>원작 아이콘 "열 행"</summary>
+        public string Png { get; set; } = "";
+        /// <summary>원작 seal 속성 (뜻 미확인 — 아직 안 씀)</summary>
+        public bool Seal { get; set; }
+        /// <summary>BP 상점 판매가 (결정 15 문서, 0 = 판매 없음). 상점이 생기면 씀</summary>
+        public int BpPrice { get; set; }
+    }
+
+    /// <summary>souls.csv — 요혼 1개가 큐브에 넣는 양 (원작 = 번호 − 130000000)</summary>
+    public sealed class SoulDef
+    {
+        public int ItemId { get; set; }
+        public int Units { get; set; }
+        public string Origin { get; set; } = "";
+        public int OrigId { get; set; }
+        public string Png { get; set; } = "";
+    }
     public enum SkillUser { Player, Monster }
     public enum MapKind { Town, Dungeon }
 
@@ -89,6 +121,25 @@ namespace GhostX.Shared.Data
         public SkillShape Shape { get; set; }
         public float Range { get; set; }
         public float Radius { get; set; }
+        /// <summary>습득 레벨 (원작 value[0])</summary>
+        public int Level { get; set; } = 1;
+        /// <summary>캐릭터 동작 CA_X_&lt;Anim&gt; (빈 값 = 없음)</summary>
+        public string Anim { get; set; } = "";
+        /// <summary>시전 시작부터 타격 시각(초, 원작 sap atk 이벤트). 비면 즉시 한 번</summary>
+        public List<float> Hits { get; } = new List<float>();
+        /// <summary>0 보통 · 1 두 번째 형태 전용 · 8 패시브·버프 · 9 형태 전환 — 0 만 키로 씀</summary>
+        public int Form { get; set; }
+        /// <summary>원작 atktype (판정 분류 근거)</summary>
+        public int AtkType { get; set; }
+        /// <summary>원작 이펙트 묶음 이름 (effect/&lt;Fx&gt;.pps)</summary>
+        public string Fx { get; set; } = "";
+        /// <summary>
+        /// 맞은 몬스터 띄우기 높이(원작 패킷 정수, 0 = 안 띄움)·시간(ms). skill_knock.csv 가 동작(Anim) 이름으로 줌.
+        /// 원작 클라 처리 = 중국판 exe 0x524d50 (포물선 최고 = 높이 × 1.25). 값은 영상 기준 추정 (사용자 결정 2026-11-26)
+        /// </summary>
+        public int KnockHeight { get; set; }
+        public int KnockMs { get; set; }
+        public bool Usable => Form == 0;
     }
 
     /// <summary>items.csv</summary>
@@ -126,6 +177,9 @@ namespace GhostX.Shared.Data
         public int Exp { get; set; }
         public int GoldMin { get; set; }
         public int GoldMax { get; set; }
+        /// <summary>처치 BP 최소·최대 (균등 랜덤). 운영값 bp.{몬스터}.min/max 가 있으면 그 값 (2026-11-25 사용자 결정: PvP 없음, BP = 사냥)</summary>
+        public int BpMin { get; set; }
+        public int BpMax { get; set; }
         /// <summary>리스폰 초. 0 = 리스폰 없음</summary>
         public float Respawn { get; set; }
         public bool Boss { get; set; }
@@ -170,6 +224,70 @@ namespace GhostX.Shared.Data
         public float Dir { get; set; }
         /// <summary>spawns.csv 에서 채움</summary>
         public List<SpawnDef> Spawns { get; set; } = new List<SpawnDef>();
+    }
+
+    /// <summary>
+    /// monster_attacks.csv — 몬스터 모델별 공격 동작 (원작 sap). 예비 동작 Sign 초 → 공격 동작 Len 초, 그 안의 Hits 시각(초)에 데미지
+    /// </summary>
+    public sealed class MonsterAttackDef
+    {
+        public string Model { get; set; } = "";
+        /// <summary>MA_SIGN_n / MA_ATK_n 의 n</summary>
+        public int No { get; set; }
+        public float Sign { get; set; }
+        public float Len { get; set; }
+        public List<float> Hits { get; set; } = new List<float>();
+    }
+
+    /// <summary>
+    /// npcs.csv — 원작 NPC 배치 (마을 맵에 서 있는 NPC, 클라·서버 같은 표). 근거 01.Rebuild/03.원작_동작_분석/15-NPC_제노바.md
+    /// Model = 원작 n 모델 번호(list_mapnpclist npcface), Origin·OrigId = 원작 출처·번호 (리메이크 id → 출처 → 원작 id)
+    /// </summary>
+    public sealed class NpcDef
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int MapId { get; set; }
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public float Dir { get; set; }
+        public string Model { get; set; } = "";
+        /// <summary>D 로 말 거는 거리 (m)</summary>
+        public float TalkRange { get; set; }
+        public string Comment { get; set; } = "";
+        public string Origin { get; set; } = "";
+        public int OrigId { get; set; }
+        /// <summary>npc_dialogs.csv (code 순)</summary>
+        public List<NpcDialogDef> Dialogs { get; set; } = new List<NpcDialogDef>();
+        /// <summary>npc_shops.csv (code → 품목, 파일 순서)</summary>
+        public Dictionary<int, List<ShopItemDef>> Shops { get; set; } = new Dictionary<int, List<ShopItemDef>>();
+    }
+
+    /// <summary>npc_dialogs.csv 의 선택지 하나 (code 0 = 인사말). 보이는 레벨 = ReqLv ≤ 레벨 &lt; DelLv</summary>
+    public sealed class NpcDialogDef
+    {
+        public int Code { get; set; }
+        /// <summary>say · petmenu · shop · bpshop · petbank · talk …</summary>
+        public string Kind { get; set; } = "";
+        public int ReqLv { get; set; }
+        public int DelLv { get; set; }
+        /// <summary>선택지 제목 (인사말이면 인사말 본문)</summary>
+        public string Title { get; set; } = "";
+        public List<string> Pages { get; set; } = new List<string>();
+        public bool VisibleAt(int level) => Code == 0 || (level >= ReqLv && level < DelLv);
+    }
+
+    public enum ShopCurrency : byte { Gold = 1, Bp = 2 }
+
+    /// <summary>npc_shops.csv 의 품목 하나</summary>
+    public sealed class ShopItemDef
+    {
+        public int Npc { get; set; }
+        public int Code { get; set; }
+        public ShopCurrency Currency { get; set; }
+        public int ItemId { get; set; }
+        public long Price { get; set; }
     }
 
     /// <summary>spawns.csv — 구역 (X,Z) 반경 Radius 안에 Count 마리</summary>

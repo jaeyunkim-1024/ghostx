@@ -36,7 +36,7 @@ namespace GhostX.Shared.Net
         public string Model { get; set; } = "";
         /// <summary>죽어 있음 (부활 대기 플레이어 등)</summary>
         public bool Dead { get; set; }
-        /// <summary>플레이어: 요괴병기를 손에 든 상태(소환). false = 본체가 펫으로 따라다님 (원작 Tab "Switch state")</summary>
+        /// <summary>플레이어: 요괴병기를 손에 든 상태(소환). false = 요괴병기 본체가 옆에서 따라다님 (원작 Tab "Switch state")</summary>
         public bool Armed { get; set; }
     }
 
@@ -58,6 +58,16 @@ namespace GhostX.Shared.Net
         public uint ServerTick { get; set; }
         public EntityInfo Self { get; set; } = new EntityInfo();
         public List<EntityInfo> Entities { get; set; } = new List<EntityInfo>();
+    }
+
+    /// <summary>
+    /// 맵 출구 사용 (원작: 출구 사각형 안에서 D 키 — 화면에 "[D] 들어간다/나간다").
+    /// Code = 원작 rangelist 출구 코드 (2000+맵 문 · 1000+맵 걸어 나감). 서버가 위치·대상 맵을 확인하고 S2C_EnterMap, 안 되면 S2C_SystemNotice
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_UseExit
+    {
+        public int Code { get; set; }
     }
 
     /// <summary>씬 준비 끝 → 서버가 다른 인원에게 나를 Spawn</summary>

@@ -25,13 +25,13 @@ namespace GhostX.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("GhostX 클라", "플레이 모드를 끄고 다시 실행하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return;
             }
             var work = LookdevSampleImporter.FindWorkspaceRoot();
             if (work == null)
             {
-                EditorUtility.DisplayDialog("GhostX 클라", "02.Content 폴더를 찾지 못했습니다.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", "02.Content 폴더를 찾지 못했습니다.", "확인");
                 return;
             }
             var dataDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "..", "data"));
@@ -39,13 +39,14 @@ namespace GhostX.EditorTools
             try { data = GameData.LoadFromDirectory(dataDir); }
             catch (System.Exception e)
             {
-                EditorUtility.DisplayDialog("GhostX 클라", $"data/*.csv 를 읽지 못했습니다:\n{dataDir}\n{e.Message}", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", $"data/*.csv 를 읽지 못했습니다:\n{dataDir}\n{e.Message}", "확인");
                 return;
             }
 
             var models = data.Monsters.Values.Select(m => m.Model).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().OrderBy(m => m).ToList();
             var missing = new List<string>();
             var copied = new List<string>();
+            string upReport = "";
             try
             {
                 EditorUtility.DisplayProgressBar("GhostX 클라", "몹 모델 복사 중…", 0.2f);
@@ -79,17 +80,37 @@ namespace GhostX.EditorTools
                     if (prefab == null) { missing.Add(m + " (임포트 실패)"); continue; }
                     catalog.Entries.Add(new ModelCatalog.Entry { Model = m, Prefab = prefab });
                 }
+                // 업스케일 텍스처 짝 (한국판 03.업스케일/한국판/Mob — 무기와 같은 규칙, 런타임 ToToon 이 끼움)
+                EditorUtility.DisplayProgressBar("GhostX 클라", "업스케일 텍스처 연결…", 0.8f);
+                upReport = ModelUpscale.Fill(work, catalog, Dir, mm => $"{Dir}/{mm}.glb", "Mob", _ => "KR");
+                catalog.UpscaleVersion = ModelUpscale.Version;
                 EditorUtility.SetDirty(catalog);
                 AssetDatabase.SaveAssets();
             }
             finally { EditorUtility.ClearProgressBar(); }
 
-            var msg = $"몹 모델 {copied.Count}종 반입 ({string.Join(", ", copied)})";
+            var msg = $"몹 모델 {copied.Count}종 반입 ({string.Join(", ", copied)}) · {upReport}";
             if (missing.Count > 0) msg += $"\n없음: {string.Join(", ", missing)} → 캡슐로 표시";
             Debug.Log("[GhostX] " + msg);
-            EditorUtility.DisplayDialog("GhostX 클라", msg + "\n\n이어서 'GhostX/Client/씬 만들기' 를 다시 실행하면 필드 씬에 연결됩니다.", "확인");
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라", msg + "\n\n이어서 'GhostX/Client/씬 만들기' 를 다시 실행하면 필드 씬에 연결됩니다.", "확인");
         }
 
         public static ModelCatalog Load() => AssetDatabase.LoadAssetAtPath<ModelCatalog>(CatalogPath);
+    }
+
+    /// <summary>컴파일 뒤: 몹 카탈로그가 업스케일 짝 없이 만든 옛것이면 알림 (몹 반입은 창이 뜨는 메뉴라 자동 실행하지 않음)</summary>
+    [InitializeOnLoad]
+    static class MobCatalogUpscaleCheck
+    {
+        static MobCatalogUpscaleCheck()
+        {
+            EditorApplication.delayCall += () =>
+            {
+                if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+                var c = MobModelImporter.Load();
+                if (c != null && c.UpscaleVersion != ModelUpscale.Version)
+                    Debug.LogError("[GhostX] 몹 카탈로그에 업스케일 텍스처 짝이 없음 → 몬스터가 원본 저해상도로 보임. 메뉴 GhostX/Client/몹 모델 반입 을 한 번 실행하세요");
+            };
+        }
     }
 }

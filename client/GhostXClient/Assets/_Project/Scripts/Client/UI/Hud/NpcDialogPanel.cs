@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using GhostX.Client.Audio;
+using GhostX.Shared.Data;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace GhostX.Client.UI.Hud
+{
+    /// <summary>
+    /// NPC 대화창 (원작 dlg.xml ID_PARTITION_DLG 5700). 근거 01.Rebuild/03.원작_동작_분석/15-NPC_제노바.md
+    /// 동작·문구 = 원작 (interface/&lt;NPC&gt;.xml → data/npc_dialogs.csv), 그림 = 원작 xml 배치 + 업스케일 그림 + 도현체(루트 상속).
+    /// - 처음: 인사말(TXT_NPCSAY) + 선택지 목록(LST_CHOICE, 바탕 CHOICEBACK, 커서 OVER, 위아래 단추). 보이는 선택지 = reqlv ≤ 레벨 &lt; dellv.
+    /// - [대화]: 제목(TXT_TITLE 주황) + 페이지(HIS_DLG), [이전](PREV)·[다음](NEXT), 마지막 쪽 [확인](OK) → 처음 선택지로 (추정).
+    /// - 그 밖 선택지(요괴병기·상점·BP상점)는 OnChoose 로 넘김. 리메이크에 없는 기능(요괴병기창고 등)은 흐리게.
+    /// - 위치: 원작 기준점 규칙(posoption 7 + ptterm, 화면 높이 1080 기준 배율) — exe 가 옮기는 값은 못 찾음 (추정).
+    /// 원작 색 표기 [yellow]·[green]·[blue]·[gray]·[red]·[white] 는 색 글자로, [nl] 은 줄바꿈으로.
+    /// </summary>
+    public sealed class NpcDialogPanel
+    {
+        const string Xml = "dlg.xml";
+        static readonly string[] Hidden =
+        {
+            "ID_DLG_SPR_EXCHANGEITEM", "ID_DLG_SPR_PICDUMMY", "ID_DLG_SPR_PIC", "ID_DLG_SPR_OVER",
+            "ID_DLG_BTN_ACCEPT", "ID_DLG_BTN_REFUSE",
+            "ID_DLG_SPR_REWARD_BACK0", "ID_DLG_SPR_REWARD1", "ID_DLG_SPR_REWARD_BACK1", "ID_DLG_SPR_REWARD2", "ID_DLG_SPR_REWARD_BACK2",
+            "ID_DLG_SPR_REWARD3", "ID_DLG_SPR_REWARD_BACK3", "ID_DLG_SPR_REWARD_BACK4", "ID_DLG_SPR_REWARD_EXP", "ID_DLG_SPR_REWARD_MONEY",
+            "ID_DLG_SPR_REWARD_SEL", "ID_DLG_TXT_REWARD_EXP", "ID_DLG_TXT_REWARD_MONEY", "ID_DLG_TXT_REWARD_ITEM", "ID_DLG_TXT_REWARD_ITEM_COMMENT",
+            "ID_DLG_TXT_REWARD_EXP_VALUE", "ID_DLG_TXT_REWARD_MONEY_VALUE", "ID_DLG_TXT_REWARD_CNT1", "ID_DLG_TXT_REWARD_CNT2", "ID_DLG_TXT_REWARD_CNT3",
+        };
+        /// <summary>이 리메이크가 처리하는 선택지 종류 (나머지는 흐리게)</summary>
+        static readonly HashSet<string> Working = new HashSet<string> { "talk", "petmenu", "shop", "bpshop", "petbank" /* 요괴병기창고 확장 (18-요괴병기_메뉴.md) */ };
+        const float RowH = 20f;   // 원작 목록 글자 14 + OVER 높이 20
+
+        readonly VisualElement _root, _layer;
+        readonly OriginalPanel _p;
+        readonly ScrollView _list;
+        readonly Label _say, _page;
+        readonly Sprite _over;
+
+        NpcDef _npc;
+        int _level;
+        NpcDialogDef _talk;
+        int _pageNo;
+
+        /// <summary>대화 말고 다른 기능 선택지 (요괴병기 메뉴·상점·BP상점)</summary>
+        public Action<NpcDef, NpcDialogDef> OnChoose;
+        public Action OnClosed;
+
+        public bool Visible => _layer.style.display == DisplayStyle.Flex;
+        public NpcDef Npc => _npc;
+
+        public NpcDialogPanel(VisualElement root)
+        {
+            _root = root;
+            _layer = new VisualElement { name = "npc-dialog", pickingMode = PickingMode.Ignore };
+            _layer.style.position = Position.Absolute;
+            _layer.style.left = 0; _layer.style.top = 0; _layer.style.right = 0; _layer.style.bottom = 0;
+            _layer.style.display = DisplayStyle.None;
+            root.Add(_layer);
+
+            _p = new OriginalPanel(_layer, Xml, Hidden);
+            if (!_p.Loaded) { Debug.LogError("[GhostX] 원작 대화창(dlg.xml) 을 만들지 못함 → python -I tools/ui/import_hud_assets.py 로 반입 후 다시"); return; }
+            _over = HudArt.Crop("yogeect_02", 531, 492, 920, 512);   // 원작 ID_DLG_SPR_OVER (선택지 커서)
+
+            // 인사말: 원작 TXT_NPCSAY 자리(44,8~536,68) — 여러 줄·색 글자라 직접 만든 Label 로 바꿈
+            _say = Rich(44, 8, 492, 64, 16);
+            _p.Root.Add(_say);
+            // 선택지 목록: 원작 LST_CHOICE (55,76 ~ 505,176)
+            _list = new ScrollView(ScrollViewMode.Vertical) { pickingMode = PickingMode.Position };
+            _list.style.position = Position.Absolute;
+            _list.style.left = 55; _list.style.top = 76; _list.style.width = 450; _list.style.height = 100;
+            _list.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            _list.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _p.Root.Add(_list);
+            // 페이지 본문: 원작 HIS_DLG (44,37 ~ 536,187)
+            _page = Rich(44, 37, 492, 146, 14);
+            _p.Root.Add(_page);
+            _p.Show("ID_DLG_TXT_NPCSAY", false);   // 원작 칸(한 줄 Label)은 숨기고 위 Label 사용
+            _p.Show("ID_DLG_HIS_DLG", false);
+
+            _p.OnClick("ID_DLG_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); Close(); });
+            _p.OnClick("ID_DLG_BTN_NEXT", () => { GxAudio.Play("ui_btn_01"); _pageNo++; ShowPage(); });
+            _p.OnClick("ID_DLG_BTN_PREV", () => { GxAudio.Play("ui_btn_01"); _pageNo--; ShowPage(); });
+            _p.OnClick("ID_DLG_BTN_OK", () => { GxAudio.Play("ui_btn_01"); ShowMenu(); });
+            _p.OnClick("ID_DLG_BTN_CHOICE_UP", () => Scroll(-1));
+            _p.OnClick("ID_DLG_BTN_CHOICE_DN", () => Scroll(+1));
+
+            root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+            Relayout();
+        }
+
+        static Label Rich(float x, float y, float w, float h, float size)
+        {
+            var l = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
+            l.style.position = Position.Absolute;
+            l.style.left = x; l.style.top = y; l.style.width = w; l.style.height = h;
+            l.style.fontSize = size;
+            l.style.color = Color.white;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            l.style.unityTextAlign = TextAnchor.UpperLeft;
+            l.style.paddingLeft = 0; l.style.paddingTop = 0; l.style.marginLeft = 0; l.style.marginTop = 0;
+            return l;
+        }
+
+        void Relayout()
+        {
+            float w = _root.layout.width, h = _root.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0 || !_p.Loaded) return;
+            _p.Layout(w, h, Mathf.Clamp(h / 1080f, 0.6f, 2f));   // 원작 HUD 창과 같은 배율 (OriginalHud·사망 창)
+        }
+
+        // ------------------------------------------------------------------ 원작 색 표기 → 색 글자
+
+        static readonly Dictionary<string, string> Colors = new Dictionary<string, string>
+        {
+            // 원작 색 값은 못 찾음 → 어두운 창에서 잘 읽히는 색 (그래픽 개선 범위)
+            { "yellow", "#FFE14A" }, { "green", "#7CFF8A" }, { "blue", "#6FC8FF" }, { "gray", "#A8A8A8" }, { "red", "#FF6A6A" }, { "white", "#FFFFFF" },
+        };
+
+        public static string ToRich(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new StringBuilder(s.Replace("<", "&lt;").Replace("[nl]", "\n"));
+            foreach (var kv in Colors)
+            {
+                sb.Replace($"[{kv.Key}]", $"<color={kv.Value}>");
+                sb.Replace($"[/{kv.Key}]", "</color>");
+            }
+            return sb.ToString();
+        }
+
+        // ------------------------------------------------------------------ 열기·닫기
+
+        public void Open(NpcDef npc, int level)
+        {
+            if (!_p.Loaded) { Debug.LogError("[GhostX] 대화창을 열 수 없음 (dlg.xml 반입 안 됨)"); return; }
+            _npc = npc; _level = level;
+            _layer.style.display = DisplayStyle.Flex;
+            _layer.BringToFront();
+            ShowMenu();
+        }
+
+        public void Close()
+        {
+            if (!Visible) return;
+            _layer.style.display = DisplayStyle.None;
+            _talk = null;
+            OnClosed?.Invoke();
+        }
+
+        void ShowMenu()
+        {
+            _talk = null;
+            var say = _npc.Dialogs.Find(d => d.Code == 0);
+            if (say == null) Debug.LogError($"[GhostX] NPC {_npc.Id} {_npc.Name} 인사말(code 0)이 npc_dialogs.csv 에 없음");
+            _say.text = ToRich(say?.Title);
+            _say.style.display = DisplayStyle.Flex;
+            _page.style.display = DisplayStyle.None;
+            _p.SetText("ID_DLG_TXT_TITLE", "");
+            _p.Show("ID_DLG_SPR_CHOICEBACK", true);
+            _p.Show("ID_DLG_BTN_CHOICE_UP", true); _p.Show("ID_DLG_BTN_CHOICE_DN", true);
+            foreach (var b in new[] { "ID_DLG_BTN_PREV", "ID_DLG_BTN_NEXT", "ID_DLG_BTN_OK" }) _p.Show(b, false);
+            _list.style.display = DisplayStyle.Flex;
+            _list.Clear();
+            foreach (var d in _npc.Dialogs)
+            {
+                if (d.Code == 0 || !d.VisibleAt(_level)) continue;
+                _list.Add(Row(d));
+            }
+            _list.scrollOffset = Vector2.zero;
+        }
+
+        VisualElement Row(NpcDialogDef d)
+        {
+            bool works = Working.Contains(d.Kind);
+            var row = new VisualElement { pickingMode = PickingMode.Position };
+            row.style.height = RowH; row.style.flexShrink = 0;
+            row.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            var l = new Label(ToRich(d.Title)) { pickingMode = PickingMode.Ignore, enableRichText = true };
+            l.style.fontSize = 14; l.style.color = Color.white; l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            l.style.paddingLeft = 4; l.style.marginTop = 0; l.style.marginBottom = 0;
+            row.Add(l);
+            if (!works) row.style.opacity = 0.4f;   // 리메이크에 아직 없는 기능 (요괴병기창고 등)
+            row.RegisterCallback<PointerEnterEvent>(_ => { if (works && _over != null) row.style.backgroundImage = new StyleBackground(_over); });
+            row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundImage = new StyleBackground(StyleKeyword.None));
+            row.RegisterCallback<PointerDownEvent>(e =>
+            {
+                e.StopPropagation();
+                if (e.button != 0) return;
+                if (!works) { Debug.LogWarning($"[GhostX] NPC 선택지 '{d.Title}' ({d.Kind}) 는 리메이크에 아직 없는 기능"); return; }
+                GxAudio.Play("ui_btn_01");
+                if (d.Kind == "talk") { _talk = d; _pageNo = 0; ShowPage(); }
+                else OnChoose?.Invoke(_npc, d);
+            });
+            return row;
+        }
+
+        void Scroll(int dir)
+        {
+            GxAudio.Play("ui_btn_01");
+            _list.scrollOffset = new Vector2(0, Mathf.Max(0, _list.scrollOffset.y + dir * RowH));
+        }
+
+        void ShowPage()
+        {
+            if (_talk == null || _talk.Pages.Count == 0) { ShowMenu(); return; }
+            _pageNo = Mathf.Clamp(_pageNo, 0, _talk.Pages.Count - 1);
+            _say.style.display = DisplayStyle.None;
+            _list.style.display = DisplayStyle.None;
+            _p.Show("ID_DLG_SPR_CHOICEBACK", false);
+            _p.Show("ID_DLG_BTN_CHOICE_UP", false); _p.Show("ID_DLG_BTN_CHOICE_DN", false);
+            _p.SetText("ID_DLG_TXT_TITLE", StripTags(_talk.Title));
+            _page.text = ToRich(_talk.Pages[_pageNo]);
+            _page.style.display = DisplayStyle.Flex;
+            bool last = _pageNo >= _talk.Pages.Count - 1;
+            _p.Show("ID_DLG_BTN_PREV", _pageNo > 0);
+            _p.Show("ID_DLG_BTN_NEXT", !last);
+            _p.Show("ID_DLG_BTN_OK", last);
+        }
+
+        static string StripTags(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            foreach (var k in Colors.Keys) s = s.Replace($"[{k}]", "").Replace($"[/{k}]", "");
+            return s.Replace("[nl]", " ");
+        }
+
+        /// <summary>ESC = 닫기 (원작 키 처리는 못 찾음 — 다른 창과 같게, 추정)</summary>
+        public void Tick()
+        {
+            if (!Visible) return;
+            var kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) Close();
+        }
+    }
+}

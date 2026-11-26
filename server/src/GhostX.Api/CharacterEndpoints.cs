@@ -114,8 +114,9 @@ public static class CharacterEndpoints
                 "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@id, @item, 0, @slot, @count)",
                 new { id, item = s.ItemId, slot = bag++, count = s.Count }, tx);
 
-        // 플레이어 스킬 전부 1레벨 (MVP: 공용 3001~3003)
-        foreach (var sk in data.Skills.Values.Where(s => s.User == SkillUser.Player).OrderBy(s => s.Id))
+        // 캐릭터 고유 스킬만 1레벨 (공용 3001~3003). 원작 요괴병기 스킬(weapon_skills.csv)은 장착 무기에 따라 서버가 판단 — 캐릭터에 저장 안 함
+        var weaponSkillIds = new HashSet<int>(data.WeaponSkills.Values.SelectMany(a => a));
+        foreach (var sk in data.Skills.Values.Where(s => s.User == SkillUser.Player && !weaponSkillIds.Contains(s.Id)).OrderBy(s => s.Id))
             await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id, level) VALUES (@id, @sid, 1)", new { id, sid = sk.Id }, tx);
 
         await tx.CommitAsync(ct);

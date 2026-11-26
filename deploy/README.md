@@ -4,7 +4,8 @@
 
 | 파일 | 내용 |
 |------|------|
-| `docker-compose.yml` | MySQL 8.4 + Redis 7 (127.0.0.1 전용) — 로컬·VM 공용 |
+| `docker-compose.yml` | MySQL 8.4 + Redis 7 (127.0.0.1 전용) — 로컬·VM 공용 + 게임 서버 `game`(profile, 아래 "게임 서버 컨테이너") |
+| `gameserver.Dockerfile`, `game-*.ps1` | 게임 서버 컨테이너 이미지·켜기/끄기/다시 빌드/로그 |
 | `.env.example` → `.env` | 로컬 비밀값 (git 제외) |
 | `dev-env.ps1` | 로컬: `.env` → 현재 PowerShell 세션 환경변수 (`. deploy/dev-env.ps1`) |
 | `db/migrations/` | 스키마 (C# DbUp, 서버 시작 시 적용) |
@@ -23,6 +24,25 @@ dotnet run --project server/src/GhostX.GameServer   # tcp 7777
 cd admin-server; .\gradlew.bat bootRun               # http://127.0.0.1:7900 (관리자)
 cd admin-web; npm run dev                            # http://localhost:3000 (대시보드)
 ```
+
+## 게임 서버 컨테이너 (gx-game, 2026-11-26)
+
+게임 서버(TCP 7777)는 Docker 컨테이너로도 돌릴 수 있다. `dotnet run` 방식도 그대로 됨 — **둘 중 하나만** (같은 7777).
+
+| 할 일 | 명령 (리포 루트) |
+|------|------|
+| 켜기 (이미지 없으면 빌드) | `.\deploy\game-start.ps1` |
+| data/*.csv·maps json 고친 뒤 | `.\deploy\game-start.ps1 -Restart` (이미지 빌드 없음) |
+| 서버 코드 고친 뒤 | `.\deploy\game-rebuild.ps1` |
+| 로그 (한글 UTF-8, Ctrl+C 로 나감) | `.\deploy\game-logs.ps1` · `-Tail 50 -NoFollow` |
+| 끄기 (정상 종료·저장) | `.\deploy\game-stop.ps1` → 이후 `dotnet run` 가능 |
+
+- 파일: `gameserver.Dockerfile`(SDK 빌드 → dotnet/runtime:10.0, 사용자 app UID 1654), `gameserver.Dockerfile.dockerignore`(허용 목록), `docker-compose.yml` 의 `game` 서비스(profile `game` → 그냥 `docker compose up -d` 는 예전처럼 MySQL·Redis 만), `game-*.ps1`.
+- 비밀값: compose 가 `deploy/.env`(git 제외)의 `MYSQL_USER`·`MYSQL_PASSWORD`·`JWT_KEY` 를 환경변수로 넣음. 이미지·compose 파일엔 값 없음.
+- 컨테이너 안 접속 대상: DB `mysql:3306`, Redis `redis:6379` (서비스 이름, 네트워크 ghostx_default). API 는 호스트 그대로(`dotnet run`), 같은 JWT_KEY 로 입장권 검증.
+- data: `../data` → `/data` 읽기 전용 바인드 마운트 (이미지에 안 넣음). 클라 StreamingAssets 와 같은 원본이라 dataVersion 같음.
+- 문화권 en-US(호스트와 같음)·TZ Asia/Seoul·UTF-8 콘솔. 포트 `7777` 모든 인터페이스. `restart: unless-stopped`, 헬스체크 = 7777 TCP 접속, `stop_grace_period: 40s`(SIGTERM → Ctrl+C 와 같은 종료).
+- 다른 점: 서버 로그의 접속 주소가 127.0.0.1 이 아니라 Docker 게이트웨이 주소로 보임(디버그 로그만, 동작 영향 없음). 컨테이너가 시작 중일 때는 접속이 "거부" 대신 "붙었다 바로 끊김"으로 보일 수 있음.
 
 관리자 첫 로그인: `.env` 에 `ADMIN_INITIAL_PASSWORD=` (10자 이상)을 넣고 `dev-env.ps1` 을 다시 실행하면, `admin_account` 가 비어 있을 때 관리자 서버가 `admin` 을 만든다.
 

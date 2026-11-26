@@ -39,6 +39,17 @@ namespace GhostX.Shared.Rules
             return (int)Math.Round(g * Math.Max(0f, goldMul), MidpointRounding.AwayFromZero);
         }
 
+        /// <summary>
+        /// 처치 BP: [min, max] 균등 랜덤 × 운영 배율 (2026-11-25 사용자 결정: PvP 없음, BP = 사냥).
+        /// min·max 는 monsters.csv bp_min/bp_max 또는 운영값 bp.{몬스터}.min/max. 서버 난수만
+        /// </summary>
+        public static int RollBp(int min, int max, Random rng, float bpMul = 1f)
+        {
+            if (max <= 0 || max < min) return 0;
+            var b = rng.Next(Math.Max(0, min), max + 1);
+            return (int)Math.Round(b * Math.Max(0f, bpMul), MidpointRounding.AwayFromZero);
+        }
+
         /// <summary>골드를 n 명에게 균등 (나머지는 첫 사람 = 막타)</summary>
         public static int[] Split(int gold, int n)
         {

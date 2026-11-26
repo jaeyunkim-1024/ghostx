@@ -155,9 +155,12 @@ public sealed partial class GameWorld : IHostedService
         RunScheduled(DateTime.UtcNow);
         // 6. 드롭 만료·독점 해제 (던전 인스턴스만 드롭이 생김)
         if (_tick % 5 == 0) foreach (var r in _instances.Values) UpdateDrops(r, DateTime.UtcNow);
+        // 처치 자동 획득 중 다른 인벤 작업 때문에 밀린 것 이어서 (원작: 바닥 드롭 없음)
+        foreach (var r in _instances.Values) UpdateAutoPickup(r, DateTime.UtcNow);   // 원작 근접 자동 줍기 (상자는 던전 인스턴스만)
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
         foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
+        UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         if (_tick % TickHz == 0) Regen(now);
         // 7. 룸별 변경분 송신
         foreach (var r in _rooms.Values) r.FlushMoves(_tick);
@@ -186,7 +189,7 @@ public sealed partial class GameWorld : IHostedService
             // 밀려난 세션 몫의 플레이 시간·상태는 지금 저장 (그 뒤 저장은 새 플레이어 것이라 순서가 꼬이지 않음)
             SaveCharacter(old);
             c.PosX = old.X; c.PosZ = old.Z; c.Dir = old.Dir; c.MapId = old.Room.MapId;
-            c.Level = old.Level; c.Exp = old.Exp; c.Gold = old.Gold; c.Hp = old.Dead ? 0 : old.Hp; c.Mp = old.Mp;
+            c.Level = old.Level; c.Exp = old.Exp; c.Gold = old.Gold; c.Bp = old.Bp; c.Hp = old.Dead ? 0 : old.Hp; c.Mp = old.Mp;
             _players.Remove(old.CharId);
             RemoveFromRoom(old);
         }
@@ -283,6 +286,47 @@ public sealed partial class GameWorld : IHostedService
         SaveCharacter(p);   // W11 이벤트 저장: 맵 이동 (던전으로 들어가면 위치는 빼고 스탯만)
     }
 
+    // ------------------------------------------------------------------ 맵 출구 (원작 D 키)
+
+    /// <summary>출구 판정 여유 (m) — 클라 위치 지연 대비. 클라는 출구 사각형 안일 때만 "[D]" 안내를 띄움</summary>
+    const float ExitSlack = 1.5f;
+
+    /// <summary>
+    /// 원작: 마을 출구 사각형 안에서 D → 확인 창 없이 바로 그 맵으로, 도착 맵에서는 돌아가는 출구 자리에 섬
+    /// (영상 krgsaUzze2w 0:44 기지 E02 → 쇼핑타운, 0:57 쇼핑타운 → 보석상점). 근거 01.Rebuild/03.원작_동작_분석/04-포털_맵_표지.md
+    /// 시티맵(4000) 은 원작 지역 선택 화면 → 아직 없어서 클라가 던전 입장 요청으로 대신함
+    /// </summary>
+    void OnUseExit(Player p, int code)
+    {
+        void Notice(string text) => p.Session.Send(new S2C_SystemNotice { Text = text });
+        if (p.Dead || !p.Ready || p.Room.Map.Kind != MapKind.Town) return;
+        if (!_walk.TryGetValue(p.Room.MapId, out var area)) return;
+        var exit = area.ExitNear(p.X, p.Z, ExitSlack);
+        if (exit == null || exit.Code != code) { Notice("출구에서 너무 멀리 있습니다."); return; }
+        int to = WalkArea.ExitTarget(code);
+        if (code >= 4000 || !_rooms.TryGetValue(to, out var target) || target.Map.Kind != MapKind.Town)
+        {
+            Notice("아직 갈 수 없는 곳입니다.");
+            return;
+        }
+        // 도착 자리: 도착 맵에서 지금 맵으로 돌아가는 출구의 가운데 (없으면 그 맵 입장 위치)
+        float x = target.Map.SpawnX, z = target.Map.SpawnZ;
+        short dir = (short)target.Map.Dir;
+        if (_walk.TryGetValue(to, out var dest))
+        {
+            var back = dest.Rects.FirstOrDefault(r => r.Code != 0 && r.Code < 4000 && WalkArea.ExitTarget(r.Code) == p.Room.MapId);
+            if (back != null) { x = (back.X0 + back.X1) * 0.5f; z = (back.Z0 + back.Z1) * 0.5f; }
+        }
+        MovePlayerTo(p, target, x, z, dir);
+    }
+
+    /// <summary>테스트용: 플레이어를 (x,z) 로 바로 옮김</summary>
+    internal void DebugMovePlayer(long charId, float x, float z)
+    {
+        var p = _players[charId];
+        p.X = x; p.Z = z;
+    }
+
     // ------------------------------------------------------------------ 메시지
 
     void OnMessage(GameSession s, object msg)
@@ -294,6 +338,7 @@ public sealed partial class GameWorld : IHostedService
                 if (p.Ready) return;
                 p.Ready = true;
                 p.Room.Broadcast(new S2C_EntitySpawn { Entity = p.ToInfo() }, except: p);
+                SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
                 break;
             case C2S_Move m:
                 OnMove(p, m);
@@ -310,15 +355,32 @@ public sealed partial class GameWorld : IHostedService
             case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
             case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
+            case C2S_UseExit ue2: OnUseExit(p, ue2.Code); break;
             case C2S_UseSkill us: OnUseSkill(p, us); break;
             case C2S_SetArmed sa: SetArmed(p, sa.Armed); break;
-            case C2S_Revive rv: OnRevive(p, rv.ToTown); break;
-            case C2S_Pickup pu: OnPickup(p, pu.DropId); break;
+            case C2S_Revive rv: OnRevive(p, rv.UseItem); break;
             case C2S_Equip eq: OnEquip(p, eq.ItemUid); break;
             case C2S_Unequip ue: OnUnequip(p, ue.EquipSlot); break;
+            case C2S_SwapWeapon sw: OnSwapWeapon(p, sw.WaitSlot); break;
+            case C2S_SetWaitWeapon swt: OnSetWaitWeapon(p, swt.ItemUid, swt.WaitSlot); break;
             case C2S_UseItem ui: OnUseItem(p, ui.ItemUid); break;
             case C2S_DiscardItem di: OnDiscard(p, di.ItemUid, di.Count); break;
             case C2S_SetQuickslot qs: OnSetQuickslot(p, qs); break;
+            case C2S_CubeCharge cc: OnCubeCharge(p, cc.CubeUid, cc.SoulUid); break;   // 큐브·요혼 연성 (GameWorld.Cube.cs)
+            case C2S_CubeMake cm: OnCubeMake(p, cm.CubeUid); break;
+            case C2S_SoulConvert sc: OnSoulConvert(p, sc.SoulUid); break;
+            case C2S_ShopBuy sb: OnShopBuy(p, sb); break;   // NPC 상점 (GameWorld.Npc.cs)
+            case C2S_EvolveWeapon: OnEvolveWeapon(p); break;   // 요괴병기 진화 (GameWorld.WeaponExp.cs)
+            // 요괴병기 메뉴 생성·합성·관리·창고·도감 (GameWorld.ArmMenu.cs)
+            case C2S_ArmMenuOpen amo: OnArmMenuOpen(p, amo); break;
+            case C2S_ArmMove amv: OnArmMove(p, amv); break;
+            case C2S_ArmCreate acr: OnArmCreate(p, acr); break;
+            case C2S_ArmCombinePreview acp: OnArmCombinePreview(p, acp); break;
+            case C2S_ArmCombine acb: OnArmCombine(p, acb); break;
+            case C2S_ArmRelease arl: OnArmRelease(p, arl); break;
+            case C2S_ArmRename arn: OnArmRename(p, arn); break;
+            case C2S_ArmBankExpand abe: OnArmBankExpand(p, abe); break;
+            case C2S_SeedRegister srg: OnSeedRegister(p, srg); break;
         }
     }
 
@@ -405,13 +467,25 @@ public sealed partial class GameWorld : IHostedService
 
     // ------------------------------------------------------------------ 던전
 
-    static void DungeonResult(Player p, DungeonResultCode code, string message, int mapId = 0, long instanceId = 0) =>
+    void DungeonResult(Player p, DungeonResultCode code, string message, int mapId = 0, long instanceId = 0)
+    {
+        // 던전 입장이 왜 안 되는지 서버 로그로 바로 보이게 (2026-11-26 "던전 입장 안 됨" — 이전엔 아무 기록이 없었음)
+        _log.LogInformation("던전 입장 {Code} · {Name} (캐릭터 {Char}) 맵 {Map} 위치 ({X:0.0}, {Z:0.0}) · {Msg}",
+            code, p.Name, p.CharId, p.Room?.MapId, p.X, p.Z, message);
         p.Session.Send(new S2C_DungeonEnterResult { Code = code, Message = message, MapId = mapId, InstanceId = instanceId });
+    }
 
     /// <summary>마을 던전 포털 근처인지 — maps.csv portal_x/z/radius (원작 시티맵 출구), 없으면 입장 위치 6m (임시)</summary>
-    static bool NearPortal(Player p)
+    bool NearPortal(Player p)
     {
         if (p.Room.IsInstance) return false;
+        // 클라는 시티맵 출구(4000) 사각형 안이면 "[D]" 안내를 띄우고 입장 요청을 보냄. 그 사각형은 가로 14.5m 라
+        // 가운데에서 반경 7m 만 보면 양 끝에서 거절될 수 있음 → 출구 사각형(+여유) 안이면 통과
+        if (_walk.TryGetValue(p.Room.MapId, out var area))
+        {
+            var exit = area.ExitNear(p.X, p.Z, ExitSlack);
+            if (exit != null && exit.Code >= 4000) return true;
+        }
         var m = p.Room.Map;
         var (px, pz, r) = m.PortalRadius > 0 ? (m.PortalX, m.PortalZ, m.PortalRadius) : (m.SpawnX, m.SpawnZ, FallbackPortalRadius);
         return (p.X - px) * (p.X - px) + (p.Z - pz) * (p.Z - pz) <= r * r;

@@ -41,7 +41,7 @@ export default function CharactersPage() {
             <th>계정</th>
             <th className="num">레벨</th>
             <th className="num">맵</th>
-            <th className="num">골드</th>
+            <th className="num">소지금(원)</th>
             <th>상태</th>
           </tr>
         </thead>

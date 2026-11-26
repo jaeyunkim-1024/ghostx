@@ -56,5 +56,28 @@ namespace GhostX.Shared.Data
             foreach (var r in Rects) if (r.Code != 0 && r.Contains(x, z)) return r;
             return null;
         }
+
+        /// <summary>(x,z) 가 출구 사각형에서 slack(m) 안이면 그 출구 (가장 가까운 것). 원작 D 키 입장 판정용</summary>
+        public Rect? ExitNear(float x, float z, float slack)
+        {
+            Rect? best = null;
+            float bestD = float.MaxValue;
+            foreach (var r in Rects)
+            {
+                if (r.Code == 0) continue;
+                float dx = x < r.X0 ? r.X0 - x : x > r.X1 ? x - r.X1 : 0f;
+                float dz = z < r.Z0 ? r.Z0 - z : z > r.Z1 ? z - r.Z1 : 0f;
+                float d = dx * dx + dz * dz;
+                if (d <= slack * slack && d < bestD) { bestD = d; best = r; }
+            }
+            return best;
+        }
+
+        /// <summary>출구 코드 → 가는 맵 (원작: 4000+맵 시티맵 · 2000+맵 문 · 1000+맵 걸어 나감, 그 밖은 맵 번호 그대로). 시티맵(4000)은 0</summary>
+        public static int ExitTarget(int code) =>
+            code >= 4000 ? code - 4000 : code >= 2000 ? code - 2000 : code >= 1000 ? code - 1000 : code;
+
+        /// <summary>출구 종류: 'city' 시티맵 · 'door' 문으로 들어감 · 'walk' 걸어 나감</summary>
+        public static string ExitKind(int code) => code >= 4000 ? "city" : code >= 2000 ? "door" : "walk";
     }
 }

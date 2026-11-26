@@ -15,7 +15,8 @@ namespace GhostX.Client.Town
     public sealed partial class TownController
     {
         const int BasicAttack = 3001;
-        static readonly int[] SkillKeys = { 3001, 3002, 3003 };
+        /// <summary>HUD 칸 0 = 기본 공격(A), 1~8 = 장착 요괴병기 스킬 슬롯 (원작 list_arm.xml skill 8칸 → weapon_skills.csv). 0 = 빈 칸</summary>
+        int[] SkillKeys = { 3001 };
 
         long _targetId;
         bool _autoAttack;
@@ -31,13 +32,34 @@ namespace GhostX.Client.Town
         void InitCombat()
         {
             _ring = GroundMarker.Selection(ToonShader);
+            RefreshSkillSlots();
+        }
+
+        /// <summary>
+        /// 지금 Q~V 에 붙어 있는 스킬의 요괴병기 (-1 = 아직 안 붙임). S.WeaponItemId 와 따로 둠 — 무기를 바꾸면
+        /// S2C_InventoryDelta(ApplyDelta 가 S.WeaponItemId 를 먼저 바꿈)가 S2C_EquipChanged 보다 먼저 와서,
+        /// S.WeaponItemId 로 "바뀌었나" 를 보면 늘 같다고 나와 슬롯이 처음 무기 그대로 남았음 (2026-11-27 버그)
+        /// </summary>
+        int _skillsWeaponId = -1;
+
+        /// <summary>장착 요괴병기의 원작 스킬 슬롯을 Q W E R Z X C V 에 붙임 (무기를 바꾸면 다시 부름)</summary>
+        void RefreshSkillSlots()
+        {
+            _skillsWeaponId = S.WeaponItemId;
+            var ids = new List<int> { BasicAttack };
+            ClientData.Data.WeaponSkills.TryGetValue(S.WeaponItemId, out var arr);
+            for (int i = 0; i < 8; i++) ids.Add(arr != null ? arr[i] : 0);
+            SkillKeys = ids.ToArray();
             if (Hud == null) return;
             var slots = new List<(string, string, int)>();
             for (int i = 0; i < SkillKeys.Length; i++)
             {
                 var id = SkillKeys[i];
-                if (!ClientData.Data.Skills.TryGetValue(id, out var sk)) continue;
-                slots.Add((SkillKeyLabels[Mathf.Min(i, SkillKeyLabels.Length - 1)], sk.Name, sk.Mp));
+                string key = SkillKeyLabels[Mathf.Min(i, SkillKeyLabels.Length - 1)];
+                if (id == 0 || !ClientData.Data.Skills.TryGetValue(id, out var sk)) { slots.Add((key, "", 0)); continue; }
+                // 아직 못 쓰는 칸: 두 번째 형태 전용·형태 전환·패시브 (원작 기능 미구현)
+                string name = sk.Usable ? sk.Name : sk.Name + (sk.Form == 8 ? " (패시브)" : " (형태 전환)");
+                slots.Add((key, name, sk.Mp));
                 _cooldown[id] = CooldownOf(id);
             }
             Hud.SetSkills(slots);
@@ -66,6 +88,7 @@ namespace GhostX.Client.Town
             CombatInput();
             CooldownHud();
             UpdateItems();
+            UpdateWeaponExp();   // 요괴병기 경험치 구슬·레벨 (TownController.WeaponExp.cs)
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }
@@ -73,6 +96,9 @@ namespace GhostX.Client.Town
         void CombatInput()
         {
             if (S.Dead || (Hud != null && Hud.IsTyping)) return;
+            if (_evolveScene != null) return;   // 진화 장면 중 (TownController.WeaponExp.cs)
+            // 합체·해제 동작 중: 공격·스킬·대상 클릭·예약된 A 모두 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d)
+            if (_meView != null && _meView.IsTransforming) { _attackBufferedAt = -10f; return; }
             var mouse = Mouse.current;
             var kb = Keyboard.current;
 
@@ -85,16 +111,14 @@ namespace GhostX.Client.Town
             {
                 if (kb.escapeKey.wasPressedThisFrame) ClearTarget();
                 // 원작 keyinfo: A 공격, Q W E R Z X C V 스킬 1~8
-                if (kb.aKey.wasPressedThisFrame) { _autoAttack = true; TryUse(BasicAttack, notice: true); }
-                if (kb.qKey.wasPressedThisFrame) TryUse(3002, notice: true);
-                if (kb.wKey.wasPressedThisFrame) TryUse(3003, notice: true);
-            }
-
-            if (_queuedSkill != 0 && Time.time >= _queuedAt)
-            {
-                var q = _queuedSkill;
-                _queuedSkill = 0;
-                TryUse(q, notice: true);
+                // A: 한 번 누를 때마다 한 타 (누르고 있어도 자동으로 이어지지 않음 — 사용자 결정 2026-11-25, 글리치 방지).
+                // 연타 중 combo 지점 전에 누른 A 는 잠깐 예약돼 다음 타로 이어짐 (누른 횟수만큼만)
+                if (kb.aKey.wasPressedThisFrame) _attackBufferedAt = Time.time;
+                if (Time.time - _attackBufferedAt <= AttackBuffer && Ready(BasicAttack)) { _attackBufferedAt = -10f; TryUse(BasicAttack, notice: true); }
+                // 원작 keyinfo: Q W E R Z X C V = 스킬 1~8 (장착 요괴병기 슬롯)
+                var sKeys = new[] { kb.qKey, kb.wKey, kb.eKey, kb.rKey, kb.zKey, kb.xKey, kb.cKey, kb.vKey };
+                for (int i = 0; i < sKeys.Length && i + 1 < SkillKeys.Length; i++)
+                    if (sKeys[i].wasPressedThisFrame && SkillKeys[i + 1] != 0) TryUse(SkillKeys[i + 1], notice: true);
             }
 
             // 자동 기본 공격: 살아 있는 몬스터 대상이 사거리 안이고 쿨타임이 끝났으면
@@ -114,9 +138,6 @@ namespace GhostX.Client.Town
             System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var h in hits)
             {
-                // 바닥 드롭을 누르면 줍기 (W10)
-                var drop = h.collider.GetComponent<DropView>();
-                if (drop != null) { if (!S.Dead) Pickup(drop); return; }
                 var v = h.collider.GetComponentInParent<CharacterView>();
                 if (v == null || v == _meView) continue;
                 if (!_others.TryGetValue(v.EntityId, out var r) || r.Dead) continue;
@@ -128,7 +149,7 @@ namespace GhostX.Client.Town
         void SelectTarget(RemoteEntity r)
         {
             _targetId = r.Id;
-            _autoAttack = r.Kind == EntityKind.Monster;
+            _autoAttack = false;   // 클릭은 대상 선택만. 자동 연속 공격 없음 (사용자 결정 2026-11-25, 글리치 방지)
             _ring?.Follow(r.transform, r.View.Radius);
         }
 
@@ -149,25 +170,27 @@ namespace GhostX.Client.Town
             return Vector3.Distance(a, b) <= RangeOf(skillId) + 0.3f;
         }
 
-        /// <summary>스킬 사용 (클라 검사 후 모션 먼저, 판정은 서버)</summary>
-        int _queuedSkill;
-        float _queuedAt;
-        /// <summary>펫 상태에서 공격 키 → 소환 동작이 손에 무기를 쥘 때까지 기다렸다가 공격</summary>
-        const float SummonThenAttack = 0.45f;
+        /// <summary>연타 중 A 를 미리 눌러 두면 이 시간 안에 다음 타로 이어짐</summary>
+        const float AttackBuffer = 0.4f;
+        float _attackBufferedAt = -10f;
 
+        /// <summary>스킬 사용 (클라 검사 후 모션 먼저, 판정은 서버)</summary>
         void TryUse(int skillId, bool notice)
         {
             if (!ClientData.Data.Skills.TryGetValue(skillId, out var sk)) return;
-            if (!_meView.Armed && S.WeaponItemId != 0)
-            {
-                _meView.SetArmed(true, animate: true);
-                _pump.Send(new C2S_SetArmed { Armed = true });
-                _queuedSkill = skillId;
-                _queuedAt = Time.time + SummonThenAttack;
-                return;
-            }
+            // 요괴병기 합체(Tab) 전에는 공격·스킬 키에 아무 반응 없음 (사용자 결정 2026-11-25)
+            if (!_meView.Armed) return;
+            // 스킬 동작 중에는 다른 스킬·기본 공격 입력 무시 (확인: 중국판 exe 0x41eec9 — 상태 0x11(스킬)이면 키 처리 전체를 건너뜀.
+            // 예외: 일부 스킬의 A 후속타(0x41f990, combo 플래그 + 스킬 번호별) — 미구현)
+            if (_meView.IsSkillCasting) { _attackBufferedAt = -10f; return; }
             if (!Ready(skillId)) return;
-            if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("MP 가 부족합니다."); return; }
+            if (skillId != BasicAttack)
+            {
+                if (!sk.Usable) { if (notice) Hud?.AddNotice(sk.Form == 8 ? "패시브 스킬입니다." : "형태 전환은 아직 없습니다."); return; }
+                // 원작: 스킬 습득 레벨 ≤ 요괴병기 레벨 (중국판 exe 0x5aba43, 16-요괴병기_경험치_레벨.md)
+                if (ActiveWeaponLevel() < sk.Level && !DevSkillAnyLevel) { if (notice) Hud?.AddNotice($"Lv.{sk.Level} 부터 쓸 수 있습니다."); return; }
+            }
+            if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("GP 부족 상태 입니다."); return; }   // 원작 문장 그대로 (list_armsay.xml)
 
             // 원작식 액션: 대상이 없어도 휘두른다. 고른 대상이 사거리 안이면 그쪽, 아니면 서버가 사거리 안 가장 가까운 몬스터(없으면 헛손질)
             long target = 0;
@@ -178,12 +201,26 @@ namespace GhostX.Client.Town
                 FaceMe(t.transform.position);
             }
 
-            _readyAt[skillId] = Time.time + _cooldown[skillId];
-            _meView.PlayOnce(AttackAnim(skillId));
+            ushort hitDelayMs = 0;
+            if (skillId == BasicAttack)
+            {
+                // 연타 (원작 sap): 다음 타는 이번 타의 combo 지점부터. 마지막 타는 클립 끝까지 재생 후 1타
+                var (step, hit) = _meView.PlayComboHit();
+                _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? hit.Len : hit.Combo);
+                // 휘두름 이펙트는 동작 시작과 함께 (베기 궤적 시각은 이펙트 안에 있음), 판정은 이 타의 atk 시각에 서버가 (13-타격_연출_영상분석.md)
+                GhostX.Client.View.Fx.HitFx.Swing(_meView, step, _meView.IsJumping);
+                hitDelayMs = (ushort)Mathf.Clamp(Mathf.RoundToInt(hit.Atk * 1000f), 0, 700);
+            }
+            else
+            {
+                _readyAt[skillId] = Time.time + _cooldown[skillId];
+                PlaySkillVisual(_meView, sk);
+            }
             _pump.Send(new C2S_UseSkill
             {
                 Seq = ++_skillSeq, SkillId = skillId, TargetId = target,
                 Dir = CharacterView.RotationToDir(_meView.transform.rotation),
+                HitDelayMs = hitDelayMs,
             });
         }
 
@@ -192,6 +229,27 @@ namespace GhostX.Client.Town
             var d = target - _meView.transform.position; d.y = 0f;
             if (d.sqrMagnitude > 0.001f) _meView.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
         }
+
+        /// <summary>
+        /// 개발용 습득 레벨 무시 — 서버(dev-env.ps1 의 GX_DEV_SKILL_ANY_LEVEL=1)와 같은 규칙. 에디터·개발 빌드에서만, 그리고
+        /// 환경변수가 켜져 있거나 개발 계정(Automation/config.json)으로 들어왔을 때. Unity 에디터는 dev-env 환경변수를 못 받으므로
+        /// 개발 계정 파일 유무로도 켠다 (2026-11-26: 최고 레벨 10 이라 Lv.12~38 스킬 테스트 불가 → 설계 최고 레벨은 그대로 두고 개발 계정만)
+        /// </summary>
+        static readonly bool DevSkillAnyLevel = (Application.isEditor || Debug.isDebugBuild)
+                                                && (System.Environment.GetEnvironmentVariable("GX_DEV_SKILL_ANY_LEVEL") == "1"
+                                                    || System.IO.File.Exists(GhostX.Client.LaunchAuth.DevConfigPath));
+
+        /// <summary>원작 스킬 동작(CA_X_&lt;anim&gt;) + 원작 이펙트(effect/&lt;fx&gt;.pps). 없으면 3타 동작으로 대신</summary>
+        static void PlaySkillVisual(CharacterView v, GhostX.Shared.Data.SkillDef sk)
+        {
+            if (v == null) return;
+            if (string.IsNullOrEmpty(sk.Anim) || v.PlaySkill(sk.Anim, sk.Id) <= 0f) v.PlayOnce(AnimKind.Attack3);
+            if (!string.IsNullOrEmpty(sk.Fx)) GhostX.Client.View.Fx.SkillFx.PlaySkill(sk.Fx, v.transform, sk.Name);
+            else if (!string.IsNullOrEmpty(sk.Anim) && s_noFxWarned.Add(sk.Id))
+                Debug.LogError($"[GhostX] 스킬 {sk.Name}({sk.Id}) 의 원작 이펙트(skills.csv fx)가 비어 있음 → 이펙트 없이 나감 (tools/data/gen_weapon_skills.py 확인)");
+        }
+
+        static readonly HashSet<int> s_noFxWarned = new HashSet<int>();
 
         static AnimKind AttackAnim(int skillId) =>
             skillId == 3002 ? AnimKind.Attack2 : skillId == 3003 || skillId == 3901 ? AnimKind.Attack3 : AnimKind.Attack;
@@ -220,12 +278,28 @@ namespace GhostX.Client.Town
                     if (_others.TryGetValue(c.CasterId, out var caster) && !caster.Dead)
                     {
                         if (c.TargetId != 0 && TryPos(c.TargetId, out var tp)) caster.Face(tp);
-                        caster.View.PlayOnce(AttackAnim(c.SkillId));
+                        if (c.SkillId == BasicAttack)
+                        {
+                            // 남의 기본 공격도 같은 연출: 동작 + 휘두름 이펙트 바로, 데미지는 서버가 그 타의 atk 시각에 보냄
+                            var (rstep, _) = caster.View.PlayComboHit();
+                            GhostX.Client.View.Fx.HitFx.Swing(caster.View, rstep, caster.View.IsJumping);
+                        }
+                        else if (ClientData.Data.Skills.TryGetValue(c.SkillId, out var csk) && !string.IsNullOrEmpty(csk.Anim)) PlaySkillVisual(caster.View, csk);
+                        else caster.View.PlayOnce(AttackAnim(c.SkillId));
                     }
                     break;
 
                 case S2C_DamageBatch d:
-                    foreach (var h in d.Hits) OnHit(h);
+                    {
+                        // 원작 콤보 카운터: 내가 맞힌 타수 (여러 마리면 한꺼번에), 치명타면 콤보 위 CRITICAL
+                        int myHits = 0; bool myCrit = false;
+                        foreach (var h in d.Hits)
+                        {
+                            OnHit(d, h);
+                            if (d.SourceId == S.CharId && h.TargetId != S.CharId) { myHits++; myCrit |= h.Crit; }
+                        }
+                        if (myHits > 0) Hud?.ShowComboHits(myHits, myCrit);
+                    }
                     break;
 
                 case S2C_EntityDie die:
@@ -238,7 +312,7 @@ namespace GhostX.Client.Town
 
                 case S2C_ExpGain e:
                     S.Exp = e.Exp; S.Level = e.Level; S.Need = e.Need;
-                    if (e.Gained > 0) Hud?.AddNotice($"경험치 +{e.Gained}");
+                    if (e.Gained > 0) Hud?.AddCombatInfo($"경험치 +{e.Gained}");   // 콤보 밑 (사용자 결정 2026-11-26)
                     Hud?.SetSelf(S);
                     break;
 
@@ -249,6 +323,7 @@ namespace GhostX.Client.Town
                         S.Need = System.Math.Max(0, ClientData.Data.ExpToNext(lv.Level));
                         Hud?.SetSelf(S);
                         Hud?.Banner($"LEVEL UP!  Lv.{lv.Level}", new Color(1f, 0.9f, 0.35f));
+                        GhostX.Client.Audio.GxAudio.Play("c_levelup");   // 원작 exe 0x431d14 (10-사운드.md)
                     }
                     else if (_others.TryGetValue(lv.EntityId, out var o))
                     {
@@ -259,6 +334,25 @@ namespace GhostX.Client.Town
                     if (S.InParty) Hud?.SetParty(S, PartyHp);
                     break;
 
+                case S2C_MonsterAction ma:
+                    // 원작 몬스터 동작: WARMODE 전투 태세 · SIGN_n 예비 동작 → ATK_n 공격 (데미지는 DamageBatch 로 따로)
+                    if (_others.TryGetValue(ma.EntityId, out var mon) && !mon.Dead)
+                    {
+                        if (ma.TargetId != 0 && TryPos(ma.TargetId, out var mtp)) mon.Face(mtp);
+                        switch (ma.Kind)
+                        {
+                            case MonsterActionKind.Calm: mon.View.SetWarMode(false); break;
+                            case MonsterActionKind.WarMode: mon.View.SetWarMode(true); break;
+                            case MonsterActionKind.Sign: mon.View.PlayMonsterSwing(true, ma.No); break;
+                            case MonsterActionKind.Attack:
+                                mon.View.PlayMonsterSwing(false, ma.No);
+                                // 원작: 공격 동작과 함께 m_atk_<모델>_<n> 이펙트 (exe 0x52739b — HitFx.MonsterAttack)
+                                GhostX.Client.View.Fx.HitFx.MonsterAttack(mon.View.transform, MonsterModelNo(mon), ma.No);
+                                break;
+                        }
+                    }
+                    break;
+
                 case S2C_SkillWarning w:
                     var y = GroundHeight.Sample(w.X, w.Z, 0f);
                     GroundMarker.Warning(ToonShader, new Vector3(w.X, y, w.Z), w.Radius, w.DelayMs / 1000f);
@@ -266,14 +360,22 @@ namespace GhostX.Client.Town
                     break;
 
                 case S2C_SelfStats st:
+                    // HP 가 늘면 초록 숫자 (원작 atkd_num_hp — 쓰임은 파일 이름으로 본 추정)
+                    // 자리·모양은 사용자 확정 시안 07: 이름 옆, 애니메이션 없음 (TownHud.ShowVitalNumber)
+                    if (!S.Dead && st.Hp > S.Hp && _meView != null)
+                        Hud?.ShowVitalNumber(_meView, st.Hp - S.Hp, heal: true);
+                    // GP 가 오르면 주황 숫자 (원작 atkd_num_gp = GP 상승, 사용자 결정 2026-11-26). 모양·움직임은 시안 08 (C 바꿔치기)
+                    if (!S.Dead && st.Mp > S.Mp && _meView != null)
+                        Hud?.ShowTargetNumber(_meView, st.Mp - S.Mp, TownHud.NumKind.Gp);
                     S.Hp = st.Hp; S.MaxHp = st.MaxHp; S.Mp = st.Mp; S.MaxMp = st.MaxMp;
                     Hud?.SetSelf(S);
                     if (S.InParty) Hud?.SetParty(S, PartyHp);
                     break;
 
                 case S2C_SkillFail f:
-                    _readyAt.Remove(f.SkillId);   // 거부됐으니 쿨타임 표시 되돌림
-                    if (f.SkillId != BasicAttack || f.Reason != SkillFailReason.Cooldown) Hud?.AddNotice(FailText(f.Reason));
+                    bool basicCd = f.SkillId == BasicAttack && f.Reason == SkillFailReason.Cooldown;
+                    if (!basicCd) _readyAt.Remove(f.SkillId);   // 거부됐으니 쿨타임 표시 되돌림 (연타 간격 거부는 그대로 둬야 누르고 있을 때 연속 거부가 안 남)
+                    if (!basicCd && f.Reason != SkillFailReason.NotArmed) Hud?.AddNotice(FailText(f.Reason));
                     if (f.Reason == SkillFailReason.NoTarget || f.Reason == SkillFailReason.Dead) _autoAttack = false;
                     break;
             }
@@ -287,23 +389,61 @@ namespace GhostX.Client.Town
             return false;
         }
 
-        void OnHit(DamageHit h)
+        /// <summary>
+        /// 데미지 숫자 글꼴 (원작 atkd_num_*): 캐릭터가 맞으면 빨강(char), 몬스터가 기본 공격에 맞으면 흰색(mob),
+        /// 스킬에 맞으면 자홍(skill). char·skill 의 쓰임은 파일 이름·영상으로 본 추정
+        /// </summary>
+        static DamageFont FontFor(S2C_DamageBatch d, bool toPlayer) =>
+            toPlayer ? DamageFont.Char : d.SkillId != 0 && d.SkillId != BasicAttack ? DamageFont.Skill : DamageFont.Mob;
+
+        void OnHit(S2C_DamageBatch d, DamageHit h)
         {
             if (h.TargetId == S.CharId)
             {
                 S.Hp = h.Hp; if (h.MaxHp > 0) S.MaxHp = h.MaxHp;
-                Hud?.ShowDamage(_meView.transform.position + Vector3.up * _meView.NameHeight * 0.8f, h.Damage, h.Crit, toSelf: true);
-                if (h.Hp > 0) _meView.PlayOnce(AnimKind.Hit);
+                Hud?.ShowVitalNumber(_meView, h.Damage, heal: false);   // 내가 받은 데미지(빨강) — 시안 07 확정
+                // 원작 슈퍼아머 (exe 0x429928~0x429a00): 스킬·공격·합체 중엔 피격 동작 없이 숫자·몸 빨강만, 스킬은 끝까지 (CharacterView.HitArmor)
+                bool armor = _meView.HitArmor;
+                if (h.Hp > 0) _meView.PlayHit(h.Crit);
+                GhostX.Client.View.Fx.HitFx.ShakeCamera();   // 원작: 내 캐릭터가 맞으면 카메라 0.16초 흔들림 (exe 0x429702 — 슈퍼아머 검사보다 앞)
+                // 원작 영상 xcsyicgiPtw 3:11.967~3:12.200: 맞은 캐릭터 몸도 빨갛게 번쩍임 (약 7프레임@30fps ≈ 0.23초 — 몬스터와 같은 0.25초로 둠)
+                GhostX.Client.View.Fx.HitFlash.Play(_meView.transform);
+                if (h.Crit && !armor) GhostX.Client.View.Fx.HitFx.CharacterCrit(_meView.transform);   // exe 0x429ca9 치명 피격 critical +1.5m (슈퍼아머 중엔 건너뜀)
                 Hud?.SetSelf(S);
                 if (S.InParty) Hud?.SetParty(S, PartyHp);
                 return;
             }
             if (!_others.TryGetValue(h.TargetId, out var r)) return;
             r.Hp = h.Hp; if (h.MaxHp > 0) r.MaxHp = h.MaxHp;
-            Hud?.ShowDamage(r.transform.position + Vector3.up * r.View.NameHeight * 0.8f, h.Damage, h.Crit, toSelf: false);
+            // 다른 플레이어가 받은 데미지 = 캐릭터 체력 숫자(빨강, 시안 07 확정).
+            // 몬스터가 받은 숫자 = 사용자 확정 시안 08 (C 바꿔치기 · −12° · 몸통 위쪽에서 시작) — TownHud.ShowTargetNumber
+            if (r.Kind == EntityKind.Player)
+            {
+                Hud?.ShowVitalNumber(r.View, h.Damage, heal: false);
+                GhostX.Client.View.Fx.HitFlash.Play(r.View.transform);
+                if (h.Crit && !r.View.HitArmor) GhostX.Client.View.Fx.HitFx.CharacterCrit(r.View.transform);   // 남이 치명 피격해도 같음 (exe 0x429ca9, 슈퍼아머 중엔 없음)
+            }
+            else Hud?.ShowTargetNumber(r.View, h.Damage,
+                h.Crit ? TownHud.NumKind.Crit : FontFor(d, false) == DamageFont.Skill ? TownHud.NumKind.Skill : TownHud.NumKind.Mob);
             Hud?.SetTagHp(r.View, r.Hp, r.MaxHp);
-            if (h.Hp > 0) r.View.PlayOnce(AnimKind.Hit);
+            // 원작 넉백 패킷이면 MA_KB + 띄우기 (exe 0x527c73 → 0x524d50), 아니면 MA_ATKD. 처치 타도 띄움 (영상 3:09.300 처치된 몬스터가 떠오름)
+            if (r.Kind == EntityKind.Monster && h.KnockHeight > 0) r.View.KnockUp(h.KnockHeight, h.KnockMs / 1000f);
+            else if (h.Hp > 0) r.View.PlayHit();
+            // 원작 히트 이펙트·피격음: 데미지를 받은 이 순간 (숫자와 같은 프레임). 내가 친 치명타만 critical (13-타격_연출_영상분석.md)
+            if (r.Kind == EntityKind.Monster)
+            {
+                bool mine = d.SourceId == S.CharId;
+                GhostX.Client.View.Fx.HitFx.MonsterHit(r.View.transform, mine && h.Crit, mine, MonsterModelNo(r));
+            }
             if (r.Kind == EntityKind.Player && IsPartyMember(r.Id)) Hud?.SetParty(S, PartyHp);
+        }
+
+        /// <summary>원작 몬스터 모델 번호 (m00008 → 8). exe 는 이 번호로 피격음 재질·m_atk 소리를 고름</summary>
+        static int MonsterModelNo(RemoteEntity r)
+        {
+            if (ClientData.Data == null || !ClientData.Data.Monsters.TryGetValue(r.MonsterId, out var def)) return 0;
+            var digits = System.Text.RegularExpressions.Regex.Match(def.Model ?? "", @"\d+").Value;
+            return int.TryParse(digits, out var id) ? id % 10000 : 0;
         }
 
         void OnDie(long id)
@@ -314,15 +454,32 @@ namespace GhostX.Client.Town
                 _meView.PlayDie();
                 _autoAttack = false;
                 Hud?.SetSelf(S);
-                Hud?.ShowRevive(InDungeon);
-                Hud?.AddNotice("쓰러졌습니다.");
+                // 원작 사망 창 (03-몬스터_전투_UI.md §7): 부활 아이템이 있으면 물음, 없으면 파티원 구원 대기 또는 후송 안내
+                Hud?.ShowDeath(ReviveItemCount(), S.InParty && S.Party.Members.Count > 1);
                 return;
             }
             if (!_others.TryGetValue(id, out var r)) return;
             r.Dead = true; r.Hp = 0;
-            r.View.PlayDie();
-            r.HideAfterDeath = r.Kind == EntityKind.Monster ? 2.5f : -1f;   // 몬스터는 사망 모션 뒤 사라짐 (리스폰 때 다시)
+            float dieLen = r.View.PlayDie();
+            r.HideAfterDeath = -1f;
+            if (r.Kind == EntityKind.Monster)
+            {
+                // 원작: 사망 동작(MA_DIE/MA_KO)이 끝나는 순간 mob_die 이펙트와 함께 사라짐 (중국판 exe 0x523427 → 0x528790 — 13-타격_연출_영상분석.md)
+                if (dieLen <= 0f) { Debug.LogError($"[GhostX] 몬스터 {r.MonsterId} 사망 동작 없음 — 2.5초 뒤 사라지게 함"); dieLen = 2.5f; }
+                dieLen = Mathf.Max(dieLen, r.View.KnockLeft);   // 띄워진 채 죽으면 내려온 뒤 사라짐
+                r.HideAfterDeath = dieLen;
+                GhostX.Client.View.Fx.HitFx.MobDieAfter(r.View.transform, dieLen);
+            }
             if (_targetId == id) ClearTarget();
+        }
+
+        /// <summary>가방의 부활 아이템(부활의 생령, items.csv type=revive) 개수</summary>
+        int ReviveItemCount()
+        {
+            int n = 0;
+            foreach (var it in S.Items.Values)
+                if (it.Container == 0 && ClientData.Data.Items.TryGetValue(it.ItemId, out var d) && d.Type == GhostX.Shared.Data.ItemType.Revive) n += it.Count;
+            return n;
         }
 
         void OnRespawn(S2C_Respawn rs)
@@ -350,7 +507,7 @@ namespace GhostX.Client.Town
             switch (r)
             {
                 case SkillFailReason.Cooldown: return "아직 쓸 수 없습니다 (쿨타임).";
-                case SkillFailReason.NoMp: return "MP 가 부족합니다.";
+                case SkillFailReason.NoMp: return "GP 부족 상태 입니다.";
                 case SkillFailReason.OutOfRange: return "사거리 밖입니다.";
                 case SkillFailReason.NoTarget: return "대상이 없습니다.";
                 case SkillFailReason.Dead: return "쓰러진 상태에서는 쓸 수 없습니다.";

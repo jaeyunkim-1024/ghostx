@@ -13,6 +13,9 @@ namespace GhostX.Shared.Rules
     {
         public const int BagSlots = 30;
         public const int EquipWeapon = 0, EquipArmor = 1, EquipAccessory = 2;
+        /// <summary>데리고 다니는 대기 요괴병기 칸 (장비 container 1 안의 칸 번호). 스탯·스킬에는 안 들어감 — 활성(EquipWeapon) 하나만</summary>
+        public const int WeaponWait1 = 3, WeaponWait2 = 4;
+        public static bool IsWaitSlot(int slot) => slot == WeaponWait1 || slot == WeaponWait2;
 
         public sealed class Slot
         {

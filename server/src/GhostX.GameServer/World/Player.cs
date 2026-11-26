@@ -33,6 +33,8 @@ public sealed class Player
     /// <summary>소비 아이템 id → 다음 사용 가능 시각</summary>
     public Dictionary<int, DateTime> NextItemAt { get; } = new();
     public long Gold { get; set; }
+    /// <summary>BP — 사냥으로 획득 (2026-11-25 결정, PvP 없음)</summary>
+    public long Bp { get; set; }
     /// <summary>배운 스킬 id</summary>
     public HashSet<int> Skills { get; } = new();
     /// <summary>스킬별 다음 사용 가능 시각</summary>
@@ -50,7 +52,7 @@ public sealed class Player
     public float Z { get; set; }
     public short Dir { get; set; }
     public MoveState State { get; set; }
-    /// <summary>요괴병기 소환 상태 (접속마다 펫 상태로 시작, 저장 안 함)</summary>
+    /// <summary>요괴병기 소환 상태 (접속마다 합체 전 상태로 시작, 저장 안 함)</summary>
     public bool Armed { get; set; }
 
     /// <summary>C2S_MapReady 를 받았는지. 받기 전에는 남에게 안 보이고 이동도 무시</summary>
@@ -68,7 +70,7 @@ public sealed class Player
     public SaveSnapshot LastSaved { get; set; }
 
     public SaveSnapshot Snapshot(bool hasPosition) =>
-        new(hasPosition, Room.MapId, X, Z, Dir, Level, Exp, Math.Max(0, Hp), Mp, Gold);
+        new(hasPosition, Room.MapId, X, Z, Dir, Level, Exp, Math.Max(0, Hp), Mp, Gold, Bp);
 
     /// <summary>채팅 속도 제한 (토큰 버킷: 최대 3개, 1초에 1개 충전)</summary>
     public double ChatTokens { get; set; } = 3;
@@ -87,6 +89,7 @@ public sealed class Player
         Mp = c.Mp;
         Exp = c.Exp;
         Gold = c.Gold;
+        Bp = c.Bp;
         X = c.PosX;
         Z = c.PosZ;
         Dir = c.Dir;
@@ -106,7 +109,7 @@ public sealed class Player
 }
 
 /// <summary>저장 대상 값 묶음 (같으면 주기 저장 생략)</summary>
-public readonly record struct SaveSnapshot(bool HasPosition, int MapId, float X, float Z, short Dir, short Level, long Exp, int Hp, int Mp, long Gold);
+public readonly record struct SaveSnapshot(bool HasPosition, int MapId, float X, float Z, short Dir, short Level, long Exp, int Hp, int Mp, long Gold, long Bp);
 
 /// <summary>character_item 한 행 (메모리)</summary>
 public sealed class InvItem
@@ -118,7 +121,14 @@ public sealed class InvItem
     public short Slot { get; set; }
     public int Count { get; set; }
     public byte Enhance { get; set; }
+    /// <summary>큐브 충전량 (큐브만, 14-큐브_요혼.md)</summary>
+    public int Soul { get; set; }
+    /// <summary>요괴병기 레벨·이번 레벨 경험치 (요괴병기만, 0 = 아직 안 정함 → base_level. 16-요괴병기_경험치_레벨.md)</summary>
+    public short ArmLevel { get; set; }
+    public long ArmExp { get; set; }
+    /// <summary>요괴병기 이름 (빈 값 = 원래 이름, migration 008 · 18-요괴병기_메뉴.md)</summary>
+    public string ArmName { get; set; } = "";
 
-    public ItemSlotInfo ToInfo() => new() { ItemUid = Uid, ItemId = ItemId, Container = Container, Slot = Slot, Count = Count, Enhance = Enhance };
-    public static InvItem From(ItemSlotInfo i) => new() { Uid = i.ItemUid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = i.Enhance };
+    public ItemSlotInfo ToInfo() => new() { ItemUid = Uid, ItemId = ItemId, Container = Container, Slot = Slot, Count = Count, Enhance = Enhance, Soul = Soul, ArmLevel = ArmLevel, ArmExp = ArmExp, ArmName = ArmName };
+    public static InvItem From(ItemSlotInfo i) => new() { Uid = i.ItemUid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = i.Enhance, Soul = i.Soul, ArmLevel = i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "" };
 }

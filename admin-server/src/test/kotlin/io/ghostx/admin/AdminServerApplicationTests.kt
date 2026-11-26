@@ -142,9 +142,9 @@ class AdminServerApplicationTests {
 		assertEquals("CHAR_RENAME", cmd["type"])
 		assertEquals(before, jdbc.sql("SELECT name FROM `character` WHERE char_id = :c").param("c", ch).query(String::class.java).single())   // 직접 안 씀
 
-		assertEquals(200, c.call("POST", "/admin/characters/$ch/move", """{"mapId":1}""").statusCode())
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/move", """{"mapId":120}""").statusCode())
 		assertEquals("CHAR_MOVE", lastCommand()["type"])
-		assertEquals(400, c.call("POST", "/admin/characters/$ch/move", """{"mapId":101}""").statusCode())   // 던전은 불가
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/move", """{"mapId":10010004}""").statusCode())   // 던전은 불가
 
 		assertContains(c.call("GET", "/admin/commands?charId=$ch").body(), "CHAR_MOVE")
 	}
@@ -163,6 +163,23 @@ class AdminServerApplicationTests {
 
 		assertEquals(200, c.call("DELETE", "/admin/overrides/drop.1001.g2").statusCode())
 		assertEquals(404, c.call("DELETE", "/admin/overrides/drop.1001.g2").statusCode())
+	}
+
+	@Test
+	fun `bp overrides per monster keep min le max`() {
+		val c = loggedIn()
+		// monsters.csv 1001 기본 bp 1~2
+		assertEquals(200, c.call("PUT", "/admin/overrides/bp.1001.max", "{\"value\":10}").statusCode())
+		assertEquals("SETTINGS_RELOAD", lastCommand()["type"])
+		assertEquals(200, c.call("PUT", "/admin/overrides/bp.1001.min", "{\"value\":5}").statusCode())
+		assertEquals(400, c.call("PUT", "/admin/overrides/bp.1001.min", "{\"value\":11}").statusCode())   // min > max(10)
+		assertEquals(400, c.call("PUT", "/admin/overrides/bp.1001.max", "{\"value\":4}").statusCode())    // max < min(5)
+		assertEquals(400, c.call("PUT", "/admin/overrides/bp.1001.max", "{\"value\":2.5}").statusCode())  // 정수만
+		assertEquals(400, c.call("PUT", "/admin/overrides/bp.9999.max", "{\"value\":3}").statusCode())    // 없는 몬스터
+		assertEquals(400, c.call("PUT", "/admin/overrides/bp.1001", "{\"value\":3}").statusCode())        // min/max 없음
+		assertEquals(200, c.call("PUT", "/admin/overrides/bp.mult", "{\"value\":2}").statusCode())
+		assertContains(c.call("GET", "/admin/meta").body(), "\"bpMin\"")
+		listOf("bp.1001.min", "bp.1001.max", "bp.mult").forEach { assertEquals(200, c.call("DELETE", "/admin/overrides/$it").statusCode()) }
 	}
 
 	@Test

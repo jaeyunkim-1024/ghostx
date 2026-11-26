@@ -1,0 +1,482 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace GhostX.EditorTools
+{
+    /// <summary>
+    /// z-fighting(같은 평면에 겹친 면의 깜빡임) 검사·분리. 사용자 원칙 (2026-11-25): 어떤 맵·화면에서도 생기면 안 되는 결함,
+    /// 코드 린트처럼 항상 검사한다. 규칙 문서: data/maps/README.md "z-fighting 금지". 오프라인 린트: tools/maps/zfight_lint.py (같은 규칙·같은 값).
+    ///
+    /// 판정 — 삼각형 단위:
+    /// - 기하 법선이 평행(≤ 0.5°)하고 두 면 거리 ≤ 1mm 인 곳이 1cm² 넘게 겹치면 겹침.
+    ///   1mm 근거: Windows D3D11/12 Unity 는 reversed-Z 깊이라 300m 앞에서도 깊이 오차가 0.1mm 아래 → 1mm 넘게 떨어지면 깜빡이지 않음.
+    /// - 같은 방향 면, 등을 맞댄 면 모두 겹침: 맵 재질(GX_Toon)은 윤곽선 패스가 뒷면(역방향 셸, 깊이는 원래 면과 같음)을 그린다.
+    ///   실제 사례: map_120 천장 s_chunjang_02(아래를 봄)·s_chunjang_03(위를 봄) 이 y 5.553 에서 등을 맞대 천장이 번쩍임.
+    /// - 같은 개체 안·다른 개체끼리·회전 개체·바닥·천장·벽 모두.
+    /// - 투명 판(스프라이트, ZWrite Off) ↔ 불투명 면 = 겹침. 판 ↔ 판 = 정렬 순서(sortingOrder)로 고정이라 제외.
+    /// - 위치·UV 가 완전히 같은 중복 삼각형(같은 메시·같은 서브메시)은 같은 색이라 제외.
+    ///
+    /// 분리 — 앞 개체는 확정, 뒤 개체만 맞춤 (반드시 끝남):
+    /// - 불투명 개체를 원작 목록 순서로, 그다음 판을. j 의 상대 = 앞 불투명 개체 + 자기 자신(판이면 모든 불투명).
+    /// - 기준 법선 n = 불투명끼리는 j 삼각형의 보이는 쪽, 판이면 상대 면의 보이는 쪽. j 면을 상대 면보다 n 방향으로 Step 앞에.
+    ///   (같은 방향 = 나중 것이 보임 = 원작 순서, 등 맞댄 면 = j 뒷면이 상대 앞면 뒤로 숨음)
+    /// - 먼저 개체 통째 이동 (방향이 서로 반대가 아니고 합 ≤ 3cm) → 메시·콜라이더 그대로. 안 되면 그 삼각형만 (메시 사본 Art/Maps/ZFix).
+    /// </summary>
+    public static class MapZFight
+    {
+        public const float Tol = 0.001f;
+        public const float Step = 0.002f;
+        const float MinArea = 1e-4f;
+        const float MaxObjShift = 0.03f;
+        static readonly float CosPar = Mathf.Cos(0.5f * Mathf.Deg2Rad);
+
+        sealed class Tri
+        {
+            public int Obj;            // 원작 개체 번호 (이름 앞 NNN_)
+            public GameObject Root;    // 개체 루트
+            public Component Src;      // MeshFilter / SkinnedMeshRenderer
+            public int Sub, Index;     // 서브메시 · 그 서브메시 안 삼각형 순서
+            public int I0, I1, I2;     // 원래 정점 번호
+            public Vector3 A, B, C, N; // 월드
+            public Vector2 UA, UB, UC;
+            public bool HasUv, Sprite;
+            public Vector3 Moved;      // 삼각형 단위로 옮긴 양 (월드)
+            public Vector3 Min, Max;
+            public void Bounds() { Min = Vector3.Min(A, Vector3.Min(B, C)); Max = Vector3.Max(A, Vector3.Max(B, C)); }
+            public void Shift(Vector3 d) { A += d; B += d; C += d; Min += d; Max += d; }
+        }
+
+        public struct Finding
+        {
+            public string A, B, Kind; public int Pairs; public float Area, Sep;
+            public override string ToString() => $"{A} ↔ {B} · {Kind} · 삼각형쌍 {Pairs} · 면적 {Area:0.000}㎡ · 거리 ≤{Sep * 1000f:0.00}mm";
+        }
+
+        // ------------------------------------------------------------------ 수집
+
+        static int ObjIndex(GameObject go)
+        {
+            var n = go.name;
+            int u = n.IndexOf('_');
+            return u > 0 && int.TryParse(n.Substring(0, u), out var i) ? i : -1;
+        }
+
+        static List<Tri> Collect(GameObject root)
+        {
+            var list = new List<Tri>();
+            var objects = new List<GameObject>();
+            foreach (Transform group in root.transform)
+                foreach (Transform t in group) if (ObjIndex(t.gameObject) >= 0) objects.Add(t.gameObject);
+            var baked = new Mesh();
+            foreach (var go in objects)
+            {
+                int obj = ObjIndex(go);
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    Mesh mesh; Matrix4x4 m; Component src;
+                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                    {
+                        smr.BakeMesh(baked, true);
+                        mesh = baked; src = smr;
+                        m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                    }
+                    else
+                    {
+                        var mf = r.GetComponent<MeshFilter>();
+                        if (mf == null || mf.sharedMesh == null) continue;
+                        mesh = mf.sharedMesh; src = mf; m = r.transform.localToWorldMatrix;
+                    }
+                    var verts = mesh.vertices;
+                    var norms = mesh.normals;
+                    var uvs = mesh.uv;
+                    bool hasN = norms != null && norms.Length == verts.Length;
+                    bool hasUv = uvs != null && uvs.Length == verts.Length;
+                    var nm = m.inverse.transpose;
+                    var mats = r.sharedMaterials;
+                    for (int s = 0; s < mesh.subMeshCount; s++)
+                    {
+                        var mat = s < mats.Length ? mats[s] : null;
+                        bool sprite = mat != null && (mat.renderQueue >= 3000 || (mat.HasProperty("_ZWrite") && mat.GetFloat("_ZWrite") < 0.5f));
+                        var idx = mesh.GetTriangles(s);
+                        for (int k = 0; k + 2 < idx.Length; k += 3)
+                        {
+                            var t = new Tri
+                            {
+                                Obj = obj, Root = go, Src = src, Sub = s, Index = k / 3,
+                                I0 = idx[k], I1 = idx[k + 1], I2 = idx[k + 2],
+                                A = m.MultiplyPoint3x4(verts[idx[k]]), B = m.MultiplyPoint3x4(verts[idx[k + 1]]), C = m.MultiplyPoint3x4(verts[idx[k + 2]]),
+                                Sprite = sprite, HasUv = hasUv,
+                            };
+                            var g = Vector3.Cross(t.B - t.A, t.C - t.A);
+                            if (g.sqrMagnitude < 1e-18f) continue;
+                            g.Normalize();
+                            // 평면은 기하 법선, 보이는 쪽은 꼭짓점 법선 (꼭짓점 법선은 부드럽게 다듬어져 기울어 있음)
+                            var vn = hasN ? nm.MultiplyVector(norms[idx[k]] + norms[idx[k + 1]] + norms[idx[k + 2]]) : g;
+                            t.N = Vector3.Dot(g, vn) < 0f ? -g : g;
+                            if (hasUv) { t.UA = uvs[idx[k]]; t.UB = uvs[idx[k + 1]]; t.UC = uvs[idx[k + 2]]; }
+                            t.Bounds();
+                            list.Add(t);
+                        }
+                    }
+                }
+            }
+            Object.DestroyImmediate(baked);
+            return list;
+        }
+
+        // ------------------------------------------------------------------ 기하
+
+        // 판정 기하는 double 로 계산한다 (tools/maps/zfight_lint.py 와 같은 정밀도·허용치).
+        // float 로 자르면 같은 면에서 모서리를 맞댄 이웃 삼각형(겹침 아님)에 오차로 가짜 면적이 생김 —
+        // 2026-11-25 map_120 139_s_buil_01 "자기 자신과 겹침 · 면적 0.000㎡ · 거리 0" 1쌍이 이것 (Python 396쌍 vs C# 397쌍)
+        struct D3 { public double x, y, z; public D3(Vector3 v) { x = v.x; y = v.y; z = v.z; } public D3(double a, double b, double c) { x = a; y = b; z = c; }
+            public static D3 operator -(D3 a, D3 b) => new D3(a.x - b.x, a.y - b.y, a.z - b.z);
+            public static D3 operator +(D3 a, D3 b) => new D3(a.x + b.x, a.y + b.y, a.z + b.z);
+            public static D3 operator *(double k, D3 a) => new D3(k * a.x, k * a.y, k * a.z);
+            public static double Dot(D3 a, D3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+            public static D3 Cross(D3 a, D3 b) => new D3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+            public D3 Norm() { double l = Math.Sqrt(Dot(this, this)); return l > 0 ? new D3(x / l, y / l, z / l) : this; } }
+        struct D2 { public double x, y; public D2(double a, double b) { x = a; y = b; } }
+
+        static void Basis(D3 n, out D3 u, out D3 w)
+        {
+            var a = Math.Abs(n.x) < 0.9 ? new D3(1, 0, 0) : new D3(0, 1, 0);
+            u = D3.Cross(n, a).Norm(); w = D3.Cross(n, u);
+        }
+
+        static double Area(List<D2> p)
+        {
+            double s = 0;
+            for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - a.y * b.x; }
+            return 0.5 * s;
+        }
+
+        /// <summary>Sutherland–Hodgman (Python clip 과 같은 허용치: 안쪽 ≥ −1e-12, 평행 1e-18)</summary>
+        static List<D2> Clip(List<D2> subject, List<D2> clipper)
+        {
+            var output = new List<D2>(subject);
+            for (int i = 0; i < clipper.Count && output.Count > 0; i++)
+            {
+                var a = clipper[i]; var b = clipper[(i + 1) % clipper.Count];
+                double ex = b.x - a.x, ey = b.y - a.y;
+                var input = output; output = new List<D2>();
+                bool Inside(D2 p) => ex * (p.y - a.y) - ey * (p.x - a.x) >= -1e-12;
+                D2 Isect(D2 p1, D2 p2)
+                {
+                    double dx = p2.x - p1.x, dy = p2.y - p1.y, den = dx * ey - dy * ex;
+                    if (Math.Abs(den) < 1e-18) return p2;
+                    double t = ((a.x - p1.x) * ey - (a.y - p1.y) * ex) / den;
+                    return new D2(p1.x + t * dx, p1.y + t * dy);
+                }
+                var s = input[input.Count - 1];
+                foreach (var p in input)
+                {
+                    if (Inside(p)) { if (!Inside(s)) output.Add(Isect(s, p)); output.Add(p); }
+                    else if (Inside(s)) output.Add(Isect(s, p));
+                    s = p;
+                }
+            }
+            return output;
+        }
+
+        /// <summary>같은 평면에서 겹치면 (면적, 최대 거리)</summary>
+        static bool Overlap(Tri a, Tri b, out float area, out float sep)
+        {
+            area = 0f; sep = 0f;
+            var an = new D3(a.N); var bn = new D3(b.N);
+            if (Math.Abs(D3.Dot(an, bn)) < CosPar) return false;
+            Basis(an, out var u, out var w);
+            var o = new D3(a.A);
+            D2 P(Vector3 p) { var d = new D3(p) - o; return new D2(D3.Dot(d, u), D3.Dot(d, w)); }
+            var pa = new List<D2> { P(a.A), P(a.B), P(a.C) };
+            var pb = new List<D2> { P(b.A), P(b.B), P(b.C) };
+            if (Area(pa) < 0) pa.Reverse();
+            if (Math.Abs(Area(pa)) < 1e-9 || Math.Abs(Area(pb)) < 1e-9) return false;
+            var poly = Clip(pb, pa);
+            if (poly.Count < 3) return false;
+            double ar = Math.Abs(Area(poly));
+            if (ar < MinArea) return false;
+            double sp = 0, bd = D3.Dot(bn, new D3(b.A));
+            foreach (var q in poly)
+            {
+                var p3 = o + q.x * u + q.y * w;
+                sp = Math.Max(sp, Math.Abs(D3.Dot(bn, p3) - bd));
+            }
+            area = (float)ar; sep = (float)sp;
+            return sp <= Tol;
+        }
+
+        static bool SameDup(Tri a, Tri b)
+        {
+            if (a.Src != b.Src || a.Sub != b.Sub || !a.HasUv || !b.HasUv) return false;
+            var av = new[] { a.A, a.B, a.C }; var au = new[] { a.UA, a.UB, a.UC };
+            var bv = new[] { b.A, b.B, b.C }; var bu = new[] { b.UA, b.UB, b.UC };
+            for (int i = 0; i < 3; i++)
+            {
+                int k = 0; float best = float.MaxValue;
+                for (int j = 0; j < 3; j++) { float d = (bv[j] - av[i]).sqrMagnitude; if (d < best) { best = d; k = j; } }
+                if (best > 1e-10f || (bu[k] - au[i]).sqrMagnitude > 1e-10f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>깜빡이는 쌍인가 (판끼리·완전 중복은 아님)</summary>
+        static bool Fights(Tri a, Tri b) => !(a.Sprite && b.Sprite) && !SameDup(a, b);
+
+        struct Pair { public Tri A, B; public float Area, Sep; }
+
+        static List<Pair> FindPairs(List<Tri> tris, HashSet<Tri> only = null)
+        {
+            var buckets = new Dictionary<(int, int, int), List<(float d, Tri t)>>();
+            foreach (var t in tris)
+            {
+                var n = t.N;
+                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+                float big = ax >= ay && ax >= az ? n.x : ay >= az ? n.y : n.z;
+                var c = big > 0f ? n : -n;
+                var key = (Mathf.RoundToInt(c.x * 100f), Mathf.RoundToInt(c.y * 100f), Mathf.RoundToInt(c.z * 100f));
+                if (!buckets.TryGetValue(key, out var l)) buckets[key] = l = new List<(float, Tri)>();
+                l.Add((Vector3.Dot(c, t.A), t));
+            }
+            var pairs = new List<Pair>();
+            foreach (var l in buckets.Values)
+            {
+                l.Sort((x, y) => x.d.CompareTo(y.d));
+                for (int i = 0; i < l.Count; i++)
+                {
+                    var a = l[i].t;
+                    for (int k = i + 1; k < l.Count; k++)
+                    {
+                        if (l[k].d - l[i].d > Tol * 2f) break;
+                        var b = l[k].t;
+                        if (only != null && !only.Contains(a) && !only.Contains(b)) continue;
+                        if (a.Max.x + Tol < b.Min.x || a.Max.y + Tol < b.Min.y || a.Max.z + Tol < b.Min.z ||
+                            b.Max.x + Tol < a.Min.x || b.Max.y + Tol < a.Min.y || b.Max.z + Tol < a.Min.z) continue;
+                        if (!Fights(a, b)) continue;
+                        if (!Overlap(a, b, out var area, out var sep)) continue;
+                        pairs.Add(new Pair { A = a, B = b, Area = area, Sep = sep });
+                    }
+                }
+            }
+            return pairs;
+        }
+
+        static string Kind(Vector3 n) => n.y > 0.9f ? "바닥(윗면)" : n.y < -0.9f ? "천장(아랫면)" : "벽(옆면)";
+
+        static List<Finding> Group(List<Pair> pairs)
+        {
+            var g = new Dictionary<(string, string, string), Finding>();
+            foreach (var p in pairs)
+            {
+                string na = p.A.Root.name, nb = p.B.Root.name;
+                if (string.CompareOrdinal(na, nb) > 0) (na, nb) = (nb, na);
+                var key = (na, nb, Kind(p.A.N));
+                g.TryGetValue(key, out var f);
+                f.A = na; f.B = nb; f.Kind = key.Item3; f.Pairs++; f.Area += p.Area; f.Sep = Mathf.Max(f.Sep, p.Sep);
+                g[key] = f;
+            }
+            return g.Values.OrderByDescending(f => f.Area).ToList();
+        }
+
+        // ------------------------------------------------------------------ 검사
+
+        /// <summary>조립된 맵 루트에서 깜빡이는 면 목록</summary>
+        public static List<Finding> Detect(GameObject root) => Group(FindPairs(Collect(root)));
+
+        /// <summary>검사 결과를 Console 에 (겹침이 있으면 Error). 겹친 개체쌍 수를 돌려줌</summary>
+        public static int Report(GameObject root, string label)
+        {
+            var found = Detect(root);
+            if (found.Count == 0) { Debug.Log($"[GhostX] z-fighting 검사 {label}: 겹침 0"); return 0; }
+            Debug.LogError($"[GhostX] z-fighting 검사 {label}: 겹친 개체쌍 {found.Count} — 깜빡임이 생기는 결함 (규칙: data/maps/README.md)\n" +
+                           string.Join("\n", found.Take(60).Select(f => "  " + f)) + (found.Count > 60 ? $"\n  … 외 {found.Count - 60}" : ""));
+            return found.Count;
+        }
+
+        [MenuItem("GhostX/Map/z-fighting 검사 (조립된 맵 전부)", priority = 20)]
+        public static void CheckAllAssembled()
+        {
+            int bad = 0, maps = 0;
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { MapAssembler.MapRootPath }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!Path.GetFileName(path).StartsWith("map_", StringComparison.Ordinal)) continue;
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try { maps++; if (Report(root, Path.GetFileNameWithoutExtension(path)) > 0) bad++; }
+                finally { PrefabUtility.UnloadPrefabContents(root); }
+            }
+            GxDialog.DisplayDialog("GhostX z-fighting 검사", bad == 0 ? $"조립된 맵 {maps}개: 겹침 없음" : $"조립된 맵 {maps}개 중 {bad}개에 겹침 — Console 의 빨간 목록 확인", "확인");
+        }
+
+        // ------------------------------------------------------------------ 분리
+
+        public struct FixStats { public int Before, ObjMoved, TriMoved, After; }
+
+        /// <summary>조립 직후 루트에서 겹침을 없앤다. 삼각형 단위로 옮긴 메시는 assetDir 에 사본으로 저장하고 MeshFilter·MeshCollider 에 연결</summary>
+        public static FixStats Fix(GameObject root, string assetDir)
+        {
+            var st = new FixStats();
+            var tris = Collect(root);
+            st.Before = FindPairs(tris).Count;
+            if (st.Before == 0) return st;
+
+            var byObj = tris.GroupBy(t => t.Obj).ToDictionary(g => g.Key, g => g.ToList());
+            var solids = byObj.Keys.Where(o => !byObj[o][0].Sprite).OrderBy(o => o).ToList();
+            var sprites = byObj.Keys.Where(o => byObj[o][0].Sprite).OrderBy(o => o).ToList();
+            var done = new HashSet<int>();
+            var movedObj = new HashSet<int>();
+            var movedTri = new HashSet<Tri>();
+
+            List<(Tri mine, Tri other, Vector3 n)> FightsFor(int j)
+            {
+                var mine = byObj[j];
+                var lo = mine[0].Min; var hi = mine[0].Max;
+                foreach (var t in mine) { lo = Vector3.Min(lo, t.Min); hi = Vector3.Max(hi, t.Max); }
+                lo -= Vector3.one * Tol; hi += Vector3.one * Tol;
+                var sub = new List<Tri>(mine);
+                foreach (var o in done)
+                    foreach (var t in byObj[o])
+                        if (t.Max.x >= lo.x && t.Max.y >= lo.y && t.Max.z >= lo.z && t.Min.x <= hi.x && t.Min.y <= hi.y && t.Min.z <= hi.z) sub.Add(t);
+                var res = new List<(Tri, Tri, Vector3)>();
+                foreach (var p in FindPairs(sub, new HashSet<Tri>(mine)))
+                {
+                    var a = p.A; var b = p.B;
+                    if (a.Obj == j && b.Obj == j)
+                    {
+                        bool bLater = b.Sub > a.Sub || (b.Sub == a.Sub && b.Index > a.Index);
+                        var late = bLater ? b : a; var early = bLater ? a : b;
+                        res.Add((late, early, late.N));
+                        continue;
+                    }
+                    var mj = a.Obj == j ? a : b; var other = a.Obj == j ? b : a;
+                    res.Add((mj, other, mj.Sprite ? other.N : mj.N));
+                }
+                return res;
+            }
+
+            foreach (var j in solids.Concat(sprites))
+            {
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    var fs = FightsFor(j);
+                    if (fs.Count == 0) break;
+                    if (attempt == 0)
+                    {
+                        var groups = new List<(Vector3 n, float d)>();
+                        foreach (var (mj, other, n) in fs)
+                        {
+                            if (other.Obj == j) continue;
+                            float d = Step - Vector3.Dot(n, mj.A - other.A);
+                            int gi = groups.FindIndex(g => Vector3.Dot(g.n, n) > 0.999f);
+                            if (gi >= 0) groups[gi] = (groups[gi].n, Mathf.Max(groups[gi].d, d)); else groups.Add((n, d));
+                        }
+                        bool conflict = groups.Any(g1 => groups.Any(g2 => Vector3.Dot(g1.n, g2.n) < -0.999f));
+                        var shift = Vector3.zero;
+                        foreach (var g in groups) shift += g.n * Mathf.Max(g.d, 0f);
+                        if (groups.Count > 0 && !conflict && shift.sqrMagnitude > 0f && shift.magnitude <= MaxObjShift)
+                        {
+                            foreach (var t in byObj[j]) t.Shift(shift);
+                            byObj[j][0].Root.transform.position += shift;
+                            movedObj.Add(j);
+                            continue;
+                        }
+                    }
+                    foreach (var (mj, other, n) in fs.OrderBy(f => f.mine.Sub).ThenBy(f => f.mine.Index))
+                    {
+                        float dist = Vector3.Dot(n, mj.A - other.A);
+                        float d = Step - dist;
+                        if (d > 0f && Mathf.Abs(dist) <= Tol * 1.5f)
+                        {
+                            mj.Shift(n * d); mj.Moved += n * d; movedTri.Add(mj);
+                        }
+                    }
+                }
+                done.Add(j);
+            }
+            st.ObjMoved = movedObj.Count;
+            st.TriMoved = movedTri.Count;
+            if (movedTri.Count > 0) WriteMeshCopies(movedTri, assetDir);
+            st.After = FindPairs(Collect(root)).Count;
+            return st;
+        }
+
+        /// <summary>삼각형 단위로 옮긴 메시: 그 삼각형의 정점을 따로 떼어(이웃 삼각형은 그대로) 옮긴 사본을 만든다</summary>
+        static void WriteMeshCopies(HashSet<Tri> moved, string assetDir)
+        {
+            EnsureFolder(assetDir);
+            foreach (var bySrc in moved.GroupBy(t => t.Src))
+            {
+                if (!(bySrc.Key is MeshFilter mf) || mf.sharedMesh == null)
+                {
+                    Debug.LogWarning($"[GhostX] z-fighting: {bySrc.Key.name} 은 스킨 메시라 삼각형 단위로 옮기지 못함 (개체 이동만 가능)");
+                    continue;
+                }
+                var src = mf.sharedMesh;
+                var mesh = Object.Instantiate(src);
+                mesh.name = src.name + "_zfix";
+                var verts = new List<Vector3>(); mesh.GetVertices(verts);
+                var norms = new List<Vector3>(); mesh.GetNormals(norms);
+                var tans = new List<Vector4>(); mesh.GetTangents(tans);
+                var cols = new List<Color>(); mesh.GetColors(cols);
+                var uvs = new List<List<Vector4>>();
+                for (int ch = 0; ch < 8; ch++) { var u = new List<Vector4>(); mesh.GetUVs(ch, u); uvs.Add(u); }
+                var subs = new List<int[]>();
+                for (int s = 0; s < mesh.subMeshCount; s++) subs.Add(mesh.GetTriangles(s));
+                foreach (var t in bySrc)
+                {
+                    var local = mf.transform.InverseTransformVector(t.Moved);
+                    var tri = subs[t.Sub];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        int old = tri[t.Index * 3 + c];
+                        int before = verts.Count;   // 정점마다 붙은 값(법선·UV …)은 정점 수와 같은 길이일 때만 함께 늘림
+                        verts.Add(verts[old] + local);
+                        if (norms.Count == before) norms.Add(norms[old]);
+                        if (tans.Count == before) tans.Add(tans[old]);
+                        if (cols.Count == before) cols.Add(cols[old]);
+                        foreach (var u in uvs) if (u.Count == before) u.Add(u[old]);
+                        tri[t.Index * 3 + c] = before;
+                    }
+                }
+                if (verts.Count > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(verts);
+                if (norms.Count == verts.Count) mesh.SetNormals(norms);
+                if (tans.Count == verts.Count) mesh.SetTangents(tans);
+                if (cols.Count == verts.Count) mesh.SetColors(cols);
+                for (int ch = 0; ch < 8; ch++) if (uvs[ch].Count == verts.Count) mesh.SetUVs(ch, uvs[ch]);
+                for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s, false);
+                mesh.RecalculateBounds();
+
+                var path = $"{assetDir}/{bySrc.First().Root.name}__{Sanitize(mf.name)}.asset";
+                if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path);
+                AssetDatabase.CreateAsset(mesh, path);
+                mf.sharedMesh = mesh;
+                var mc = mf.GetComponent<MeshCollider>();
+                if (mc != null) mc.sharedMesh = mesh;   // 바닥 콜라이더 = 보이는 면
+            }
+        }
+
+        static string Sanitize(string s)
+        {
+            foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+            return s;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            var parts = path.Split('/');
+            var cur = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                var next = cur + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next)) AssetDatabase.CreateFolder(cur, parts[i]);
+                cur = next;
+            }
+        }
+    }
+}

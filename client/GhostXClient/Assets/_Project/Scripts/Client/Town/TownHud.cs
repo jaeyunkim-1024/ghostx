@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GhostX.Client.Net;
 using GhostX.Client.UI;
+using GhostX.Client.UI.Hud;
 using GhostX.Client.View;
 using GhostX.Shared.Net;
 using UnityEngine;
@@ -10,12 +11,14 @@ using UnityEngine.UIElements;
 
 namespace GhostX.Client.Town
 {
-    public enum TagStyle { Self, Player, Party, Monster }
+    /// <summary>이름표 종류. Boss = 보스 몬스터 (원작 영상: 빨간 이름)</summary>
+    /// <summary>Npc = 마을 NPC (흰 이름, HP 막대 없음 — 원작 근거 없음, 추정. 15-NPC_제노바.md)</summary>
+    public enum TagStyle { Self, Player, Party, Monster, Boss, Npc }
 
     /// <summary>
     /// 필드(마을·던전) 화면 UI.
     /// 왼쪽 위 내 정보(HP·MP), 그 아래 파티창, 위 가운데 선택 대상, 아래 가운데 스킬 바 + 경험치 바,
-    /// 왼쪽 아래 채팅(전체/파티), 오른쪽 위 접속 정보·던전 버튼, 가운데 알림 배너·초대 창·부활 창,
+    /// 왼쪽 아래 채팅(전체/파티), 오른쪽 위 접속 정보·던전 버튼, 가운데 알림 배너·초대 창, 사망 창(원작 msgbox — DeathPopup),
     /// 머리 위 이름표(몬스터·파티원은 HP 바), 데미지 숫자.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
@@ -27,6 +30,15 @@ namespace GhostX.Client.Town
         static readonly Color ExpColor = new Color(0.95f, 0.8f, 0.25f);
         static readonly Color PartyColor = new Color(0.55f, 0.8f, 1f);
         static readonly Color BarBg = new Color(0f, 0f, 0f, 0.55f);
+        // 이름표: 정보 구성(Lv·이름·HP)은 원작 규칙, 색·글꼴은 프로젝트 UI 디자인 (사용자 결정 2026-11-25: 그래픽·디자인은 원작 아님)
+        // 2026-11-26 사용자 "영상과 똑같이": 몬스터 이름표 글자 = 원작 영상 xcsyicgiPtw 3:08 노랑(#DFC636~#EFB51E, "Lv N." 포함 한 색), 보스는 빨강(03 문서 §5)
+        static readonly Color MonsterNameColor = new Color(0.92f, 0.78f, 0.22f);
+        static readonly Color BossNameColor = UiKit.Error;
+        // 머리 위 HP 막대는 원작 그림(infobar·infobar_01·infobar_02) — 색·폭·간격은 NamePlate.SetBarKind
+        static float TagBarWidth => NamePlate.PlayerBarWidthPx;
+        // 데미지 숫자: 프로젝트 글꼴(Pretendard 계열, UiKit.SetKoreanFont)로 그림. 확대·떠오름·수명 값은 추정
+        const float DamageDigit = 32f, DamageDigitStep = 0.8f;
+        const float DamagePopScale = 2.0f, DamagePopTime = 0.12f, DamageRise = 25f, DamageLife = 1.0f;
 
         public Camera Cam;
 
@@ -38,12 +50,18 @@ namespace GhostX.Client.Town
         public Action<long> OnPartyKick;
         public Action OnDungeonEnter;
         public Action OnDungeonLeave;
+        /// <summary>사망 창 선택: true = 부활 아이템 사용, false = 후송</summary>
         public Action<bool> OnRevive;
 
         VisualElement _root, _tagLayer, _fxLayer;
         ScrollView _log;
         TextField _input;
         Button _channelBtn;
+        // 원작 인게임 HUD (userbar·스킬·채팅·퀵·메뉴·미니맵·퀘스트). 원작 그림이 반입 안 됐으면 null 이 아니어도 Loaded=false → 옛 임시 HUD
+        OriginalHud _orig;
+        bool _built, _partyOnly;
+        /// <summary>원작 HUD (퀵슬롯 칸 등을 다른 패널이 붙일 때)</summary>
+        public OriginalHud Original { get { EnsureBuilt(); return _orig != null && _orig.Loaded ? _orig : null; } }
         ChatChannel _channel = ChatChannel.World;
         Label _info, _banner;
         float _bannerLeft;
@@ -62,9 +80,9 @@ namespace GhostX.Client.Town
         // 파티
         VisualElement _partyBox;
         // 팝업
-        VisualElement _invitePopup, _revivePopup;
+        VisualElement _invitePopup;
         Label _inviteText;
-        Button _reviveHere;
+        DeathPopup _death;
         long _inviterId;
         float _inviteLeft;
         // 던전
@@ -73,17 +91,31 @@ namespace GhostX.Client.Town
         sealed class Tag
         {
             public VisualElement Box;
-            public Label Name;
-            public Bar Hp;
+            public NamePlate Plate;   // 이름 글자(한 겹 + 외곽선 + 아래 그림자) + HP 막대 — 사용자 개선 항목 2026-11-26
+            public VisualElement Vital;   // 이름 옆 체력 숫자 (빨강·초록)
+            public float VitalUntil;
+            public bool IsMonster;   // 몬스터·보스 이름표 (몸과 겹침 보정 대상)
         }
+        /// <summary>몬스터 이름표 아랫변(HP 막대)과 지금 몸 최고점 사이 화면 간격 (px) — 모든 몬스터 공통 한 값</summary>
+        const float MonsterPlateGapPx = 8f;
         readonly Dictionary<CharacterView, Tag> _tags = new Dictionary<CharacterView, Tag>();
 
         sealed class Floater
         {
-            public Label L;
+            public VisualElement E;
             public Vector3 World;
-            public float Age, Life;
+            public float Age, Life, HalfW, HalfH;
+            /// <summary>정적 표시: 떠오름·확대·흐려짐 없이 제자리에 있다가 그냥 사라짐 (내가 맞은 빨강·HP 회복 초록 — 사용자 결정)</summary>
+            public bool Static;
+            /// <summary>시안 08 'C 바꿔치기' 숫자: 대상을 따라가며 0.5초 동안 0.9em 떠오르고 0.55초에 바로 사라짐 (확대·흐려짐 없음)</summary>
+            public bool Swap;
+            /// <summary>이름표 오른쪽 '머리 옆' 칸에 붙은 숫자 (몬스터) — 자리는 이름표가 정하고, 여기서는 떠오름만</summary>
+            public bool Side;
+            public CharacterView Follow;
+            public float Height, RisePx;
         }
+        /// <summary>대상별 지금 떠 있는 바꿔치기 숫자 (다음 타가 오면 바로 지움 — 늘 하나만)</summary>
+        readonly Dictionary<CharacterView, Floater> _swapByTarget = new Dictionary<CharacterView, Floater>();
         readonly List<Floater> _floaters = new List<Floater>();
 
         /// <summary>HP·MP·경험치 바 (배경 + 채움 + 글자)</summary>
@@ -133,24 +165,31 @@ namespace GhostX.Client.Town
         {
             public Label L;
             public float Height;
+            public float HalfW = 90f, HalfH = 10f;
         }
         readonly Dictionary<Transform, WorldLabel> _worldLabels = new Dictionary<Transform, WorldLabel>();
 
-        public void AddWorldLabel(Transform t, string text, Color color, float height)
+        /// <summary>fontSize·bold: 포털 이름(원작 출구 표지)은 이름표보다 큰 굵은 글자</summary>
+        public void AddWorldLabel(Transform t, string text, Color color, float height, int fontSize = 12, bool bold = false)
         {
             EnsureBuilt();
             if (t == null || _worldLabels.ContainsKey(t)) return;
             var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = false };
+            float w = Mathf.Max(180f, fontSize * 15f);
             l.style.position = Position.Absolute;
-            l.style.width = 180;
+            l.style.width = w;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            l.style.fontSize = 12;
+            l.style.fontSize = fontSize;
+            if (bold) l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = color;
             l.style.unityTextOutlineColor = Color.black;
-            l.style.unityTextOutlineWidth = 1f;
+            l.style.unityTextOutlineWidth = bold ? 1.5f : 1f;
             _tagLayer.Add(l);
-            _worldLabels[t] = new WorldLabel { L = l, Height = height };
+            _worldLabels[t] = new WorldLabel { L = l, Height = height, HalfW = w * 0.5f, HalfH = fontSize * 0.8f };
         }
+
+        // 포털 이름(원작 출구 3D 글자)은 화면 UI 층이 아니라 월드 공간 글자(View/WorldText)로 그림 —
+        // UI 층은 깊이 판정이 없어 앞 캐릭터를 뚫고 보였음 (사용자 지적 2026-11-26). 여기 남은 AddWorldLabel 은 바닥 드롭 이름표용
 
         public void SetWorldLabel(Transform t, string text, Color color)
         {
@@ -166,6 +205,75 @@ namespace GhostX.Client.Town
             _worldLabels.Remove(t);
         }
 
+        // ---- 출구 안내 (원작: 출구 사각형 안에 서면 "[D] 들어간다 / 나간다", D 로 이동 — 영상 krgsaUzze2w 0:44, 0:57)
+        // 겉모습은 사용자 결정(2026-11-26)으로 새 디자인 KeyPrompt. 자리·문구 규칙은 원작 그대로
+        KeyPrompt _exitPrompt;
+        Transform _exitAnchor;
+
+        /// <summary>
+        /// verb = "들어간다"(문) / "나간다"(걸어 나감) / "맵선택"(시티맵) / "조사한다" / "대화한다". null 이면 숨김.
+        /// 자리: 원작 guide.xml (화면 가운데 (−99,−42), 200×85 칸 — 캐릭터 머리 왼쪽). 원작 HUD xml 이 있으면 그 칸 안에 그림.
+        /// guide.xml 을 못 읽었을 때만 캐릭터 머리 옆에 붙임 (HudArt 가 xml 없음 Error 를 남김)
+        /// </summary>
+        public void SetExitPrompt(Transform anchor, string verb)
+        {
+            EnsureBuilt();
+            if (_orig != null && _orig.Loaded && _orig.Guide != null && _orig.Guide.Loaded)
+            {
+                _orig.SetGuide(verb);
+                _exitAnchor = null;
+                _exitPrompt?.Set(null);
+                return;
+            }
+            if (_exitPrompt == null)
+            {
+                _exitPrompt = new KeyPrompt();
+                _tagLayer.Add(_exitPrompt);
+            }
+            _exitAnchor = verb != null ? anchor : null;
+            _exitPrompt.Set(verb);
+        }
+
+        /// <summary>지금 보이는 출구 안내 (소리 훅 등). 원작 HUD 칸 안의 것이 우선</summary>
+        public KeyPrompt ExitPrompt => _orig != null && _orig.Prompt != null ? _orig.Prompt : _exitPrompt;
+
+        Label _mapName;
+        float _mapNameLeft;
+
+        /// <summary>맵에 들어오면 위 가운데에 맵 이름 상자 (원작 영상 krgsaUzze2w 0:58~1:02, 약 3.5초). 모양은 프로젝트 UI</summary>
+        public void ShowMapName(string name, float seconds = 3.5f)
+        {
+            EnsureBuilt();
+            if (_mapName == null)
+            {
+                _mapName = new Label { pickingMode = PickingMode.Ignore };
+                _mapName.style.position = Position.Absolute;
+                _mapName.style.top = Length.Percent(12);
+                _mapName.style.left = Length.Percent(50);
+                _mapName.style.translate = new Translate(Length.Percent(-50), 0);
+                _mapName.style.minWidth = 220;
+                _mapName.style.unityTextAlign = TextAnchor.MiddleCenter;
+                _mapName.style.fontSize = 20;
+                _mapName.style.color = UiKit.Text;
+                _mapName.style.backgroundColor = UiKit.PanelBg;
+                _mapName.style.paddingLeft = 28; _mapName.style.paddingRight = 28; _mapName.style.paddingTop = 12; _mapName.style.paddingBottom = 12;
+                _mapName.style.borderTopLeftRadius = 8; _mapName.style.borderTopRightRadius = 8; _mapName.style.borderBottomLeftRadius = 8; _mapName.style.borderBottomRightRadius = 8;
+                _root.Add(_mapName);
+            }
+            _mapName.text = name;
+            _mapName.style.opacity = 1f;
+            _mapName.style.display = DisplayStyle.Flex;
+            _mapNameLeft = seconds;
+        }
+
+        void TickMapName()
+        {
+            if (_mapName == null || _mapNameLeft <= 0f) return;
+            _mapNameLeft -= Time.deltaTime;
+            _mapName.style.opacity = Mathf.Clamp01(_mapNameLeft / 0.6f);
+            if (_mapNameLeft <= 0f) _mapName.style.display = DisplayStyle.None;
+        }
+
         /// <summary>던전 입장 버튼: 마을에서는 포털 가까이일 때만 켬 (던전 안의 '나가기' 는 항상)</summary>
         public void SetDungeonEnabled(bool enabled, string hint)
         {
@@ -179,21 +287,39 @@ namespace GhostX.Client.Town
         /// <summary>UI 만들기 — 다른 컴포넌트의 Start 가 먼저 불러도 되게 처음 쓸 때 만든다</summary>
         void EnsureBuilt()
         {
-            if (_log != null) return;
-            _root = GetComponent<UIDocument>().rootVisualElement;
+            if (_built) return;
+            _built = true;
+            var doc = GetComponent<UIDocument>();
+            // PanelSettings 가 없으면 HUD 전체(이름표·포털 이름·채팅 등)가 안 그려짐 — 씬 만들기 결함 (2026-11-25). 바로 알 수 있게 오류로 남김
+            if (doc.panelSettings == null)
+                Debug.LogError("[GhostX] Town HUD 의 UIDocument 에 PanelSettings 가 없음 → HUD 가 안 그려짐. 메뉴 GhostX/Client/씬 만들기 를 다시 실행하세요");
+            _root = doc.rootVisualElement;
             _root.Clear();
             _root.pickingMode = PickingMode.Ignore;
             UiKit.SetKoreanFont(_root);
 
             _tagLayer = Layer();
             _fxLayer = Layer();
+            BlockUiNavigation();
 
-            BuildChat();
-            BuildSelfFrame();
+            _orig = new OriginalHud(_root);
+            if (_orig.Loaded)
+            {
+                // 원작 HUD: 내 정보·스킬 바·채팅·경험치는 원작 userbar·pet_skill·chat 이 맡음 (09-인게임_HUD.md)
+                BuildChatOriginal();
+                BuildPartyBox(250);
+                _orig.OnNotice = AddNotice;
+            }
+            else
+            {
+                BuildChat();
+                BuildSelfFrame();
+                BuildSkillBar();
+            }
             BuildTargetFrame();
-            BuildSkillBar();
             BuildTopRight();
             BuildPopups();
+            BuildCombo();
 
             _banner = new Label { pickingMode = PickingMode.Ignore };
             _banner.style.position = Position.Absolute;
@@ -247,16 +373,78 @@ namespace GhostX.Client.Town
             _input = new TextField { maxLength = 100 };
             _input.style.flexGrow = 1;
             _input.textEdition.placeholder = "Enter 로 채팅 · /p 파티";
-            _input.RegisterCallback<FocusInEvent>(_ => _typing = true);
-            _input.RegisterCallback<FocusOutEvent>(_ => _typing = false);
-            _input.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
+            SetupChatInput(_input);
             row.Add(_input);
+        }
+
+        /// <summary>
+        /// 채팅 입력칸은 입력 모드일 때만 포커스를 받는다 (원작: Enter 로 입력 시작 → Enter 보내기 / Esc 취소).
+        /// 평소에는 focusable=false — 방향키가 UI Toolkit 탐색(NavigationMoveEvent)으로 입력칸에 포커스를 주면
+        /// IsTyping 이 켜져 이동이 멈추던 문제 (사용자 2026-11-26). 마우스로 입력칸을 누르면 입력 모드.
+        /// </summary>
+        void SetupChatInput(TextField tf)
+        {
+            tf.focusable = false;
+            tf.RegisterCallback<FocusInEvent>(_ => _typing = true);
+            tf.RegisterCallback<FocusOutEvent>(_ => { _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount; });
+            tf.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
+            tf.RegisterCallback<PointerDownEvent>(_ => { if (!_typing) BeginTyping(); }, TrickleDown.TrickleDown);
+        }
+
+        int _chatClosedFrame = -1;
+
+        void BeginTyping()
+        {
+            if (_input == null) return;
+            _input.focusable = true;
+            _input.Focus();
+        }
+
+        /// <summary>입력 중이 아닐 때 키보드 탐색(방향키·Tab·Enter 제출)이 UI 포커스를 옮기지 않게 막음 — 게임 키는 게임만 받음</summary>
+        void BlockUiNavigation()
+        {
+            void Block(EventBase e)
+            {
+                if (_typing) return;
+                e.StopImmediatePropagation();
+                _root.focusController?.IgnoreEvent(e);
+                var f = _root.focusController?.focusedElement as VisualElement;
+                if (f != null && f != _input) f.Blur();
+            }
+            _root.RegisterCallback<NavigationMoveEvent>(Block, TrickleDown.TrickleDown);
+            _root.RegisterCallback<NavigationSubmitEvent>(Block, TrickleDown.TrickleDown);
+            _root.RegisterCallback<NavigationCancelEvent>(Block, TrickleDown.TrickleDown);
         }
 
         void ToggleChannel()
         {
             _channel = _channel == ChatChannel.World ? ChatChannel.Party : ChatChannel.World;
-            _channelBtn.text = _channel == ChatChannel.World ? "전체" : "파티";
+            if (_channelBtn != null) _channelBtn.text = _channel == ChatChannel.World ? "전체" : "파티";
+            _orig?.SetChannelLabel(_channel == ChatChannel.Party);
+        }
+
+        /// <summary>원작 chat.xml: 기록(history)·입력(edit)·[전체채팅] 단추(채널 바꾸기)·전체보기/파티 탭(보기 거르기)</summary>
+        void BuildChatOriginal()
+        {
+            _log = _orig.ChatLog;
+            _input = _orig.ChatInput;
+            if (_input != null) SetupChatInput(_input);
+            _orig.OnChatChannelToggle = ToggleChannel;
+            _orig.OnChatFilter = partyOnly =>
+            {
+                _partyOnly = partyOnly;
+                if (_log == null) return;
+                foreach (var c in _log.contentContainer.Children())
+                    c.style.display = !partyOnly || (c.userData is bool p && p) ? DisplayStyle.Flex : DisplayStyle.None;
+            };
+        }
+
+        void BuildPartyBox(float top)
+        {
+            _partyBox = Box(250);
+            _partyBox.style.left = 12; _partyBox.style.top = top;
+            _partyBox.style.display = DisplayStyle.None;
+            _root.Add(_partyBox);
         }
 
         void BuildSelfFrame()
@@ -304,6 +492,8 @@ namespace GhostX.Client.Town
             _targetFrame.Add(_inviteBtn);
         }
 
+        CharacterView _selfView;
+
         void BuildSkillBar()
         {
             var bar = new VisualElement();
@@ -322,6 +512,8 @@ namespace GhostX.Client.Town
         public void SetSkills(IList<(string Key, string Name, int Mp)> skills)
         {
             EnsureBuilt();
+            _orig?.SetSkillNames(skills);
+            if (_skillBar == null) return;
             _skillBar.Clear();
             _cdMasks.Clear();
             foreach (var s in skills)
@@ -337,7 +529,7 @@ namespace GhostX.Client.Town
                 key.style.fontSize = 11; key.style.color = UiKit.Notice; key.style.marginLeft = 3;
                 var name = new Label(s.Name) { pickingMode = PickingMode.Ignore };
                 name.style.unityTextAlign = TextAnchor.MiddleCenter; name.style.fontSize = 13; name.style.color = UiKit.Text;
-                var mp = new Label(s.Mp > 0 ? $"MP {s.Mp}" : "") { pickingMode = PickingMode.Ignore };
+                var mp = new Label(s.Mp > 0 ? $"GP {s.Mp}" : "") { pickingMode = PickingMode.Ignore };   // 원작 기력 이름 GP
                 mp.style.unityTextAlign = TextAnchor.MiddleCenter; mp.style.fontSize = 10; mp.style.color = MpColor;
                 slot.Add(key); slot.Add(name); slot.Add(mp);
                 var mask = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -354,6 +546,7 @@ namespace GhostX.Client.Town
         /// <summary>쿨타임 남은 비율 0~1 (1 = 방금 씀)</summary>
         public void SetCooldown(int index, float remainFrac)
         {
+            _orig?.SetCooldown(index, remainFrac);
             if (index < 0 || index >= _cdMasks.Count) return;
             _cdMasks[index].style.height = Length.Percent(Mathf.Clamp01(remainFrac) * 100f);
         }
@@ -409,14 +602,8 @@ namespace GhostX.Client.Town
             _invitePopup.Add(row);
             center.Add(_invitePopup);
 
-            _revivePopup = UiKit.Panel(320);
-            _revivePopup.style.display = DisplayStyle.None;
-            _revivePopup.Add(UiKit.Title("쓰러졌습니다"));
-            _revivePopup.Add(UiKit.Line("HP 50% 로 다시 일어납니다. 경험치는 잃지 않습니다.", UiKit.Dim));
-            _revivePopup.Add(UiKit.Btn("마을에서 부활", () => { HideRevive(); OnRevive?.Invoke(true); }, primary: true));
-            _reviveHere = UiKit.Btn("던전 입구에서 부활", () => { HideRevive(); OnRevive?.Invoke(false); });
-            _revivePopup.Add(_reviveHere);
-            center.Add(_revivePopup);
+            // 사망 창 = 원작 공용 메시지 상자 (msgbox.xml). 예전 임시 "마을에서/던전 입구에서 부활" 창은 원작에 없어 지움 (2026-11-26)
+            _death = new DeathPopup(_root) { OnRevive = useItem => OnRevive?.Invoke(useItem) };
         }
 
         void AnswerInvite(bool accept)
@@ -455,9 +642,12 @@ namespace GhostX.Client.Town
 
         void Update()
         {
+            _orig?.Tick(_selfView != null ? _selfView.transform.position : (Vector3?)null);
+            _death?.Tick(Time.deltaTime);
             if (_input == null) return;
             var kb = Keyboard.current;
-            if (kb != null && !_typing && kb.enterKey.wasPressedThisFrame) _input.Focus();
+            // Enter: 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
+            if (kb != null && !_typing && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1) BeginTyping();
             if (kb != null && _typing && kb.escapeKey.wasPressedThisFrame) _input.Blur();
 
             if (_bannerLeft > 0f)
@@ -485,8 +675,39 @@ namespace GhostX.Client.Town
                 kv.Value.Box.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
-                kv.Value.Box.style.left = p.x - 80;
-                kv.Value.Box.style.top = p.y - 14;
+                // 정수 픽셀로 반올림 — 소수 좌표면 글자가 픽셀 사이에 걸려 흐리게 보임 (이름표 깨짐 원인 중 하나)
+                float bw = kv.Value.Box.resolvedStyle.width;
+                float boxLeft = (!float.IsNaN(bw) && bw > 0f) ? p.x - bw * 0.5f : p.x - 80;
+                float h = kv.Value.Box.resolvedStyle.height;
+                bool hasH = !float.IsNaN(h) && h > 0f;
+                // 몬스터: 이름표 아랫변(HP 막대)이 NameHeight 지점(몸 최고점 + 여유)에 오게 — 예전 "중심 기준(p.y−14)"은 큰 이름표에서
+                // 위치가 어긋났음. 플레이어는 지금처럼 중심 기준
+                float boxTop = kv.Value.IsMonster && hasH ? p.y - h : p.y - 14;
+                // 몬스터: 이름표 아랫변(HP 막대) = 지금 프레임 몸 최고점(동적) 화면 위치 − 고정 여백 MonsterPlateGapPx 하나.
+                // 몬스터마다 따로 정한 높이(전 클립 최고점 BodyTop + 여유)를 쓰지 않음 — 모든 몬스터가 같은 간격 (사용자 2026-11-27)
+                if (kv.Value.IsMonster && hasH)
+                {
+                    var bodyTop = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, v.transform.position + Vector3.up * v.LiveBodyTop(), Cam);
+                    boxTop = bodyTop.y - MonsterPlateGapPx - h;
+                }
+                // 화면 밖으로 나가면 화면 안쪽에 붙임 (큰 보스 이름표가 화면 위로 사라지던 문제)
+                // 단, 주인 몸(발~이름표 높이)이 화면에 전혀 안 보이면 이름표도 숨김 — 화면 밖 몬스터 이름표가 가장자리에
+                // 붙어 보이던 문제 (사용자 2026-11-27: "맵에서 안 보이는 요괴 이름은 안 보여도 됨")
+                var panelRect = _root.panel.visualTree.layout;
+                if (!float.IsNaN(panelRect.width) && panelRect.width > 0f)
+                {
+                    var feet = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, v.transform.position, Cam);
+                    float halfW = (!float.IsNaN(bw) && bw > 0f) ? bw * 0.5f : 80f;
+                    bool offX = p.x + halfW * 0.25f < 0f || p.x - halfW * 0.25f > panelRect.width;
+                    bool offY = Mathf.Min(p.y, feet.y) > panelRect.height || Mathf.Max(p.y, feet.y) < 0f;
+                    if (offX || offY) { kv.Value.Box.style.display = DisplayStyle.None; continue; }
+
+                    if (boxTop < 2f) boxTop = 2f;
+                    if (hasH && boxTop + h > panelRect.height - 2f) boxTop = panelRect.height - 2f - h;
+                    if (!float.IsNaN(bw) && bw > 0f) boxLeft = Mathf.Clamp(boxLeft, 2f, Mathf.Max(2f, panelRect.width - bw - 2f));
+                }
+                kv.Value.Box.style.left = Mathf.Round(boxLeft);
+                kv.Value.Box.style.top = Mathf.Round(boxTop);
             }
 
             List<Transform> gone = null;
@@ -494,25 +715,74 @@ namespace GhostX.Client.Town
             {
                 if (kv.Key == null) { (gone ??= new List<Transform>()).Add(kv.Key); continue; }
                 var world = kv.Key.position + Vector3.up * kv.Value.Height;
-                bool show = kv.Key.gameObject.activeInHierarchy && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;
+                float depth = Vector3.Dot(Cam.transform.forward, world - Cam.transform.position);
+                bool show = kv.Key.gameObject.activeInHierarchy && depth > 0.3f;
                 kv.Value.L.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
-                kv.Value.L.style.left = p.x - 90;
-                kv.Value.L.style.top = p.y - 10;
+                kv.Value.L.style.left = p.x - kv.Value.HalfW;
+                kv.Value.L.style.top = p.y - kv.Value.HalfH;
             }
             if (gone != null) foreach (var t in gone) { _worldLabels[t].L.RemoveFromHierarchy(); _worldLabels.Remove(t); }
+
+            TickMapName();
+            if (_exitPrompt != null && _exitAnchor != null)
+            {
+                // 캐릭터 머리 오른쪽 (영상)
+                var world = _exitAnchor.position + Vector3.up * 1.7f;
+                if (Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f)
+                {
+                    var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
+                    _exitPrompt.style.left = p.x + 18;
+                    _exitPrompt.style.top = p.y - 16;
+                }
+            }
 
             for (int i = _floaters.Count - 1; i >= 0; i--)
             {
                 var f = _floaters[i];
                 f.Age += Time.deltaTime;
-                if (f.Age >= f.Life) { f.L.RemoveFromHierarchy(); _floaters.RemoveAt(i); continue; }
+                if (f.Age >= f.Life) { f.E.RemoveFromHierarchy(); _floaters.RemoveAt(i); continue; }
+                if (f.Swap)
+                {
+                    // 시안 08 C 바꿔치기: 대상 몸통 위쪽에서 시작해 0.5초 동안 0.9em 떠오름, 0.55초에 바로 사라짐 (확대·흐려짐 없음)
+                    if (f.Follow == null || f.Follow.IsDead)
+                    {
+                        f.E.RemoveFromHierarchy(); _floaters.RemoveAt(i);
+                        if (f.Follow != null && _swapByTarget.TryGetValue(f.Follow, out var cur) && cur == f) _swapByTarget.Remove(f.Follow);
+                        continue;
+                    }
+                    if (f.Side) { f.E.style.marginTop = Mathf.Round(-Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx); continue; }
+                    var wp = f.Follow.transform.position + Vector3.up * f.Height;
+                    if (Vector3.Dot(Cam.transform.forward, wp - Cam.transform.position) <= 0f) { f.E.style.display = DisplayStyle.None; continue; }
+                    f.E.style.display = DisplayStyle.Flex;
+                    var sp = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, wp, Cam);
+                    float top = sp.y - f.HalfH - Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx;
+                    // 이름표와 겹치지 않게: 숫자 윗변이 이름표 아랫변보다 위로 가면 그 아래로 내림 (사용자: 이름표·몸 겹침 금지)
+                    if (_tags.TryGetValue(f.Follow, out var tg) && tg.Box.style.display.value != DisplayStyle.None)
+                    {
+                        float tagBottom = tg.Box.resolvedStyle.top + tg.Box.resolvedStyle.height;
+                        if (!float.IsNaN(tagBottom) && top < tagBottom + 2f) top = tagBottom + 2f;
+                    }
+                    f.E.style.left = Mathf.Round(sp.x - f.HalfW);
+                    f.E.style.top = Mathf.Round(top);
+                    continue;
+                }
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, f.World, Cam);
-                f.L.style.left = p.x - 60;
-                f.L.style.top = p.y - 20 - f.Age * 55f;
-                f.L.style.opacity = 1f - Mathf.Clamp01((f.Age - f.Life * 0.6f) / (f.Life * 0.4f));
+                f.E.style.left = p.x - f.HalfW;
+                if (f.Static) { f.E.style.top = p.y - f.HalfH; continue; }   // 캐릭터 체력 숫자: 애니메이션 없음 (사용자 결정 2026-11-26)
+                f.E.style.top = p.y - f.HalfH - f.Age * DamageRise;
+                // 원작: 크게 떴다가 줄어들고(확인: 영상), 끝에서 흐려지며 사라짐 — 시간은 추정
+                float k = f.Age < DamagePopTime ? 1f - f.Age / DamagePopTime : 0f;
+                float sc = Mathf.Lerp(1f, DamagePopScale, k * k);
+                float tail = Mathf.Clamp01((f.Age - f.Life * 0.65f) / (f.Life * 0.35f));
+                sc *= 1f - 0.35f * tail;
+                f.E.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                f.E.style.opacity = 1f - tail;
             }
+            UpdateCombo();
+            TickVitals();
+            TickInfo();
         }
 
         // ------------------------------------------------------------------ 이름표
@@ -525,61 +795,417 @@ namespace GhostX.Client.Town
             box.style.position = Position.Absolute;
             box.style.width = 160;
             box.style.alignItems = Align.Center;
-            var l = new Label(v.DisplayName) { pickingMode = PickingMode.Ignore };
-            l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            l.style.fontSize = 14;
-            l.style.unityTextOutlineColor = Color.black;
-            l.style.unityTextOutlineWidth = 1f;
-            box.Add(l);
-            var hp = new Bar(70, 5, HpColor, false);
-            box.Add(hp.Root);
+            // 이름표: 전용 고품질 글꼴 + 겹글자 3D 느낌 + 둥근 HP 막대 (NamePlate — 글꼴은 NamePlate.Selected 하나로 교체)
+            var plate = new NamePlate(TagBarWidth);
+            plate.SetText(v.DisplayName);
+            box.Add(plate.Root);
             _tagLayer.Add(box);
-            _tags[v] = new Tag { Box = box, Name = l, Hp = hp };
+            _tags[v] = new Tag { Box = box, Plate = plate };
+            if (style == TagStyle.Self) _selfView = v;
             SetTagStyle(v, style);
         }
 
         public void SetTagStyle(CharacterView v, TagStyle style)
         {
             if (v == null || !_tags.TryGetValue(v, out var t)) return;
-            t.Name.style.color = style == TagStyle.Self ? new Color(0.6f, 0.95f, 0.6f)
-                : style == TagStyle.Party ? PartyColor
-                : style == TagStyle.Monster ? new Color(1f, 0.82f, 0.55f) : Color.white;
-            t.Hp.Root.style.display = style == TagStyle.Monster || style == TagStyle.Party ? DisplayStyle.Flex : DisplayStyle.None;
+            // 원작 (확인: 영상 0:31·2:30): 몬스터 노란 글씨 + 빨간 HP 막대, 보스 빨간 글씨,
+            // 플레이어 흰 이름 + 노란 레벨 + 파란 막대 (막대가 HP 인지는 추정). 파티원 색은 원작 근거 없음 — 기존 색 유지
+            t.Plate.SetNameColor(style == TagStyle.Monster ? MonsterNameColor
+                : style == TagStyle.Boss ? BossNameColor
+                : style == TagStyle.Party ? PartyColor : Color.white);
+            bool monster = style == TagStyle.Monster || style == TagStyle.Boss;
+            t.IsMonster = monster;
+            t.Plate.SetBarKind(monster);   // 몬스터 빨강→주황 / 캐릭터 파랑 (원작 영상 3:08 — 예전 리메이크는 캐릭터도 빨강이었음)
+            t.Plate.Bar.style.display = style == TagStyle.Npc ? DisplayStyle.None : DisplayStyle.Flex;
         }
+
+        /// <summary>원작 이름표 글자 (확인: 영상) — 몬스터 "Lv 10. 이름", 플레이어 "이름 (12)"</summary>
+        public static string MonsterTagText(string name, int level) => level > 0 ? $"Lv {level}. {name}" : name;
+        public static string PlayerTagText(string name, int level) =>
+            level > 0 ? $"{Escape(name)} <color=#FFD84A>({level})</color>" : Escape(name);
+        static string Escape(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace("<", "&lt;");
 
         public void SetTagText(CharacterView v, string text)
         {
-            if (v != null && _tags.TryGetValue(v, out var t)) t.Name.text = text;
+            if (v != null && _tags.TryGetValue(v, out var t)) t.Plate.SetText(text);
         }
 
         public void SetTagHp(CharacterView v, int hp, int max)
         {
-            if (v != null && _tags.TryGetValue(v, out var t)) t.Hp.Set(hp, max);
+            if (v != null && _tags.TryGetValue(v, out var t)) t.Plate.SetBar(hp, max);
         }
 
         public void RemoveTag(CharacterView v)
         {
             if (v != null && _tags.TryGetValue(v, out var t)) { t.Box.RemoveFromHierarchy(); _tags.Remove(v); }
+            if (v == _selfView) _selfView = null;
         }
 
         // ------------------------------------------------------------------ 연출
 
-        /// <summary>머리 위 데미지 숫자 (치명 = 크게·주황, 내가 맞음 = 빨강)</summary>
-        public void ShowDamage(Vector3 world, int amount, bool crit, bool toSelf)
+        /// <summary>
+        /// 머리 위 숫자 (프로젝트 글꼴 글자, 종류는 DamageFont). 원작 그림 글꼴은 쓰지 않음 (CombatArt 는 항상 null).
+        /// 치명타는 숫자가 아니라 콤보 카운터 위 CRITICAL 로 표시 (원작, ShowComboHits)
+        /// </summary>
+        public void ShowNumber(Vector3 world, long amount, DamageFont font)
         {
             EnsureBuilt();
-            var l = new Label(crit ? $"{amount}!" : amount.ToString()) { pickingMode = PickingMode.Ignore };
-            l.style.position = Position.Absolute;
-            l.style.width = 120;
-            l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            l.style.fontSize = crit ? 30 : 22;
+            var text = Math.Max(0L, amount).ToString();
+            float s = UiScale;
+            float size = DamageDigit * s, step = size * DamageDigitStep;
+            var digits = CombatArt.Digits(font);
+            VisualElement e;
+            float w;
+            if (digits != null)
+            {
+                e = new VisualElement { pickingMode = PickingMode.Ignore };
+                w = step * (text.Length - 1) + size;
+                e.style.width = w; e.style.height = size;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    var d = new VisualElement { pickingMode = PickingMode.Ignore };
+                    d.style.position = Position.Absolute;
+                    d.style.left = i * step; d.style.top = 0;
+                    d.style.width = size; d.style.height = size;
+                    d.style.backgroundImage = new StyleBackground(digits[text[i] - '0']);
+                    e.Add(d);
+                }
+            }
+            else
+            {
+                var l = new Label(text) { pickingMode = PickingMode.Ignore };
+                w = 120f;
+                l.style.width = w;
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                l.style.fontSize = size * 0.8f;
+                l.style.unityFontStyleAndWeight = FontStyle.Bold;
+                l.style.color = FontColor(font);
+                l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
+                l.style.unityTextOutlineWidth = 1.5f;
+                e = l;
+            }
+            e.style.position = Position.Absolute;
+            e.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+            _fxLayer.Add(e);
+            // 위치 무작위 흔들림 없음 — 같은 대상은 같은 자리 (사용자 확정 2026-11-26)
+            // 내가 받은 데미지(빨강)·HP 회복(초록)은 정적 표시 — 떠오름·확대 없이 제자리 후 사라짐 (사용자 결정, 원작과 다른 개선)
+            bool isStatic = font == DamageFont.Char || font == DamageFont.Hp;
+            _floaters.Add(new Floater { E = e, World = world, Life = DamageLife, HalfW = w * 0.5f, HalfH = size * 0.5f, Static = isStatic });
+        }
+
+        // ---- 몬스터가 받는 숫자·GP 상승 — 사용자 확정 시안 08 (2026-11-26): 1 C 바꿔치기 · 2 기울기 보통 −12° · 3 경험치/BP 알림 켜기
+        //   글꼴 ② Chakra Petch 굵은 기울임 + 추가 기울임 −12°×0.45 = −5.4° (08: .num .t skewX(var(--skew)*.45), 글꼴 자체 기울임과 겹치지 않게),
+        //   그라데이션 '나 홀로그램'(08 .f: 위 = hi 55%+mid · 50% = mid · 아래 = mid 70%+lo), 검은 남색 외곽(08 .e: rgba(6,10,20,.9)),
+        //   크기 '아주 작게' = 이름표 글자(16px)의 1.02/1.25 (08: 숫자 1.02cqw ÷ 이름표 1.25cqw), 숫자 천 단위 쉼표(08 toLocaleString).
+        //   C 바꿔치기: 같은 대상에 다음 숫자가 오면 앞 숫자를 바로 지움(늘 하나만). 0.5초 동안 0.9em 떠오르고 0.55초에 바로 사라짐(08 frame()).
+        //   치명타는 색만(크기 같음). 자리: 몬스터는 이름표 오른쪽 '머리 옆'(캐릭터 빨강·초록과 같은 규칙) — 사용자: "너무 높다" →
+        //   "몸 위에 두면 몸을 가린다" (2026-11-26). 이름표는 몸 최고점(모든 클립·프레임) + 0.25m 위라 몸 실루엣 밖. 내 GP 는 머리 위
+        public enum NumKind { Mob, Skill, Crit, Gp, Miss }
+        const float TargetNumSizeRatio = 1.02f / 1.25f;
+        const float TargetNumSkew = -12f * 0.45f;
+        const float SwapLife = 0.55f, SwapRiseEm = 0.9f;
+
+        static void KindColors(NumKind k, out Color hi, out Color mid, out Color lo)
+        {
+            switch (k)
+            {
+                case NumKind.Skill: hi = GradientText.Hex("#ffe2ff"); mid = GradientText.Hex("#ff2bd6"); lo = GradientText.Hex("#6d0a78"); break;
+                case NumKind.Crit: hi = GradientText.Hex("#fffbe0"); mid = GradientText.Hex("#ff6a00"); lo = GradientText.Hex("#7a0000"); break;
+                case NumKind.Gp: hi = GradientText.Hex("#fff6c4"); mid = GradientText.Hex("#ffb31a"); lo = GradientText.Hex("#8a3b00"); break;
+                case NumKind.Miss: hi = GradientText.Hex("#f0f4fa"); mid = GradientText.Hex("#aab6c8"); lo = GradientText.Hex("#5a6575"); break;
+                default: hi = GradientText.Hex("#ffffff"); mid = GradientText.Hex("#e4ecf6"); lo = GradientText.Hex("#8b98ab"); break;
+            }
+        }
+
+        /// <summary>대상(몬스터·내 캐릭터) 머리 위 숫자 — 시안 08 확정 방식. MISS 는 amount 무시하고 "MISS"</summary>
+        public void ShowTargetNumber(CharacterView target, long amount, NumKind kind)
+        {
+            EnsureBuilt();
+            if (target == null) return;
+            // C 바꿔치기: 앞 숫자 바로 지움
+            if (_swapByTarget.TryGetValue(target, out var old))
+            {
+                if (_floaters.Remove(old)) old.E.RemoveFromHierarchy();
+                _swapByTarget.Remove(target);
+            }
+            KindColors(kind, out var hi, out var mid, out var lo);
+            float size = Mathf.Round(16f * TargetNumSizeRatio);
+            var g = new GradientText(VitalFont);
+            if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
+            g.Style(size, GradientText.Mix(hi, 0.55f, mid), mid, GradientText.Mix(mid, 0.7f, lo), 0.5f,
+                    new Color(6f / 255f, 10f / 255f, 20f / 255f, 0.9f), Mathf.Max(1, Mathf.RoundToInt(size * 0.065f)), TargetNumSkew, 0f);
+            g.Text = kind == NumKind.Miss ? "MISS" : Math.Max(0L, amount).ToString("N0");
+            // 몬스터: 숫자를 몸 위에 두면 몬스터 몸을 가림 (사용자 2026-11-26) → 캐릭터 빨강·초록과 같은 '머리 옆' 규칙으로 통일:
+            //   이름 글자 줄 오른쪽 +6px · 세로 가운데 (NamePlate.ShowSide). 이름표는 몸 최고점 위라 몸 실루엣 밖, 이름표와도 안 겹침.
+            //   떠오름(0.9em)은 그 자리에서 위로만.
+            Tag tag = null;
+            bool side = target.Kind == EntityKind.Monster && _tags.TryGetValue(target, out tag) && tag.Plate != null;
+            // 몬스터: 레벨·이름 글자 줄 오른쪽 +6px, 세로 = 그 줄 가운데 (사용자 확정 2026-11-26:
+            //   "캐릭터 체력 숫자·몬스터 데미지 둘 다 레벨과 이름 있는 라인에 맞춰서") — 캐릭터 빨강·초록과 같은 ShowSide
+            if (side) tag.Plate.ShowSide(g);
+            else { g.style.position = Position.Absolute; _fxLayer.Add(g); }
+            var f = new Floater
+            {
+                E = g, Life = SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
+                Swap = true, Side = side, Follow = target, Height = target.NameHeight,
+                RisePx = SwapRiseEm * size,
+            };
+            _floaters.Add(f);
+            _swapByTarget[target] = f;
+        }
+
+        // ---- 경험치 +N · BP +N 알림: 콤보 밑 (사용자 결정 2026-11-26 "콤보 밑에, 지금 UI 그대로")
+        //   모양 = 지금 알림 줄과 같음(글자색 UiKit.Notice, 기본 글꼴 도현체). 자리 = 콤보 숫자 왼쪽 끝 아래.
+        //   한 줄당 2.5초 표시 후 0.4초 동안 흐려지며 사라짐, 최대 4줄 (값은 추정 — 콤보 2.5초 리셋에 맞춤)
+        const float InfoLife = 2.5f, InfoFade = 0.4f;
+        const int InfoMax = 4;
+        VisualElement _infoCol;
+        readonly List<(Label l, float until)> _infoLines = new List<(Label, float)>();
+
+        public void AddCombatInfo(string text)
+        {
+            EnsureBuilt();
+            if (_infoCol == null)
+            {
+                _infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                _infoCol.style.position = Position.Absolute;
+                _infoCol.style.flexDirection = FlexDirection.Column;
+                _root.Add(_infoCol);
+            }
+            var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = false };
+            l.style.color = UiKit.Notice;
+            l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
+            l.style.unityTextOutlineWidth = 1f;
+            // 줄 사이를 붙임 (사용자: "줄 간격 거의 없이" — Label 기본 여백·안쪽 여백 0, 줄 사이 1px). 글자 크기는 그대로
+            l.style.marginTop = 0; l.style.marginBottom = 1; l.style.marginLeft = 0; l.style.marginRight = 0;
+            l.style.paddingTop = 0; l.style.paddingBottom = 0; l.style.paddingLeft = 0; l.style.paddingRight = 0;
+            _infoCol.Add(l);
+            _infoLines.Add((l, Time.time + InfoLife));
+            while (_infoLines.Count > InfoMax) { _infoLines[0].l.RemoveFromHierarchy(); _infoLines.RemoveAt(0); }
+            PlaceInfo();
+        }
+
+        void PlaceInfo()
+        {
+            if (_infoCol == null) return;
+            float s = UiScale;
+            // 콤보 숫자 칸 아래 끝(원작 combo.xml y 305, 768 기준) + 여유 6px, 왼쪽 15 — 콤보와 같은 왼쪽 줄
+            _infoCol.style.left = Mathf.Round(15 * s);
+            _infoCol.style.top = Mathf.Round(305 * s + 6 * s);
+        }
+
+        void TickInfo()
+        {
+            if (_infoCol == null) return;
+            PlaceInfo();
+            for (int i = _infoLines.Count - 1; i >= 0; i--)
+            {
+                var (l, until) = _infoLines[i];
+                float left = until - Time.time;
+                if (left <= -InfoFade) { l.RemoveFromHierarchy(); _infoLines.RemoveAt(i); continue; }
+                l.style.opacity = left >= 0f ? 1f : 1f + left / InfoFade;
+            }
+        }
+
+        // ---- 캐릭터 체력 숫자 (내가·다른 플레이어가 받은 데미지 빨강, HP 회복 초록) — 사용자 확정 시안 07 (2026-11-26)
+        //   글꼴 ② Chakra Petch 굵은 기울임 + 추가 기울임 −6° (07: f2 의 --skew −6deg), 그라데이션 '나 홀로그램'
+        //   (위 = color-mix(색 70%, #bff) · 50% = 색 · 아래 = color-mix(색 80%, #f0c)), 검은 외곽 0.09em(85%),
+        //   빛 번짐 없음(07: k-me·k-heal 은 filter none). 크기 = 이름표 글자의 1.24배 (07: 숫자 1.55cqw ÷ 이름표 1.25cqw).
+        //   자리 = '머리 옆 · x +0 · y +0' (이름 글자 줄 오른쪽 +6px, 세로 가운데 — NamePlate.ShowSide).
+        //   애니메이션 없음: 제자리 0.9초 후 그냥 사라짐. 합산 없음: 새 숫자가 오면 이전 숫자를 바로 지움 (07 JS show() 의 static 경로).
+        //   위치 무작위 흔들림 없음. 몬스터 데미지·스킬·치명타·GP·MISS 숫자는 미확정이라 ShowNumber 그대로.
+        public const string VitalFont = "GhostXFonts/ChakraPetch-BoldItalic";
+        const float VitalLife = 0.9f;
+        const float VitalSizeRatio = 1.55f / 1.25f;
+        static readonly Color VitalHurt = GradientText.Hex("#ff4a4a");
+        static readonly Color VitalHeal = GradientText.Hex("#5dff8a");
+        static readonly Color HoloTop = GradientText.Hex("#bbffff");
+        static readonly Color HoloBottom = GradientText.Hex("#ff00cc");
+
+        /// <summary>캐릭터 이름 옆 체력 숫자. heal = true 면 초록(HP 회복), 아니면 빨강(받은 데미지)</summary>
+        public void ShowVitalNumber(CharacterView v, long amount, bool heal)
+        {
+            EnsureBuilt();
+            if (v == null || !_tags.TryGetValue(v, out var t)) return;
+            var c = heal ? VitalHeal : VitalHurt;
+            float size = Mathf.Round(16f * VitalSizeRatio);
+            var g = new GradientText(VitalFont);
+            if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
+            g.Style(size, GradientText.Mix(c, 0.7f, HoloTop), c, GradientText.Mix(c, 0.8f, HoloBottom), 0.5f,
+                    new Color(0f, 0f, 0f, 0.85f), Mathf.Max(1, Mathf.RoundToInt(size * 0.045f)), -6f, 0f);
+            g.Text = Math.Max(0L, amount).ToString();
+            t.Plate.ShowSide(g);
+            t.Vital = g;
+            t.VitalUntil = Time.time + VitalLife;
+        }
+
+        void TickVitals()
+        {
+            foreach (var kv in _tags)
+            {
+                var t = kv.Value;
+                if (t.Vital == null || Time.time < t.VitalUntil) continue;
+                if (t.Plate.HasSide(t.Vital)) t.Plate.ClearSide();
+                t.Vital = null;
+            }
+        }
+
+        // 종류 구분(몹 피격·스킬·내 피격·HP 회복·GP 상승)은 원작 규칙, 색은 프로젝트 HUD 팔레트
+        static readonly Color HealColor = new Color(0.6f, 0.95f, 0.6f);   // 파티 창 내 이름 색과 같음
+        static Color FontColor(DamageFont f) =>
+            f == DamageFont.Char ? UiKit.Error
+            : f == DamageFont.Skill ? PartyColor
+            : f == DamageFont.Hp ? HealColor
+            : f == DamageFont.Gp ? ExpColor
+            : UiKit.Text;
+
+        // ------------------------------------------------------------------ 콤보 카운터 (원작 interface/combo.xml)
+        // 1024×768 기준 좌표 (확인: combo.xml): 숫자 64×64 칸 3개 x 15·55·95, y 241 / "COMBO" 130×30 y 265 / CRITICAL·MISS 128×35 y 224.
+        // 영상(확인): 숫자는 왼쪽부터 채우고 "COMBO" 는 마지막 숫자 바로 뒤에 붙음 (7 COMBO, 19 COMBO).
+        //   한 자리일 때 COMBO x = 15 + 64 + 3 = 82, 세 자리면 162 (= combo.xml 값). CRITICAL 은 COMBO 보다 13 오른쪽.
+        // 세는 것 = 내가 맞힌 타수 (여러 마리면 한꺼번에), 오를 때 숫자 확대 후 복귀,
+        // 마지막 타 뒤 2~3초 못 맞히면 사라지고 1부터 (확인: 영상 0:57~1:00, 2:15~2:18)
+        //
+        // 겉모습 = 사용자 확정 시안 07 의 COMBO (2026-11-26, 스크린샷 "4 COMBO" 컨펌 — 원작과 다른 개선):
+        //   숫자: Orbitron 900, 위→아래 그라데이션 #fff → #bff6f2(60%) → #7fd9d2, 검은 외곽 0.07em(85%), 기울임 없음
+        //   "COMBO": Orbitron 900, 크기 = 숫자의 1.4/3.6, 단색 #38e1d6, 자간 0.12em, 숫자와 간격 0.4/3.6
+        //   오를 때: 숫자 1.12배 → 1배, 0.18초 (원작 1.8배 팝 대신 — 07 .n.bump)
+        //   CRITICAL: Orbitron 900, 숫자의 1.5/3.6, 자간 0.14em, #ffd23f, 크기 변화 없음(사용자 결정), 0.9초 나타났다 사라짐, COMBO 위
+        // 자리(원작 combo.xml)·세는 규칙·2.5초 리셋은 원작 그대로. 글자는 GradientText(메시 직접 그림, 겹 레이어 없음).
+        const float ComboRefH = 768f;
+        const float ComboHide = 2.5f;          // 확인 범위 2~3초의 가운데
+        const float ComboPopTime = 0.18f;      // 시안 07
+        const float ComboPopScale = 1.12f;     // 시안 07
+        const float CriticalShow = 0.9f;       // 시안 07
+        const float ComboNumSize = 58f;        // 원작 기준(768) px — 시안 07 숫자 3.6cqw ÷ 화면 높이 635 ≈ 7.6%
+        public const string ComboFont = "GhostXFonts/Orbitron-Black";
+        static readonly Color ComboTop = GradientText.Hex("#ffffff"), ComboMid = GradientText.Hex("#bff6f2"), ComboBot = GradientText.Hex("#7fd9d2");
+        static readonly Color ComboWordColor = GradientText.Hex("#38e1d6");
+        static readonly Color CritColor = GradientText.Hex("#ffd23f"), MissColor = GradientText.Hex("#aab6c8");
+        VisualElement _combo;
+        GradientText _comboNumText, _comboWordText, _comboCritText;
+        int _comboCount;
+        float _comboLastHit = -100f, _comboPopAt = -100f, _critUntil = -100f, _comboScaleBuilt = -1f;
+        bool _comboMiss;
+
+        /// <summary>내 공격이 맞음 (hits = 이번에 맞힌 수). crit = 그중 치명타가 있었는지</summary>
+        public void ShowComboHits(int hits, bool crit)
+        {
+            EnsureBuilt();
+            if (hits <= 0) return;
+            if (Time.time - _comboLastHit > ComboHide) _comboCount = 0;
+            _comboCount = Math.Min(999, _comboCount + hits);
+            _comboLastHit = Time.time;
+            _comboPopAt = Time.time;
+            if (crit) { _critUntil = Time.time + CriticalShow; _comboMiss = false; }
+            DrawCombo();
+        }
+
+        /// <summary>원작 MISS!! (콤보 위 같은 자리). 서버에 빗나감이 아직 없어 부르는 곳 없음</summary>
+        public void ShowComboMiss()
+        {
+            EnsureBuilt();
+            _critUntil = Time.time + CriticalShow;
+            _comboMiss = true;
+            DrawCombo();
+        }
+
+        public int ComboCount => Time.time - _comboLastHit > ComboHide ? 0 : _comboCount;
+
+        void BuildCombo()
+        {
+            _combo = new VisualElement { pickingMode = PickingMode.Ignore };
+            _combo.style.position = Position.Absolute;
+            _combo.style.left = 0; _combo.style.top = 0;
+            _combo.style.display = DisplayStyle.None;
+            _root.Add(_combo);
+
+            _comboNumText = new GradientText(ComboFont);
+            _comboWordText = new GradientText(ComboFont);
+            _comboCritText = new GradientText(ComboFont);
+            foreach (var g in new[] { _comboNumText, _comboWordText, _comboCritText })
+            {
+                g.style.position = Position.Absolute;
+                _combo.Add(g);
+            }
+            _comboNumText.style.transformOrigin = new TransformOrigin(0, Length.Percent(100));   // 왼쪽 아래 기준으로 커짐
+            _comboWordText.Text = "COMBO";
+        }
+
+        /// <summary>화면 배율에 맞춰 글자 크기를 다시 정함 (확대해서 흐려지지 않게 실제 px 로 그림)</summary>
+        void StyleCombo(float s)
+        {
+            _comboScaleBuilt = s;
+            float n = Mathf.Round(ComboNumSize * s);
+            var ol = new Color(0f, 0f, 0f, 0.85f);
+            _comboNumText.Style(n, ComboTop, ComboMid, ComboBot, 0.6f, ol, Mathf.Max(1, Mathf.RoundToInt(n * 0.035f)), 0f, 0f);
+            float w = Mathf.Round(n * 1.4f / 3.6f);
+            _comboWordText.Style(w, ComboWordColor, ComboWordColor, ComboWordColor, 0.5f, ol, Mathf.Max(1, Mathf.RoundToInt(w * 0.04f)), 0f, 0.12f);
+            float c = Mathf.Round(n * 1.5f / 3.6f);
+            var cc = _comboMiss ? MissColor : CritColor;
+            _comboCritText.Style(c, cc, cc, cc, 0.5f, ol, Mathf.Max(1, Mathf.RoundToInt(c * 0.04f)), 0f, 0.14f);
+        }
+
+        void DrawCombo()
+        {
+            float s = UiScale;
+            StyleCombo(s);
+            _comboNumText.Text = _comboCount.ToString();
+            _comboCritText.Text = _comboMiss ? "MISS" : "CRITICAL";
+            if (!_comboNumText.Ready)
+            {
+                Debug.LogError("[GhostX] 콤보 글꼴(Orbitron)을 못 불러와 콤보 카운터가 안 보임");
+                return;
+            }
+            // 자리: 원작 combo.xml — 숫자 왼쪽 15, 숫자 칸 아래 끝 y 305 (768 기준). "COMBO" 는 숫자 바로 뒤, 아래 맞춤
+            float left = Mathf.Round(15 * s), bottom = Mathf.Round(305 * s);
+            float n = Mathf.Round(ComboNumSize * s);
+            _comboNumText.style.left = left;
+            _comboNumText.style.top = bottom - _comboNumText.TextHeight;
+            _comboWordText.style.left = Mathf.Round(left + _comboNumText.TextWidth + n * 0.4f / 3.6f);
+            _comboWordText.style.top = Mathf.Round(bottom - _comboWordText.TextHeight - n * 0.08f);
+            // CRITICAL/MISS: COMBO 위 (시안 07: 콤보보다 숫자 크기의 0.94배 위)
+            _comboCritText.style.left = left;
+            _comboCritText.style.top = Mathf.Round(bottom - _comboNumText.TextHeight - n * 0.94f + (n - _comboCritText.TextHeight) * 0.5f);
+        }
+
+        static Label FallbackText(string t, int size, Color c)
+        {
+            var l = new Label(t) { pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
-            l.style.color = toSelf ? new Color(1f, 0.35f, 0.35f) : crit ? new Color(1f, 0.6f, 0.15f) : new Color(1f, 0.95f, 0.75f);
-            l.style.unityTextOutlineColor = Color.black;
-            l.style.unityTextOutlineWidth = 1.5f;
-            _fxLayer.Add(l);
-            world += new Vector3(UnityEngine.Random.Range(-0.3f, 0.3f), 0f, UnityEngine.Random.Range(-0.3f, 0.3f));
-            _floaters.Add(new Floater { L = l, World = world, Life = crit ? 1.2f : 0.9f });
+            l.style.color = c;
+            l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
+            l.style.unityTextOutlineWidth = 1f;
+            return l;
+        }
+
+        void UpdateCombo()
+        {
+            if (_combo == null) return;
+            bool show = _comboCount > 0 && Time.time - _comboLastHit <= ComboHide;
+            _combo.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) { _comboCount = 0; return; }
+            if (!Mathf.Approximately(UiScale, _comboScaleBuilt)) DrawCombo();   // 화면 크기가 바뀌면 다시 그림
+            float k = Mathf.Clamp01((Time.time - _comboPopAt) / ComboPopTime);
+            float ps = Mathf.Lerp(ComboPopScale, 1f, 1f - (1f - k) * (1f - k));   // ease-out
+            _comboNumText.style.scale = new Scale(new Vector3(ps, ps, 1f));
+            // CRITICAL/MISS: 0.9초 동안 15% 까지 나타나고 75% 부터 사라짐, 크기 변화 없음 (시안 07)
+            float left = _critUntil - Time.time;
+            if (left <= 0f) { _comboCritText.style.display = DisplayStyle.None; return; }
+            _comboCritText.style.display = DisplayStyle.Flex;
+            float tt = 1f - left / CriticalShow;
+            _comboCritText.style.opacity = tt < 0.15f ? tt / 0.15f : tt > 0.75f ? (1f - tt) / 0.25f : 1f;
+        }
+
+        /// <summary>원작 화면 기준(1024×768)에 맞춘 배율</summary>
+        float UiScale
+        {
+            get
+            {
+                var h = _root != null ? _root.resolvedStyle.height : float.NaN;
+                return float.IsNaN(h) || h <= 1f ? 1f : h / ComboRefH;
+            }
         }
 
         /// <summary>가운데 큰 글자 (레벨 업, 던전 클리어)</summary>
@@ -599,6 +1225,9 @@ namespace GhostX.Client.Town
         {
             EnsureBuilt();
             if (s == null) return;
+            _orig?.SetSelf(s);
+            if (_selfView != null) { SetTagText(_selfView, PlayerTagText(s.Name, s.Level)); SetTagHp(_selfView, s.Hp, s.MaxHp); }
+            if (_selfName == null) return;   // 원작 HUD 를 쓰는 중
             _selfName.text = $"{s.Name}  Lv.{s.Level}";
             _selfHp.Set(s.Hp, s.MaxHp);
             _selfMp.Set(s.Mp, s.MaxMp);
@@ -670,18 +1299,27 @@ namespace GhostX.Client.Town
             _inviteLeft = seconds;
         }
 
-        public void ShowRevive(bool inDungeon)
+        /// <summary>내가 쓰러짐 → 원작 사망 창 (부활 아이템 물음 / 구원 대기 / 후송 안내)</summary>
+        public void ShowDeath(int reviveItems, bool partyOthers)
         {
             EnsureBuilt();
-            _reviveHere.style.display = inDungeon ? DisplayStyle.Flex : DisplayStyle.None;
-            _revivePopup.style.display = DisplayStyle.Flex;
+            _death.ShowDeath(reviveItems, partyOthers);
+        }
+
+        /// <summary>부활 아이템 사용이 거절됨 → 후송 안내</summary>
+        public void DeathItemRefused()
+        {
+            EnsureBuilt();
+            _death.ItemRefused();
         }
 
         public void HideRevive()
         {
             EnsureBuilt();
-            _revivePopup.style.display = DisplayStyle.None;
+            _death.Hide();
         }
+
+        public bool DeathPopupOpen => _death != null && _death.Visible;
 
         // ------------------------------------------------------------------ 채팅·정보
 
@@ -699,9 +1337,12 @@ namespace GhostX.Client.Town
         void AddLine(string text, Color color)
         {
             EnsureBuilt();
+            if (_log == null) return;
             var l = new Label(text) { enableRichText = false };
             l.style.whiteSpace = WhiteSpace.Normal;
             l.style.color = color;
+            l.userData = color == PartyColor;   // 원작 '파티' 보기 탭 거르기
+            if (_partyOnly && color != PartyColor) l.style.display = DisplayStyle.None;
             _log.Add(l);
             while (_log.contentContainer.childCount > MaxLines) _log.contentContainer.RemoveAt(0);
             _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));

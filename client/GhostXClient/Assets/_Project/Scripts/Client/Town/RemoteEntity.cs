@@ -25,6 +25,8 @@ namespace GhostX.Client.Town
         public string Name = "";
         public int Level;
         public int Hp, MaxHp;
+        /// <summary>몬스터 정의 번호 (보스 이름표 색 등). 플레이어는 0</summary>
+        public int MonsterId;
         public bool Dead;
         /// <summary>죽은 뒤 모델을 숨길 때까지 남은 시간 (사망 모션 보여주기)</summary>
         public float HideAfterDeath = -1f;
@@ -34,6 +36,7 @@ namespace GhostX.Client.Town
         {
             Id = info.EntityId; Kind = info.Kind; Name = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;
             Level = info.Level; Hp = info.Hp; MaxHp = info.MaxHp; Dead = info.Dead;
+            MonsterId = info.MonsterId;
             Teleport(info.X, info.Z, info.Dir, info.State);
         }
 

@@ -37,12 +37,12 @@ namespace GhostX.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", "플레이 모드를 끄고 다시 실행하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!GhostX.EditorTools.GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             if (File.Exists(ScenePath) &&
-                !EditorUtility.DisplayDialog("GhostX 룩뎁", $"{ScenePath} 가 이미 있습니다. 새로 만들까요? (기존 씬 덮어씀)", "새로 만들기", "취소"))
+                !GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", $"{ScenePath} 가 이미 있습니다. 새로 만들까요? (기존 씬 덮어씀)", "새로 만들기", "취소"))
                 return;
 
             EnsureFolder(Root + "/Scenes/Dev");
@@ -60,7 +60,7 @@ namespace GhostX.EditorTools
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
             if (shader == null)
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", $"셰이더를 찾을 수 없습니다: {ShaderPath}\n(셰이더 컴파일 오류가 있는지 Console 확인)", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", $"셰이더를 찾을 수 없습니다: {ShaderPath}\n(셰이더 컴파일 오류가 있는지 Console 확인)", "확인");
                 return;
             }
 
@@ -208,7 +208,7 @@ namespace GhostX.EditorTools
             AssetDatabase.Refresh();
 
             Debug.Log($"[GhostX] 룩뎁 씬 생성 완료: {ScenePath} — Play 를 누르면 패널이 나옵니다.");
-            EditorUtility.DisplayDialog("GhostX 룩뎁",
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁",
                 $"룩뎁 씬을 만들었습니다.\n{ScenePath}\n\nPlay ▶ 를 누르면 오른쪽에 조절 패널이 나옵니다.\n(H = 패널 숨기기, G = 게임 시점)", "확인");
         }
 
@@ -317,7 +317,7 @@ namespace GhostX.EditorTools
         public static void MenuEnsure()
         {
             int added = EnsureSsaoOnActiveRenderers(log: true);
-            EditorUtility.DisplayDialog("GhostX 룩뎁", added > 0 ? $"SSAO 를 {added}개 렌더러에 추가했습니다." : "활성 렌더러에 SSAO 가 이미 있습니다 (또는 URP 에셋 없음 — Console 확인).", "확인");
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", added > 0 ? $"SSAO 를 {added}개 렌더러에 추가했습니다." : "활성 렌더러에 SSAO 가 이미 있습니다 (또는 URP 에셋 없음 — Console 확인).", "확인");
         }
 
         public static int EnsureSsaoOnActiveRenderers(bool log)

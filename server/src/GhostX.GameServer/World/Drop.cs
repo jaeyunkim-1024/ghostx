@@ -3,20 +3,35 @@ using GhostX.Shared.Net;
 namespace GhostX.GameServer.World;
 
 /// <summary>
-/// 바닥 드롭 (설계 06 §3-5 (C)·§6-6): 막타 친 파티 소유 10초 → 이후 아무나, 60초 뒤 사라짐. 파티원 각자 따로 굴리지 않음(1회).
+/// 바닥 드롭 상자 (원작 — 03-몬스터_전투_UI.md §6-1, 중국판 exe 드롭 관리자 0x88f38c).
+/// 몬스터 자리에서 튀어나와(지연 거리/2 초 + 0.75초) 착지점에 떨어짐 → 착지 뒤 캐릭터가 수평 0.8 안이면 서버가 자동으로 주움.
+/// 소유: 막타 친 파티 10초 → 이후 아무나, 60초 뒤 사라짐 (설계 06 §6-6 값 — 원작 서버 값 미확인, 추정). 파티원 각자 따로 굴리지 않음(1회).
 /// 로직 스레드만 만진다.
 /// </summary>
 public sealed class Drop
 {
     public static readonly TimeSpan OwnTime = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan LifeTime = TimeSpan.FromSeconds(60);
+    /// <summary>원작 튀어나옴 0.75초 (exe 0x838a34)</summary>
+    public static readonly TimeSpan PopTime = TimeSpan.FromSeconds(0.75);
+    /// <summary>원작 자동 줍기 실패(가방 가득) 뒤 다시 시도까지 2초 (exe 상태 7, 0x4ec2ed)</summary>
+    public static readonly TimeSpan RetryTime = TimeSpan.FromSeconds(2);
     static long s_seq;
 
     public long DropId { get; } = Interlocked.Increment(ref s_seq);
     public int ItemId { get; init; }
     public int Count { get; init; }
+    /// <summary>착지점</summary>
     public float X { get; init; }
     public float Z { get; init; }
+    /// <summary>튀어나오는 출발점 (몬스터 자리)</summary>
+    public float FromX { get; init; }
+    public float FromZ { get; init; }
+    public long SourceEntityId { get; init; }
+    /// <summary>바닥에 닿는 시각 — 이 전에는 줍지 않음</summary>
+    public DateTime LandAt { get; init; }
+    /// <summary>캐릭터 → 다시 줍기 시도 가능한 시각 (가방 가득으로 실패한 뒤 2초)</summary>
+    public Dictionary<long, DateTime> RetryAt { get; } = new();
     /// <summary>독점 캐릭터 (막타 파티 전원, 솔로면 본인)</summary>
     public HashSet<long> Owners { get; init; } = new();
     public DateTime OwnUntil { get; set; }
@@ -31,6 +46,8 @@ public sealed class Drop
     public DropInfo ToInfo(DateTime now) => new()
     {
         DropId = DropId, ItemId = ItemId, Count = Count, X = X, Z = Z,
+        FromX = FromX, FromZ = FromZ, SourceEntityId = SourceEntityId,
+        LandMsLeft = now < LandAt ? (int)Math.Ceiling((LandAt - now).TotalMilliseconds) : 0,
         OwnerIds = now < OwnUntil ? Owners.ToList() : new List<long>(),
         OwnMsLeft = now < OwnUntil ? (int)(OwnUntil - now).TotalMilliseconds : 0,
     };
@@ -38,7 +55,7 @@ public sealed class Drop
 
 /// <summary>
 /// 운영값 (관리자 대시보드 live_override → W14 가 읽어 넣음). 키 규칙은 관리자 트랙과 같음:
-/// drop.mult, drop.{몬스터}.g{그룹}, gold.mult, exp.mult, respawn.mult, respawn.{몬스터}. 기본 = 원본 CSV 그대로.
+/// drop.mult, drop.{몬스터}.g{그룹}, gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
 /// 로직 스레드에서만 읽고 쓴다.
 /// </summary>
 public sealed class RuntimeSettings
@@ -47,6 +64,10 @@ public sealed class RuntimeSettings
     public float GoldMult { get; set; } = 1f;
     public float ExpMult { get; set; } = 1f;
     public float RespawnMult { get; set; } = 1f;
+    public float BpMult { get; set; } = 1f;
+    /// <summary>몬스터 id → 처치 BP 최소·최대 (CSV 대신 이 값, 그 위에 BpMult)</summary>
+    public Dictionary<int, int> BpMin { get; } = new();
+    public Dictionary<int, int> BpMax { get; } = new();
     /// <summary>(몬스터 id, 드롭 그룹) → 그 그룹 chance (CSV 대신 이 값, 그 위에 DropMult 가 곱해짐)</summary>
     public Dictionary<(int Monster, int Group), float> DropGroupChance { get; } = new();
     /// <summary>몬스터 id → 리스폰 초 (CSV 대신 이 값, 그 위에 RespawnMult 가 곱해짐)</summary>
@@ -54,9 +75,11 @@ public sealed class RuntimeSettings
 
     public void Reset()
     {
-        DropMult = GoldMult = ExpMult = RespawnMult = 1f;
+        DropMult = GoldMult = ExpMult = RespawnMult = BpMult = 1f;
         DropGroupChance.Clear();
         RespawnSeconds.Clear();
+        BpMin.Clear();
+        BpMax.Clear();
     }
 
     /// <summary>live_override 한 줄 적용. 모르는 키면 false</summary>
@@ -69,6 +92,7 @@ public sealed class RuntimeSettings
             case "gold.mult": GoldMult = v; return true;
             case "exp.mult": ExpMult = v; return true;
             case "respawn.mult": RespawnMult = v; return true;
+            case "bp.mult": BpMult = v; return true;
         }
         var parts = key.Split('.');
         if (parts.Length == 3 && parts[0] == "drop" && int.TryParse(parts[1], out var mon) && parts[2].Length > 1 && parts[2][0] == 'g'
@@ -80,7 +104,21 @@ public sealed class RuntimeSettings
         {
             RespawnSeconds[rm] = v; return true;
         }
+        if (parts.Length == 3 && parts[0] == "bp" && int.TryParse(parts[1], out var bm) && (parts[2] == "min" || parts[2] == "max"))
+        {
+            var n = (int)Math.Max(0, Math.Round(value));
+            if (parts[2] == "min") BpMin[bm] = n; else BpMax[bm] = n;
+            return true;
+        }
         return false;
+    }
+
+    /// <summary>처치 BP 범위: CSV → live_override(bp.{몬스터}.min/max, 한쪽만 있으면 다른 쪽은 CSV). min&gt;max 면 max 로 맞춤</summary>
+    public (int Min, int Max) BpRangeFor(int monsterId, int csvMin, int csvMax)
+    {
+        var min = BpMin.TryGetValue(monsterId, out var a) ? a : csvMin;
+        var max = BpMax.TryGetValue(monsterId, out var b) ? b : csvMax;
+        return (Math.Min(min, max), max);
     }
 
     /// <summary>설계 06 §4-8 적용 순서: CSV → live_override(몬스터별) → 전체 배율</summary>

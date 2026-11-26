@@ -10,10 +10,20 @@
 | `exp.csv` | 레벨 → 다음 레벨 필요 EXP |
 | `skills.csv` | 스킬 계수·고정값·MP·쿨타임·시전·범위 (플레이어·몬스터) |
 | `items.csv` | 소비·장비·재료 |
-| `monsters.csv` | 몬스터 스탯·보상·리스폰·패턴 스킬·임시 외형 |
+| `monsters.csv` | 몬스터 스탯·보상(경험치·골드·**BP** `bp_min`~`bp_max`)·리스폰·패턴 스킬·임시 외형 |
 | `drops.csv` | 몬스터별 드롭 그룹 (그룹 확률 1회 → 가중치로 1개) |
 | `maps.csv` | 마을·던전, 입장·부활 위치 |
 | `spawns.csv` | 맵별 몬스터 배치 구역 |
+| `map_routes.csv` | 원작 맵 출구 표지(이름·위치) — `tools/maps/export_map_routes.py` 로 생성, 클라 표시 전용 (dataVersion 해시 밖, 서버 안 읽음) |
+| `arm_assets.csv` | 요괴병기 에셋 매핑 (리메이크 ID → 출처 → 원작 ID → 모델·부착·초상) — `tools/data/gen_arm_assets.py` 로 생성, 검사 `tools/data/check_arm_assets.py`, 클라 표시 전용 (dataVersion 해시 밖) |
+| `skill_assets.csv` | 스킬 아이콘 에셋 매핑 (리메이크 ID → 출처 → 원작 ID → 아이콘 시트·칸, 56×50·시트당 20줄) — `tools/data/gen_skill_assets.py` 로 생성, 검사 `tools/data/check_arm_assets.py`, 클라 표시 전용 (dataVersion 해시 밖) |
+| `cubes.csv` | 큐브 (원작 list_cube.xml): 채울 요혼 양·결과 후보 5칸·원작 출처·아이콘 칸 — 검사 `tools/data/check_cube_assets.py` |
+| `weapon_levels.csv` | 요괴병기 레벨·성장: 얻었을 때 레벨(원작 list_arm level)·힘기체속인 stat/statplus·진화(표만)·정보창 코드·타입 — `tools/data/gen_weapon_levels.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/16-요괴병기_경험치_레벨.md`) |
+| `weapon_exp.csv` | 요괴병기 레벨 L → L+1 필요 경험치 (1~51, 최고 52). 원작 표는 서버 자료라 없음 → 캐릭터 exp.csv 와 같은 식 (추정) — 같은 스크립트가 생성 |
+| `souls.csv` | 요혼 1개가 큐브에 넣는 양 (원작 번호 − 130000000)·원작 출처·아이콘 칸 |
+| `arm_create.csv` | 요괴병기 생성 (원작 list_arm level·item·itemcnt·comment, GX-Seed) — `tools/data/gen_arm_menu.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/18-요괴병기_메뉴.md`) |
+| `arm_combine.csv` | 요괴병기 합성 조합 (도감 확정 조합표, 같은 재료 결과가 여럿이면 무기 90 : 탑승 10) — 같은 스크립트 |
+| `arm_items.csv` | 생성 재료·GX-Seed 아이템 (이름·묶음·아이콘 = master item.csv) — 같은 스크립트. items.csv 와 같은 아이템 표로 합쳐 읽음 |
 | `render_profile.json` | 렌더 프로파일 (L1 룩뎁, 별도) |
 
 - 현재 값은 **MVP 수치 초안** (설계 06 §6). 원작 XML → CSV 변환은 나중(★).

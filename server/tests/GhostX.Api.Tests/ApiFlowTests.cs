@@ -23,7 +23,7 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(3, empty!.MaxSlots);
         Assert.Empty(empty.Characters);
 
-        // 생성 = 이름·성별만 → 모두 로렐라이(10001) 장착, HP = 100 × 1.00
+        // 생성 = 이름·성별만 → 모두 로렐라이(10001) 장착, HP = 1220 × 1.00 · GP 490 (원작 HUD 직선 Lv1 — 19 문서)
         var res = await http.PostAsJsonAsync("/characters", new CreateCharacterRequest { Slot = 1, Name = "대검전사", Gender = 1, AppearanceId = 2 });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var ch = (await res.Content.ReadFromJsonAsync<CharacterSummary>())!;
@@ -31,7 +31,8 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(10001, ch.WeaponItemId);
         Assert.Equal(1, ch.Level);
         Assert.Equal(120, ch.MapId);   // 원작 시작 마을 쇼핑타운
-        Assert.Equal(100, _f.Scalar<int>("SELECT hp FROM `character` WHERE char_id = @id", new { id = ch.Id }));
+        Assert.Equal(1220, _f.Scalar<int>("SELECT hp FROM `character` WHERE char_id = @id", new { id = ch.Id }));
+        Assert.Equal(490, _f.Scalar<int>("SELECT mp FROM `character` WHERE char_id = @id", new { id = ch.Id }));
         Assert.Equal(10, _f.Scalar<int>("SELECT count FROM character_item WHERE char_id = @id AND item_id = 2001", new { id = ch.Id }));
         Assert.Equal(3, _f.Scalar<int>("SELECT COUNT(*) FROM character_skill WHERE char_id = @id", new { id = ch.Id }));
 

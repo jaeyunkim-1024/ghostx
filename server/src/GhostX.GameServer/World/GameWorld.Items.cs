@@ -14,10 +14,8 @@ namespace GhostX.GameServer.World;
 /// </summary>
 public sealed partial class GameWorld
 {
-    /// <summary>줍기 거리 (m) — 설계·원작 값 미확인, 임시. 판정 여유 RangeSlack 추가</summary>
-    public const float PickupRange = 2.5f;
-    /// <summary>한 몬스터에서 나온 드롭을 흩어 놓는 반경 (m, 겹쳐 보이지 않게)</summary>
-    const float DropScatter = 0.6f;
+    /// <summary>줍기 실패 문구 = 원작 s_01983 "아이템 획득 실패!" (클라 TownController.Items LootFailText 와 같아야 함)</summary>
+    public const string LootFailText = "아이템 획득 실패!";
     public const int QuickslotCount = 10;
 
     static void ItemResult(Player p, ItemResultCode code, string message) =>
@@ -33,9 +31,10 @@ public sealed partial class GameWorld
     /// <summary>장비 칸에서 장착 목록·무기·계열·스탯을 다시 만든다</summary>
     void RefreshEquipment(Player p)
     {
-        var eq = p.Items.Values.Where(i => i.Container == 1).OrderBy(i => i.Slot).Select(i => i.ItemId).ToList();
+        // 대기 요괴병기 칸(3·4)은 스탯에 안 들어감 — 활성 무기·방어구·장신구(0~2)만
+        var eq = p.Items.Values.Where(i => i.Container == 1 && !BagPlanner.IsWaitSlot(i.Slot)).OrderBy(i => i.Slot).Select(i => i.ItemId).ToList();
         p.WeaponItemId = p.EquippedAt(BagPlanner.EquipWeapon)?.ItemId ?? 0;
-        if (p.WeaponItemId == 0) p.Armed = false;   // 무기를 빼면 펫도 없음 (EquipChanged 로 클라가 따라감)
+        if (p.WeaponItemId == 0) p.Armed = false;   // 요괴병기를 빼면 본체도 없음 (EquipChanged 로 클라가 따라감)
         ApplyStats(p, eq);
         p.FamilyId = p.Stats.FamilyId;   // 무기를 빼면 0
         p.Hp = Math.Min(p.Hp, p.MaxHp);
@@ -54,7 +53,6 @@ public sealed partial class GameWorld
 
     partial void OnMonsterLootPartial(Monster m, Player killer)
     {
-        var now = DateTime.UtcNow;
         var rng = m.Room.Rng;
 
         // 골드: 막타 + 30m 안 파티원 균등 (설계엔 "골드는 별도" 뿐 — 경험치 분배와 같은 범위로, 임시)
@@ -66,21 +64,23 @@ public sealed partial class GameWorld
             for (int i = 0; i < members.Count; i++) GiveGold(members[i], parts[i]);
         }
 
-        // 아이템: 1회만 굴림 (파티원 각자 따로 굴리지 않음), 막타 파티 소유 10초
+        // 아이템: 1회만 굴림 (파티원 각자 따로 굴리지 않음) → 바닥 상자 (원작 — 03-몬스터_전투_UI.md §6-1).
         var items = DropRoller.Roll(m.Def, rng, Settings.DropMult,
             g => Settings.DropGroupChance.TryGetValue((m.Def.Id, g), out var c) ? c : (float?)null);
         if (items.Count == 0) return;
-
+        var now = DateTime.UtcNow;
         var owners = killer.Party != null ? killer.Party.Members.Select(x => x.CharId).ToHashSet() : new HashSet<long> { killer.CharId };
         var spawned = new S2C_DropSpawn();
+        var lands = DropLandings(m, items.Count, rng);
         for (int i = 0; i < items.Count; i++)
         {
-            var a = items.Count == 1 ? 0 : Math.PI * 2 * i / items.Count;
-            var r = items.Count == 1 ? 0 : DropScatter;
+            var (lx, lz, dist) = lands[i];
             var d = new Drop
             {
-                ItemId = items[i].ItemId, Count = items[i].Count, SourceMonsterId = m.Def.Id,
-                X = m.X + (float)(r * Math.Sin(a)), Z = m.Z + (float)(r * Math.Cos(a)),
+                ItemId = items[i].ItemId, Count = items[i].Count, SourceMonsterId = m.Def.Id, SourceEntityId = m.EntityId,
+                X = lx, Z = lz, FromX = m.X, FromZ = m.Z,
+                // 원작: 출발 지연 = 거리/2 초 (타이머 −거리, 음수일 땐 두 배로 흐름 — exe 0x4ebc7d·0x4ec123) + 튀어나옴 0.75초
+                LandAt = now + TimeSpan.FromSeconds(dist / 2f) + Drop.PopTime,
                 Owners = owners, OwnUntil = now + Drop.OwnTime, ExpireAt = now + Drop.LifeTime,
             };
             m.Room.Drops[d.DropId] = d;
@@ -89,41 +89,77 @@ public sealed partial class GameWorld
         m.Room.Broadcast(spawned);
     }
 
-    void GiveGold(Player p, long amount)
+    /// <summary>
+    /// 착지점 — 원작 exe 0x4eb910 그대로: 한 몬스터 상자 수 n 이 3 이하면 반경 50, 6 이하면 70, 그 이상 100 (단위 /50 → 1.0·1.4·2.0 m).
+    /// 거리 = (rand % 반경)/50, 각도 = rand % 100 (라디안). 먼저 떨어진 상자와 거리² 0.03 미만이면 다시 뽑음(상자 10개 미만일 때).
+    /// 리메이크 추가: 걸을 수 없는 곳이면 몇 번 다시 뽑고, 그래도 안 되면 몬스터 자리 (원작은 검사 안 함 — 벽 속에 떨어지면 못 주움)
+    /// </summary>
+    List<(float X, float Z, float Dist)> DropLandings(Monster m, int n, Random rng)
     {
-        if (amount <= 0) return;
-        p.Gold += amount;
-        p.Session.Send(new S2C_GoldDelta { Delta = amount, Gold = p.Gold });
-        AfterGoldChange(p, amount);   // W11: 큰 변동은 즉시 저장, 나머지는 주기 저장
+        int radius = n <= 3 ? 50 : n <= 6 ? 70 : 100;
+        var list = new List<(float, float, float)>();
+        for (int i = 0; i < n; i++)
+        {
+            (float X, float Z, float Dist) best = (m.X, m.Z, 0f);
+            for (int tries = 0; tries < 12; tries++)
+            {
+                float dist = rng.Next(radius) / 50f;
+                float ang = rng.Next(100);
+                float x = m.X + MathF.Cos(ang) * dist, z = m.Z + MathF.Sin(ang) * dist;
+                if (!Walkable(m.Room.MapId, x, z)) continue;
+                bool close = n < 10 && list.Any(o => (o.Item1 - x) * (o.Item1 - x) + (o.Item2 - z) * (o.Item2 - z) < 0.03f);
+                best = (x, z, dist);
+                if (!close) break;
+            }
+            list.Add(best);
+        }
+        return list;
     }
 
-    /// <summary>60초 지난 드롭 치우기 (줍는 중인 건 기다림)</summary>
-    void UpdateDrops(Room room, DateTime now)
+    /// <summary>원작 자동 줍기 판정 수평 거리 (exe 0x4ebded, 0.8). 높이 차 0.5(0x4ebdfd)는 서버에 높이가 없어 생략</summary>
+    public const float AutoPickupRange = 0.8f;
+
+    /// <summary>
+    /// 자동 줍기 (원작: 착지한 상자와 캐릭터 수평 0.8 안 → 줍기). 원작은 클라가 판정해 요청했지만 리메이크는 서버가 위치로 판정.
+    /// 가장 가까운 상자부터, 한 사람당 한 번에 하나 (DB 왕복 중엔 InvBusy).
+    /// </summary>
+    void UpdateAutoPickup(Room room, DateTime now)
     {
         if (room.Drops.Count == 0) return;
-        foreach (var d in room.Drops.Values.Where(d => d.PendingBy == 0 && now >= d.ExpireAt).ToList())
+        foreach (var p in room.Players)
         {
-            room.Drops.Remove(d.DropId);
-            room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = 0 });
+            if (p.Dead || p.InvBusy || !p.Ready) continue;
+            Drop? best = null; float bestD = float.MaxValue;
+            foreach (var d in room.Drops.Values)
+            {
+                if (d.PendingBy != 0 || now < d.LandAt || !d.CanTake(p.CharId, now)) continue;
+                if (d.RetryAt.TryGetValue(p.CharId, out var r) && now < r) continue;
+                var dist = Dist(p.X, p.Z, d.X, d.Z);
+                if (dist <= AutoPickupRange && dist < bestD) { best = d; bestD = dist; }
+            }
+            if (best != null) TakeDrop(p, best, now);
         }
     }
 
-    // ------------------------------------------------------------------ 줍기
-
-    void OnPickup(Player p, long dropId)
+    /// <summary>상자를 가방으로 — DB 성공 뒤 룸에 DropDespawn(주운 사람) → 본인에게 InventoryDelta(Pickup)</summary>
+    void TakeDrop(Player p, Drop d, DateTime now)
     {
-        var now = DateTime.UtcNow;
-        if (p.Dead) { ItemResult(p, ItemResultCode.Dead, "쓰러진 상태에서는 주울 수 없습니다."); return; }
-        if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
         var room = p.Room;
-        if (!room.Drops.TryGetValue(dropId, out var d)) { ItemResult(p, ItemResultCode.NotFound, "이미 사라진 아이템입니다."); return; }
-        if (d.PendingBy != 0) { ItemResult(p, ItemResultCode.Busy, "다른 사람이 줍고 있습니다."); return; }
-        if (Dist(p.X, p.Z, d.X, d.Z) > PickupRange + RangeSlack) { ItemResult(p, ItemResultCode.TooFar, "너무 멉니다. 가까이 가서 주워 주세요."); return; }
-        if (!d.CanTake(p.CharId, now)) { ItemResult(p, ItemResultCode.NotOwner, "아직 다른 파티의 아이템입니다."); return; }
-        if (!_data.Items.TryGetValue(d.ItemId, out var def)) { ItemResult(p, ItemResultCode.NotFound, "알 수 없는 아이템입니다."); return; }
-
+        if (!_data.Items.TryGetValue(d.ItemId, out var def))
+        {
+            _log.LogError("드롭 줍기: 아이템 정의 없음 {ItemId} (몬스터 {Mob}) — drops.csv 확인 필요, 상자를 치움", d.ItemId, d.SourceMonsterId);
+            room.Drops.Remove(d.DropId);
+            room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = 0 });
+            return;
+        }
         var plan = BagPlanner.PlanAdd(BagSlots(p), def, d.Count);
-        if (plan == null) { ItemResult(p, ItemResultCode.BagFull, "가방이 가득 찼습니다."); return; }
+        if (plan == null)
+        {
+            // 원작: 실패 통보 → 상자는 바닥에 남고 2초 뒤 다시 줍기 (s_01983 "아이템 획득 실패!", 상태 3→7→2)
+            d.RetryAt[p.CharId] = now + Drop.RetryTime;
+            ItemResult(p, ItemResultCode.BagFull, LootFailText);
+            return;
+        }
 
         d.PendingBy = p.CharId;
         p.InvBusy = true;
@@ -152,7 +188,8 @@ public sealed partial class GameWorld
             if (!ok)
             {
                 d.PendingBy = 0;
-                ItemResult(p, ItemResultCode.DbError, "아이템을 줍지 못했습니다. 다시 시도해 주세요.");
+                d.RetryAt[charId] = DateTime.UtcNow + Drop.RetryTime;
+                ItemResult(p, ItemResultCode.DbError, LootFailText);
                 return;
             }
             // DB 에 들어갔으니 바닥에서는 무조건 치움 (주운 사람이 그 사이 나갔어도)
@@ -161,6 +198,35 @@ public sealed partial class GameWorld
             foreach (var it in changed) p.Items[it.ItemUid] = InvItem.From(it);
             p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Pickup, Changed = changed });
         });
+    }
+
+    /// <summary>늦게 들어온 사람에게 지금 바닥에 있는 상자 (C2S_MapReady 때)</summary>
+    void SendRoomDrops(Player p)
+    {
+        if (p.Room.Drops.Count == 0) return;
+        var now = DateTime.UtcNow;
+        var msg = new S2C_DropSpawn();
+        foreach (var d in p.Room.Drops.Values) msg.Drops.Add(d.ToInfo(now));
+        p.Session.Send(msg);
+    }
+
+    void GiveGold(Player p, long amount)
+    {
+        if (amount <= 0) return;
+        p.Gold += amount;
+        p.Session.Send(new S2C_GoldDelta { Delta = amount, Gold = p.Gold });
+        AfterGoldChange(p, amount);   // W11: 큰 변동은 즉시 저장, 나머지는 주기 저장
+    }
+
+    /// <summary>60초 지난 드롭 치우기 (줍는 중인 건 기다림)</summary>
+    void UpdateDrops(Room room, DateTime now)
+    {
+        if (room.Drops.Count == 0) return;
+        foreach (var d in room.Drops.Values.Where(d => d.PendingBy == 0 && now >= d.ExpireAt).ToList())
+        {
+            room.Drops.Remove(d.DropId);
+            room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = 0 });
+        }
     }
 
     // ------------------------------------------------------------------ 장비
@@ -217,6 +283,103 @@ public sealed partial class GameWorld
             if (!ok) { ItemResult(p, ItemResultCode.DbError, "장비를 벗지 못했습니다."); return; }
             cur.Container = 0; cur.Slot = to;
             AfterEquipmentChange(p, new S2C_InventoryDelta { Reason = InventoryReason.Equip, Changed = { cur.ToInfo() } });
+        });
+    }
+
+    // ------------------------------------------------------------------ 데리고 다니는 요괴병기 3칸 (활성 1 + 대기 2)
+    // 원작: userbar PETSELECT(활성)·PETWAIT1·PETWAIT2 (확인), 교체 함수 중국판 exe 0x431360 — **합체 중(0x432460)**·특정 맵 상태면 안 함,
+    // 서버로 칸 번호 1바이트(패킷 0xfa5), 효과음 c_pet_change (확인). 근거: 01.Rebuild/03.원작_동작_분석/11-요괴병기_교체.md §3
+
+    /// <summary>합체 중 교체 거절 문구 (원작 클라는 Space 를 그냥 무시 — 리메이크 서버 검증용, 정상 클라는 보내지 않음)</summary>
+    public const string SwapArmedText = "합체 중에는 요괴병기를 바꿀 수 없습니다.";
+
+    void OnSwapWeapon(Player p, byte waitSlot)
+    {
+        if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
+        if (p.Dead) { ItemResult(p, ItemResultCode.Dead, "쓰러진 상태에서는 바꿀 수 없습니다."); return; }
+        // 원작 (확인: 중국판 hmzy.exe 0x431372): 교체 함수 첫 검사 0x432460 = "합체 중인가"(요괴병기 개체 상태 1·0xb) → 참이면 아무것도 안 함.
+        // 같은 함수를 Tab(0x431490, 보낼 값 = !합체중)·합체(0x4328e9, 이미 합체면 끝)·해제(0x432b89, 합체 아니면 끝)·A 공격(0x41f6a2, 합체 아니면 끝)이 씀.
+        // 그래서 합체 중 무기가 바뀌는 일이 원작엔 없음 → 서버도 거절 (스킬·스탯·경험치가 늘 합체한 무기 하나를 따름)
+        if (p.Armed) { ItemResult(p, ItemResultCode.BadRequest, SwapArmedText); return; }
+        var act = p.EquippedAt(BagPlanner.EquipWeapon);
+        var w1 = p.EquippedAt(BagPlanner.WeaponWait1);
+        var w2 = p.EquippedAt(BagPlanner.WeaponWait2);
+        // 바뀔 결과: 칸 → 아이템
+        InvItem? nAct, n1, n2;
+        if (waitSlot == 1) { nAct = w1; n1 = act; n2 = w2; }
+        else if (waitSlot == 2) { nAct = w2; n1 = w1; n2 = act; }
+        else if (waitSlot == 0)
+        {
+            // 돌려 바꾸기: 비어 있지 않은 칸만 순서대로 (활성 → 대기1 → 대기2 → 활성)
+            if (w1 != null) { nAct = w1; n1 = w2; n2 = act; }
+            else if (w2 != null) { nAct = w2; n1 = null; n2 = act; }
+            else { ItemResult(p, ItemResultCode.NotFound, "데리고 다니는 다른 요괴병기가 없습니다."); return; }
+        }
+        else { ItemResult(p, ItemResultCode.NotFound, "잘못된 칸입니다."); return; }
+        if (nAct == null) { ItemResult(p, ItemResultCode.NotFound, "그 칸에 요괴병기가 없습니다."); return; }
+        MoveWeaponSlots(p, "swap_weapon", (BagPlanner.EquipWeapon, nAct), (BagPlanner.WeaponWait1, n1), (BagPlanner.WeaponWait2, n2));
+    }
+
+    void OnSetWaitWeapon(Player p, long uid, byte waitSlot)
+    {
+        if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
+        if (waitSlot != 1 && waitSlot != 2) { ItemResult(p, ItemResultCode.NotFound, "잘못된 칸입니다."); return; }
+        var slot = waitSlot == 1 ? BagPlanner.WeaponWait1 : BagPlanner.WeaponWait2;
+        var cur = p.EquippedAt(slot);
+        if (uid == 0)
+        {
+            if (cur == null) return;
+            OnUnequip(p, (byte)slot);   // 대기 칸 → 가방 빈 칸 (일반 장비 벗기와 같은 처리)
+            return;
+        }
+        if (!p.Items.TryGetValue(uid, out var item) || item.Container != 0) { ItemResult(p, ItemResultCode.NotFound, "가방에 없는 아이템입니다."); return; }
+        if (!_data.Items.TryGetValue(item.ItemId, out var def) || BagPlanner.EquipSlotOf(def) != BagPlanner.EquipWeapon)
+        { ItemResult(p, ItemResultCode.NotEquipment, "요괴병기만 넣을 수 있습니다."); return; }
+
+        var bagSlot = item.Slot; var charId = p.CharId; var curUid = cur?.Uid ?? 0; var s = (short)slot;
+        p.InvBusy = true;
+        RunDb(p, "wait_weapon", async (c, tx) =>
+        {
+            if (curUid != 0) await c.ExecuteAsync("UPDATE character_item SET container = 0, slot = -1 WHERE item_uid = @curUid AND char_id = @charId", new { curUid, charId }, tx);
+            await c.ExecuteAsync("UPDATE character_item SET container = 1, slot = @s WHERE item_uid = @uid AND char_id = @charId", new { s, uid, charId }, tx);
+            if (curUid != 0) await c.ExecuteAsync("UPDATE character_item SET slot = @bagSlot WHERE item_uid = @curUid AND char_id = @charId", new { bagSlot, curUid, charId }, tx);
+            return null;
+        },
+        (ok, _) =>
+        {
+            p.InvBusy = false;
+            if (!ok) { ItemResult(p, ItemResultCode.DbError, "요괴병기를 넣지 못했습니다."); return; }
+            var delta = new S2C_InventoryDelta { Reason = InventoryReason.Equip };
+            item.Container = 1; item.Slot = s; delta.Changed.Add(item.ToInfo());
+            if (cur != null) { cur.Container = 0; cur.Slot = bagSlot; delta.Changed.Add(cur.ToInfo()); }
+            AfterEquipmentChange(p, delta);
+        });
+    }
+
+    /// <summary>요괴병기 칸 재배치 (UNIQUE(char_id, container, slot) 때문에 먼저 전부 임시 칸 -1·-2·-3 으로 뺐다가 제자리로)</summary>
+    void MoveWeaponSlots(Player p, string job, params (int Slot, InvItem? Item)[] plan)
+    {
+        var charId = p.CharId;
+        var moves = plan.Where(x => x.Item != null).Select(x => (Uid: x.Item!.Uid, Slot: (short)x.Slot)).ToList();
+        p.InvBusy = true;
+        RunDb(p, job, async (c, tx) =>
+        {
+            short tmp = -1;
+            foreach (var m in moves) { var uid = m.Uid; var t = tmp--; await c.ExecuteAsync("UPDATE character_item SET slot = @t WHERE item_uid = @uid AND char_id = @charId", new { t, uid, charId }, tx); }
+            foreach (var m in moves) { var uid = m.Uid; var s = m.Slot; await c.ExecuteAsync("UPDATE character_item SET container = 1, slot = @s WHERE item_uid = @uid AND char_id = @charId", new { s, uid, charId }, tx); }
+            return null;
+        },
+        (ok, _) =>
+        {
+            p.InvBusy = false;
+            if (!ok) { ItemResult(p, ItemResultCode.DbError, "요괴병기를 바꾸지 못했습니다."); return; }
+            var delta = new S2C_InventoryDelta { Reason = InventoryReason.Equip };
+            foreach (var (slot, item) in plan)
+            {
+                if (item == null) continue;
+                item.Container = 1; item.Slot = (short)slot; delta.Changed.Add(item.ToInfo());
+            }
+            AfterEquipmentChange(p, delta);
         });
     }
 
@@ -329,13 +492,25 @@ public sealed partial class GameWorld
     }
 
     /// <summary>테스트용: 플레이어 룸 (x,z) 에 드롭 하나 (독점자 지정) → dropId</summary>
+    /// <summary>테스트용: 플레이어 룸 상자 전부 치움</summary>
+    internal void DebugClearDrops(long charId) => _players[charId].Room.Drops.Clear();
+
+    /// <summary>테스트용: C2S_MapReady 를 다시 받을 수 있게</summary>
+    internal void DebugResetReady(long charId) => _players[charId].Ready = false;
+
+    /// <summary>테스트용: 플레이어 룸의 상자 (id, 아이템, 착지 x·z, 출발 x·z) — 입장 위치 기준 좌표가 아니라 맵 좌표</summary>
+    internal List<(long Id, int ItemId, float X, float Z, float FromX, float FromZ)> DebugDrops(long charId) =>
+        _players[charId].Room.Drops.Values.Select(d => (d.DropId, d.ItemId, d.X, d.Z, d.FromX, d.FromZ)).ToList();
+
+    /// <summary>테스트용: 플레이어 룸 (x,z) 에 이미 착지한 드롭 하나 (독점자 지정, 입장 위치 기준) → dropId</summary>
     internal long DebugPlaceDrop(long charId, int itemId, int count, float x, float z, params long[] owners)
     {
         var p = _players[charId];
         var now = DateTime.UtcNow;
+        x += p.Room.Map.SpawnX; z += p.Room.Map.SpawnZ;   // 입장 위치 기준 (DebugSpawn 과 같음)
         var d = new Drop
         {
-            ItemId = itemId, Count = count, X = x, Z = z, SourceMonsterId = 0,
+            ItemId = itemId, Count = count, X = x, Z = z, FromX = x, FromZ = z, SourceMonsterId = 0, LandAt = now,
             Owners = owners.ToHashSet(), OwnUntil = now + Drop.OwnTime, ExpireAt = now + Drop.LifeTime,
         };
         p.Room.Drops[d.DropId] = d;

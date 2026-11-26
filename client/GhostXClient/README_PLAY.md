@@ -29,7 +29,7 @@ dotnet build server/src/GhostX.Shared                  # 최신 Shared DLL·data
 | 순서 | 명령 | 주소 |
 |---|---|---|
 | 1 | `dotnet run --project server/src/GhostX.Api` | 가입·로그인·캐릭터 http://127.0.0.1:5000 (시작 때 DB 마이그레이션) |
-| 2 | `dotnet run --project server/src/GhostX.GameServer` | 게임 서버 TCP 7777 |
+| 2 | `dotnet run --project server/src/GhostX.GameServer` | 게임 서버 TCP 7777 (또는 Docker: `.\deploy\game-start.ps1` — 둘 중 하나만, deploy/README.md) |
 | 3 | `cd admin-server; .\gradlew.bat bootRun` | 관리자 서버 http://127.0.0.1:7900 (관리 기능을 볼 때만) |
 | 4 | `cd admin-web; npm run dev` (처음 한 번 `npm install`) | 관리자 대시보드 http://localhost:3000 |
 

@@ -20,7 +20,32 @@ namespace GhostX.Client.Net
         public const string TownScene = "Town";
         public const string DungeonScene = "Dungeon";
 
+        /// <summary>마을 맵 → 씬. 쇼핑타운 120 = "Town", 그 밖(기지 121·보석상점 128·의류점 129) = "Town_&lt;id&gt;" (메뉴 GhostX/Client/씬 만들기)</summary>
+        public static string TownSceneFor(int mapId)
+        {
+            if (mapId == 120) return TownScene;
+            var name = $"Town_{mapId}";
+            if (Application.CanStreamedLevelBeLoaded(name)) return name;
+            Debug.LogWarning($"[GhostX] 맵 {mapId} 씬({name})이 없음 → 메뉴 GhostX/Map/실내 마을 조립 → GhostX/Client/씬 만들기. 지금은 Town 씬으로 대신");
+            return TownScene;
+        }
+
         static NetPump _instance;
+
+        /// <summary>Console 용 한글 사유 (로그는 한글로)</summary>
+        static string KickText(KickReason r) => r switch
+        {
+            KickReason.VersionMismatch => "버전이 서버와 다름",
+            KickReason.BadTicket => "입장권이 틀림",
+            KickReason.DuplicateLogin => "다른 곳에서 접속",
+            KickReason.AccountDisabled => "계정 정지",
+            KickReason.Timeout => "응답 없음",
+            KickReason.Protocol => "통신 규약 오류",
+            KickReason.TooManyMessages => "메시지를 너무 많이 보냄",
+            KickReason.ServerShutdown => "서버 종료",
+            KickReason.Admin => "관리자 조치",
+            _ => "사유 없음",
+        };
         public static NetPump Instance
         {
             get
@@ -127,8 +152,16 @@ namespace GhostX.Client.Net
         static bool IsFlowMessage(object m) =>
             m is S2C_HelloAck || m is S2C_AuthResult || m is S2C_EnterMap || m is S2C_Kick || m is S2C_Pong;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>자동 테스트(AutoPlay)용: 받은 모든 메시지를 먼저 보여 줌 (게임 처리에는 영향 없음)</summary>
+        public static Action<object> DevTap;
+#endif
+
         void Dispatch(object msg)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            try { DevTap?.Invoke(msg); } catch (Exception e) { Debug.LogException(e); }
+#endif
             switch (msg)
             {
                 case S2C_HelloAck _:
@@ -142,7 +175,7 @@ namespace GhostX.Client.Net
                 case S2C_Pong _:
                     return;
                 case S2C_Kick k:
-                    Debug.Log($"[GhostX] Kick {k.Reason}: {k.Message}");
+                    Debug.Log($"[GhostX] 서버가 연결을 끊음 ({KickText(k.Reason)}): {k.Message}");
                     // 관리자 킥(W14 ACCOUNT_KICK): 서버 문구가 비어 있어도 로그인 화면에 이유가 남게
                     Disconnect(k.Reason == KickReason.Admin && string.IsNullOrEmpty(k.Message)
                         ? "관리자에 의해 연결이 종료됐습니다."
@@ -162,7 +195,8 @@ namespace GhostX.Client.Net
                         State.Dead = false;
                         if (e.Self.MaxHp > 0) { State.MaxHp = e.Self.MaxHp; State.Hp = e.Self.Hp; }
                     }
-                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonScene : TownScene;
+                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonScene : TownSceneFor(e.MapId);
+                    Debug.Log($"[GhostX] 맵 {e.MapId} ({kind}) 입장 → 씬 {scene} 불러오기");
                     var op = SceneManager.LoadSceneAsync(scene);
                     if (op == null) { Disconnect($"{scene} 씬을 불러올 수 없습니다 (메뉴 GhostX/Client/씬 만들기 → Build Settings 확인)."); return; }
                     op.completed += _ => _loadingTown = false;

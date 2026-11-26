@@ -31,7 +31,7 @@ public sealed partial class GameWorld
         if (played > 0) p.PlayAccountedAt = p.PlayAccountedAt.AddSeconds(played);   // 남은 소수점은 다음 번에
         var snap = p.Snapshot(p.Room.Map.Kind == MapKind.Town);
         _save.Enqueue(new SaveWorker.CharacterSave(p.CharId, snap.HasPosition, snap.MapId, snap.X, snap.Z, snap.Dir,
-            Math.Max(0, played), snap.Level, snap.Exp, snap.Hp, snap.Mp, snap.Gold));
+            Math.Max(0, played), snap.Level, snap.Exp, snap.Hp, snap.Mp, snap.Gold, snap.Bp));
         p.LastSaved = snap;
         p.LastSavedAt = now;
     }

@@ -19,6 +19,7 @@ namespace GhostX.Client.Town
             public float X0, X1, Z0, Z1;
             /// <summary>0 = 걷는 곳, 그 외 = 원작 출구 코드 (2000+맵 = 문, 4000+맵 = 시티맵 등 — 추정)</summary>
             public int Code;
+            /// <summary>원작 rangelist 마지막 값 = 그 사각형의 원작 바닥 높이 (이름과 달리 기울기 아님 — 06-카메라.md §9, 중국판 exe 사각형 찾기의 바닥 높이 조건). 직렬화 이름이라 그대로 둠</summary>
             public float Slope;
             public bool Contains(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
         }
@@ -122,16 +123,41 @@ namespace GhostX.Client.Town
             }
         }
 
+        /// <summary>진단용: Sample 과 같은 레이로 맞은 바닥 콜라이더 이름 (없으면 null → Sample 은 0 을 돌려줌)</summary>
+        public static string ProbeName(float x, float z, float currentY)
+        {
+            if (Mask == 0) return "(MapGround 레이어 없음)";
+            if (Physics.Raycast(new Vector3(x, currentY + StepUp, z), Vector3.down, out var hit, StepUp + 30f, Mask, QueryTriggerInteraction.Ignore)) return hit.collider.name;
+            if (Physics.Raycast(new Vector3(x, currentY + 30f, z), Vector3.down, out hit, 60f, Mask, QueryTriggerInteraction.Ignore)) return hit.collider.name + " (위에서 다시)";
+            return null;
+        }
+
         public static float Sample(float x, float z, float currentY)
         {
-            if (Mask == 0) return 0f;
-            var origin = new Vector3(x, currentY + StepUp, z);
-            if (Physics.Raycast(origin, Vector3.down, out var hit, StepUp + 30f, Mask, QueryTriggerInteraction.Ignore))
-                return hit.point.y;
-            // 발밑에 바닥이 없으면(맵 가장자리) 높은 곳에서 한 번 더
-            if (Physics.Raycast(new Vector3(x, currentY + 30f, z), Vector3.down, out hit, 60f, Mask, QueryTriggerInteraction.Ignore))
-                return hit.point.y;
-            return 0f;
+            if (Mask != 0)
+            {
+                var origin = new Vector3(x, currentY + StepUp, z);
+                if (Physics.Raycast(origin, Vector3.down, out var hit, StepUp + 30f, Mask, QueryTriggerInteraction.Ignore))
+                    return hit.point.y;
+                // 발밑에 바닥이 없으면(맵 가장자리) 높은 곳에서 한 번 더
+                if (Physics.Raycast(new Vector3(x, currentY + 30f, z), Vector3.down, out hit, 60f, Mask, QueryTriggerInteraction.Ignore))
+                    return hit.point.y;
+            }
+            // 바닥 콜라이더가 없음 = 맵 조립 결함 (2026-11-27 전 던전 10010004 가 전부 이랬음 → 보이는 바닥과 상관없이 0 에 섰음).
+            // 몰래 0 을 쓰지 않고 오류를 남긴 뒤, 원작 판정 사각형의 바닥 높이(rangelist)로 세움
+            float y = 0f;
+            var area = MapWalkArea.Current;
+            bool inRect = false;
+            if (area != null)
+                foreach (var r in area.Rects)
+                    if (r.Contains(x, z) && (!inRect || r.Slope > y)) { y = r.Slope; inRect = true; }
+            int mapId = area != null ? area.MapId : 0;
+            if (inRect && s_noGroundLogged.Add(mapId))
+                Debug.LogError($"[GhostX] 바닥 콜라이더 없음: 맵 {mapId} ({x:F2}, {z:F2}) — 원작 바닥 높이 {y:0.00}m 로 세움. "
+                               + (Mask == 0 ? $"'{LayerName}' 레이어가 없음." : "GhostX/Map 조립 메뉴로 그 맵을 다시 조립하고 씬 만들기를 다시 실행하세요 (tools/maps/floor_check.py 로 확인)."));
+            return y;
         }
+
+        static readonly System.Collections.Generic.HashSet<int> s_noGroundLogged = new System.Collections.Generic.HashSet<int>();
     }
 }

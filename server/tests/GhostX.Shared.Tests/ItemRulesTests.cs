@@ -1,3 +1,4 @@
+using System.Linq;
 using GhostX.Shared.Data;
 using GhostX.Shared.Rules;
 
@@ -54,6 +55,16 @@ public class ItemRulesTests
         for (int i = 0; i < 200; i++) Assert.InRange(DropRoller.RollGold(boss, new Random(i)), 150, 200);
         Assert.InRange(DropRoller.RollGold(boss, new Random(1), 2f), 300, 400);
         Assert.Equal(new[] { 4, 3, 3 }, DropRoller.Split(10, 3));
+
+        // 처치 BP (2026-11-25: PvP 없음, BP = 사냥): [min, max] 균등 + 배율. monsters.csv 보스 1004 (원작 Lv12) = 10~30 (B안)
+        Assert.Equal(10, boss.BpMin);
+        Assert.Equal(30, boss.BpMax);
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 400; i++) { var b = DropRoller.RollBp(3, 6, new Random(i)); Assert.InRange(b, 3, 6); seen.Add(b); }
+        Assert.Equal(4, seen.Count);   // 최소·최대 둘 다 나옴 (양 끝 포함)
+        Assert.InRange(DropRoller.RollBp(3, 6, new Random(1), 2f), 6, 12);
+        Assert.Equal(0, DropRoller.RollBp(0, 0, new Random(1)));
+        Assert.Equal(5, DropRoller.RollBp(5, 5, new Random(1)));
     }
 
     [Fact]
@@ -85,13 +96,38 @@ public class ItemRulesTests
     }
 
     [Fact]
+    public void Genova_npc_dialog_and_shop_are_original()
+    {
+        // 원작 한국판 interface/10.xml + 도감 상점 (15-NPC_제노바.md)
+        var data = Data();
+        var n = data.Npcs[10];
+        Assert.Equal(("제노바", 124, "n00004"), (n.Name, n.MapId, n.Model));
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, n.Dialogs.Select(d => d.Code));
+        Assert.Equal("petmenu", n.Dialogs.Single(d => d.Code == 1).Kind);
+        Assert.Equal(3, n.Dialogs.Single(d => d.Code == 4).Pages.Count);
+        // Lv1: [요괴병기](reqlv 5) 안 보이고 "고장" 대화(dellv 5) 보임 · Lv5 는 반대
+        Assert.False(n.Dialogs.Single(d => d.Code == 1).VisibleAt(1));
+        Assert.True(n.Dialogs.Single(d => d.Code == 5).VisibleAt(4));
+        Assert.False(n.Dialogs.Single(d => d.Code == 5).VisibleAt(5));
+        Assert.Equal(new[] { (130000001, 12L), (130000100, 1200L), (130010000, 120000L) },
+            n.Shops[2].Select(s => (s.ItemId, s.Price)));
+        Assert.All(n.Shops[2], s => Assert.Equal(ShopCurrency.Gold, s.Currency));
+        Assert.All(n.Shops[10], s => Assert.Equal(ShopCurrency.Bp, s.Currency));
+    }
+
+    [Fact]
     public void Town_is_original_120_with_portal()
     {
         var data = Data();
-        var town = data.Maps.Values.Single(m => m.Kind == MapKind.Town);
+        // 마을 = 쇼핑타운 120 (포털 있음) + 문으로 들어가는 실내 맵 121·128·129 (포털 없음, 2026-11-25 원작 출구 이동)
+        // + 기지 안 루나 연구소 124 (2026-11-26 NPC 제노바 — 15-NPC_제노바.md)
+        var towns = data.Maps.Values.Where(m => m.Kind == MapKind.Town).OrderBy(m => m.Id).ToList();
+        Assert.Equal(new[] { 120, 121, 124, 128, 129 }, towns.Select(m => m.Id));
+        Assert.All(towns.Skip(1), m => Assert.Equal(0f, m.PortalRadius));
+        var town = towns[0];
         Assert.Equal(120, town.Id);
         Assert.Equal(-53.5f, town.SpawnX);
         Assert.Equal((-66.25f, -33.0f, 7f), (town.PortalX, town.PortalZ, town.PortalRadius));
-        Assert.Equal(0f, data.Maps[101].PortalRadius);
+        Assert.Equal(0f, data.Maps[10010004].PortalRadius);
     }
 }

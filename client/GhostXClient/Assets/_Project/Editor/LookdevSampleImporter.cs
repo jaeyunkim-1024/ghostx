@@ -71,13 +71,13 @@ namespace GhostX.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", "플레이 모드를 끄고 다시 실행하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return;
             }
             var work = FindWorkspaceRoot();
             if (work == null)
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", "02.Content 폴더를 찾지 못했습니다 (Unity 프로젝트 위쪽 폴더에서 찾음).", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", "02.Content 폴더를 찾지 못했습니다 (Unity 프로젝트 위쪽 폴더에서 찾음).", "확인");
                 return;
             }
             if (!OpenLookdevScene()) return;
@@ -137,7 +137,7 @@ namespace GhostX.EditorTools
                 if (missingSrc.Count > 0) msg.AppendLine($"원본 없음: {string.Join(", ", missingSrc)}");
                 if (missingUp.Count > 0) msg.AppendLine($"업스케일 없음(원본 유지): {string.Join(", ", missingUp.Distinct())}");
                 Debug.Log("[GhostX] 샘플 반입: " + msg);
-                EditorUtility.DisplayDialog("GhostX 룩뎁", msg + "\nPlay ▶ 후 패널 '동작' 버튼과 '품질 > 텍스처 세트' 로 확인하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", msg + "\nPlay ▶ 후 패널 '동작' 버튼과 '품질 > 텍스처 세트' 로 확인하세요.", "확인");
             }
             finally { EditorUtility.ClearProgressBar(); }
         }
@@ -238,6 +238,10 @@ namespace GhostX.EditorTools
             if (ti.maxTextureSize != maxSize) { ti.maxTextureSize = maxSize; dirty = true; }
             if (ti.textureCompression != TextureImporterCompression.CompressedHQ) { ti.textureCompression = TextureImporterCompression.CompressedHQ; dirty = true; }
             if (!ti.sRGBTexture) { ti.sRGBTexture = true; dirty = true; }
+            // 품질 (Unity 쪽 개선): 밉맵 + 트라이리니어 + 이방성 8 — 멀거나 비스듬한 면이 뭉개지거나 깜빡이지 않게
+            if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; dirty = true; }
+            if (ti.filterMode != FilterMode.Trilinear) { ti.filterMode = FilterMode.Trilinear; dirty = true; }
+            if (ti.anisoLevel < 8) { ti.anisoLevel = 8; dirty = true; }
             if (dirty) ti.SaveAndReimport();
         }
 
@@ -288,10 +292,10 @@ namespace GhostX.EditorTools
             if (active.path == LookdevSceneBuilder.ScenePath) return true;
             if (!File.Exists(LookdevSceneBuilder.ScenePath))
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", "룩뎁 씬이 없습니다. 먼저 'GhostX/Lookdev/씬 만들기' 를 실행하세요.", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", "룩뎁 씬이 없습니다. 먼저 'GhostX/Lookdev/씬 만들기' 를 실행하세요.", "확인");
                 return false;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
+            if (!GhostX.EditorTools.GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
             EditorSceneManager.OpenScene(LookdevSceneBuilder.ScenePath, OpenSceneMode.Single);
             return true;
         }

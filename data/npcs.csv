@@ -1,0 +1,7 @@
+# NPC 배치 (원작). 근거 01.Rebuild/03.원작_동작_분석/15-NPC_제노바.md
+# id = 리메이크 NPC 번호 (한국판 번호 그대로, 중국판에만 있는 NPC 는 id_remap 규칙) · origin·orig_id = 원작 출처·번호 (리메이크 id → 출처 → 원작 id)
+# map·x·y·z = 원작 list_mapnpclist.xml npcposx/y/z(cm) → 게임 좌표 (−x/100, y/100, −z/100) · dir = 보는 방향(0 = +Z, 시계 방향 도) — 원작 값 없음(추정)
+# model = 원작 npcface = n 모델 번호 (es*.xml "NPCINFO face N" 으로 확인) · talk_range = D 로 말 거는 거리(m, 원작 값 못 찾음 — 추정)
+# comment = 원작 list_npc.xml comment · 대사 = npc_dialogs.csv (tools/data/gen_npc_dialogs.py) · 상점 = npc_shops.csv
+id,name,map,x,y,z,dir,model,talk_range,comment,origin,orig_id
+10,제노바,124,-18.27,0,-19.6,0,n00004,3,요괴병기 시스템/요혼 판매,KR,10

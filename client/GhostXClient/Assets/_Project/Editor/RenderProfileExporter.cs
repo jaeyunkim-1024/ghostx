@@ -33,7 +33,7 @@ namespace GhostX.EditorTools
             data.SaveFile(LookdevPaths.StreamingProfileJson);
             AssetDatabase.Refresh();
             Debug.Log($"[GhostX] 프로파일 내보냄 ({source}, {data.presetName}):\n  {LookdevPaths.RepoProfileJson}\n  {LookdevPaths.StreamingProfileJson}");
-            EditorUtility.DisplayDialog("GhostX 룩뎁",
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁",
                 $"프로파일을 내보냈습니다 ({data.presetName}).\n출처: {source}\n\n{LookdevPaths.RepoProfileJson}\n→ git 커밋하면 확정.", "확인");
         }
 
@@ -42,7 +42,7 @@ namespace GhostX.EditorTools
         {
             if (!RenderProfileData.TryLoadFile(LookdevPaths.RepoProfileJson, out var data))
             {
-                EditorUtility.DisplayDialog("GhostX 룩뎁", $"파일이 없습니다: {LookdevPaths.RepoProfileJson}", "확인");
+                GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 룩뎁", $"파일이 없습니다: {LookdevPaths.RepoProfileJson}", "확인");
                 return;
             }
             LookdevSceneBuilder.EnsureFolder(LookdevSceneBuilder.ProfileDir);

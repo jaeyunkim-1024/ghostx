@@ -13,7 +13,7 @@ GhostX 관리자 서버 (설계 06 §4-8, W15). Kotlin 2.4 · Spring Boot 4.2 ·
 ```powershell
 . ..\deploy\dev-env.ps1      # SPRING_DATASOURCE_USERNAME/PASSWORD, GX_ADMIN_INITIAL_PASSWORD
 .\gradlew.bat bootRun         # http://127.0.0.1:7900  (OpenAPI: /v3/api-docs)
-.\gradlew.bat test            # ghostx_test_admin DB 필요 (001·002 적용됨)
+.\gradlew.bat test            # ghostx_test_admin DB 필요 (001·002·005 적용됨 — 005 = character.bp)
 .\gradlew.bat bootJar         # build/libs/admin-server-0.1.0.jar
 ```
 

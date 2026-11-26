@@ -465,6 +465,10 @@ export interface components {
             /** Format: int32 */
             level: number;
             boss: boolean;
+            /** Format: int32 */
+            bpMin: number;
+            /** Format: int32 */
+            bpMax: number;
         };
         CommandView: {
             /** Format: int64 */
@@ -502,6 +506,8 @@ export interface components {
             exp: number;
             /** Format: int64 */
             gold: number;
+            /** Format: int64 */
+            bp: number;
             /** Format: int32 */
             hp: number;
             /** Format: int32 */

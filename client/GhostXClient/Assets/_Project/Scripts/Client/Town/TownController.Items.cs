@@ -7,38 +7,64 @@ using UnityEngine.InputSystem;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 아이템 (설계 §3-5 (C) 드롭 흐름, W10): 바닥 드롭 표시·줍기, 가방·장비·골드, 물약 사용, 퀵슬롯, 장비 교체 → 계열·외형.
+    /// 아이템 (설계 §3-5 (C) 드롭 흐름, W10): 바닥 드롭 상자 표시, 가방·장비·골드, 물약 사용, 퀵슬롯, 장비 교체 → 계열·외형.
     /// 가방은 서버가 DB 에 반영한 뒤 보내는 S2C_InventoryDelta 로만 바뀐다 (클라는 요청만).
-    /// 키: I 가방 · Z 가까운 드롭 줍기(클릭도 됨) · 4~7 아이템 퀵바. 원작 단축키 정의를 찾지 못해 이 배치는 임시.
+    /// 드롭 줍기는 원작대로 키가 없음 — 상자 0.8 안으로 걸어가면 서버가 저절로 주움 (03-몬스터_전투_UI.md §6-1).
     /// 마을에서는 던전 포털(maps.csv portal) 근처일 때만 '던전 입장' 버튼을 켠다.
     /// </summary>
     public sealed partial class TownController
     {
-        /// <summary>줍기 거리 — 서버 2.5m + 여유 0.5m (서버가 최종 판정)</summary>
-        const float PickupRange = 3.0f;
+        /// <summary>서버 줍기 실패 문구 (원작 s_01983) — GameWorld.Items.cs LootFailText 와 같아야 함</summary>
+        const string LootFailText = "아이템 획득 실패!";
 
         InventoryPanel _inv;
-        readonly Dictionary<long, DropView> _drops = new Dictionary<long, DropView>();
+        LootFx _loot;
         /// <summary>아이템 id → 다시 쓸 수 있는 시각 (서버 쿨타임을 클라가 미리 표시)</summary>
         readonly Dictionary<int, float> _itemReadyAt = new Dictionary<int, float>();
         MapDef _townMap;
         bool _nearPortal = true;
 
+        /// <summary>
+        /// 데리고 다니는 요괴병기 교체 (원작 중국판 exe 0x431360: 합체 중(0x432460)이면 아무것도 안 함 — 소리·문구도 없음,
+        /// 아니면 서버에 칸 번호를 보내고 효과음 c_pet_change — 확인). waitSlot 0 = 돌려 바꾸기(Space), 1·2 = 그 대기 칸과.
+        /// 원작 교체 패킷(0xfa5)을 보내는 곳은 이 함수 하나뿐(호출 0x41f448 = Space 키) → 대기 초상 클릭도 같은 규칙.
+        /// 근거 01.Rebuild/03.원작_동작_분석/11-요괴병기_교체.md §3
+        /// </summary>
+        void SwapWeapon(byte waitSlot)
+        {
+            if (S == null || S.Dead || _meView == null) return;
+            // 원작: 합체(전투모드) 중이면 교체 안 됨 — 해제(Tab) 뒤 교체. 합체 예측(Tab 직후)도 Armed 에 들어 있음
+            if (_meView.Armed) return;
+            if (_meView.IsJumping || _meView.IsAttacking || _meView.IsTransforming) return;
+            int w1 = S.EquippedItemId(GhostX.Shared.Rules.BagPlanner.WeaponWait1), w2 = S.EquippedItemId(GhostX.Shared.Rules.BagPlanner.WeaponWait2);
+            if (w1 == 0 && w2 == 0) { Hud?.AddNotice("데리고 다니는 다른 요괴병기가 없습니다. 가방에서 요괴병기를 대기 칸에 넣으세요."); return; }
+            if (waitSlot == 1 && w1 == 0 || waitSlot == 2 && w2 == 0) return;
+            _pump.Send(new C2S_SwapWeapon { WaitSlot = waitSlot });
+            GhostX.Client.Audio.GxAudio.Play("c_pet_change");
+        }
+
         void InitItems()
         {
             ClientData.Data.Maps.TryGetValue(_mapId, out _townMap);
             if (Hud == null) return;
+            _loot = new LootFx(Hud.UiRoot, _entityRoot, ToonShader);
             _inv = new InventoryPanel(Hud.UiRoot)
             {
                 OnUse = uid => _pump.Send(new C2S_UseItem { ItemUid = uid }),
                 OnEquip = uid => _pump.Send(new C2S_Equip { ItemUid = uid }),
                 OnUnequip = slot => _pump.Send(new C2S_Unequip { EquipSlot = slot }),
+                OnSetWait = (uid, w) => _pump.Send(new C2S_SetWaitWeapon { ItemUid = uid, WaitSlot = w }),
                 OnDiscard = (uid, count) => _pump.Send(new C2S_DiscardItem { ItemUid = uid, Count = count }),
                 OnSetQuick = SetQuick,
                 OnQuickUse = UseQuick,
+                OnOpenCube = OpenCube,          // 큐브 → 연성 창 (TownController.Cube.cs)
+                OnSoulConvert = SoulConvert,    // 요혼 → 순도 낮추기
             };
+            InitCube();
+            _inv.AttachQuick(Hud.Original?.QuickSlots);   // 원작 HUD 퀵바(quick.xml) 칸으로
+            if (Hud.Original != null) Hud.Original.OnSwapWeapon = SwapWeapon;   // 대기 요괴병기 초상 클릭 → 그 칸과 교체
             _inv.Refresh(S);
-            _meView.SetWeapon(S.FamilyId, WeaponCatalog);
+            _meView.SetWeapon(S.FamilyId, S.WeaponItemId, WeaponCatalog);
             _meView.SetArmed(_selfArmedAtEnter, animate: false);
         }
 
@@ -48,15 +74,23 @@ namespace GhostX.Client.Town
             bool typing = Hud != null && Hud.IsTyping;
             if (kb != null && !typing)
             {
-                // 원작 keyinfo: B 가방, D 실행(줍기), 1~4 아이템 퀵
+                // 원작 keyinfo: B 가방, D 실행(출구), 1~4 아이템 퀵. 드롭 줍기 키는 원작에 없음 (근접 자동)
                 if (kb.bKey.wasPressedThisFrame) _inv?.Toggle();
-                if (kb.tabKey.wasPressedThisFrame && !S.Dead) ToggleArmed();   // 원작 keyinfo key_fettle = Tab "Switch state"
+                // 합체·해제 동작 중: Tab 재입력·D(출구)·아이템 퀵 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d). 가방 창(B)은 화면 조작이라 그대로
+                bool transforming = _meView != null && _meView.IsTransforming;
+                if (kb.tabKey.wasPressedThisFrame && !S.Dead && !transforming) ToggleArmed();   // 원작 keyinfo key_fettle = Tab "Switch state"
+                // 원작 keyinfo Key_switch = Space(32) "Switch" = 요괴병기 교체 (사용자 확인 2026-11-26). 대기1 → 활성으로 돌려 바꿈
+                if (kb.spaceKey.wasPressedThisFrame && !S.Dead && !transforming) SwapWeapon(0);
                 if (kb.escapeKey.wasPressedThisFrame && _inv != null && _inv.Visible) _inv.SetVisible(false);
-                if (kb.dKey.wasPressedThisFrame && !S.Dead) PickupNearest();
-                if (kb.digit1Key.wasPressedThisFrame) UseQuick(0);
-                if (kb.digit2Key.wasPressedThisFrame) UseQuick(1);
-                if (kb.digit3Key.wasPressedThisFrame) UseQuick(2);
-                if (kb.digit4Key.wasPressedThisFrame) UseQuick(3);
+                if (!transforming)
+                {
+                    // 원작 D = 입장/실행: 출구 안이면 이동 (줍기 없음)
+                    if (kb.dKey.wasPressedThisFrame && !S.Dead) TryUseExit();
+                    if (kb.digit1Key.wasPressedThisFrame) UseQuick(0);
+                    if (kb.digit2Key.wasPressedThisFrame) UseQuick(1);
+                    if (kb.digit3Key.wasPressedThisFrame) UseQuick(2);
+                    if (kb.digit4Key.wasPressedThisFrame) UseQuick(3);
+                }
             }
 
             // 퀵바 쿨타임 표시
@@ -71,16 +105,14 @@ namespace GhostX.Client.Town
                     _inv.SetQuickCooldown(q, frac);
                 }
 
-            // 드롭 소유 시간이 풀리면 이름표 색 바꿈
-            if (Hud != null)
-                foreach (var d in _drops.Values)
-                    if (d != null && d.LockChanged(S.CharId, out var locked))
-                        Hud.SetWorldLabel(d.transform, d.Label, locked ? new Color(0.6f, 0.6f, 0.6f) : Color.white);
+            UpdateExits();
+            UpdateCube();
+            _loot?.Tick(Hud?.Cam, _meView != null ? _meView.transform : null, _meView != null ? _meView.BodyTop + 0.15f : 0f);
 
-            // 던전 포털 (마을만)
+            // 던전 포털 (마을만). 포털이 없는 마을 맵(기지·상점 안)에서는 끔
             if (Hud != null && !InDungeon)
             {
-                bool near = true;
+                bool near = _townMap == null;
                 if (_townMap != null && _townMap.PortalRadius > 0f)
                 {
                     var p = _meView.transform.position;
@@ -97,31 +129,6 @@ namespace GhostX.Client.Town
         }
 
         // ------------------------------------------------------------------ 요청
-
-        void PickupNearest()
-        {
-            DropView best = null;
-            float bestD = float.MaxValue;
-            var me = _meView.transform.position;
-            foreach (var d in _drops.Values)
-            {
-                if (d == null) continue;
-                var p = d.transform.position;
-                var dist = (p.x - me.x) * (p.x - me.x) + (p.z - me.z) * (p.z - me.z);
-                if (dist < bestD) { bestD = dist; best = d; }
-            }
-            if (best == null) { Hud?.AddNotice("주울 아이템이 없습니다."); return; }
-            Pickup(best);
-        }
-
-        void Pickup(DropView d)
-        {
-            var me = _meView.transform.position;
-            var p = d.transform.position;
-            if (new Vector2(p.x - me.x, p.z - me.z).magnitude > PickupRange) { Hud?.AddNotice("너무 멉니다. 가까이 가서 주워 주세요."); return; }
-            if (!d.CanTake(S.CharId)) { Hud?.AddNotice("아직 다른 파티의 아이템입니다."); return; }
-            _pump.Send(new C2S_Pickup { DropId = d.DropId });
-        }
 
         void SetQuick(int slot, int itemId)
         {
@@ -153,18 +160,22 @@ namespace GhostX.Client.Town
         /// <summary>아이템 메시지면 처리하고 true</summary>
         bool HandleItems(object msg)
         {
+            if (HandleCube(msg)) return true;   // 큐브·요혼 연성 결과
             switch (msg)
             {
                 case S2C_DropSpawn ds:
-                    foreach (var d in ds.Drops) SpawnDrop(d);
+                    // 원작 드롭 상자: 몬스터 자리에서 튀어나와 착지 (DropBoxFx). 바닥 높이 = 떨어뜨린 몬스터 발 높이, 없으면 내 발 높이
+                    foreach (var d in ds.Drops)
+                    {
+                        float y = _meView != null ? _meView.transform.position.y : 0f;
+                        if (d.SourceEntityId != 0 && _others.TryGetValue(d.SourceEntityId, out var src) && src != null) y = src.transform.position.y;
+                        _loot?.DropSpawn(d, y);
+                    }
                     return true;
 
                 case S2C_DropDespawn dd:
-                    if (_drops.TryGetValue(dd.DropId, out var v))
-                    {
-                        if (v != null) { Hud?.RemoveWorldLabel(v.transform); Destroy(v.gameObject); }
-                        _drops.Remove(dd.DropId);
-                    }
+                    // 원작 통보 모드: 내가 주움 = 나에게 빨려 들어감(모드 2), 남이 주움·시간 지남 = 제자리에서 작아짐(모드 1)
+                    _loot?.DropDespawn(dd.DropId, S != null && dd.PickerId == S.CharId);
                     return true;
 
                 case S2C_InventoryDelta delta:
@@ -173,12 +184,23 @@ namespace GhostX.Client.Town
 
                 case S2C_GoldDelta g:
                     S.Gold = g.Gold;
-                    if (g.Delta > 0) Hud?.AddNotice($"골드 +{g.Delta:N0}");
+                    // 돈(원)을 얻어도 알림 문장·숫자를 띄우지 않음 (사용자 결정 2026-11-26: "이런 거 띄우지 마").
+                    // 소지금은 가방에서만 보임. 주황 숫자(원작 atkd_num_gp)는 GP 상승 전용
+                    _inv?.Refresh(S);
+                    return true;
+
+                case S2C_BpDelta b:
+                    // 몬스터 처치 BP (서버가 몬스터별 최소~최대 랜덤으로 굴림). 알림만 — 숫자 띄우기는 경험치처럼 안 함
+                    S.Bp = b.Bp;
+                    if (b.Delta > 0) Hud?.AddCombatInfo($"BP +{b.Delta:N0}");   // 콤보 밑 (사용자 결정 2026-11-26)
                     _inv?.Refresh(S);
                     return true;
 
                 case S2C_ItemResult r:
+                    // 쓰러진 채 부활 아이템 사용이 거절됨 (아이템 없음·실패) → 원작 [아니오] 와 같은 후송 안내로
+                    if (S.Dead && r.Code != ItemResultCode.Ok && Hud != null && !Hud.DeathPopupOpen) Hud.DeathItemRefused();
                     if (r.Code == ItemResultCode.Cooldown) { /* 퀵바 연타 — 쿨타임은 칸 위 막으로 보이므로 조용히 */ }
+                    else if (r.Message == LootFailText && _loot != null) _loot.ItemFailed(true, S.WeaponItemId != 0);   // 처치 획득 실패 (가방 가득)
                     else if (r.Code != ItemResultCode.Ok) Hud?.AddNotice(string.IsNullOrEmpty(r.Message) ? ItemText(r.Code) : r.Message);
                     else if (!string.IsNullOrEmpty(r.Message)) Hud?.AddNotice(r.Message);
                     return true;
@@ -195,19 +217,6 @@ namespace GhostX.Client.Town
             return false;
         }
 
-        void SpawnDrop(DropInfo d)
-        {
-            if (_drops.ContainsKey(d.DropId)) return;
-            var v = DropView.Create(d, ToonShader, _entityRoot);
-            _drops[d.DropId] = v;
-            if (Hud != null)
-            {
-                bool locked = !v.CanTake(S.CharId);
-                Hud.AddWorldLabel(v.transform, v.Label, locked ? new Color(0.6f, 0.6f, 0.6f) : Color.white, 0.9f);
-                v.LockChanged(S.CharId, out _);
-            }
-        }
-
         void OnInventoryDelta(S2C_InventoryDelta d)
         {
             if (d.Reason == InventoryReason.Pickup || d.Reason == InventoryReason.Admin)
@@ -220,12 +229,16 @@ namespace GhostX.Client.Town
                     var gained = c.Count - (before?.Count ?? 0);
                     if (gained <= 0 || !ClientData.Data.Items.TryGetValue(c.ItemId, out var def)) continue;
                     if (admin) Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개");
-                    else Hud?.AddNotice(gained > 1 ? $"{def.Name} {gained}개를 주웠습니다." : $"{def.Name} 을(를) 주웠습니다.");
+                    // 상자 자동 줍기 성공: 원작 화면 위 시스템 메시지 + 요괴병기 "○○ 획득!!" + ui_item_01 (원작은 개수를 쓰지 않음 — s_01982)
+                    else if (_loot != null) _loot.ItemGained(def.Name, S.WeaponItemId != 0);
+                    else Debug.LogError("[GhostX] 획득 표시(LootFx)가 없습니다 — HUD 가 만들어지지 않아 아이템 획득을 화면에 못 띄움");
                 }
                 // 배너는 서버가 같이 보내는 S2C_ServerNotice("관리자가 … 지급했습니다") 가 띄움 — 여기서 또 띄우지 않음
             }
             S.ApplyDelta(d);
             _inv?.Refresh(S);
+            _cube?.InventoryChanged();
+            ArmMenuInventoryChanged();   // 요괴병기 메뉴 (창고·데리고 다니는 칸·재료 개수)
         }
 
         /// <summary>무기를 바꾸면 요괴병기 계열이 바뀜 → 이동 속도·기본 공격 간격·외형 (남이면 외형만)</summary>
@@ -238,12 +251,15 @@ namespace GhostX.Client.Town
                 S.WeaponItemId = ec.WeaponItemId;
                 if (_me != null) _me.MoveSpeed = ClientData.MoveSpeed(ec.FamilyId);
                 _cooldown[BasicAttack] = CooldownOf(BasicAttack);
-                _meView.SetWeapon(ec.FamilyId, WeaponCatalog);
+                // 스킬은 요괴병기마다 (원작 list_arm.xml). weaponChanged 는 앞서 온 InventoryDelta 때문에 거의 늘 false →
+                // 붙어 있는 슬롯의 무기와 비교 (교체·가방 장착·진화·요괴병기 메뉴 모두)
+                if (weaponChanged || _skillsWeaponId != ec.WeaponItemId) RefreshSkillSlots();
+                _meView.SetWeapon(ec.FamilyId, ec.WeaponItemId, WeaponCatalog);
                 Hud?.SetSelf(S);
                 if (weaponChanged) Hud?.AddNotice(ec.WeaponItemId == 0 ? "요괴병기를 내려놓았습니다." : $"{ClientData.WeaponName(ec.WeaponItemId)} 장착");
                 return;
             }
-            if (_others.TryGetValue(ec.EntityId, out var r)) r.View.SetWeapon(ec.FamilyId, WeaponCatalog);
+            if (_others.TryGetValue(ec.EntityId, out var r)) r.View.SetWeapon(ec.FamilyId, ec.WeaponItemId, WeaponCatalog);
         }
 
         static string ItemText(ItemResultCode c)

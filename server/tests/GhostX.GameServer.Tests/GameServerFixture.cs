@@ -96,7 +96,7 @@ public sealed class GameServerFixture : IAsyncLifetime
             "INSERT INTO account (email, name, password_hash, status) VALUES (@e, '테스트', 'x', @status); SELECT LAST_INSERT_ID();",
             new { e = $"gs{n}_{Guid.NewGuid():N}@test.local", status });
         var ch = await c.ExecuteScalarAsync<long>(
-            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 100, 50, 120, @posX, @posZ); SELECT LAST_INSERT_ID();",
+            "INSERT INTO `character` (account_id, slot, name, gender, hp, mp, map_id, pos_x, pos_z) VALUES (@acc, 0, @name, 0, 1220, 490, 120, @posX, @posZ); SELECT LAST_INSERT_ID();",   // API 생성과 같은 Lv1 가득 (player.csv 1220·490)
             new { acc, name = $"게임{n}", posX, posZ });
         await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 10001, 1, 0, 1), (@ch, 2001, 0, 0, 10)", new { ch });
         await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id) VALUES (@ch, 3001)", new { ch });

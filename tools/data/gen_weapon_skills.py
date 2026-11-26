@@ -1,0 +1,205 @@
+"""원작 요괴병기 스킬 → data/skills.csv (플레이어 스킬 행) + data/weapon_skills.csv 생성.
+근거: 원작 interface/list_arm.xml (무기별 skill 슬롯 8칸 — 판·원작 ID 는 data/arm_assets.csv 를 거침. 중국판 출신은 도감 data.js skills, arm_skill_slots 참고), master/skill.csv (한국판 value 우선),
+      interface/skill_list.xml <info> (value 열 이름), sap atk/send 이벤트 (타격 시각), 중국판 Config/list_skillinfo.xml·exe 동작 이름 순서 (동작 짝).
+쓰는 법: python -I tools/data/gen_weapon_skills.py  (리포 루트 03.Dev/ghostx 에서). 01.Rebuild/03.원작_동작_분석/08-스킬.md 참고.
+"""
+import csv, io, json, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))       # 03.Dev/ghostx
+WS = os.path.dirname(os.path.dirname(ROOT))                                                  # ghostx 워크스페이스
+MASTER = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master", "skill.csv")
+REMAP = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master", "id_remap.csv")
+# 원작 list_arm.xml 은 판별로 다름 — 어느 판·어느 원작 ID 를 읽을지는 data/arm_assets.csv 가 정함
+# (2026-11-26: 예전엔 리메이크 ID 로 한국판 list_arm 을 바로 찾았음 — 중국판 출신 요괴병기면 다른 병기의 슬롯을 읽게 됨)
+ARMXML = {"KR": (os.path.join(WS, "02.Content", "00.Blender", "00.원본모델", "raw", "interface", "list_arm.xml"), "cp949"),
+          "CN": (os.path.join(WS, "02.Content", "00.Blender", "02.중국판원본모델", "raw", "interface", "list_arm.xml"), "gb2312")}
+DATA = os.path.join(ROOT, "data")
+ARM_ASSETS = os.path.join(DATA, "arm_assets.csv")
+DOGAM = os.path.join(WS, "02.Content", "99.Etc", "01.GhostX_Encyclopedia", "data.js")   # 중국판 출신 슬롯 (아래 arm_skill_slots)
+
+
+def read_csv(path):
+    with open(path, encoding="utf-8-sig") as f:
+        return list(csv.DictReader(l for l in f if not l.startswith("#")))
+
+
+def arm_skill_slots(weapons):
+    """리메이크 요괴병기 ID → 출처(KR/CN) → 원작 ID (arm_assets.csv) → 그 판 list_arm.xml skill 8칸 → 리메이크 스킬 ID (id_remap table=skill).
+    표에 없거나 원작에 항목이 없으면 오류로 멈춤 (다른 병기·판으로 대신하지 않음). 반환 [(weapon, slot, remake_skill_id)]"""
+    assets = {int(r["remake_id"]): r for r in read_csv(ARM_ASSETS)}
+    # 원작(CN) 스킬 ID → 리메이크 ID. 스킬 remap 이 생기면 CN 출신 슬롯도 새 ID 로 바뀜 (지금 0줄)
+    skill_new = {r["cn_id"]: r["new_id"] for r in read_csv(REMAP) if r["table"].strip() == "skill" and r["new_id"] and r["cn_id"]}
+    texts = {o: open(p, "rb").read().decode(enc, "replace") for o, (p, enc) in ARMXML.items()}
+    t = open(DOGAM, encoding="utf-8").read()
+    dogam = {str(x["id"]): x for x in json.loads(t[t.index("{"):t.rstrip().rstrip(";").rindex("}") + 1])["nanobots"]["arms"]}
+    links, errors = [], []
+    for w in weapons:
+        a = assets.get(w)
+        if a is None:
+            errors.append(f"{w}: arm_assets.csv 에 없음 → tools/data/gen_arm_assets.py")
+            continue
+        origin, orig = a["origin"], a["orig_id"]
+        m = re.search(r'<arm id="%s"[^>]*?\sskill="([^"]*)"' % re.escape(orig), texts.get(origin, ""))
+        if m is None:
+            errors.append(f"{w} {a['name']}: 원작 {origin} list_arm.xml 에 {orig} 의 skill 이 없음")
+            continue
+        if origin == "CN":
+            # 중국판 출신 (2026-11-27, 파천의 칼날 30069): 중국판 list_arm skill 은 8칸 형식이 아님 — 235종 모두 0~1칸(대표 스킬 1개,
+            # 예 30069 = 960026003 타오르는 염화3Lv 패시브, 레비아탄 CN = 310050210 vs KR 5칸). 중국판은 일반 스킬을 따로 배우는 구조.
+            # → 한국판 8칸 형식으로 이 병기를 담은 확정 자료 = 도감 data.js(m37_expansion, 238종 정본) skills 순서대로 슬롯 1~,
+            #   형태 전환(xx0000000)만 한국판 관례대로 슬롯 8. 도감에 없으면 오류 (다른 병기로 대신하지 않음)
+            dg = dogam.get(orig)
+            if dg is None:
+                errors.append(f"{w} {a['name']}: 중국판 출신인데 도감 data.js 에 {orig} 가 없음")
+                continue
+            #   + 중국판 대표 스킬(중국판 list_arm skill 첫 칸, 도감 목록에 없을 때)도 원작 중국판 컨텐츠라 넣음 (2026-11-27 결정) —
+            #     중국판 클라는 이 칸을 정보창 스킬 1칸째에 그대로 보여 주지만(8칸 = list_arm skill 순서) 1~ 은 도감 스킬이 차지하므로
+            #     한국판 관례(패시브는 보통 스킬 바로 뒤 6·7칸 — 한국판 list_arm 패시브 48개 중 40개)대로 도감 스킬 다음 빈 칸 (추정)
+            slot = 0
+            ids = [str(s[0]) for s in dg.get("skills") or []]
+            rep = [x for x in m.group(1).split() if x != "0"][:1]
+            ids += [x for x in rep if x not in ids]
+            for sid in ids:
+                rid = int(skill_new.get(sid, sid))
+                if rid % 1000000 == 0:
+                    links.append((w, 8, rid))
+                else:
+                    slot += 1
+                    if slot > 7:
+                        errors.append(f"{w} {a['name']}: 도감 스킬 + 중국판 대표 스킬이 7칸을 넘음 ({ids})")
+                        break
+                    links.append((w, slot, rid))
+            continue
+        for slot, sid in enumerate(m.group(1).split(), start=1):
+            if sid != "0":
+                links.append((w, slot, int(sid)))
+    if errors:
+        for e in errors:
+            sys.stdout.buffer.write(("  ✗ " + e + "\n").encode("utf-8"))
+        raise SystemExit(f"요괴병기 스킬 슬롯 오류 {len(errors)} — 표를 쓰지 않음")
+    return links
+
+# 게임에 들어가 있는 요괴병기 (items.csv weapon)
+WEAPONS = [10001, 10002, 20001, 20002, 30001, 30002, 40001, 40002, 50001, 50002,
+           # 개발·테스트용 추가 (2026-11-26, 사용자: 스킬·이펙트를 최대한 많이) — 아직 안 들어간 동작을 가진 원작 요괴병기
+           10010, 10011, 20017, 20018, 30021, 30025]
+# 그 밖의 items.csv weapon 은 파일 순서대로 뒤에 붙임 (2026-11-26: 큐브·슈퍼큐브 연성 결과 40종 — 빠뜨리지 않게 items.csv 에서 직접 읽음)
+WEAPONS += [int(r["id"]) for r in (lambda p: list(csv.DictReader(l for l in open(p, encoding="utf-8-sig") if not l.startswith("#"))))(os.path.join(DATA, "items.csv"))
+            if r["type"] == "weapon" and int(r["id"]) not in WEAPONS]
+
+# 스킬 → 원작 동작(CA_X_ 뒤) · 타격 시각(초, sap atk) · 근거
+#   확인 = 중국판 list_skillinfo.xml 이 직접 적음 / 순서 = exe 동작 이름 순서(스킬 번호 오름차순)와 맞춤 / 뜻 = 이름 뜻 / 없음 = sap 에 atk 없음 → send+0.3 (추정)
+ANIM = {
+    110030001: ("W_HALFMOON", [0.83], "확인"),
+    110030002: ("W_7PIERCE", [0.70, 0.80, 0.90, 1.00, 1.10, 1.20, 1.33], "확인"),
+    110030004: ("W_FLYSKY", [0.77], "확인"),
+    110030006: ("W_FLASH", [0.23, 0.50], "순서"),
+    110030009: ("W_SONIC", [0.83], "순서"),
+    110030010: ("W_SONIC2", [0.83], "순서"),
+    110030011: ("W_SCALE", [0.90, 1.00, 1.10, 1.20, 1.30, 1.40], "순서"),
+    110030013: ("W_CUTSUN", [0.37], "순서"),
+    210030003: ("2_YSBEE", [0.33, 0.40], "확인"),
+    210030004: ("2_CROSS", [0.80, 1.07], "확인"),
+    210030011: ("2_DYCHAM", [0.47], "확인"),
+    210030012: ("2_FFRYU", [0.30, 0.50, 0.70], "확인"),
+    # 2026-11-26 정정 (exe 스위치): 예전 "뜻"으로 맞춘 쌍월아=DMOON·선풍비=WWIND·섬전궁=ARROW_2 는 틀렸음
+    210050001: ("2_WWIND", [1.13], "exe·없음"),       # 쌍월아 — sap atk 없음 → send 0.83 + 0.3
+    210050010: ("2_WDIVE", [0.53], "exe"),            # 선풍비
+    210130014: ("2_ARROW_1", [0.63], "exe"),          # 섬전궁 — 이도류 형태 전용
+    210000000: ("2_COMBINE", [], "확인"),             # 이도류합체/해제 — 형태 전환
+    310030004: ("B_FLYTIGER", [0.80], "순서·뜻"),
+    310030015: ("B_LIFT", [0.53], "순서"),
+    310050001: ("B_CUTEVIL", [1.40], "순서·뜻"),
+    310050002: ("B_WAVE", [0.67], "순서·뜻"),
+    310050005: ("B_GAIL", [0.83, 1.17, 1.43], "순서·뜻"),
+    310050009: ("B_COUNTER", [0.30], "순서"),
+    510030002: ("N_UPPER", [0.57], "순서·뜻"),
+    510030006: ("N_YHGAG", [0.27, 0.43, 0.83], "순서·뜻"),
+    510030008: ("N_STRAIGHT", [0.47], "순서·뜻"),
+    510030010: ("N_8GYHS", [0.20, 0.47, 0.73], "순서·뜻"),
+    510050001: ("N_DANCE", [0.90], "순서·뜻·없음"),
+    510050005: ("N_BSGAG", [0.47], "순서·뜻"),
+    520050012: ("N_CANNON", [0.87], "뜻"),
+    # ---- 테스트 키트로 추가 (타격 시각 = sap atk, 남녀 같음 — 2026-11-26)
+    110030003: ("W_CHERRY", [0.83, 1.17, 1.50], "확인"),          # 벚꽃의춤 (중국판 xml)
+    110030005: ("W_CUTSKY", [0.77], "순서"),                      # 비룡단천검
+    110030007: ("W_CUTSOUL", [0.67], "순서"),                     # 단혼일섬
+    110030008: ("W_CUTMOON", [2.23], "확인"),                     # 천절월영류 (중국판 xml)
+    110030012: ("W_SCALE2", [1.33, 1.43, 1.53, 1.63, 1.73], "순서"),   # 폭우검린
+    110030014: ("W_UPPER", [0.63], "순서"),                       # 단천검
+    110030015: ("W_3LINK", [0.27, 0.53, 0.83], "순서"),           # 삼검뢰
+    210030016: ("2_MOONDANCE", [0.30, 0.50, 0.57], "뜻"),         # 달그림자의춤
+    210030017: ("2_SSANGTO", [0.50, 0.80], "뜻"),                 # 쌍환투월
+    210050002: ("2_TORADO", [0.40], "뜻"),                        # 회풍무류 (회풍 = 회오리)
+    210050005: ("2_STORM", [0.53, 1.13], "뜻"),                   # 풍뢰무쌍도 (풍뢰 = 폭풍)
+    310030003: ("B_LIFTEVIL", [0.90], "확인"),                    # 질풍단마류 (중국판 xml)
+    310030006: ("B_2COMB", [1.00, 1.67], "뜻"),                   # 츠바메가에시 (제비 되돌리기 = 2연격)
+    310050008: ("B_GUILO", [0.93], "뜻"),                         # 길로틴
+    310050010: ("B_YAMA", [1.10], "확인"),                        # 염왕도 (중국판 xml)
+    # ---- 큐브·슈퍼큐브 연성 결과 40종 (2026-11-26). 동작 = 중국판 hmzy.exe 스킬 ID → CA_X_ 스위치(0x424c49, 인자 [ebp+8] = 스킬 ID)를
+    #      스킬 ID 마다 그대로 따라가 얻음 ("exe"). 대조: 중국판 list_skillinfo.xml 80줄 중 71줄 같음(다른 9줄은 중국판 전용 12005xxxx 등의 강·약 변형 분기), 기존 "순서" 분 모두 같음 (01.Rebuild/03.원작_동작_분석/17-연성_요괴병기_스킬.md).
+    #      타격 시각 = 한국판 sap atk (c1000N·c2000N 남녀 모두 뽑음 — 다른 곳은 엘디아블로 4타 남 0.90 / 여 0.87 하나)
+    110030016: ("W_SCALE", [0.90, 1.00, 1.10, 1.20, 1.30, 1.40], "exe"),     # 소닉블레이드 (비천검린과 같은 동작)
+    110030017: ("W_SCALE2", [1.33, 1.43, 1.53, 1.63, 1.73], "exe"),         # 건곤검 (폭우검린과 같은 동작)
+    210130013: ("2_ARROW_2", [1.17], "exe"),                                  # 분뢰궁 — 이도류 형태 전용
+    210130015: ("2_ARROW_3", [0.63, 0.73, 0.83], "exe"),                      # 이도류 형태 전용
+    210150007: ("2_DMOON", [0.90], "exe·없음"),                               # 마경망월아 — 이도류 형태 전용, sap atk 없음 → send 0.6 + 0.3
+    310000000: ("B_COMBINE", [], "추정"),     # 건슬링거 형태 전환 — exe 는 이도류합체/해제와 같은 함수 0x433240 호출, 클립 B_COMBINE(sap comb 0.33)
+    310150011: ("B_FLAME", [0.23, 0.57, 0.90, 1.23], "exe"),                 # 플레임스로워 — 건슬링거 형태 전용
+    310150012: ("B_MGUN", [0.20, 0.30, 0.37, 0.43, 0.50, 0.57], "exe·b_mg"),  # 머신건 — sap atk 대신 b_mg(발사) 이벤트 6개
+    310150013: ("B_SGUN", [0.13], "exe"),                                     # 샷건
+    310150014: ("B_DIABLO", [0.60, 0.70, 0.80, 0.90, 1.00, 1.10], "exe"),    # 엘디아블로 (여자 4타 0.87)
+    310150016: ("B_FLAME", [0.23, 0.57, 0.90, 1.23], "exe"),                 # 건슬링거 형태 전용 (플레임스로워와 같은 동작)
+    510030003: ("N_DRAGON", [0.87], "exe"),
+    510030007: ("N_CHUNG", [0.37, 0.63], "exe"),                              # 충추
+    510030015: ("N_THUNDER", [0.90], "exe"),
+    510030016: ("N_DOLGAE", [0.37, 0.67], "exe"),
+    510030017: ("N_CLOUD", [0.27, 0.43, 0.77], "exe"),
+    510030018: ("N_YONG", [0.20, 0.43], "exe"),
+    510030019: ("N_CB3YG", [0.47, 0.83, 1.27], "exe"),                       # 천붕삼연격
+    510050004: ("N_MULNIR", [0.83], "exe"),                                   # 묠니르 (클립 길이 남 1.90 / 여 2.20, 타격 같음)
+    510050011: ("N_TEARSP", [1.50], "exe"),                                   # 공간단열
+    520050014: ("N_CANNON", [0.87], "exe"),                                   # 레이저빔포 (하전입자포와 같은 동작)
+}
+
+def shape_of(atktype, rmax, rmin):
+    """원작 atktype → 판정 모양 (추정: 이름·동작으로 맞춘 분류. 0x·1x 단일, 2x 원형, 4x 전방 직선, 5x 원거리 직선)"""
+    t = atktype // 10
+    if t == 2: return "circle", 0.0, rmax / 100.0
+    if t in (4, 5): return "line", rmax / 100.0, 1.5
+    return "single", rmax / 100.0, 0.0
+
+def main():
+    sk = {r["id"]: r for r in csv.DictReader(open(MASTER, encoding="utf-8-sig"))}
+    rows, links = [], arm_skill_slots(WEAPONS)
+    seen = set()
+    for _, _, sid in links:
+        if sid in seen: continue
+        seen.add(sid)
+        r = sk[str(sid)]
+        v = [int(x) for x in r["value"].split()]
+        level, mp, dmul, _em, dadd, _ea, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
+        name = r["ko_name"].replace("1Lv", "").strip()
+        active = int(r["SkillActive"] or 0)
+        anim, hits, src = ANIM.get(sid, ("", [], "없음"))
+        form = 9 if sid % 1000000 == 0 else (1 if (sid // 100000) % 10 == 1 else 0)   # x1x0xxxx = 두 번째 형태 전용
+        if not active: form = 8   # 패시브·버프 (원작 SkillActive=0) — 키로 쓰지 않음
+        if form != 8 and sid not in ANIM:   # 몰래 빈 동작으로 넣지 않음
+            raise SystemExit(f"스킬 {sid} {name}: 동작 표(ANIM)에 없음 — 중국판 exe 스위치 0x424c49 로 찾아 넣을 것")
+        shape, rng, rad = shape_of(atk, rmax, rmin)
+        rows.append(dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd, mp=mp,
+                         cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
+                         level=level, anim=anim, hits=";".join("%.2f" % h for h in hits), form=form, atktype=atk,
+                         fx=("" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)), src=src))
+    return rows, links
+
+if __name__ == "__main__":
+    rows, links = main()
+    out = io.StringIO()
+    for r in rows:
+        out.write(",".join(str(r[k]) for k in ["id","name","user","coef","flat","mp","cooldown","cast","shape","range","radius","level","anim","hits","form","atktype","fx"]) + "\n")
+    sys.stdout.buffer.write(out.getvalue().encode("utf-8"))
+    with open(os.path.join(DATA, "weapon_skills.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("# 요괴병기별 스킬 슬롯 (arm_assets.csv 출처 판의 원작 interface/list_arm.xml skill 8칸 — 중국판 출신은 중국판 list_arm 이 1칸 형식이라 도감 data.js skills). slot 1~8 = 키 Q W E R Z X C V. 생성: tools/data/gen_weapon_skills.py\n")
+        f.write("weapon_id,slot,skill_id\n")
+        for w, s, i in links: f.write("%d,%d,%d\n" % (w, s, i))

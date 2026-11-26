@@ -24,6 +24,7 @@ public sealed class CharacterStore
         public int Level { get; set; }
         public long Exp { get; set; }
         public long Gold { get; set; }
+        public long Bp { get; set; }
         public int Hp { get; set; }
         public int Mp { get; set; }
         public int MapId { get; set; }
@@ -41,6 +42,13 @@ public sealed class CharacterStore
         public int Slot { get; set; }
         public int Count { get; set; }
         public int Enhance { get; set; }
+        /// <summary>큐브 충전량 (migration 006)</summary>
+        public int Soul { get; set; }
+        /// <summary>요괴병기 레벨·경험치 (migration 007)</summary>
+        public int ArmLevel { get; set; }
+        public long ArmExp { get; set; }
+        /// <summary>요괴병기 이름 (migration 008)</summary>
+        public string? ArmName { get; set; }
     }
 
     /// <summary>계정 소유이고 삭제되지 않은 캐릭터 + 아이템·스킬. 없으면 null</summary>
@@ -50,7 +58,7 @@ public sealed class CharacterStore
         var ch = await c.QuerySingleOrDefaultAsync<CharRow>(
             """
             SELECT c.char_id AS CharId, c.name AS Name, c.gender AS Gender, c.appearance_id AS AppearanceId, c.level AS Level,
-                   c.exp AS Exp, c.gold AS Gold, c.hp AS Hp, c.mp AS Mp, c.map_id AS MapId, c.pos_x AS PosX, c.pos_z AS PosZ,
+                   c.exp AS Exp, c.gold AS Gold, c.bp AS Bp, c.hp AS Hp, c.mp AS Mp, c.map_id AS MapId, c.pos_x AS PosX, c.pos_z AS PosZ,
                    c.dir AS Dir, a.status AS AccountStatus
             FROM `character` c JOIN account a ON a.account_id = c.account_id
             WHERE c.char_id = @charId AND c.account_id = @accountId AND c.deleted_at IS NULL
@@ -58,7 +66,7 @@ public sealed class CharacterStore
         if (ch == null) return null;
 
         var items = (await c.QueryAsync<ItemRow>(
-            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance FROM character_item WHERE char_id = @charId ORDER BY container, slot",
+            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance, soul AS Soul, arm_level AS ArmLevel, arm_exp AS ArmExp, arm_name AS ArmName FROM character_item WHERE char_id = @charId ORDER BY container, slot",
             new { charId })).ToList();
         var skills = (await c.QueryAsync<(int SkillId, int Level)>(
             "SELECT skill_id, level FROM character_skill WHERE char_id = @charId ORDER BY skill_id", new { charId })).ToList();
@@ -74,11 +82,12 @@ public sealed class CharacterStore
             {
                 CharId = ch.CharId, Name = ch.Name, Gender = (byte)ch.Gender, AppearanceId = ch.AppearanceId,
                 Level = (short)ch.Level, Exp = ch.Exp, Gold = ch.Gold, Hp = ch.Hp, Mp = ch.Mp, MapId = ch.MapId,
-                PosX = ch.PosX, PosZ = ch.PosZ, Dir = (short)ch.Dir, FamilyId = family,
+                PosX = ch.PosX, PosZ = ch.PosZ, Dir = (short)ch.Dir, FamilyId = family, Bp = ch.Bp,
             },
             Items = items.Select(i => new ItemSlotInfo
             {
                 ItemUid = i.ItemUid, ItemId = i.ItemId, Container = (byte)i.Container, Slot = (short)i.Slot, Count = i.Count, Enhance = (byte)i.Enhance,
+                Soul = i.Soul, ArmLevel = (short)i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "",
             }).ToList(),
             Skills = skills.Select(s => new SkillInfo { SkillId = s.SkillId, Level = (byte)s.Level }).ToList(),
             Quickslots = quick.Select(q => new QuickslotInfo { Slot = (byte)q.Slot, Kind = (QuickslotKind)q.Kind, RefId = q.RefId }).ToList(),

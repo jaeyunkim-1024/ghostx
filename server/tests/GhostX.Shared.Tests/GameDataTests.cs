@@ -40,8 +40,15 @@ public class GameDataTests
 
         // §6-1 Lv5 / Lv10 (직업 없음 — 공통 기본 스탯)
         var c = d.Player;
-        Assert.Equal(180, c.Hp(5));
-        Assert.Equal(122, c.Mp(10));
+        // HP·GP = 원작 HUD (영상 kFnlcPcfxOk Lv10 1535/670, Lv11 1570/690, k7JwK2qLNXw Lv12 1605·Lv13 1640 — 19 문서)
+        Assert.Equal(1360, c.Hp(5));
+        Assert.Equal(1535, c.Hp(10));
+        Assert.Equal(1570, c.Hp(11));
+        Assert.Equal(1605, c.Hp(12));
+        Assert.Equal(1640, c.Hp(13));
+        Assert.Equal(670, c.Mp(10));
+        Assert.Equal(690, c.Mp(11));
+        Assert.Equal(60, c.MaxLevel);
         Assert.Equal(37, c.Atk(10));
         Assert.Equal(18.5f, c.Def(10));
         Assert.Contains(c.StartItems, s => s.ItemId == 2001 && s.Count == 10);
@@ -50,24 +57,27 @@ public class GameDataTests
         Assert.Equal(new[] { "세검", "이도", "대검", "탑승", "너클" }, d.Families.Values.OrderBy(f => f.Id).Select(f => f.Name));
         Assert.Equal(10001, c.StartWeapon);
         Assert.Equal(1, d.Items[c.StartWeapon].Family);
-        // 기본 공격 효율(atk_mul / 간격)은 탑승 외 1.25 ± 0.03
-        foreach (var f in d.Families.Values.Where(f => f.Name != "탑승"))
-            Assert.InRange(f.AtkMul / f.AttackInterval, 1.22f, 1.28f);
+        // 기본 공격 최소 간격 = 원작 sap combo 지점 최솟값 (세검 0.20 · 이도 0.20 · 대검 0.37 · 너클 0.20(점프 2타), 탑승 ATK_0 0.7)
+        Assert.Equal(new[] { 0.20f, 0.20f, 0.37f, 0.7f, 0.20f }, d.Families.Values.OrderBy(f => f.Id).Select(f => f.AttackInterval));
 
-        // §6-4 누적 9,740, 공식 50 × L^1.8 (10 단위 반올림)
-        Assert.Equal(9740, d.ExpRows.Sum(r => r.Need));
+        // §6-4 공식 50 × L^1.8 (10 단위 반올림) 을 만렙 60 까지 (Lv1~59). Lv10 까지 누적 9,740 은 그대로, 전체 1,661,250
+        Assert.Equal(9740, d.ExpRows.Where(r => r.Level < 10).Sum(r => r.Need));
+        Assert.Equal(1661250, d.ExpRows.Sum(r => r.Need));
+        Assert.Equal(59, d.ExpRows.Count);
         foreach (var r in d.ExpRows)
             Assert.Equal((long)(Math.Round(50 * Math.Pow(r.Level, 1.8) / 10, MidpointRounding.AwayFromZero) * 10), r.Need);
-        Assert.Equal(-1, d.ExpToNext(10));
+        Assert.Equal(16420, d.ExpToNext(25));
+        Assert.Equal(-1, d.ExpToNext(60));
 
-        // §6-3 던전 1 배치 A30 B15 C6 보스1, 솔로 1회 약 1,755 EXP
-        var spawns = d.Maps[101].Spawns;
+        // 던전 = 원작 악마의 발톱3(10010004) 배치 그대로: 미글 9 · 앨리오 4 · 드라크 6 · 모스키 1 (설계 §6-3 의 A30 B15 C6 대신, 2026-11-25)
+        var spawns = d.Maps[10010004].Spawns;
         int Count(int id) => spawns.Where(s => s.MonsterId == id).Sum(s => s.Count);
-        Assert.Equal(30, Count(1001));
-        Assert.Equal(15, Count(1002));
+        Assert.Equal(9, Count(1001));
+        Assert.Equal(4, Count(1002));
         Assert.Equal(6, Count(1003));
         Assert.Equal(1, Count(1004));
-        Assert.Equal(1755, spawns.Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));
+        // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값)
+        Assert.Equal(1757, spawns.Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));
 
         // §6-6 정예 C 장비 그룹: T1(무기 5계열 + 방어구) 80 / T2(무기 5계열 + 방어구 + 장신구) 20, 무기 몫 = 방어구 몫
         var g2 = d.Monsters[1003].Drops.Single(g => g.Group == 2);
@@ -92,7 +102,7 @@ public class GameDataTests
         var crlf = lf.ToDictionary(k => k.Key, k => "﻿" + k.Value.Replace("\n", "\r\n"));
         Assert.Equal(GameData.ComputeVersion(lf), GameData.ComputeVersion(crlf));
 
-        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("2001,체력 물약(소),consumable,0,99,50", "2001,체력 물약(소),consumable,0,99,51") };
+        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("2001,체력 물약(소),consumable,0,99,1200", "2001,체력 물약(소),consumable,0,99,1201") };
         Assert.NotEqual(lf["items.csv"], changed["items.csv"]);   // 바꾸기가 실제로 일어났는지 먼저 확인
         Assert.NotEqual(GameData.ComputeVersion(lf), GameData.ComputeVersion(changed));
     }
@@ -103,7 +113,7 @@ public class GameDataTests
         var d = LoadWith(t =>
         {
             t["drops.csv"] += "1001,9,0.5,9999,1,1\n";          // 없는 아이템
-            t["spawns.csv"] += "99,101,4242,1,0,0,0\n";         // 없는 몬스터
+            t["spawns.csv"] += "99,10010004,4242,1,0,0,0\n";         // 없는 몬스터
             t["items.csv"] += "2001,중복,consumable,0,99,1,0,0,0,0,0\n"; // 중복 id
             t["items.csv"] += "2161,계열없는 무기,weapon,6,1,0,0,5,0,0,0\n"; // 없는 계열
         });
@@ -117,7 +127,7 @@ public class GameDataTests
     [Fact]
     public void Format_error_points_to_file_and_line()
     {
-        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,몬스터 A (근접 잡몹),1,60", "1001,몬스터 A (근접 잡몹),1,육십")));
+        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,미궁의 미글,10,130", "1001,미궁의 미글,10,백삼십")));
         Assert.Contains("monsters.csv:", ex.Message);
         Assert.Contains("hp", ex.Message);
     }

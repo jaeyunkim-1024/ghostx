@@ -126,7 +126,7 @@ public class WorldTests
         var jb = await JoinAsync();
         await using var a = ja.Client;
         await using var b = jb.Client;
-        Assert.False(ja.Enter.Self.Armed);   // 접속하면 펫 상태
+        Assert.False(ja.Enter.Self.Armed);   // 접속하면 합체 전 상태
 
         // Tab 소환 → 룸 모두에게
         await a.SendAsync(new C2S_SetArmed { Armed = true });
@@ -135,12 +135,17 @@ public class WorldTests
         await a.SendAsync(new C2S_SetArmed { Armed = false });
         Assert.False((await b.ReceiveUntilAsync<S2C_ArmedChanged>(x => x.EntityId == ja.CharId)).Armed);
 
-        // 펫 상태에서 대상 없이 공격 → 서버가 소환하고 헛손질도 휘두름이 보임
+        // 합체 전 상태에서 공격 → 거부 (합체 전에는 아무 동작 없음)
         await a.SendAsync(new C2S_UseSkill { Seq = 1, SkillId = 3001, TargetId = 0, Dir = 90 });
+        Assert.Equal(SkillFailReason.NotArmed, (await a.ReceiveUntilAsync<S2C_SkillFail>(f => f.Seq == 1)).Reason);
+
+        // 합체 후 대상 없이 공격 → 헛손질도 휘두름이 보임
+        await a.SendAsync(new C2S_SetArmed { Armed = true });
         Assert.True((await b.ReceiveUntilAsync<S2C_ArmedChanged>(x => x.EntityId == ja.CharId)).Armed);
+        await a.SendAsync(new C2S_UseSkill { Seq = 2, SkillId = 3001, TargetId = 0, Dir = 90 });
         var cast = await b.ReceiveUntilAsync<S2C_SkillCast>(x => x.CasterId == ja.CharId);
         Assert.Equal(3001, cast.SkillId);
-        await a.ExpectNoneAsync<S2C_SkillFail>(f => f.Seq == 1);
+        await a.ExpectNoneAsync<S2C_SkillFail>(f => f.Seq == 2);
     }
 
     [DbFact]

@@ -15,7 +15,8 @@ import java.nio.file.Paths
 @Component
 class GameMeta(props: GxProperties) {
 	data class Item(val id: Int, val name: String, val type: String, val stack: Int)
-	data class Monster(val id: Int, val name: String, val level: Int, val boss: Boolean)
+	/** bpMin·bpMax = monsters.csv 처치 BP 기본값 (운영값 bp.{몬스터}.min/max 가 덮어씀) */
+	data class Monster(val id: Int, val name: String, val level: Int, val boss: Boolean, val bpMin: Int, val bpMax: Int)
 	data class MapInfo(val id: Int, val name: String, val kind: String)
 	data class Meta(val items: List<Item>, val monsters: List<Monster>, val maps: List<MapInfo>, val dataDir: String)
 
@@ -31,7 +32,7 @@ class GameMeta(props: GxProperties) {
 
 	private fun load(): Meta {
 		val items = rows("items.csv").map { Item(it.int("id"), it["name"], it["type"], it.int("stack")) }
-		val monsters = rows("monsters.csv").map { Monster(it.int("id"), it["name"], it.int("level"), it["boss"] == "1") }
+		val monsters = rows("monsters.csv").map { Monster(it.int("id"), it["name"], it.int("level"), it["boss"] == "1", it.int("bp_min"), it.int("bp_max")) }
 		val maps = rows("maps.csv").map { MapInfo(it.int("id"), it["name"], it["kind"]) }
 		return Meta(items, monsters, maps, dataDir.toString())
 	}

@@ -121,6 +121,8 @@ namespace GhostX.Shared.Data
 
         public string Where => $"{_table.FileName}:{Line}";
 
+        public bool HasColumn(string col) => _table.HasColumn(col);
+
         public string Str(string col) => _cells[_table.ColumnIndex(col, Line)].Trim();
 
         public string StrOr(string col, string fallback) => _table.HasColumn(col) ? Str(col) : fallback;

@@ -80,3 +80,34 @@ client/GhostXClient/Assets/_Project/Art/Mobs.meta
 # 손에 드는 원작 무기 모델 (메뉴 GhostX/Client/무기 모델 반입 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
 client/GhostXClient/Assets/_Project/Art/Weapons/
 client/GhostXClient/Assets/_Project/Art/Weapons.meta
+
+# 원작 전투 UI 그림 (콤보·데미지 숫자 글꼴, 메뉴 GhostX/Client/전투 UI 그림 반입 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/CombatUI/
+client/GhostXClient/Assets/_Project/Art/CombatUI.meta
+client/99.백업/2026-11-25_원작전투UI_사용중단/Art/
+# 원작 시작화면·캐릭터 선택 자료 (JoyCity 소유, tools/ui/import_title_assets.py 로 반입)
+client/GhostXClient/Assets/_Project/Art/OriginalUI/
+client/GhostXClient/Assets/_Project/Art/OriginalUI.meta
+client/GhostXClient/Assets/StreamingAssets/GhostXVideo/
+client/GhostXClient/Assets/StreamingAssets/GhostXVideo.meta
+
+# Claude 에디터 브리지 작업 폴더 (명령·결과·로그·스크린샷·테스트 계정, 로컬 전용)
+client/GhostXClient/Automation/
+# 원작 이펙트 스크립트·그림 (메뉴 'GhostX/Client/원작 이펙트 반입' 이 raw/effect 에서 복사, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/OriginalFx/
+client/GhostXClient/Assets/_Project/Art/OriginalFx.meta
+
+# 원작 소리 (한국판 Sound.pak 추출물, JoyCity 소유 — tools/ui/import_sounds.py 로 복사). footprint 표(GhostXSoundData)는 숫자만이라 커밋
+client/GhostXClient/Assets/_Project/Audio/Resources/GhostXSound/
+client/GhostXClient/Assets/_Project/Audio/Resources/GhostXSound.meta
+
+# 원작 NPC 모델·업스케일 텍스처 (메뉴 'GhostX/Client/NPC 모델 반입' 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/Npcs/
+client/GhostXClient/Assets/_Project/Art/Npcs.meta
+
+# 파이썬 캐시 · 내려받은 휠 · 리포 루트에 잘못 생긴 임시 csproj
+__pycache__/
+*.pyc
+*.whl
+*.whl.meta
+/GhostX.Client.csproj

@@ -1,3 +1,4 @@
+using Dapper;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
 using GhostX.Shared.Rules;
@@ -18,8 +19,8 @@ public sealed partial class GameWorld
     const float MonsterCritRate = 0.05f, MonsterCritMul = 1.5f;
     /// <summary>보스 HP 파티 배율 (설계 §6-3): × (1 + 0.6(n−1))</summary>
     public const double BossHpPerExtraMember = 0.6;
-    /// <summary>부활 HP 비율 (설계 §6-4)</summary>
-    public const double ReviveHpRatio = 0.5;
+    /// <summary>부활 HP 비율 (설계 §6-4, 원작 값 미확인 — DeathRules)</summary>
+    public const double ReviveHpRatio = DeathRules.ReviveHpRatio;
 
     readonly Random _rng = new();
 
@@ -30,7 +31,7 @@ public sealed partial class GameWorld
     {
         var ids = equippedItemIds.ToList();
         if (!ReferenceEquals(ids, p.Equipped)) { p.Equipped.Clear(); p.Equipped.AddRange(ids); }
-        var st = StatCalc.Compute(_data, p.Level, p.Equipped);
+        var st = StatCalc.Compute(_data, p.Level, p.Equipped, ActiveWeaponLevel(p));   // 요괴병기 레벨 공격 배율 (GameWorld.WeaponExp.cs)
         p.Stats = st;
         p.MaxHp = st.MaxHp;
         p.MaxMp = st.MaxMp;
@@ -83,18 +84,58 @@ public sealed partial class GameWorld
     {
         if (!p.Ready) { Fail(p, u, SkillFailReason.NotReady); return; }
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
-        if (!_data.Skills.TryGetValue(u.SkillId, out var sk) || sk.User != SkillUser.Player || !p.Skills.Contains(sk.Id))
+        // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만
+        if (!p.Armed) { Fail(p, u, SkillFailReason.NotArmed); return; }
+        if (!_data.Skills.TryGetValue(u.SkillId, out var sk) || sk.User != SkillUser.Player)
         { Fail(p, u, SkillFailReason.NoSkill); return; }
+        bool basic = sk.Id == StatCalc.BasicAttackSkillId;
+        // 원작: 스킬은 장착 요괴병기에 붙음 (list_arm.xml skill 8칸 → weapon_skills.csv). 습득 레벨 이상, 보통 스킬(form 0)만
+        if (!basic && !CanUseWeaponSkill(p, sk)) { Fail(p, u, SkillFailReason.NoSkill); return; }
 
         var now = DateTime.UtcNow;
-        bool basic = sk.Id == StatCalc.BasicAttackSkillId;
         var cooldown = basic ? p.Stats.AttackInterval : sk.Cooldown;
-        // 쿨타임: 지연 묶임 대비 50ms 여유
-        if (p.NextSkillAt.TryGetValue(sk.Id, out var next) && now < next.AddMilliseconds(-50)) { Fail(p, u, SkillFailReason.Cooldown); return; }
+        // 쿨타임: 지연 묶임 대비 100ms 여유 (기본 공격 연타는 클라가 간격 그대로 보냄)
+        if (p.NextSkillAt.TryGetValue(sk.Id, out var next) && now < next.AddMilliseconds(-100)) { Fail(p, u, SkillFailReason.Cooldown); return; }
         if (p.Mp < sk.Mp) { Fail(p, u, SkillFailReason.NoMp); return; }
 
+        // 원작 스킬: 동작의 타격 시각(sap atk)마다 판정 → 예약 (기본 공격은 아래처럼 바로)
+        if (!basic && sk.Hits.Count > 0)
+        {
+            p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
+            if (sk.Mp > 0) { p.Mp -= sk.Mp; SendSelfStats(p); }
+            p.Dir = (short)(((u.Dir % 360) + 360) % 360);
+            p.LastCombatAt = now;
+            p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
+            foreach (var t in sk.Hits)
+                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = u.TargetId, Split = sk.Hits.Count });
+            return;
+        }
+
+        // 기본 공격 타격 시각 (13-타격_연출_영상분석.md): 원작은 숫자·히트 이펙트·피격음이 동작의 타격 순간(sap atk)에 함께 뜸.
+        // 클라가 보낸 지연(그 타의 atk 초)만큼 뒤에 판정 → 동작(SkillCast)은 바로 모두에게, 데미지는 타격 순간에.
+        // 지금 고른 대상이 없거나 사거리 밖이면 바로 거부(원래 규칙), 타격 순간에는 그때 위치로 다시 판정 (UpdateSkillHits)
+        if (basic && u.HitDelayMs > 0)
+        {
+            if (sk.Shape == SkillShape.Single && u.TargetId != 0)
+            {
+                var m = p.Room.FindMonster(u.TargetId);
+                if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
+                if (Dist(p.X, p.Z, m.X, m.Z) > p.Stats.AttackRange + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
+            }
+            p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
+            if (sk.Mp > 0) { p.Mp -= sk.Mp; SendSelfStats(p); }
+            p.Dir = (short)(((u.Dir % 360) + 360) % 360);
+            p.LastCombatAt = now;
+            p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
+            var delay = Math.Min((int)u.HitDelayMs, MaxBasicHitDelayMs);
+            _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddMilliseconds(delay), Dir = p.Dir, TargetId = u.TargetId, Split = 1, Basic = true });
+            return;
+        }
+
         var targets = new List<Monster>();
-        if (sk.Shape == SkillShape.Single && u.TargetId == 0)
+        if (sk.Shape == SkillShape.Line)
+            targets.AddRange(LineTargets(p.Room, p.X, p.Z, p.Dir, sk.Range, sk.Radius));
+        else if (sk.Shape == SkillShape.Single && u.TargetId == 0)
         {
             // 원작식 액션: 대상 없이 눌러도 휘두름. 사거리 안에서 가장 가까운 몬스터를 맞히고, 없으면 헛손질 (쿨타임은 돔)
             var range = basic ? p.Stats.AttackRange : sk.Range;
@@ -115,7 +156,6 @@ public sealed partial class GameWorld
             targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack));
         }
 
-        SetArmed(p, true);   // 펫 상태에서 공격하면 소환부터 (클라도 같은 순서로 연출)
         p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
         if (sk.Mp > 0)
         {
@@ -143,6 +183,121 @@ public sealed partial class GameWorld
         foreach (var m in killed) KillMonster(m, p, now);
     }
 
+    // ------------------------------------------------------------------ 원작 요괴병기 스킬 (다단 타격 예약)
+
+    sealed class PendingSkillHit
+    {
+        public Player Caster = null!;
+        public Room Room = null!;
+        public SkillDef Skill = null!;
+        public DateTime At;
+        public short Dir;
+        public long TargetId;
+        public int Split = 1;
+        /// <summary>기본 공격 (사거리 = 캐릭터 공격 사거리)</summary>
+        public bool Basic;
+    }
+
+    /// <summary>기본 공격 타격 지연 상한 (원작 연타 atk 최대 0.533초 = 대검 3타 + 여유). 넘으면 잘라냄</summary>
+    const int MaxBasicHitDelayMs = 700;
+
+    readonly List<PendingSkillHit> _skillHits = new();
+
+    /// <summary>개발용: 습득 레벨 무시 (환경변수 GX_DEV_SKILL_ANY_LEVEL=1, deploy/dev-env.ps1 이 켬). 운영에서는 끔</summary>
+    static readonly bool DevSkillAnyLevel = Environment.GetEnvironmentVariable("GX_DEV_SKILL_ANY_LEVEL") == "1";
+
+    bool CanUseWeaponSkill(Player p, SkillDef sk)
+    {
+        // 원작: 스킬 습득 레벨은 요괴병기 레벨과 비교 (중국판 exe 0x5aba43 — 스킬 [+4] ≤ 요괴병기 칸 레벨 [+0x38c])
+        if (!sk.Usable || (!DevSkillAnyLevel && ActiveWeaponLevel(p) < sk.Level)) return false;
+        return _data.WeaponSkills.TryGetValue(p.WeaponItemId, out var slots) && Array.IndexOf(slots, sk.Id) >= 0;
+    }
+
+    /// <summary>전방 직선 (길이 len, 폭 width). dir = 도(°), 0 = +z (클라 RotationToDir 와 같은 기준)</summary>
+    static IEnumerable<Monster> LineTargets(Room room, float x, float z, short dir, float len, float width)
+    {
+        var rad = dir * MathF.PI / 180f;
+        float fx = MathF.Sin(rad), fz = MathF.Cos(rad);
+        foreach (var m in room.Monsters)
+        {
+            if (!m.Alive) continue;
+            float dx = m.X - x, dz = m.Z - z;
+            float along = dx * fx + dz * fz, side = MathF.Abs(dx * fz - dz * fx);
+            if (along >= -0.5f && along <= len + RangeSlack && side <= width * 0.5f + RangeSlack) yield return m;
+        }
+    }
+
+    /// <summary>예약된 스킬 타격 처리 (틱마다). 타격 시점의 위치로 다시 판정</summary>
+    void UpdateSkillHits(DateTime now)
+    {
+        if (_skillHits.Count == 0) return;
+        for (int i = _skillHits.Count - 1; i >= 0; i--)
+        {
+            var h = _skillHits[i];
+            if (now < h.At) continue;
+            _skillHits.RemoveAt(i);
+            var p = h.Caster;
+            if (p.Dead || p.Room != h.Room || !p.Armed) continue;   // 맵 이동·사망·해제되면 남은 타격 취소
+            var sk = h.Skill;
+            var targets = new List<Monster>();
+            switch (sk.Shape)
+            {
+                case SkillShape.Line: targets.AddRange(LineTargets(p.Room, p.X, p.Z, h.Dir, sk.Range, sk.Radius)); break;
+                case SkillShape.Circle: targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack)); break;
+                default:
+                    var range = h.Basic ? p.Stats.AttackRange : sk.Range;
+                    var picked = h.TargetId != 0 ? p.Room.FindMonster(h.TargetId) : null;
+                    if (picked == null || !picked.Alive || Dist(p.X, p.Z, picked.X, picked.Z) > range + RangeSlack)
+                        picked = p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= range + RangeSlack)
+                                                .OrderBy(m => Dist(p.X, p.Z, m.X, m.Z)).FirstOrDefault();
+                    if (picked != null) targets.Add(picked);
+                    break;
+            }
+            if (targets.Count == 0) continue;
+            var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = p.CharId, SkillId = sk.Id };
+            var killed = new List<Monster>();
+            // 여러 번 때리는 스킬은 한 타 = 전체 ÷ 타격 수 (추정)
+            float coef = sk.Coef / h.Split, flat = sk.Flat / h.Split;
+            foreach (var m in targets)
+            {
+                var hit = CombatFormula.Roll(p.Stats.Atk, coef, flat, m.Def.Def, p.Level, m.Def.Level, p.Stats.CritRate, p.Stats.CritMul, _rng);
+                m.Hp = Math.Max(0, m.Hp - hit.Damage);
+                m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
+                var dh = new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp };
+                if (!h.Basic && sk.KnockHeight > 0) Knock(m, dh, sk, now);
+                batch.Hits.Add(dh);
+                if (m.Hp == 0) killed.Add(m);
+                else if (m.AiPhase == Monster.Phase.Idle) Aggro(m, p, now);
+            }
+            p.Room.Broadcast(batch);
+            foreach (var m in killed) KillMonster(m, p, now);
+        }
+    }
+
+    /// <summary>
+    /// 스킬 띄우기 (skill_knock.csv — 영상 기준 추정, 사용자 결정 2026-11-26). 패킷에 높이·시간을 실어 보냄 = 원작 넉백 패킷 (exe 0x527c73 → 0x524d50).
+    /// 체공 중 또 맞으면 원작 클라 규칙(0x524e70~: 내려오는 중이면 남은 시간 r = T − r/3, 오르는 중이면 그대로)과 같게 서버도 행동 금지 시간을 늘림.
+    /// 띄우는 동안 하던 공격(예비·공격 동작)은 끊음 (클라가 MA_KB 로 바꿔 그림 — 서버 규칙은 추정)
+    /// </summary>
+    static void Knock(Monster m, DamageHit dh, SkillDef sk, DateTime now)
+    {
+        dh.KnockHeight = (byte)Math.Clamp(sk.KnockHeight, 1, 255);
+        dh.KnockMs = (ushort)Math.Clamp(sk.KnockMs, 1, 65535);
+        var T = TimeSpan.FromMilliseconds(sk.KnockMs);
+        if (now < m.AirborneUntil)
+        {
+            var r = m.AirborneUntil - now;
+            if (r.TotalSeconds < 0.75 * T.TotalSeconds) m.AirborneUntil = now + (T - TimeSpan.FromTicks(r.Ticks / 3));
+        }
+        else
+        {
+            m.AirborneFrom = now;
+            m.AirborneUntil = now + T;
+        }
+        if (m.SwingPhase != Monster.Swing.None) m.ClearSwing();
+        if (m.NextAttackAt < m.AirborneUntil) m.NextAttackAt = m.AirborneUntil;
+    }
+
     /// <summary>요괴병기 소환·회수. 무기가 없으면 소환할 것이 없음</summary>
     void SetArmed(Player p, bool armed)
     {
@@ -161,6 +316,7 @@ public sealed partial class GameWorld
     {
         m.AiPhase = Monster.Phase.Dead;
         m.State = MoveState.Idle;
+        m.ClearSwing();
         m.Threat.Clear();
         m.TargetId = 0;
         m.PatternPending = false;
@@ -169,6 +325,7 @@ public sealed partial class GameWorld
         m.Room.Broadcast(new S2C_EntityDie { EntityId = m.EntityId, KillerId = killer.CharId });
 
         GiveExp(m, killer);
+        GiveBp(m, killer);
         OnMonsterLoot(m, killer);
 
         if (m.Def.Boss) OnDungeonCleared(m.Room);
@@ -201,6 +358,26 @@ public sealed partial class GameWorld
             var amount = ExpRules.ForMember(baseExp, members.Count, p.Level, m.Def.Level);
             if (amount <= 0) continue;
             AddExp(p, amount);
+            GrantWeaponExp(p, m, amount);   // 요괴병기 경험치 + 녹색 구슬 (GameWorld.WeaponExp.cs)
+        }
+    }
+
+    /// <summary>
+    /// 처치 BP (2026-11-25 사용자 결정: PvP 없음, BP = 사냥). 경험치를 받는 사람(막타 + 같은 룸·30m 안 살아 있는 파티원)이
+    /// 각자 [min, max] 균등 랜덤으로 따로 굴림 — 나누지 않음 (리메이크 결정, 추정 아님·사용자 지시의 기본안).
+    /// 범위 = monsters.csv bp_min/bp_max → 운영값 bp.{몬스터}.min/max → × bp.mult
+    /// </summary>
+    void GiveBp(Monster m, Player killer)
+    {
+        var (min, max) = Settings.BpRangeFor(m.Def.Id, m.Def.BpMin, m.Def.BpMax);
+        if (max <= 0) return;
+        foreach (var p in ShareMembers(m, killer))
+        {
+            var amount = DropRoller.RollBp(min, max, m.Room.Rng, Settings.BpMult);
+            if (amount <= 0) continue;
+            p.Bp += amount;
+            p.Session.Send(new S2C_BpDelta { Delta = amount, Bp = p.Bp, MonsterId = m.Def.Id });
+            // 저장: W11 주기 저장 (Snapshot 에 Bp 포함 — 값이 바뀐 캐릭터만). 처치 BP 는 작아서 즉시 저장 안 함
         }
     }
 
@@ -230,7 +407,9 @@ public sealed partial class GameWorld
         if (m.AiPhase == Monster.Phase.Idle)
         {
             m.AiPhase = Monster.Phase.Chase;
-            m.NextAttackAt = now;   // 붙자마자 한 대
+            m.NextAttackAt = now;   // 붙자마자 한 대 (원작 동작이 있으면 예비 동작부터)
+            // 원작: 공격 대상을 잡으면 MA_WARMODE 전투 태세 (EventScene 56회)
+            m.Room.Broadcast(new S2C_MonsterAction { EntityId = m.EntityId, Kind = MonsterActionKind.WarMode, TargetId = p.CharId, Dir = m.Dir });
             if (m.Def.Boss && m.NextPatternAt == DateTime.MaxValue && _data.Skills.TryGetValue(m.Def.SkillId, out var sk))
                 m.NextPatternAt = now.AddSeconds(sk.Cooldown);
         }
@@ -263,6 +442,9 @@ public sealed partial class GameWorld
             // 보스 패턴: 예고한 자리 치기
             if (m.PatternPending && now >= m.PatternHitAt) ResolvePattern(m, now);
 
+            // 띄워진 동안은 행동 없음 (추정 — 원작 서버 규칙 자료 없음)
+            if (now < m.AirborneUntil) continue;
+
             if (m.AiPhase == Monster.Phase.Idle)
             {
                 // 어그로 범위 안 가장 가까운 플레이어
@@ -279,12 +461,22 @@ public sealed partial class GameWorld
 
             if (m.AiPhase == Monster.Phase.Return)
             {
-                if (StepToward(m, m.HomeX, m.HomeZ, m.Def.MoveSpeed * 1.5f * dt, 0.2f))
+                bool home = StepToward(m, m.HomeX, m.HomeZ, m.Def.MoveSpeed * 1.5f * dt, 0.2f);
+                // 걷기 판정에 완전히 막혀 못 돌아가면 제자리로 옮김 (멈춰 버리지 않게)
+                if (!home && m.State == MoveState.Idle) { m.X = m.HomeX; m.Z = m.HomeZ; home = true; }
+                if (home)
                 {
                     m.AiPhase = Monster.Phase.Idle;
                     m.State = MoveState.Idle;
                     m.Dirty = true;
                 }
+                continue;
+            }
+
+            // 원작 공격 진행 중 (예비 동작·공격 동작): 이동하지 않음
+            if (m.SwingPhase != Monster.Swing.None)
+            {
+                UpdateSwing(m, now);
                 continue;
             }
 
@@ -307,8 +499,13 @@ public sealed partial class GameWorld
                 FaceToward(m, target.X, target.Z);
                 if (now >= m.NextAttackAt)
                 {
-                    m.NextAttackAt = now.AddSeconds(m.Def.AttackInterval);
-                    MonsterHit(m, new[] { target }, 1.0, 0, 0, now);
+                    if (_data.MonsterAttacks.TryGetValue(m.Def.Model, out var swings) && swings.Count > 0)
+                        StartSwing(m, target, swings[m.Room.Rng.Next(swings.Count)], now);
+                    else
+                    {
+                        m.NextAttackAt = now.AddSeconds(m.Def.AttackInterval);
+                        MonsterHit(m, new[] { target }, 1.0, 0, 0, now);
+                    }
                 }
             }
 
@@ -321,23 +518,77 @@ public sealed partial class GameWorld
         m.AiPhase = Monster.Phase.Return;
         m.Threat.Clear();
         m.TargetId = 0;
+        m.ClearSwing();
+        m.Room.Broadcast(new S2C_MonsterAction { EntityId = m.EntityId, Kind = MonsterActionKind.Calm, Dir = m.Dir });
         m.PatternPending = false;
         if (m.Def.Boss) m.NextPatternAt = DateTime.MaxValue;
         m.Hp = m.MaxHp;   // 복귀하면 회복 (리시)
     }
 
-    /// <summary>한 틱만큼 이동. stopAt 안으로 들어오면 true</summary>
-    static bool StepToward(Monster m, float tx, float tz, float step, float stopAt)
+    /// <summary>
+    /// 한 틱만큼 이동. stopAt 안으로 들어오면 true.
+    /// 맵 걷기 판정(원작 rangelist·keepout) 밖으로는 나가지 않음 — 막히면 x·z 한 축씩 미끄러지고, 그래도 막히면 제자리.
+    /// 이미 칸 밖에 서 있으면(배치 자료가 칸 밖) 막지 않음 — 안으로 들어오는 움직임은 그대로
+    /// </summary>
+    bool StepToward(Monster m, float tx, float tz, float step, float stopAt)
     {
         var d = Dist(m.X, m.Z, tx, tz);
         if (d <= stopAt) return true;
         var move = Math.Min(step, d - stopAt);
-        m.X += (tx - m.X) / d * move;
-        m.Z += (tz - m.Z) / d * move;
+        float nx = m.X + (tx - m.X) / d * move, nz = m.Z + (tz - m.Z) / d * move;
+        int map = m.Room.Map.Id;
         FaceToward(m, tx, tz);
+        if (Walkable(map, m.X, m.Z) && !Walkable(map, nx, nz))
+        {
+            if (Walkable(map, nx, m.Z)) nz = m.Z;
+            else if (Walkable(map, m.X, nz)) nx = m.X;
+            else
+            {
+                if (m.State != MoveState.Idle) { m.State = MoveState.Idle; m.Dirty = true; }
+                return false;
+            }
+        }
+        m.X = nx; m.Z = nz;
         m.State = MoveState.Run;
         m.Dirty = true;
-        return d - move <= stopAt + 0.001f;
+        return Dist(m.X, m.Z, tx, tz) <= stopAt + 0.001f;
+    }
+
+    // ---- 원작 공격 순서: MA_SIGN_n(예비) → MA_ATK_n(공격) → atk 이벤트 시각에 데미지 (monster_attacks.csv) ----
+
+    void StartSwing(Monster m, Player target, MonsterAttackDef a, DateTime now)
+    {
+        m.SwingPhase = Monster.Swing.Sign;
+        m.SwingDef = a;
+        m.SwingTargetId = target.CharId;
+        m.SwingHitsDone = 0;
+        m.SwingPhaseEndAt = now.AddSeconds(a.Sign);
+        // 다음 공격: 이번 동작(예비+공격)이 끝난 뒤. monsters.csv attack_interval 보다 짧지 않게
+        m.NextAttackAt = now.AddSeconds(Math.Max(m.Def.AttackInterval, a.Sign + a.Len));
+        m.Room.Broadcast(new S2C_MonsterAction { EntityId = m.EntityId, Kind = MonsterActionKind.Sign, No = (byte)a.No, TargetId = target.CharId, Dir = m.Dir });
+    }
+
+    void UpdateSwing(Monster m, DateTime now)
+    {
+        var a = m.SwingDef;
+        if (a == null) { m.ClearSwing(); return; }
+        if (m.SwingPhase == Monster.Swing.Sign)
+        {
+            if (now < m.SwingPhaseEndAt) return;
+            m.SwingPhase = Monster.Swing.Attack;
+            m.SwingAttackAt = now;
+            m.SwingPhaseEndAt = now.AddSeconds(a.Len);
+            m.Room.Broadcast(new S2C_MonsterAction { EntityId = m.EntityId, Kind = MonsterActionKind.Attack, No = (byte)a.No, TargetId = m.SwingTargetId, Dir = m.Dir });
+        }
+        // 공격 동작 안의 atk 시각마다: 그 순간 대상이 사거리 안에 있어야 맞음 (예비 동작 동안 피할 수 있음)
+        while (m.SwingHitsDone < a.Hits.Count && now >= m.SwingAttackAt.AddSeconds(a.Hits[m.SwingHitsDone]))
+        {
+            m.SwingHitsDone++;
+            var t = m.Room.FindPlayer(m.SwingTargetId);
+            if (t != null && !t.Dead && t.Ready && Dist(m.X, m.Z, t.X, t.Z) <= m.Def.AttackRange + RangeSlack)
+                MonsterHit(m, new[] { t }, 1.0 / a.Hits.Count, 0, 0, now, castAnim: false);   // 여러 타면 나눠서 한 번 공격 총량 유지 (추정)
+        }
+        if (now >= m.SwingPhaseEndAt && m.SwingHitsDone >= a.Hits.Count) m.ClearSwing();
     }
 
     /// <summary>Dir 규칙: 0 = +Z, 시계 방향(+X = 90)</summary>
@@ -349,9 +600,9 @@ public sealed partial class GameWorld
         if (deg != m.Dir) { m.Dir = deg; m.Dirty = true; }
     }
 
-    void MonsterHit(Monster m, IReadOnlyList<Player> targets, double coef, double flat, int skillId, DateTime now)
+    void MonsterHit(Monster m, IReadOnlyList<Player> targets, double coef, double flat, int skillId, DateTime now, bool castAnim = true)
     {
-        m.Room.Broadcast(new S2C_SkillCast { CasterId = m.EntityId, SkillId = skillId, TargetId = targets.Count == 1 ? targets[0].CharId : 0, Dir = m.Dir, X = m.X, Z = m.Z });
+        if (castAnim) m.Room.Broadcast(new S2C_SkillCast { CasterId = m.EntityId, SkillId = skillId, TargetId = targets.Count == 1 ? targets[0].CharId : 0, Dir = m.Dir, X = m.X, Z = m.Z });
         var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = m.EntityId, SkillId = skillId };
         var died = new List<Player>();
         foreach (var p in targets)
@@ -399,6 +650,7 @@ public sealed partial class GameWorld
         m.Hp = m.MaxHp;
         m.AiPhase = Monster.Phase.Idle;
         m.State = MoveState.Idle;
+        m.ClearSwing();
         m.Dirty = false;
         m.Room.Broadcast(new S2C_EntitySpawn { Entity = m.ToInfo() });
     }
@@ -415,26 +667,75 @@ public sealed partial class GameWorld
         SaveCharacter(p);   // W11 이벤트 저장: 사망
     }
 
-    /// <summary>설계 §6-4: 경험치 손실 없음, 마을 또는 던전 입구에서 HP 50%</summary>
-    void OnRevive(Player p, bool toTown)
+    /// <summary>
+    /// 원작 사망 처리 (중국판 hmzy.exe 패킷 0xc85, 03-몬스터_전투_UI.md §7):
+    /// UseItem = 가방의 부활 아이템(부활의 생령) 1개를 쓰고 그 자리에서 일어남, 아니면 후송 = 마을(기지) 입장 위치로.
+    /// 경험치 손실 없음 (설계 §6-4). 부활 HP 비율은 원작 값 미확인 → 50% (DeathRules)
+    /// </summary>
+    void OnRevive(Player p, bool useItem)
     {
         if (!p.Dead) return;
+        if (useItem) ReviveWithItem(p);
+        else Evacuate(p);
+    }
+
+    void StandUp(Player p)
+    {
         p.Dead = false;
         p.Hp = Math.Max(1, (int)Math.Round(p.MaxHp * ReviveHpRatio));
         p.LastCombatAt = DateTime.UtcNow;
-        if (toTown && p.Room.IsInstance)
+        p.LastMoveAt = DateTime.UtcNow;
+    }
+
+    /// <summary>후송: 마을 입장 위치에서 일어남 (원작 "N초 후 후송됩니다" / 중국판 글 "回到基地复活")</summary>
+    void Evacuate(Player p)
+    {
+        StandUp(p);
+        var town = DefaultTown();
+        if (p.Room != town)
         {
-            var town = DefaultTown();
-            MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);
+            MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);   // 저장은 MovePlayerTo 가
             p.Party?.Send(p.Party.ToState());
             return;
         }
-        // 지금 맵 입구 (던전 입구 / 마을 입장 위치)
-        p.X = p.Room.Map.SpawnX; p.Z = p.Room.Map.SpawnZ; p.Dir = (short)p.Room.Map.Dir;
-        p.LastMoveAt = DateTime.UtcNow;
+        p.X = town.Map.SpawnX; p.Z = town.Map.SpawnZ; p.Dir = (short)town.Map.Dir;
         p.Room.Broadcast(new S2C_Respawn { EntityId = p.CharId, X = p.X, Z = p.Z, Hp = p.Hp, MaxHp = p.MaxHp });
         SendSelfStats(p);
-        SaveCharacter(p);   // W11 이벤트 저장: 부활 (마을로 가는 경우는 MovePlayerTo 가 저장)
+        SaveCharacter(p);   // W11 이벤트 저장: 부활
+    }
+
+    /// <summary>부활 아이템 1개를 쓰고 쓰러진 자리에서 일어남. 없거나 실패하면 쓰러진 채로 두고 이유를 알림 (클라가 후송 창으로 넘어감)</summary>
+    void ReviveWithItem(Player p)
+    {
+        if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
+        var item = p.Items.Values
+            .Where(i => i.Container == 0 && _data.Items.TryGetValue(i.ItemId, out var d) && d.Type == ItemType.Revive)
+            .OrderBy(i => i.Slot).FirstOrDefault();
+        if (item == null) { ItemResult(p, ItemResultCode.NotFound, "부활 아이템이 없습니다."); return; }
+
+        var charId = p.CharId; var uid = item.Uid; var itemId = item.ItemId; var left = item.Count - 1;
+        p.InvBusy = true;
+        RunDb(p, "revive", async (c, tx) =>
+        {
+            if (left <= 0) await c.ExecuteAsync("DELETE FROM character_item WHERE item_uid = @uid AND char_id = @charId", new { uid, charId }, tx);
+            else await c.ExecuteAsync("UPDATE character_item SET count = @left WHERE item_uid = @uid AND char_id = @charId", new { left, uid, charId }, tx);
+            await InsertLog(c, tx, charId, uid, itemId, -1, 2, null);
+            return null;
+        },
+        (ok, _) =>
+        {
+            p.InvBusy = false;
+            if (!ok) { ItemResult(p, ItemResultCode.DbError, "부활 아이템을 쓰지 못했습니다."); return; }
+            var delta = new S2C_InventoryDelta { Reason = InventoryReason.Use };
+            if (left <= 0) { p.Items.Remove(uid); delta.Removed.Add(uid); }
+            else { item.Count = left; delta.Changed.Add(item.ToInfo()); }
+            p.Session.Send(delta);
+            if (!p.Dead || p.Room == null) return;   // 그사이 다른 경로로 일어났거나 나감
+            StandUp(p);
+            p.Room.Broadcast(new S2C_Respawn { EntityId = p.CharId, X = p.X, Z = p.Z, Hp = p.Hp, MaxHp = p.MaxHp });
+            SendSelfStats(p);
+            SaveCharacter(p);   // W11 이벤트 저장: 부활
+        });
     }
 
     /// <summary>1초마다: 비전투 regen_delay(5초) 지난 플레이어 HP·MP 를 최대치의 regen_rate(2%) 씩</summary>
@@ -476,11 +777,12 @@ public sealed partial class GameWorld
         }
     }
 
-    /// <summary>테스트용: 플레이어 룸의 (x,z) 에 몬스터 하나 (hp 지정 가능) → 개체 id</summary>
+    /// <summary>테스트용: 플레이어 룸의 입장 위치 기준 (x,z) 에 몬스터 하나 (hp 지정 가능) → 개체 id</summary>
     internal long DebugSpawn(long charId, int monsterId, float x, float z, int? hp = null)
     {
         var p = _players[charId];
         var def = _data.Monsters[monsterId];
+        x += p.Room.Map.SpawnX; z += p.Room.Map.SpawnZ;
         var m = new Monster(def, null, p.Room, x, z, hp ?? def.Hp);
         if (hp.HasValue) m.MaxHp = Math.Max(m.MaxHp, def.Hp);
         if (def.Boss) m.NextPatternAt = DateTime.MaxValue;
@@ -489,11 +791,27 @@ public sealed partial class GameWorld
         return m.EntityId;
     }
 
-    internal void DebugSetPlayer(long charId, int? hp = null, long? exp = null)
+    internal void DebugSetPlayer(long charId, int? hp = null, long? exp = null, short? level = null)
     {
         var p = _players[charId];
+        if (level.HasValue) p.Level = level.Value;
         if (hp.HasValue) p.Hp = hp.Value;
         if (exp.HasValue) p.Exp = exp.Value;
+    }
+
+    /// <summary>테스트용: 손에 든 요괴병기만 바꿈 (스킬 슬롯 확인용 — 가방·저장은 그대로)</summary>
+    internal void DebugSetWeapon(long charId, int weaponItemId)
+    {
+        var p = _players[charId];
+        p.WeaponItemId = weaponItemId;
+        if (_data.Items.TryGetValue(weaponItemId, out var it)) p.FamilyId = it.Family;
+    }
+
+    /// <summary>테스트용: 몬스터가 띄워져 행동 못 하는 남은 시간(초, 0 = 땅)</summary>
+    internal double DebugAirborneLeft(long charId, long monsterEntityId)
+    {
+        var m = _players[charId].Room.FindMonster(monsterEntityId);
+        return m == null ? -1 : Math.Max(0, (m.AirborneUntil - DateTime.UtcNow).TotalSeconds);
     }
 
     /// <summary>테스트용: 보스 패턴을 지금 시작</summary>

@@ -200,7 +200,13 @@ namespace GhostX.Rendering
             Shader.SetGlobalVector(k_LightParams, new Vector4(d.post.ssao ? t.aoStrength : 0f, t.additionalLights, 0f, 0f));
             Shader.SetGlobalColor(k_OutlineColor, o.color);
             Shader.SetGlobalVector(k_OutlineParams, new Vector4(o.enabled ? 1f : 0f, o.widthPx, o.distanceFalloff, o.referenceDistance));
-            Shader.SetGlobalVector(k_OutlineClamp, new Vector4(o.minWidthPx, Mathf.Max(o.minWidthPx, o.maxWidthPx), 0f, 0f));
+            // z = 룩뎁 기준 카메라(게임 시점 fov)의 1/tan(fov/2). 셰이더가 '화면에 보이는 크기' 비율로 선 굵기를 맞춤 → 게임 카메라 화각·거리가 달라도
+            // 룩뎁에서 맞춘 캐릭터 대비 선 굵기가 유지됨 (2026-11-25, 원작 카메라 58°·4.9m 적용 후 선이 두꺼워진 문제)
+            float refProj = 1f / Mathf.Tan(Mathf.Clamp(d.camera.fov, 1f, 179f) * 0.5f * Mathf.Deg2Rad);
+            Shader.SetGlobalVector(k_OutlineClamp, new Vector4(o.minWidthPx, Mathf.Max(o.minWidthPx, o.maxWidthPx), refProj, 0f));
+            // 텍스처 품질 (Unity 쪽 개선): 비스듬한 면·바닥이 뭉개지지 않게 이방성 필터를 모든 텍스처에 (glb 런타임 텍스처 포함)
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            Texture.SetGlobalAnisotropicFilteringLimits(8, 16);
         }
 
         // ---------------- 램프 텍스처 ----------------
@@ -252,6 +258,27 @@ namespace GhostX.Rendering
             if (s_RampOriginal != null) DestroyImmediate(s_RampOriginal);
             if (s_RampDark != null) DestroyImmediate(s_RampDark);
             s_RampOriginal = s_RampDark = null;
+        }
+
+        // ---------------- 그림자 기술 품질 (룩뎁 값 아님) ----------------
+
+        /// <summary>법선 바이어스: 그림자를 만드는 메시를 법선 반대로 깎아 내는 양(텍셀 단위). 크면 다리·팔 그림자가 가늘어짐 (사용자: "그림자가 너무 가늘어")</summary>
+        public const float ShadowNormalBias = 0.25f;
+        /// <summary>깊이 바이어스(텍셀 단위). 크면 그림자가 발에서 떨어져 뜸(피터 패닝) — 줄무늬(acne)가 안 생기는 선에서 작게</summary>
+        public const float ShadowDepthBias = 0.1f;
+        /// <summary>그림자 2단계일 때 첫 단계가 덮는 비율. 게임 카메라가 캐릭터 뒤 4.9m 라 첫 단계를 좁혀(40m×0.25=10m → 0.15=6m) 캐릭터 둘레 해상도를 약 1.7배로</summary>
+        public const float Cascade2Split = 0.15f;
+
+        /// <summary>
+        /// 룩뎁 값(광원 방향·그림자 농도·거리·해상도·단계 수)은 그대로 두고, 바이어스·단계 나눔 같은 기술 품질만 맞춘다.
+        /// (그래픽 = 사용자 룩뎁 원칙: render_profile.json 은 건드리지 않음)
+        /// </summary>
+        public static void ApplyShadowQuality(UniversalRenderPipelineAsset asset)
+        {
+            if (asset == null) return;
+            asset.shadowNormalBias = ShadowNormalBias;
+            asset.shadowDepthBias = ShadowDepthBias;
+            if (asset.shadowCascadeCount == 2) asset.cascade2Split = Cascade2Split;
         }
 
         // ---------------- 조명 ----------------
@@ -369,6 +396,7 @@ namespace GhostX.Rendering
             asset.shadowDistance = d.lighting.shadowDistance;
             asset.mainLightShadowmapResolution = q.shadowResolution;
             asset.shadowCascadeCount = Mathf.Clamp(q.shadowCascades, 1, 4);
+            ApplyShadowQuality(asset);
 
             foreach (var ssao in FindSsaoFeatures(asset))
             {
@@ -443,7 +471,7 @@ namespace GhostX.Rendering
         private static class AssetStateBackup
         {
             private static UniversalRenderPipelineAsset s_Asset;
-            private static float s_RenderScale, s_ShadowDistance;
+            private static float s_RenderScale, s_ShadowDistance, s_NormalBias, s_DepthBias, s_Split2;
             private static int s_Msaa, s_ShadowRes, s_Cascades;
             private static readonly System.Collections.Generic.List<(ScreenSpaceAmbientOcclusion f, bool active, float i, float r, bool ok)> s_Ssao
                 = new System.Collections.Generic.List<(ScreenSpaceAmbientOcclusion, bool, float, float, bool)>();
@@ -457,6 +485,9 @@ namespace GhostX.Rendering
                 s_ShadowDistance = asset.shadowDistance;
                 s_ShadowRes = asset.mainLightShadowmapResolution;
                 s_Cascades = asset.shadowCascadeCount;
+                s_NormalBias = asset.shadowNormalBias;
+                s_DepthBias = asset.shadowDepthBias;
+                s_Split2 = asset.cascade2Split;
                 s_Ssao.Clear();
                 foreach (var f in FindSsaoFeatures(asset))
                 {
@@ -473,6 +504,9 @@ namespace GhostX.Rendering
                 s_Asset.shadowDistance = s_ShadowDistance;
                 s_Asset.mainLightShadowmapResolution = s_ShadowRes;
                 s_Asset.shadowCascadeCount = Mathf.Clamp(s_Cascades, 1, 4);
+                s_Asset.shadowNormalBias = s_NormalBias;
+                s_Asset.shadowDepthBias = s_DepthBias;
+                s_Asset.cascade2Split = s_Split2;
                 foreach (var e in s_Ssao)
                 {
                     if (e.f == null) continue;

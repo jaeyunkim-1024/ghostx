@@ -23,6 +23,8 @@ namespace GhostX.Client.Net
         public long Need;
         public int Hp, MaxHp, Mp, MaxMp;
         public long Gold;
+        /// <summary>BP — 몬스터 사냥으로 얻음 (2026-11-25 결정, PvP 없음)</summary>
+        public long Bp;
         public bool Dead;
         public int MapId;
         public MapKind MapKind = MapKind.Town;
@@ -42,7 +44,7 @@ namespace GhostX.Client.Net
             var s = new SessionState
             {
                 CharId = c.CharId, Name = c.Name, FamilyId = c.FamilyId, Level = c.Level, Exp = c.Exp,
-                Hp = c.Hp, Mp = c.Mp, MapId = c.MapId, Gold = c.Gold,
+                Hp = c.Hp, Mp = c.Mp, MapId = c.MapId, Gold = c.Gold, Bp = c.Bp,
             };
             s.MaxMp = (int)System.Math.Round(data.Player.Mp(c.Level));
             s.MaxHp = c.Hp;

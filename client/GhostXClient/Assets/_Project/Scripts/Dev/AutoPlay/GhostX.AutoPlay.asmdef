@@ -1,0 +1,19 @@
+{
+    "name": "GhostX.AutoPlay",
+    "rootNamespace": "GhostX.AutoPlay",
+    "references": [
+        "GhostX.Client",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_EDITOR || DEVELOPMENT_BUILD"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

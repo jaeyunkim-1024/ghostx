@@ -1,4 +1,4 @@
-# 로컬 개발용 MySQL 8 + Redis 7 (설계 06 §4-6, 2026-11-24 결정: 채팅은 Redis)
+# 로컬 개발용 MySQL 8 + Redis 7 (설계 06 §4-6, 2026-11-24 결정: 채팅은 Redis) + 게임 서버(선택, profile game)
 # 사용: cd deploy ; copy .env.example .env (비밀번호 수정) ; docker compose up -d
 # 포트는 127.0.0.1 에만 노출 (외부 비공개)
 name: ghostx
@@ -37,6 +37,43 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 20
+
+  # 게임 서버 컨테이너 (2026-11-26). profile "game" → 기존 `docker compose up -d` 는 예전처럼 MySQL·Redis 만 띄움.
+  # 켜기·끄기: deploy/game-start.ps1 · game-stop.ps1 · game-rebuild.ps1 · game-logs.ps1 (README "게임 서버 컨테이너")
+  # 비밀값은 이 파일에 쓰지 않음 — 같은 폴더 .env(gitignore)의 MYSQL_USER·MYSQL_PASSWORD·JWT_KEY 를 compose 가 넣어 줌
+  # 컨테이너 안에서는 127.0.0.1 이 아니라 서비스 이름(mysql·redis)으로 접속 (같은 네트워크 ghostx_default)
+  game:
+    profiles: ["game"]
+    build:
+      context: ..
+      dockerfile: deploy/gameserver.Dockerfile
+    image: ghostx/gameserver:dev
+    container_name: gx-game
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__GhostX: "Server=mysql;Port=3306;Database=ghostx;User ID=${MYSQL_USER:?deploy/.env 에 MYSQL_USER 필요};Password=${MYSQL_PASSWORD:?deploy/.env 에 MYSQL_PASSWORD 필요};SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
+      Jwt__Key: "${JWT_KEY:?deploy/.env 에 JWT_KEY 필요 (. deploy/dev-env.ps1 한 번 실행하면 생성)}"
+      Redis__Connection: "redis:6379"
+      Data__Dir: /data
+      # 개발용 (dev-env.ps1 과 같음): 요괴병기 스킬 습득 레벨 무시. 운영 배포에는 넣지 말 것
+      GX_DEV_SKILL_ANY_LEVEL: "1"
+      TZ: Asia/Seoul
+    ports:
+      - "7777:7777"   # 호스트 dotnet run 과 같이 모든 인터페이스(0.0.0.0) — 친구·LAN 접속 그대로
+    volumes:
+      - ../data:/data:ro   # data/*.csv + data/maps/*.json = 클라 StreamingAssets 와 같은 원본. 고친 뒤 game-start.ps1 -Restart
+    stop_grace_period: 40s   # .NET 호스트 종료 대기 30초 + 여유 (기본 10초면 저장 중 SIGKILL 될 수 있음)
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7777"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
 
 volumes:
   gx_mysql_data:

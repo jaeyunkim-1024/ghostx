@@ -13,15 +13,66 @@ namespace GhostX.Client.UI
         public static readonly Color Error = new Color(1f, 0.45f, 0.45f);
         public static readonly Color PanelBg = new Color(0.08f, 0.09f, 0.11f, 0.92f);
 
-        /// <summary>한글 OS 글꼴 (빌드 전 정식 글꼴은 Pretendard 예정 — 설계 결정)</summary>
+        /// <summary>
+        /// 한글 글꼴 = Pretendard (사용자 결정, HANDOFF §6. SIL OFL — Assets/_Project/Fonts/Pretendard_OFL_LICENSE.txt).
+        /// UI Toolkit 은 FontAsset(SDF)이 있어야 글자를 그린다 — OS 글꼴 이름만 주면 "No Font Asset has been assigned" 로 글자가 안 나옴.
+        /// 그래서 프로젝트 안 글꼴 파일(Resources/GhostXFonts)로 동적 FontAsset 을 만들고, 없는 글자는 OS 의
+        /// Pretendard JP → Noto Sans CJK KR → 맑은 고딕 순서로 대체.
+        /// </summary>
         public static void SetKoreanFont(VisualElement root)
         {
+            var fa = KoreanFontAsset();
+            if (fa != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(fa);
+        }
+
+        static UnityEngine.TextCore.Text.FontAsset s_fa, s_faBold;
+        static bool s_tried;
+
+        /// <summary>게임 전체 기본 글꼴 (Resources 경로, 확장자 없이). 도현체 — SIL OFL, Assets/_Project/Fonts/*-OFL.txt</summary>
+        public const string MainFont = "GhostXFonts/DoHyeon-Regular";
+
+        /// <summary>Pretendard 보통 굵기 FontAsset (한 번 만들어 같이 씀)</summary>
+        public static UnityEngine.TextCore.Text.FontAsset KoreanFontAsset()
+        {
+            if (s_tried) return s_fa;
+            s_tried = true;
             try
             {
-                var font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Apple SD Gothic Neo" }, 16);
-                if (font != null) root.style.unityFontDefinition = FontDefinition.FromFont(font);
+                // 게임 전체 글꼴 = 도현체 (사용자 결정 2026-11-26: 이름표 시안에서 고르고 "모든 곳에 도입").
+                // 도현체는 굵기가 하나뿐이라 굵게(Bold)도 같은 글꼴. 도현체에 없는 글자는 Pretendard → OS 글꼴 순서로 대체
+                s_fa = Make(MainFont);
+                s_faBold = s_fa;
+                if (s_fa == null) { Debug.LogError($"[GhostX] 글꼴 파일 없음: Assets/_Project/Fonts/Resources/{MainFont}.ttf → 글자가 안 그려짐"); return null; }
+                var fb = new System.Collections.Generic.List<UnityEngine.TextCore.Text.FontAsset>();
+                var pre = Make("GhostXFonts/Pretendard-Regular");
+                if (pre != null) fb.Add(pre);
+                else Debug.LogError("[GhostX] 대체 글꼴 파일 없음: Assets/_Project/Fonts/Resources/GhostXFonts/Pretendard-Regular.otf");
+                // OS 에 설치된 글꼴만 시도 — 없는 이름으로 CreateFontAsset 을 부르면 Console 에
+                // "Unable to find a font file with the specified Family Name [Pretendard JP]" 경고가 찍힘
+                var installed = new System.Collections.Generic.HashSet<string>(Font.GetOSInstalledFontNames(), StringComparer.OrdinalIgnoreCase);
+                foreach (var fam in new[] { "Pretendard JP", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic" })
+                {
+                    // 맑은 고딕은 Windows 기본 글꼴 (한국어 OS 는 목록에 "맑은 고딕" 으로 나올 수 있어 이름 검사 생략)
+                    if (fam != "Malgun Gothic" && !installed.Contains(fam) && !installed.Contains(fam + " Regular")) continue;
+                    try { var os = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(fam, "Regular"); if (os != null) fb.Add(os); }
+                    catch (Exception) { /* 만들기 실패하면 건너뜀 */ }
+                }
+                s_fa.fallbackFontAssetTable = fb;
+                // 굵게(FontStyle.Bold)여도 도현체 그대로 (가짜 굵게로 뭉개지지 않게 굵기 표에 같은 글꼴 등록)
+                var table = s_fa.fontWeightTable;
+                if (table != null && table.Length > 7) table[7].regularTypeface = s_fa;
             }
-            catch (Exception e) { Debug.LogWarning("[GhostX] 한글 글꼴 설정 실패: " + e.Message); }
+            catch (Exception e) { Debug.LogError("[GhostX] 한글 글꼴 FontAsset 만들기 실패: " + e); }
+            return s_fa;
+        }
+
+        static UnityEngine.TextCore.Text.FontAsset Make(string resPath)
+        {
+            var font = Resources.Load<Font>(resPath);
+            if (font == null) return null;
+            var fa = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font);
+            if (fa != null) fa.name = font.name;
+            return fa;
         }
 
         public static VisualElement Panel(float width)

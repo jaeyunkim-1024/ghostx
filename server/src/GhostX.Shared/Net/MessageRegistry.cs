@@ -28,6 +28,7 @@ namespace GhostX.Shared.Net
         public const ushort EntityMoveBatch = 0x0106;
         public const ushort MoveCorrect = 0x0107;
         public const ushort EntityRenamed = 0x0108;
+        public const ushort UseExit = 0x0109;
 
         // 0x02xx 전투
         public const ushort UseSkill = 0x0201;
@@ -41,11 +42,12 @@ namespace GhostX.Shared.Net
         public const ushort SkillWarning = 0x0209;
         public const ushort SkillFail = 0x020A;
         public const ushort SelfStats = 0x020B;
+        public const ushort MonsterAction = 0x020C;
 
         // 0x03xx 아이템
         public const ushort DropSpawn = 0x0301;
         public const ushort DropDespawn = 0x0302;
-        public const ushort Pickup = 0x0303;
+        // 0x0303 (C2S_Pickup) 은 프로토콜 15 에서 없앰 — 번호 재사용 금지
         public const ushort InventoryDelta = 0x0304;
         public const ushort Equip = 0x0305;
         public const ushort Unequip = 0x0306;
@@ -57,6 +59,30 @@ namespace GhostX.Shared.Net
         public const ushort EquipChanged = 0x030C;
         public const ushort SetArmed = 0x030D;
         public const ushort ArmedChanged = 0x030E;
+        public const ushort BpDelta = 0x030F;
+        public const ushort SwapWeapon = 0x0310;
+        public const ushort SetWaitWeapon = 0x0311;
+        public const ushort CubeCharge = 0x0312;
+        public const ushort CubeMake = 0x0313;
+        public const ushort SoulConvert = 0x0314;
+        public const ushort CubeResult = 0x0315;
+        // 0x032x 요괴병기 경험치·레벨 (Messages.WeaponExp.cs)
+        public const ushort WeaponExp = 0x0320;
+        public const ushort EvolveWeapon = 0x0321;
+        public const ushort EvolveResult = 0x0322;
+        // 0x034x 요괴병기 메뉴 생성·합성·관리·창고·도감 (Messages.ArmMenu.cs, 프로토콜 19)
+        public const ushort ArmMenuOpen = 0x0340;
+        public const ushort ArmInfo = 0x0341;
+        public const ushort ArmMove = 0x0342;
+        public const ushort ArmCreate = 0x0343;
+        public const ushort ArmCombinePreviewReq = 0x0344;
+        public const ushort ArmCombinePreview = 0x0345;
+        public const ushort ArmCombine = 0x0346;
+        public const ushort ArmRelease = 0x0347;
+        public const ushort ArmRename = 0x0348;
+        public const ushort ArmBankExpand = 0x0349;
+        public const ushort SeedRegister = 0x034A;
+        public const ushort ArmResult = 0x034B;
 
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
@@ -77,6 +103,10 @@ namespace GhostX.Shared.Net
         public const ushort Chat = 0x0501;
         public const ushort ChatBroadcast = 0x0502;
         public const ushort SystemNotice = 0x0503;
+
+        // 0x07xx NPC (원작 상점 shop.xml — 프로토콜 16)
+        public const ushort ShopBuy = 0x0701;
+        public const ushort ShopResult = 0x0702;
 
         // 0x7Fxx 운영 알림
         public const ushort ServerNotice = 0x7F01;
@@ -101,6 +131,7 @@ namespace GhostX.Shared.Net
             Add<C2S_Move>(Move);
             Add<S2C_EntityMoveBatch>(EntityMoveBatch);
             Add<S2C_MoveCorrect>(MoveCorrect);
+            Add<C2S_UseExit>(UseExit);
 
             Add<C2S_UseSkill>(UseSkill);
             Add<S2C_SkillCast>(SkillCast);
@@ -113,15 +144,37 @@ namespace GhostX.Shared.Net
             Add<S2C_SkillWarning>(SkillWarning);
             Add<S2C_SkillFail>(SkillFail);
             Add<S2C_SelfStats>(SelfStats);
+            Add<S2C_MonsterAction>(MonsterAction);
 
             Add<S2C_DropSpawn>(DropSpawn);
             Add<S2C_DropDespawn>(DropDespawn);
-            Add<C2S_Pickup>(Pickup);
             Add<S2C_InventoryDelta>(InventoryDelta);
             Add<C2S_Equip>(Equip);
             Add<C2S_Unequip>(Unequip);
+            Add<C2S_SwapWeapon>(SwapWeapon);
+            Add<C2S_SetWaitWeapon>(SetWaitWeapon);
+            Add<C2S_CubeCharge>(CubeCharge);
+            Add<C2S_CubeMake>(CubeMake);
+            Add<C2S_SoulConvert>(SoulConvert);
+            Add<S2C_CubeResult>(CubeResult);
+            Add<S2C_WeaponExp>(WeaponExp);
+            Add<C2S_EvolveWeapon>(EvolveWeapon);
+            Add<S2C_EvolveResult>(EvolveResult);
+            Add<C2S_ArmMenuOpen>(ArmMenuOpen);
+            Add<S2C_ArmInfo>(ArmInfo);
+            Add<C2S_ArmMove>(ArmMove);
+            Add<C2S_ArmCreate>(ArmCreate);
+            Add<C2S_ArmCombinePreview>(ArmCombinePreviewReq);
+            Add<S2C_ArmCombinePreview>(ArmCombinePreview);
+            Add<C2S_ArmCombine>(ArmCombine);
+            Add<C2S_ArmRelease>(ArmRelease);
+            Add<C2S_ArmRename>(ArmRename);
+            Add<C2S_ArmBankExpand>(ArmBankExpand);
+            Add<C2S_SeedRegister>(SeedRegister);
+            Add<S2C_ArmResult>(ArmResult);
             Add<C2S_UseItem>(UseItem);
             Add<S2C_GoldDelta>(GoldDelta);
+            Add<S2C_BpDelta>(BpDelta);
             Add<S2C_ItemResult>(ItemResult);
             Add<C2S_DiscardItem>(DiscardItem);
             Add<C2S_SetQuickslot>(SetQuickslot);
@@ -148,6 +201,9 @@ namespace GhostX.Shared.Net
             Add<C2S_Chat>(Chat);
             Add<S2C_ChatBroadcast>(ChatBroadcast);
             Add<S2C_SystemNotice>(SystemNotice);
+
+            Add<C2S_ShopBuy>(ShopBuy);
+            Add<S2C_ShopResult>(ShopResult);
         }
 
         static void Add<T>(ushort id)

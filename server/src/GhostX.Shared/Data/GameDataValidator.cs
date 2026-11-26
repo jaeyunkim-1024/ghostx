@@ -67,8 +67,17 @@ namespace GhostX.Shared.Data
             {
                 string w = $"skills.csv 스킬 {s.Id}";
                 if (s.Coef < 0 || s.Flat < 0 || s.Mp < 0 || s.Cooldown < 0 || s.Cast < 0) e.Add($"{w}: 음수 값");
+                if (!s.Usable) continue;   // 형태 전용·패시브·형태 전환은 판정 값 없음 (아직 못 씀)
                 if (s.Shape == SkillShape.Single && s.Range <= 0) e.Add($"{w}: single 인데 range ≤ 0");
                 if (s.Shape == SkillShape.Circle && s.Radius <= 0) e.Add($"{w}: circle 인데 radius ≤ 0");
+                if (s.Shape == SkillShape.Line && (s.Range <= 0 || s.Radius <= 0)) e.Add($"{w}: line 인데 range·radius(폭) ≤ 0");
+                foreach (var h in s.Hits) if (h < 0 || h > 10) e.Add($"{w}: hits {h} 는 0~10초");
+            }
+            foreach (var kv in d.WeaponSkills)
+            {
+                if (!d.Items.TryGetValue(kv.Key, out var wi) || wi.Type != ItemType.Weapon) e.Add($"weapon_skills.csv: 무기 {kv.Key} 없음");
+                foreach (var sid in kv.Value)
+                    if (sid != 0 && (!d.Skills.TryGetValue(sid, out var ws) || ws.User != SkillUser.Player)) e.Add($"weapon_skills.csv: 무기 {kv.Key} 스킬 {sid} 없음(또는 플레이어 스킬 아님)");
             }
 
             // 아이템
@@ -86,9 +95,45 @@ namespace GhostX.Shared.Data
                         e.Add($"{w}: 원작 요괴병기 번호(5자리, 첫 자리 = 계열)와 family {i.Family} 가 다름");
                 }
                 else if (i.Family != 0) e.Add($"{w}: 무기가 아닌데 family {i.Family}");
+                if (i.Type == ItemType.Cube && !d.Cubes.ContainsKey(i.Id)) e.Add($"{w}: 큐브인데 cubes.csv 에 없음");
+                if (i.Type == ItemType.Soul && !d.Souls.ContainsKey(i.Id)) e.Add($"{w}: 요혼인데 souls.csv 에 없음");
+                if (i.Type == ItemType.Cube && i.Stack != 1) e.Add($"{w}: 큐브는 stack 1 (원작 max=1, 칸마다 충전량이 다름)");
+            }
+
+            // 큐브·요혼 (원작 list_cube.xml / 요혼 아이템 — 14-큐브_요혼.md)
+            foreach (var c in d.Cubes.Values)
+            {
+                string w = $"cubes.csv 큐브 {c.Id}";
+                if (!d.Items.TryGetValue(c.Id, out var ci) || ci.Type != ItemType.Cube) e.Add($"{w}: items.csv 에 type=cube 로 없음");
+                if (c.SoulMax <= 0) e.Add($"{w}: soulmax ≤ 0");
+                if (!c.Arms.Any(a => a != 0)) e.Add($"{w}: 후보 요괴병기가 없음");
+                foreach (var a in c.Arms)
+                    if (a != 0 && (!d.Items.TryGetValue(a, out var ai) || ai.Type != ItemType.Weapon)) e.Add($"{w}: 후보 {a} 가 items.csv 무기가 아님");
+                if (c.Origin != "KR" && c.Origin != "CN") e.Add($"{w}: origin 은 KR/CN");
+            }
+            foreach (var s in d.Souls.Values)
+            {
+                string w = $"souls.csv 요혼 {s.ItemId}";
+                if (!d.Items.TryGetValue(s.ItemId, out var si) || si.Type != ItemType.Soul) e.Add($"{w}: items.csv 에 type=soul 로 없음");
+                if (s.Units <= 0) e.Add($"{w}: units ≤ 0");
+                if (s.Units > 1 && GhostX.Shared.Rules.CubeRules.LowerSoul(d, s.ItemId) == null) e.Add($"{w}: 순도 낮추기 대상(units {s.Units / 100}) 요혼이 없음");
+                if (s.Origin != "KR" && s.Origin != "CN") e.Add($"{w}: origin 은 KR/CN");
             }
 
             // 몬스터 + 드롭
+            foreach (var (model, list) in d.MonsterAttacks)
+            {
+                foreach (var a in list)
+                {
+                    string w = $"monster_attacks.csv {model}#{a.No}";
+                    if (a.No < 1) e.Add($"{w}: no ≥ 1");
+                    if (a.Sign < 0 || a.Len <= 0) e.Add($"{w}: sign ≥ 0, len > 0");
+                    if (a.Hits.Count == 0) e.Add($"{w}: hits 가 비어 있음");
+                    foreach (var h in a.Hits) if (h < 0 || h > a.Len) e.Add($"{w}: hit {h} 가 0~len({a.Len}) 밖");
+                }
+                if (!d.Monsters.Values.Any(m => m.Model == model)) e.Add($"monster_attacks.csv: 모델 {model} 을 쓰는 몬스터가 monsters.csv 에 없음");
+            }
+
             foreach (var m in d.Monsters.Values)
             {
                 string w = $"monsters.csv 몬스터 {m.Id}";
@@ -98,6 +143,7 @@ namespace GhostX.Shared.Data
                 if (m.AggroRange < m.AttackRange) e.Add($"{w}: aggro_range({m.AggroRange}) < attack_range({m.AttackRange})");
                 if (m.Exp < 0) e.Add($"{w}: exp < 0");
                 if (m.GoldMin < 0 || m.GoldMax < m.GoldMin) e.Add($"{w}: gold_min ≤ gold_max, 0 이상");
+                if (m.BpMin < 0 || m.BpMax < m.BpMin) e.Add($"{w}: bp_min ≤ bp_max, 0 이상");
                 if (m.Respawn < 0) e.Add($"{w}: respawn < 0");
                 if (m.SkillId != 0)
                 {
@@ -138,6 +184,33 @@ namespace GhostX.Shared.Data
                 if (s.Radius < 0) e.Add($"{w}: radius < 0");
             }
 
+            // NPC (npcs.csv · npc_dialogs.csv · npc_shops.csv)
+            foreach (var n in d.Npcs.Values)
+            {
+                string w = $"npcs.csv NPC {n.Id} {n.Name}";
+                if (!d.Maps.TryGetValue(n.MapId, out var nm)) e.Add($"{w}: 맵 {n.MapId} 가 maps.csv 에 없음");
+                else if (nm.Kind != MapKind.Town) e.Add($"{w}: 맵 {n.MapId} 은 마을이 아님");
+                if (n.TalkRange <= 0) e.Add($"{w}: talk_range ≤ 0");
+                if (string.IsNullOrEmpty(n.Model)) e.Add($"{w}: model 비어 있음");
+                if (n.Origin != "KR" && n.Origin != "CN") e.Add($"{w}: origin 은 KR/CN");
+                if (!n.Dialogs.Any(x => x.Code == 0)) e.Add($"npc_dialogs.csv NPC {n.Id}: 인사말(code 0) 없음");
+                foreach (var kv in n.Shops)
+                {
+                    string sw = $"npc_shops.csv NPC {n.Id} 상점 {kv.Key}";
+                    var dl = n.Dialogs.FirstOrDefault(x => x.Code == kv.Key);
+                    if (dl == null) e.Add($"{sw}: 그 번호 선택지가 npc_dialogs.csv 에 없음");
+                    foreach (var it in kv.Value)
+                    {
+                        if (!d.Items.ContainsKey(it.ItemId)) e.Add($"{sw}: 아이템 {it.ItemId} 이 items.csv 에 없음");
+                        if (it.Price <= 0) e.Add($"{sw}: 아이템 {it.ItemId} 값 ≤ 0");
+                        if (dl != null && (dl.Kind == "bpshop") != (it.Currency == ShopCurrency.Bp))
+                            e.Add($"{sw}: 아이템 {it.ItemId} 화폐 {it.Currency} 가 선택지 종류 {dl.Kind} 와 안 맞음 (BP상점 = bp, 상점 = gold)");
+                    }
+                }
+            }
+
+            GameData.ValidateWeaponLevels(d, e);   // 요괴병기 레벨·경험치 (GameData.WeaponLevel.cs)
+            GameData.ValidateArmMenu(d, e);        // 요괴병기 메뉴 생성·합성 (GameData.ArmMenu.cs)
             return e;
         }
     }

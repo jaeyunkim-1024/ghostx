@@ -13,6 +13,11 @@ namespace GhostX.Shared.Net
         public int SkillId { get; set; }
         public long TargetId { get; set; }
         public short Dir { get; set; }
+        /// <summary>
+        /// 기본 공격만: 동작 시작 → 타격 순간(원작 sap atk)까지 ms. 서버가 이만큼 뒤에 판정·데미지를 보냄 (0 = 바로, 최대 700).
+        /// 근거: 영상 kFnlcPcfxOk 1:42.217·10:27.200 — 숫자·히트 이펙트가 찌르기 동작 시작 0.167초 뒤(세검 1타 atk) 같은 프레임에 뜸
+        /// </summary>
+        public ushort HitDelayMs { get; set; }
     }
 
     public enum SkillFailReason : byte
@@ -25,6 +30,8 @@ namespace GhostX.Shared.Net
         NoTarget = 5,
         Dead = 6,
         NotReady = 7,
+        /// <summary>요괴병기 합체 전(본체가 옆에 떠 있는 상태)</summary>
+        NotArmed = 8,
     }
 
     /// <summary>서버가 스킬을 거부 (본인에게만). 클라는 모션을 끊거나 쿨타임 표시를 되돌림</summary>
@@ -34,6 +41,31 @@ namespace GhostX.Shared.Net
         public uint Seq { get; set; }
         public int SkillId { get; set; }
         public SkillFailReason Reason { get; set; }
+    }
+
+    /// <summary>몬스터 동작 단계 (원작: 대상을 잡으면 MA_WARMODE, 공격은 MA_SIGN_n → MA_ATK_n)</summary>
+    public enum MonsterActionKind : byte
+    {
+        /// <summary>전투 태세 해제 (복귀) → 평소 대기</summary>
+        Calm = 0,
+        /// <summary>대상을 잡음 → MA_WARMODE 전투 태세</summary>
+        WarMode = 1,
+        /// <summary>예비 동작 MA_SIGN_n</summary>
+        Sign = 2,
+        /// <summary>공격 동작 MA_ATK_n (데미지는 동작 안 atk 시각에 DamageBatch 로 따로)</summary>
+        Attack = 3,
+    }
+
+    /// <summary>몬스터 동작 연출 (룸 전체). 판정은 서버가 원작 타이밍(monster_attacks.csv)으로</summary>
+    [MemoryPackable]
+    public partial class S2C_MonsterAction
+    {
+        public long EntityId { get; set; }
+        public MonsterActionKind Kind { get; set; }
+        /// <summary>Sign·Attack 의 동작 번호 n</summary>
+        public byte No { get; set; }
+        public long TargetId { get; set; }
+        public short Dir { get; set; }
     }
 
     /// <summary>시전 연출 (룸 전체, 시전자 본인 포함 — 본인은 이미 재생했으면 무시)</summary>
@@ -57,6 +89,12 @@ namespace GhostX.Shared.Net
         /// <summary>맞은 뒤 남은 HP</summary>
         public int Hp { get; set; }
         public int MaxHp { get; set; }
+        /// <summary>
+        /// 띄우기 (원작 데미지 패킷 +0x3d 넉백 플래그 · +0x40 높이 · +0x48 시간 ms — 중국판 exe 0x527c73 → 0x524d50).
+        /// 0 = 안 띄움. 클라: MA_KB + 몸 높이 5·H·(u−u²) (최고 1.25H), 체공 중 또 맞으면 시간 연장
+        /// </summary>
+        public byte KnockHeight { get; set; }
+        public ushort KnockMs { get; set; }
     }
 
     /// <summary>피해 목록 (룸 전체). SkillId 0 = 몬스터 기본 공격</summary>
@@ -76,11 +114,15 @@ namespace GhostX.Shared.Net
         public long KillerId { get; set; }
     }
 
-    /// <summary>사망한 본인이 부활 요청. ToTown = 마을로, 아니면 지금 맵 입구(던전 입구) — 설계 §6-4: HP 50%</summary>
+    /// <summary>
+    /// 사망한 본인의 부활 요청 (원작 패킷 0xc85 {부활 아이템 칸, 사용 여부} — 중국판 hmzy.exe 0x4a7340).
+    /// UseItem = 가방의 부활의 생령 1개를 써서 그 자리에서 일어남, 아니면 후송 (마을로).
+    /// 근거: 01.Rebuild/03.원작_동작_분석/03-몬스터_전투_UI.md §7
+    /// </summary>
     [MemoryPackable]
     public partial class C2S_Revive
     {
-        public bool ToTown { get; set; }
+        public bool UseItem { get; set; }
     }
 
     /// <summary>같은 맵에서 부활 (룸 전체). 마을로 부활하면 대신 S2C_EnterMap</summary>

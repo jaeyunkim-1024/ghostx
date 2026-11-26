@@ -48,7 +48,7 @@ Shader "GhostX/GX_Toon"
     float4 _GX_LightParams;    // x: SSAO 적용 세기(직접광 항)  y: 추가 광원 세기
     float4 _GX_OutlineColor;
     float4 _GX_OutlineParams;  // x: 켜기  y: 두께(px, 1080p 기준)  z: 거리 감쇠 지수(0=화면 고정, 0.5=원작)  w: 기준 거리(m)
-    float4 _GX_OutlineClamp;   // x: 최소 px  y: 최대 px
+    float4 _GX_OutlineClamp;   // x: 최소 px  y: 최대 px  z: 룩뎁 기준 카메라 1/tan(fov/2) (0 = 화각 보정 안 함, 옛 방식)
 
     half GX_Ramp(half u, half matShift)
     {
@@ -266,7 +266,13 @@ Shader "GhostX/GX_Toon"
                 dir = len > 1e-5 ? dir / len : float2(0, 0);
 
                 float depth = max(positionCS.w, 1e-3);
-                float distScale = pow(max(op.w, 1e-3) / depth, op.z);
+                // 화면에 보이는 크기 기준: (이 카메라 1/tan(fov/2) / 깊이) ÷ (룩뎁 기준 카메라 1/tan(fov/2) / 기준 거리).
+                // 룩뎁에서 맞춘 '캐릭터 크기 대비 선 굵기' 가 게임 카메라(화각·거리 다름)에서도 같게 유지됨.
+                // z 가 0(옛 프로파일 적용기)이면 이 카메라 화각을 기준으로 봐서 예전 식(기준 거리/깊이)과 같음
+                float projNow = abs(UNITY_MATRIX_P[1][1]);
+                float useRef = step(0.5, _GX_Ready) * step(1e-4, _GX_OutlineClamp.z);
+                float projRef = lerp(projNow, _GX_OutlineClamp.z, useRef);
+                float distScale = pow(max((projNow / depth) / (projRef / max(op.w, 1e-3)), 1e-4), op.z);
                 distScale = lerp(distScale, 1.0, unity_OrthoParams.w);   // 직교 카메라는 고정 px
 
                 float4 screen = GetScaledScreenParams();

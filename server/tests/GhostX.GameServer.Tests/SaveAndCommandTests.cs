@@ -262,7 +262,7 @@ public class SaveAndCommandTests
         Assert.Equal(GameServerFixture.SpawnX, await Db<float>("SELECT pos_x FROM `character` WHERE char_id = @off", new { off }), 2);
 
         // 던전 맵·걸을 수 없는 곳 → 실패
-        Assert.Equal(2, (await WaitCommand(await InsertCommand("CHAR_MOVE", null, off, """{"mapId":101}"""))).Status);
+        Assert.Equal(2, (await WaitCommand(await InsertCommand("CHAR_MOVE", null, off, """{"mapId":10010004}"""))).Status);
         Assert.Equal(2, (await WaitCommand(await InsertCommand("CHAR_MOVE", null, off, """{"mapId":120,"x":0,"z":0}"""))).Status);
     }
 
@@ -301,13 +301,14 @@ public class SaveAndCommandTests
             // drop.mult 0 → 보스를 잡아도 아이템 0 (골드는 따로)
             var j = await _f.JoinAsync();
             await using var c = j.Client;
-            await c.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
-            await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 101);
-            await c.SendAsync(new C2S_MapReady { MapId = 101 });
+            await c.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+            await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+            await c.SendAsync(new C2S_MapReady { MapId = 10010004 });
             var target = await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return World.DebugSpawn(j.CharId, 1004, 0, 1.0f, 1); });
+            await c.SendAsync(new C2S_SetArmed { Armed = true });
             await c.SendAsync(new C2S_UseSkill { Seq = 1, SkillId = 3001, TargetId = target });
             await c.ReceiveUntilAsync<S2C_EntityDie>(d => d.EntityId == target);
-            await c.ExpectNoneAsync<S2C_DropSpawn>(_ => true, 600);
+            await c.ExpectNoneAsync<S2C_DropSpawn>(_ => true, 600);   // drop.mult 0 → 바닥 상자 없음
         }
         finally
         {

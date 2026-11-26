@@ -97,6 +97,8 @@ namespace GhostX.Shared.Net
         public short Dir { get; set; }
         /// <summary>장착 무기의 요괴병기 계열 (0 = 무기 없음)</summary>
         public int FamilyId { get; set; }
+        /// <summary>BP (사냥으로 획득 — PvP 없음)</summary>
+        public long Bp { get; set; }
     }
 
     [MemoryPackable]
@@ -104,11 +106,19 @@ namespace GhostX.Shared.Net
     {
         public long ItemUid { get; set; }
         public int ItemId { get; set; }
-        /// <summary>0 가방 1 장비</summary>
+        /// <summary>0 가방 1 장비 3 요괴병기 창고 (원작 관리 창 petbank — ArmMenuRules.BankContainer)</summary>
         public byte Container { get; set; }
         public short Slot { get; set; }
         public int Count { get; set; }
         public byte Enhance { get; set; }
+        /// <summary>큐브에 충전된 요혼 양 (큐브가 아니면 0). 원작 연성 창 "충전: %d/%d"</summary>
+        public int Soul { get; set; }
+        /// <summary>요괴병기 레벨 (요괴병기만, 0 = 아직 안 정함 → weapon_levels.csv base_level — WeaponExpRules.LevelOf)</summary>
+        public short ArmLevel { get; set; }
+        /// <summary>요괴병기 이번 레벨에서 쌓인 경험치 (weapon_exp.csv)</summary>
+        public long ArmExp { get; set; }
+        /// <summary>요괴병기 이름 (원작 관리 창 [이름변경] — 빈 값 = 원래 이름). 프로토콜 18</summary>
+        public string ArmName { get; set; } = "";
     }
 
     [MemoryPackable]

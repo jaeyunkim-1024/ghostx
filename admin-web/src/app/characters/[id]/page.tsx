@@ -68,9 +68,11 @@ export default function CharacterPage() {
         <span>
           Lv {c.level} · {c.exp.toLocaleString()}
         </span>
-        <span className="k">골드</span>
-        <span>{c.gold.toLocaleString()}</span>
-        <span className="k">HP · MP</span>
+        <span className="k">소지금</span>
+        <span>{c.gold.toLocaleString()}원</span>
+        <span className="k">BP</span>
+        <span>{c.bp.toLocaleString()}</span>
+        <span className="k">HP · GP</span>
         <span>
           {c.hp} · {c.mp}
         </span>

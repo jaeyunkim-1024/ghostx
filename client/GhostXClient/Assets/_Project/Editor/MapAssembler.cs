@@ -28,6 +28,7 @@ namespace GhostX.EditorTools
         public const int TownMapId = 120;
 
         const string MapRoot = LookdevSceneBuilder.Root + "/Art/Maps";
+        public const string MapRootPath = MapRoot;
         const string ModelDir = MapRoot + "/Models";
         const string SpriteDir = MapRoot + "/Sprites";
         const string UpDir = MapRoot + "/Upscale";
@@ -44,14 +45,24 @@ namespace GhostX.EditorTools
         /// </summary>
         const float FloorMaxTop = 0.3f;
         const float FloorMinArea = 50f;
-        /// <summary>같은 높이 바닥 판끼리 띄우는 간격(m). 원작 높이 차 최소 20mm 보다 충분히 작게 (7장이면 12mm)</summary>
-        const float CoplanarStep = 0.002f;
         static readonly string[] FloorNames = { "floor", "badak", "bottom" };
 
         public static string PrefabPath(int mapId) => $"{MapRoot}/map_{mapId}.prefab";
 
         [MenuItem("GhostX/Map/마을 조립 (쇼핑타운 120)", priority = 1)]
         public static void AssembleTown() => Assemble(TownMapId, interactive: true);
+
+        /// <summary>쇼핑타운 문으로 들어가는 실내 마을 맵 (원작 출구 2121·2128·2129). 서버 data/maps.csv 의 town 행과 같은 목록</summary>
+        /// 124 루나 연구소 = 기지(121) 출구 2124 로 들어감 (2026-11-26, NPC 제노바 — 15-NPC_제노바.md)
+        public static readonly int[] IndoorTownMapIds = { 121, 124, 128, 129 };
+
+        [MenuItem("GhostX/Map/실내 마을 조립 (기지 121 · 루나 연구소 124 · 보석상점 128 · 의류점 129)", priority = 2)]
+        public static void AssembleIndoorTowns()
+        {
+            int ok = 0;
+            foreach (var id in IndoorTownMapIds) if (Assemble(id, interactive: false)) ok++;
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"실내 마을 {ok}/{IndoorTownMapIds.Length}개 조립. 다음: GhostX/Client/씬 만들기", "확인");
+        }
 
         // ------------------------------------------------------------------ xml
 
@@ -113,15 +124,19 @@ namespace GhostX.EditorTools
                 });
             }
 
-            // alphalist: <info>개체번호 ARGB</info> — 상위 바이트 = 불투명도
+            // alphalist: <info>개체키 ARGB</info> — 상위 바이트 = 불투명도.
+            // 개체키 = objectlist 순서 + 1 (1부터). 확인: 중국판 hmzy.exe 맵 읽기 0x553a0d 키 = 1 에서 시작 → 0x556de0 개체 등록 →
+            // alphalist 0x557190·filmlist 0x556fd0 이 그 키로 개체를 찾음. 2026-11-27 전에는 0부터로 읽어 알파·film 이 한 칸 뒤 개체에 붙었음
+            // (예: 10010004 보스 방 바닥 위 반투명 층 yo_ground_01(0.2m)이 불투명으로, 복도 조각 ij_leftup_01 이 투명 0 으로 빠짐)
             foreach (Match m in Regex.Matches(Section(text, "alphalist"), @"<info>\s*(\d+)\s+(-?\d+)\s*</info>"))
             {
-                int idx = int.Parse(m.Groups[1].Value, Inv);
+                int idx = int.Parse(m.Groups[1].Value, Inv) - 1;
                 uint argb = unchecked((uint)int.Parse(m.Groups[2].Value, Inv));
                 if (idx >= 0 && idx < map.Objects.Count) map.Objects[idx].Alpha = ((argb >> 24) & 0xFF) / 255f;
+                else Debug.LogError($"[GhostX] map_{mapId} alphalist 개체키 {idx + 1} 이 개체 목록(1~{map.Objects.Count}) 밖");
             }
             foreach (Match m in Regex.Matches(Section(text, "filmlist"), @"<index>\s*(\d+)\s*</index>"))
-                map.Film.Add(int.Parse(m.Groups[1].Value, Inv));
+                map.Film.Add(int.Parse(m.Groups[1].Value, Inv) - 1);
 
             // rangelist: <object>코드 : x0 x1 z0 z1 기울기</object>
             foreach (Match m in Regex.Matches(Section(text, "rangelist"), @"<object>\s*(-?\d+)\s*:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*</object>"))
@@ -173,26 +188,26 @@ namespace GhostX.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                if (interactive) EditorUtility.DisplayDialog("GhostX 맵", "플레이 모드를 끄고 다시 실행하세요.", "확인");
+                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return false;
             }
             var work = LookdevSampleImporter.FindWorkspaceRoot();
             if (work == null)
             {
-                if (interactive) EditorUtility.DisplayDialog("GhostX 맵", "02.Content 폴더를 찾지 못했습니다.", "확인");
+                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "02.Content 폴더를 찾지 못했습니다.", "확인");
                 return false;
             }
             var xmlPath = Path.Combine(work, RawMapRel, $"map_{mapId}.xml");
             if (!File.Exists(xmlPath))
             {
-                if (interactive) EditorUtility.DisplayDialog("GhostX 맵", $"맵 xml 이 없습니다: {xmlPath}", "확인");
+                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"맵 xml 이 없습니다: {xmlPath}", "확인");
                 return false;
             }
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(LookdevSceneBuilder.ShaderPath);
             var unlit = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null || unlit == null)
             {
-                if (interactive) EditorUtility.DisplayDialog("GhostX 맵", "GX_Toon 또는 URP Unlit 셰이더를 찾지 못했습니다.", "확인");
+                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "GX_Toon 또는 URP Unlit 셰이더를 찾지 못했습니다.", "확인");
                 return false;
             }
 
@@ -244,7 +259,7 @@ namespace GhostX.EditorTools
                           + $"\n→ {PrefabPath(mapId)}";
                 Debug.Log("[GhostX] 맵 조립: " + msg);
                 if (interactive)
-                    EditorUtility.DisplayDialog("GhostX 맵", msg + "\n\n이제 GhostX/Client/씬 만들기 를 다시 실행하면 Town 씬이 이 맵을 씁니다.", "확인");
+                    GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", msg + "\n\n이제 GhostX/Client/씬 만들기 를 다시 실행하면 Town 씬이 이 맵을 씁니다.", "확인");
                 return true;
             }
             finally { EditorUtility.ClearProgressBar(); }
@@ -298,7 +313,7 @@ namespace GhostX.EditorTools
             var upTex = LoadTextures(UpDir);
             var spriteTex = LoadTextures(SpriteDir);
             var toonCache = new Dictionary<Material, Material>();
-            var coplanar = new Dictionary<int, int>();   // 바닥 높이(mm) → 지금까지 놓인 장 수
+            var placedList = new List<(MapObject o, GameObject go, bool floor)>();
 
             foreach (var o in map.Objects)
             {
@@ -356,17 +371,8 @@ namespace GhostX.EditorTools
                     go.GetComponent<MeshRenderer>().sortingOrder = o.Index;
                 }
 
-                if (!o.IsSprite && IsFloor(go, o.Name))
-                {
-                    // 원작 바닥은 같은 높이 판을 겹쳐 깔아 둠 (map_120: y −4.300 에 7장) → 그대로 두면 z-fighting 깜빡임.
-                    // 원작은 나중에 그린 판이 위 → 같은 높이끼리 목록 순서대로 2mm 씩 올림 (높이 다른 판과의 순서는 유지)
-                    var yKey = Mathf.RoundToInt(go.transform.localPosition.y * 1000f);
-                    coplanar.TryGetValue(yKey, out var nth);
-                    coplanar[yKey] = nth + 1;
-                    if (nth > 0) go.transform.localPosition += new Vector3(0f, nth * CoplanarStep, 0f);
-                }
-
-                if (!o.IsSprite && groundLayer >= 0 && IsFloor(go, o.Name))
+                bool isFloor = !o.IsSprite && groundLayer >= 0 && IsFloor(go, o.Name);
+                if (isFloor)
                 {
                     foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
                     {
@@ -376,8 +382,225 @@ namespace GhostX.EditorTools
                     }
                     floors++;
                 }
+                placedList.Add((o, go, isFloor));
             }
+            // 바닥 판 스프라이트·film 층 (2026-11-27 던전 발 잠김) — z-fighting 분리 전에 자리·재질을 정함
+            var groundSprites = PrepareGroundSprites(map, walk, placedList, unlit);
+            // z-fighting 금지 (사용자 원칙, data/maps/README.md): 같은 평면에 겹친 면을 삼각형 단위로 찾아 분리하고, 남으면 Error 로 알림.
+            // 이전 SeparateCoplanar(회전 없는 개체끼리·상자 범위만)는 등 맞댄 천장(map_120 s_chunjang_02/03)·회전 개체·같은 개체 안 겹침을 못 봤음
+            var zdir = $"{MapRoot}/ZFix/map_{map.MapId}";
+            if (AssetDatabase.IsValidFolder(zdir)) AssetDatabase.DeleteAsset(zdir);
+            var z = MapZFight.Fix(root, zdir);
+            Debug.Log($"[GhostX] map_{map.MapId}: z-fighting 겹친 삼각형쌍 {z.Before} → 개체 {z.ObjMoved}개 이동 · 삼각형 {z.TriMoved}개 이동 ({MapZFight.Step * 1000f:0}mm) → 남은 쌍 {z.After}");
+            MapZFight.Report(root, $"map_{map.MapId} (조립 직후)");
+            // 바닥 판정은 z-fighting 분리가 끝난 최종 자리·메시로 (옮긴 만큼 서는 높이도 같이)
+            if (groundLayer >= 0) floors += AddWalkGroundColliders(map, walk, placedList, groundSprites, groundLayer);
             return root;
+        }
+
+        // ------------------------------------------------------------------ 바닥 판정 (2026-11-27 던전 발 잠김)
+        // 측정 (tools/maps/floor_check.py, 걷는 사각형 0.5m 간격): 10010004 는 바닥 콜라이더가 하나도 없어(12,280점 전부) 높이 0 으로 섰음.
+        //  - 보스 방 바닥은 판 스프라이트 yo_ground_01(y 0) 이라 콜라이더 대상이 아니었고, 그 위 0.2m 의 film 층(원작 알파 0.5)이 개체키 0부터 읽기 버그로
+        //    불투명이 되어 발목까지(200mm) 덮었음. 그 아래 y −0.77 의 배경판 yo_back_02 는 ZWrite 없는 판끼리 목록 순서로 그려져 바닥 위에 덮였음.
+        //  - 복도 바닥 ij_* 조각은 벽·천장까지 한 메시라(윗면 5.47m) IsFloor(윗면 ≤ 0.3m) 에서 빠짐 → 턱(+4cm·+10cm)에서 발이 묻힘.
+        /// <summary>걷는 사각형의 원작 바닥 높이(rangelist 마지막 값)와 이만큼 안에 있는 윗면을 바닥으로 봄 (판별)</summary>
+        const float WalkFloorBand = 0.15f;
+        /// <summary>바닥으로 뽑힌 개체의 콜라이더에 넣는 윗면: 원작 바닥 높이 + 이 높이까지 (턱·계단). 진열대 윗면(0.8m~)은 빠짐</summary>
+        const float WalkStepMax = 0.6f;
+        /// <summary>윗면 판정 (법선 y)</summary>
+        const float UpNormalY = 0.7f;
+        /// <summary>삼각형-사각형 겹침 여유 (m): 121 경사로 sch_slope_01 위 끝이 0.85m 단 사각형 경계에서 6mm 모자람</summary>
+        const float WalkRectMargin = 0.1f;
+        /// <summary>
+        /// film 층(원작 filmlist — 캐릭터를 그린 뒤 따로 그리는 판, exe 0x552740(1))이 바닥 판 바로 위(이 높이 이하)에 떠 있으면
+        /// 바닥 + Step 으로 내림. 원작 위치 그대로면 Unity 에선 캐릭터 발(바닥 ~ 층 높이)을 덮어 발이 묻혀 보임 (사용자: 발이 바닥에 잠김) — 그래픽 개선
+        /// </summary>
+        const float FilmLiftMax = 0.5f;
+
+        /// <summary>
+        /// 걷는 곳 윗면 삼각형 판정 → keep(판정 메시에 넣음), touches(원작 바닥 높이에 닿음 = 이 개체가 바닥).
+        /// 겹침은 삼각형 xz 범위로 봄 — 가운데 점만 보면 벽 밑 턱처럼 사각형 경계에 걸친 긴 삼각형이 빠짐 (10010004 ij_upleft_01 턱 +3.95cm).
+        /// 여러 사각형(바닥 0·0.85 등)에 걸친 큰 삼각형·경사로(121 sch_slope_01: 아래 끝 0, 위 끝 0.85)도 있으므로
+        /// keep = 가장 낮은 꼭짓점 ≥ 겹친 사각형 최저 바닥 − 띠 그리고 가장 높은 꼭짓점 ≤ 최고 바닥 + WalkStepMax,
+        /// touches = 가장 낮거나 높은 꼭짓점이 어느 사각형 바닥 ± WalkFloorBand. keepout 상자 안에 다 드는 삼각형은 제외
+        /// </summary>
+        static void WalkTri(MapWalkArea walk, Vector3 a, Vector3 b, Vector3 c, out bool keep, out bool touches)
+        {
+            keep = touches = false;
+            float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - WalkRectMargin, x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x)) + WalkRectMargin;
+            float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)) - WalkRectMargin, z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z)) + WalkRectMargin;
+            float lo = Mathf.Min(a.y, Mathf.Min(b.y, c.y)), hi = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
+            float flMin = float.MaxValue, flMax = float.MinValue;
+            bool near = false;
+            foreach (var r in walk.Rects)
+            {
+                if (r.X1 < x0 || r.X0 > x1 || r.Z1 < z0 || r.Z0 > z1) continue;
+                flMin = Mathf.Min(flMin, r.Slope); flMax = Mathf.Max(flMax, r.Slope);
+                if (Mathf.Abs(lo - r.Slope) <= WalkFloorBand || Mathf.Abs(hi - r.Slope) <= WalkFloorBand) near = true;
+            }
+            if (flMin == float.MaxValue) return;
+            foreach (var k in walk.Keepouts)
+                if (k.Min.x <= x0 && x1 <= k.Max.x && k.Min.z <= z0 && z1 <= k.Max.z) return;
+            if (lo < flMin - WalkFloorBand || hi > flMax + WalkStepMax) return;
+            keep = true;
+            touches = near;
+        }
+
+        static bool RectsOverlapXZ(MapWalkArea walk, Bounds b, out float floorY)
+        {
+            floorY = 0f;
+            bool hit = false;
+            foreach (var r in walk.Rects)
+            {
+                if (r.X1 < b.min.x || r.X0 > b.max.x || r.Z1 < b.min.z || r.Z0 > b.max.z) continue;
+                if (!hit || r.Slope > floorY) floorY = r.Slope;
+                hit = true;
+            }
+            return hit;
+        }
+
+        static readonly Dictionary<string, bool> s_opaquePng = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>원작 판 그림이 완전히 불투명한지 (알파 최소 ≥ 250). 반투명 가장자리가 있는 그림(그림자·간판)은 깊이를 쓰면 테두리가 깨짐</summary>
+        static bool IsOpaquePng(string name)
+        {
+            if (s_opaquePng.TryGetValue(name, out var v)) return v;
+            var full = LookdevSampleImporter.ToFull($"{SpriteDir}/{name}.png");
+            v = false;
+            if (File.Exists(full))
+            {
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (t.LoadImage(File.ReadAllBytes(full)))
+                {
+                    v = true;
+                    foreach (var p in t.GetPixels32()) if (p.a < 250) { v = false; break; }
+                }
+                else Debug.LogError($"[GhostX] 판 그림을 읽지 못함: {full}");
+                Object.DestroyImmediate(t);
+            }
+            else Debug.LogError($"[GhostX] 판 그림 파일 없음: {full}");
+            s_opaquePng[name] = v;
+            return v;
+        }
+
+        /// <summary>
+        /// 바닥 판 스프라이트 = 수평 · 원작 알파 1 · film 아님 · 그림 완전 불투명 · 걷는 사각형 위 (원작 바닥 높이 ± WalkStepMax).
+        /// → 불투명 재질(깊이 씀, 원작 z-buffer 처럼 아래 판을 가림) + 나중에 바닥 콜라이더.
+        /// film 층이 바닥 판(또는 바닥 메시) 바로 위에 떠 있으면 바닥 + Step 으로 내림 (FilmLiftMax 설명).
+        /// </summary>
+        static List<GameObject> PrepareGroundSprites(MapXml map, MapWalkArea walk, List<(MapObject o, GameObject go, bool floor)> placed, Shader unlit)
+        {
+            var ground = new List<GameObject>();
+            var names = new List<string>();
+            foreach (var (o, go, _) in placed)
+            {
+                if (!o.IsSprite || o.Alpha < 0.999f || map.Film.Contains(o.Index)) continue;
+                if (Mathf.Abs((go.transform.rotation * Vector3.forward).y) < 0.999f) continue;
+                var mr = go.GetComponent<MeshRenderer>();
+                if (mr == null || !RectsOverlapXZ(walk, mr.bounds, out var fl)) continue;
+                float y = go.transform.position.y;
+                if (y < fl - WalkStepMax || y > fl + WalkStepMax) continue;
+                if (!IsOpaquePng(o.Name)) continue;
+                mr.sharedMaterial = OpaqueSpriteMaterial(unlit, o.Name, mr.sharedMaterial.GetTexture("_BaseMap"));
+                ground.Add(go);
+                names.Add($"{go.name}(y {y:0.000})");
+            }
+            var lowered = new List<string>();
+            foreach (var (o, go, _) in placed)
+            {
+                if (!o.IsSprite || !map.Film.Contains(o.Index)) continue;
+                if (Mathf.Abs((go.transform.rotation * Vector3.forward).y) < 0.999f) continue;
+                var b = go.GetComponent<MeshRenderer>().bounds;
+                float y = go.transform.position.y, best = float.NegativeInfinity;
+                foreach (var (_, g2, floor2) in placed)
+                {
+                    if (g2 == go || !(ground.Contains(g2) || floor2)) continue;
+                    var rs2 = g2.GetComponentsInChildren<Renderer>(true);
+                    if (rs2.Length == 0) continue;
+                    var b2 = rs2.Select(r => r.bounds).Aggregate((p, q) => { p.Encapsulate(q); return p; });
+                    if (b2.max.x < b.min.x || b2.min.x > b.max.x || b2.max.z < b.min.z || b2.min.z > b.max.z) continue;
+                    float top = b2.max.y;
+                    if (top < y && y - top <= FilmLiftMax && top > best) best = top;
+                }
+                if (float.IsNegativeInfinity(best)) continue;
+                var p0 = go.transform.localPosition;
+                go.transform.localPosition = new Vector3(p0.x, p0.y - (y - best) + MapZFight.Step, p0.z);
+                lowered.Add($"{go.name} y {y:0.000}→{best + MapZFight.Step:0.000}");
+            }
+            if (names.Count > 0 || lowered.Count > 0)
+                Debug.Log($"[GhostX] map_{map.MapId}: 바닥 판 스프라이트 {names.Count}개 (불투명·깊이 씀·바닥 판정) {string.Join(", ", names)}"
+                          + (lowered.Count > 0 ? $" · 발을 덮던 film 층을 바닥 바로 위로 {string.Join(", ", lowered)}" : ""));
+            return ground;
+        }
+
+        /// <summary>
+        /// 걷는 곳의 바닥 콜라이더를 더함 (기존 IsFloor 개체는 그대로):
+        ///  - 바닥 판 스프라이트 → 판 평면이 윗면인 얇은 상자 (판 메시는 한 면이라 레이가 뒷면을 못 맞힘)
+        ///  - IsFloor 에서 빠졌지만 걷는 사각형 안에 원작 바닥 높이(± WalkFloorBand)의 윗면이 있는 메시(던전 ij_* 처럼 벽·천장까지 한 조각)
+        ///    → 그 메시의 윗면 중 걷는 사각형 안·바닥 높이 + WalkStepMax 이하만 모은 판정 메시 (벽 윗면·천장 위는 넣지 않음)
+        /// </summary>
+        static int AddWalkGroundColliders(MapXml map, MapWalkArea walk, List<(MapObject o, GameObject go, bool floor)> placed, List<GameObject> groundSprites, int groundLayer)
+        {
+            int added = 0;
+            foreach (var go in groundSprites)
+            {
+                var bc = go.AddComponent<BoxCollider>();
+                // 판 로컬: x −0.5~0.5, y 0~1, z 0 (앞 = 로컬 +z). 위쪽이 로컬 +z 인지 −z 인지에 따라 상자를 아래로
+                float up = Mathf.Sign((go.transform.rotation * Vector3.forward).y);
+                const float thick = 0.05f;
+                bc.center = new Vector3(0f, 0.5f, -up * thick * 0.5f / Mathf.Max(go.transform.lossyScale.z, 1e-4f));
+                bc.size = new Vector3(1f, 1f, thick / Mathf.Max(go.transform.lossyScale.z, 1e-4f));
+                go.layer = groundLayer;
+                added++;
+            }
+
+            var gdir = $"{MapRoot}/Ground/map_{map.MapId}";
+            if (AssetDatabase.IsValidFolder(gdir)) AssetDatabase.DeleteAsset(gdir);
+            var made = new List<string>();
+            int meshNo = 0;
+            foreach (var (o, go, floor) in placed)
+            {
+                if (o.IsSprite || floor) continue;
+                bool any = false;
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var mesh = mf.sharedMesh;
+                    if (mesh == null) continue;
+                    var m = mf.transform.localToWorldMatrix;
+                    var verts = mesh.vertices;
+                    var tris = mesh.triangles;
+                    var keep = new List<int>();
+                    bool qualifies = false;
+                    for (int k = 0; k + 2 < tris.Length; k += 3)
+                    {
+                        Vector3 a = m.MultiplyPoint3x4(verts[tris[k]]), b = m.MultiplyPoint3x4(verts[tris[k + 1]]), c = m.MultiplyPoint3x4(verts[tris[k + 2]]);
+                        var n = Vector3.Cross(b - a, c - a);
+                        if (n.sqrMagnitude < 1e-12f || n.normalized.y < UpNormalY) continue;
+                        WalkTri(walk, a, b, c, out var kept, out var touches);
+                        if (!kept) continue;
+                        if (touches) qualifies = true;
+                        keep.Add(tris[k]); keep.Add(tris[k + 1]); keep.Add(tris[k + 2]);
+                    }
+                    if (!qualifies) continue;
+                    LookdevSceneBuilder.EnsureFolder(gdir);
+                    var gm = new Mesh { name = $"{go.name}_{mf.name}_바닥판정" };
+                    gm.indexFormat = verts.Length > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                    gm.vertices = verts;
+                    gm.triangles = keep.ToArray();
+                    gm.RecalculateBounds();
+                    AssetDatabase.CreateAsset(gm, $"{gdir}/{go.name}_{meshNo++:D2}.asset");
+                    var child = new GameObject("바닥 판정 (걷는 곳 윗면)");
+                    child.transform.SetParent(mf.transform, false);
+                    child.layer = groundLayer;
+                    child.AddComponent<MeshCollider>().sharedMesh = gm;
+                    GameObjectUtility.SetStaticEditorFlags(child, StaticEditorFlags.BatchingStatic);
+                    any = true;
+                }
+                if (any) { added++; made.Add(go.name); }
+            }
+            if (made.Count > 0)
+                Debug.Log($"[GhostX] map_{map.MapId}: 걷는 곳 윗면 바닥 판정 {made.Count}개 추가 (벽·천장까지 한 메시인 조각) — {string.Join(", ", made)}");
+            return added;
         }
 
         /// <summary>바닥 조각 추정 (FloorMaxTop 설명 참고)</summary>
@@ -433,6 +656,38 @@ namespace GhostX.EditorTools
             m.DisableKeyword("_ALPHATEST_ON");
             m.SetOverrideTag("RenderType", "Transparent");
             m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>
+        /// 바닥 판 스프라이트용: URP Unlit 불투명(깊이 씀)·양면. 원작 z-buffer 처럼 그 아래 판(예: 10010004 보스 방 바닥 밑 배경판 y −0.77)을 가림.
+        /// 그림이 완전히 불투명하고 원작 알파 1 일 때만 (PrepareGroundSprites)
+        /// </summary>
+        static Material OpaqueSpriteMaterial(Shader unlit, string name, Texture tex)
+        {
+            var path = $"{MatDir}/sprite__{name}_ground.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(unlit) { name = "sprite__" + name + "_ground" };
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.shader = unlit;
+            m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Surface", 0f);   // Opaque
+            m.SetFloat("_AlphaClip", 0f);
+            m.SetFloat("_Cull", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (m.HasProperty("_SrcBlendAlpha")) m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_DstBlendAlpha")) m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.Zero);
+            m.SetFloat("_ZWrite", 1f);
+            m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "Opaque");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
             EditorUtility.SetDirty(m);
             return m;
         }

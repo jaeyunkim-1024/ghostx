@@ -35,7 +35,8 @@ namespace GhostX.Shared.Rules
     {
         public const int BasicAttackSkillId = 3001;
 
-        public static PlayerStats Compute(GameData data, int level, IEnumerable<int> equippedItemIds)
+        /// <param name="weaponLevel">장착 요괴병기 레벨 — 무기 ATK × 원작 (14L+86)/100 (WeaponExpRules.AtkMul, 1 = 배율 없음)</param>
+        public static PlayerStats Compute(GameData data, int level, IEnumerable<int> equippedItemIds, int weaponLevel = 1)
         {
             var p = data.Player;
             float atkEq = 0, defEq = 0, hpEq = 0, mpEq = 0, critEq = 0;
@@ -43,7 +44,8 @@ namespace GhostX.Shared.Rules
             foreach (var id in equippedItemIds)
             {
                 if (!data.Items.TryGetValue(id, out var it) || !it.IsEquipment) continue;
-                atkEq += it.Atk; defEq += it.Def; hpEq += it.Hp; mpEq += it.Mp; critEq += it.Crit;
+                atkEq += it.Type == ItemType.Weapon ? it.Atk * WeaponExpRules.AtkMul(weaponLevel) : it.Atk;
+                defEq += it.Def; hpEq += it.Hp; mpEq += it.Mp; critEq += it.Crit;
                 if (it.Type == ItemType.Weapon) family = it.Family;
             }
 

@@ -35,6 +35,18 @@ namespace GhostX.Client.Town
         int _mapId;
         bool InDungeon => S != null && S.MapKind == MapKind.Dungeon;
 
+        /// <summary>Console 용 한글 사유 (로그는 한글로)</summary>
+        static string DungeonCodeText(DungeonResultCode c) => c switch
+        {
+            DungeonResultCode.Ok => "승인",
+            DungeonResultCode.BadMap => "던전 맵이 아님",
+            DungeonResultCode.NotLeader => "파티장만 요청 가능",
+            DungeonResultCode.FarFromPortal => "포털에서 멂",
+            DungeonResultCode.MemberNotReady => "파티원 조건 안 맞음",
+            DungeonResultCode.AlreadyInDungeon => "이미 던전 안",
+            _ => "알 수 없는 사유",
+        };
+
         void Start()
         {
             _pump = NetPump.Instance;
@@ -51,6 +63,7 @@ namespace GhostX.Client.Town
 
             // 나
             var self = enter.Self;
+            _selfGender = self.Gender;   // 진화 장면의 내 캐릭터 (TownController.WeaponExp.cs)
             S.Level = self.Level > 0 ? self.Level : S.Level;
             S.FamilyId = self.FamilyId;
             _meView = CharacterView.Create($"Me {self.Name}", self, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
@@ -85,7 +98,7 @@ namespace GhostX.Client.Town
                 Hud.OnPartyKick = id => _pump.Send(new C2S_PartyKick { TargetId = id });
                 Hud.OnDungeonEnter = RequestDungeon;
                 Hud.OnDungeonLeave = () => _pump.Send(new C2S_DungeonLeave());
-                Hud.OnRevive = toTown => _pump.Send(new C2S_Revive { ToTown = toTown });
+                Hud.OnRevive = useItem => _pump.Send(new C2S_Revive { UseItem = useItem });   // 원작 0xc85: 부활 아이템 / 후송
                 Hud.AddTag(_meView, TagStyle.Self);
                 Hud.SetDungeonMode(InDungeon);
                 var mapName = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : $"맵 {_mapId}";
@@ -98,6 +111,8 @@ namespace GhostX.Client.Town
             }
             InitCombat();
             InitItems();
+            InitExits();
+            InitWeaponExp();   // 요괴병기 경험치·레벨 (TownController.WeaponExp.cs)
 
             foreach (var e in enter.Entities) Spawn(e);
 
@@ -112,6 +127,8 @@ namespace GhostX.Client.Town
         void ToggleArmed()
         {
             if (S.WeaponItemId == 0) { Hud?.AddNotice("장착한 요괴병기가 없습니다."); return; }
+            // 점프·공격 중에는 합체 동작을 걸 수 없어 연출이 건너뛰어지므로 받지 않음 (추정: 원작은 합체를 대기 계열 상태에서 거는 것으로 봄)
+            if (_meView.IsJumping || _meView.IsAttacking || _meView.IsTransforming) return;
             bool next = !_meView.Armed;
             _meView.SetArmed(next, animate: true);
             _pump.Send(new C2S_SetArmed { Armed = next });
@@ -167,6 +184,8 @@ namespace GhostX.Client.Town
 
                 // ---- 던전 ----
                 case S2C_DungeonEnterResult dr:
+                    if (dr.Code != DungeonResultCode.Ok) Debug.LogWarning($"[GhostX] 던전 입장 거절 ({DungeonCodeText(dr.Code)}): {dr.Message}");
+                    else Debug.Log($"[GhostX] 던전 입장 승인 → 맵 {dr.MapId}");
                     if (dr.Code != DungeonResultCode.Ok) Hud?.AddNotice(string.IsNullOrEmpty(dr.Message) ? DungeonText(dr.Code) : dr.Message);
                     else Hud?.AddNotice("던전으로 이동합니다…");
                     break;
@@ -185,6 +204,7 @@ namespace GhostX.Client.Town
 
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
+                    if (HandleWeaponExp(msg)) break;   // 요괴병기 경험치 (TownController.WeaponExp.cs)
                     if (!HandleItems(msg)) HandleCombat(msg);
                     break;
             }
@@ -195,13 +215,16 @@ namespace GhostX.Client.Town
         void Spawn(EntityInfo e)
         {
             if (e.EntityId == S.CharId) return;
-            if (_others.ContainsKey(e.EntityId)) return;
+            // 같은 번호로 다시 온 개체 = 몬스터 리스폰 (서버 RespawnMonster 는 S2C_Respawn 이 아니라 S2C_EntitySpawn 을 같은 id 로 보냄).
+            // 예전엔 여기서 그냥 무시해서, 사망 동작 뒤 숨긴(렌더러 꺼진) 옛 모델이 Dead 인 채 남아 리스폰 몬스터가 안 보이고
+            // 데미지 숫자만 떴음 (2026-11-26 사용자 보고). 옛 모델·이름표를 지우고 받은 정보로 새로 만든다
+            if (_others.ContainsKey(e.EntityId)) Despawn(e.EntityId);
             CharacterView view;
             if (e.Kind == EntityKind.Monster) view = CharacterView.CreateMonster(e, MobCatalog, ToonShader, _entityRoot);
             else if (e.Kind == EntityKind.Player) view = CharacterView.Create($"Player {e.Name}", e, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
             else return;   // NPC 는 아직 없음
 
-            if (e.Kind == EntityKind.Player) { view.SetWeapon(e.FamilyId, WeaponCatalog); view.SetArmed(e.Armed, animate: false); }
+            if (e.Kind == EntityKind.Player) { view.SetWeapon(e.FamilyId, e.WeaponItemId, WeaponCatalog); view.SetArmed(e.Armed, animate: false); }
             var r = view.gameObject.AddComponent<RemoteEntity>();
             r.View = view;
             r.Init(e);
@@ -224,9 +247,15 @@ namespace GhostX.Client.Town
         }
 
         TagStyle StyleOf(RemoteEntity r) =>
-            r.Kind == EntityKind.Monster ? TagStyle.Monster : IsPartyMember(r.Id) ? TagStyle.Party : TagStyle.Player;
+            r.Kind == EntityKind.Monster ? (IsBoss(r) ? TagStyle.Boss : TagStyle.Monster)
+            : IsPartyMember(r.Id) ? TagStyle.Party : TagStyle.Player;
 
-        static string TagText(RemoteEntity r) => r.Kind == EntityKind.Monster && r.Level > 0 ? $"{r.Name} Lv.{r.Level}" : r.Name;
+        static bool IsBoss(RemoteEntity r) =>
+            ClientData.Data != null && ClientData.Data.Monsters.TryGetValue(r.MonsterId, out var m) && m.Boss;
+
+        /// <summary>원작 이름표 (확인: 영상) — 몬스터 "Lv 10. 이름", 플레이어 "이름 (12)"</summary>
+        static string TagText(RemoteEntity r) =>
+            r.Kind == EntityKind.Monster ? TownHud.MonsterTagText(r.Name, r.Level) : TownHud.PlayerTagText(r.Name, r.Level);
 
         bool IsPartyMember(long id)
         {
@@ -266,6 +295,8 @@ namespace GhostX.Client.Town
             foreach (var m in ClientData.Data.Maps.Values) if (m.Kind == MapKind.Dungeon && (dungeon == 0 || m.Id < dungeon)) dungeon = m.Id;
             if (dungeon == 0) { Hud?.AddNotice("던전 맵 정보가 없습니다."); return; }
             if (S.InParty && !S.IsLeader) { Hud?.AddNotice("던전 입장은 파티장이 합니다."); return; }
+            var me = _meView != null ? _meView.transform.position : Vector3.zero;
+            Debug.Log($"[GhostX] 던전 입장 요청 → 맵 {dungeon} · 내 위치 ({me.x:0.0}, {me.z:0.0})");   // 입장 실패 원인 추적용 (2026-11-26)
             _pump.Send(new C2S_DungeonEnterReq { MapId = dungeon });
         }
 

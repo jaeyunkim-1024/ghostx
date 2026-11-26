@@ -27,6 +27,8 @@ import java.time.LocalDateTime
  *   respawn.mult         전체 리스폰 시간 배율 (0~100)
  *   respawn.{몬스터}      해당 몬스터 리스폰 초 (0 이상)
  *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
+ *   bp.mult              처치 BP 배율 (0~100)
+ *   bp.{몬스터}.min/max   해당 몬스터 처치 BP 최소·최대 (정수 0~1,000,000). 2026-11-25 결정: PvP 없음, BP = 사냥
  */
 @RestController
 @RequestMapping("/admin/overrides")
@@ -69,26 +71,42 @@ class OverrideController(
 	private fun validate(key: String, v: Double) {
 		if (!v.isFinite()) badRequest("값이 숫자가 아닙니다.")
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult"
+			"알 수 없는 키 '$key' — drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
-		val (kind, target, group) = m.destructured
+		val (kind, target, group, bound) = m.destructured
 		when {
-			target == "mult" -> if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
+			target == "mult" -> {
+				if (group.isNotEmpty() || bound.isNotEmpty()) badRequest("배율 키는 ${kind}.mult 형식입니다.")
+				if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
+			}
 			kind == "drop" -> {
+				if (bound.isNotEmpty()) badRequest("드롭 키는 drop.{몬스터}.g{그룹} 형식입니다.")
 				val mon = meta.monster(target.toInt()) ?: badRequest("몬스터 $target 이 data/monsters.csv 에 없습니다.")
 				if (group.isEmpty()) badRequest("드롭 키는 drop.${mon.id}.g{그룹} 형식입니다.")
 				if (v < 0 || v > 1) badRequest("드롭 확률은 0~1 입니다.")
 			}
 			kind == "respawn" -> {
 				meta.monster(target.toInt()) ?: badRequest("몬스터 $target 이 data/monsters.csv 에 없습니다.")
-				if (group.isNotEmpty()) badRequest("리스폰 키는 respawn.{몬스터} 형식입니다.")
+				if (group.isNotEmpty() || bound.isNotEmpty()) badRequest("리스폰 키는 respawn.{몬스터} 형식입니다.")
 				if (v < 0) badRequest("리스폰 시간은 0 이상입니다.")
+			}
+			kind == "bp" -> {
+				val mon = meta.monster(target.toInt()) ?: badRequest("몬스터 $target 이 data/monsters.csv 에 없습니다.")
+				if (bound.isEmpty()) badRequest("BP 키는 bp.${mon.id}.min 또는 bp.${mon.id}.max 형식입니다.")
+				if (v < 0 || v > 1_000_000 || v != Math.floor(v)) badRequest("BP 는 0~1,000,000 정수입니다.")
+				// 반대쪽 값(운영값이 있으면 그것, 없으면 CSV)과 비교해 min ≤ max 유지
+				val otherKey = "bp.${mon.id}.${if (bound == "min") "max" else "min"}"
+				val other = jdbc.sql("SELECT value FROM live_override WHERE setting_key = :k").param("k", otherKey)
+					.query(Double::class.java).optional().orElse(null)
+					?: (if (bound == "min") mon.bpMax else mon.bpMin).toDouble()
+				if (bound == "min" && v > other) badRequest("최소 BP($v)가 최대 BP(${other.toLong()})보다 큽니다.")
+				if (bound == "max" && v < other) badRequest("최대 BP($v)가 최소 BP(${other.toLong()})보다 작습니다.")
 			}
 			else -> badRequest("${kind}.mult 만 지원합니다.")
 		}
 	}
 
 	companion object {
-		val KEY = Regex("""^(drop|respawn|exp|gold)\.(mult|\d{1,9})(?:\.g(\d{1,3}))?$""")
+		val KEY = Regex("""^(drop|respawn|exp|gold|bp)\.(mult|\d{1,9})(?:\.g(\d{1,3})|\.(min|max))?$""")
 	}
 }

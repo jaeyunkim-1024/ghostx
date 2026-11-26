@@ -65,20 +65,20 @@ public class RulesTests
     {
         var d = Data();
         var segeom = StatCalc.Compute(d, 1, new[] { 10001 });
-        Assert.Equal(15f, segeom.Atk, 3);          // (10 + 5) × 1.00
-        Assert.Equal(100, segeom.MaxHp);
-        Assert.Equal(0.8f, segeom.AttackInterval);
+        Assert.Equal(89f, segeom.Atk, 3);          // (10 + 로렐라이 원작 공격 82·76 의 가운데 79) × 1.00
+        Assert.Equal(1220, segeom.MaxHp);          // 원작 HUD 직선 Lv1 = 1535 − 35 × 9
+        Assert.Equal(0.20f, segeom.AttackInterval);
         Assert.Equal(1, segeom.FamilyId);
 
         var daegeom = StatCalc.Compute(d, 1, new[] { 30001, 2201 });
-        Assert.Equal(21f, daegeom.Atk, 3);         // 15 × 1.40
-        Assert.Equal(125, daegeom.MaxHp);          // 100 × 1.05 + 방어구 20
+        Assert.Equal(103f, daegeom.Atk, 3);        // 10 + 모비딕 93 (계열 공격 배율 없음 — 원작)
+        Assert.Equal(1301, daegeom.MaxHp);         // 1220 × 1.05 + 방어구 20
         Assert.Equal(9f, daegeom.Def, 3);          // 5 + 3 + 1
         Assert.Equal(2.6f, daegeom.AttackRange);
 
         var mount = StatCalc.Compute(d, 10, new[] { 40002 });
-        Assert.Equal((37 + 12) * 0.85f, mount.Atk, 3);
-        Assert.Equal(336, mount.MaxHp);            // 280 × 1.2
+        Assert.Equal(37f + 50f, mount.Atk, 3);           // 레오파드 원작 공격 51·49 → 50, 배율 없음
+        Assert.Equal(1842, mount.MaxHp);           // 1535 × 1.2
         Assert.Equal(6.5f, mount.MoveSpeed, 3);    // 5 × 1.3
 
         var knuckle = StatCalc.Compute(d, 1, new[] { 50001, 2301 });
@@ -104,11 +104,18 @@ public class RulesTests
         Assert.Equal(7, g.Exp);
         Assert.Equal(1, g.LevelsGained);
 
-        var big = ExpRules.Add(d, 1, 0, 9740);                   // 누적 9,740 = 만렙
+        var big = ExpRules.Add(d, 1, 0, 9740);                   // 누적 9,740 = Lv10 (만렙 60 이라 더 오를 수 있음)
         Assert.Equal(10, big.Level);
         Assert.Equal(0, big.Exp);
-        var capped = ExpRules.Add(d, 10, 0, 500);
-        Assert.Equal(10, capped.Level);
+        Assert.Equal(9, big.LevelsGained);
+        var past10 = ExpRules.Add(d, 10, 0, 3150 + 100);          // 예전 만렙 10 에서도 계속 오름
+        Assert.Equal(11, past10.Level);
+        Assert.Equal(100, past10.Exp);
+        var top = ExpRules.Add(d, 1, 0, 1661250);                // 누적 1,661,250 = 만렙 60
+        Assert.Equal(60, top.Level);
+        Assert.Equal(0, top.Exp);
+        var capped = ExpRules.Add(d, 60, 0, 500);
+        Assert.Equal(60, capped.Level);
         Assert.Equal(0, capped.Exp);
     }
 }

@@ -14,7 +14,7 @@ public sealed class SaveWorker
 {
     /// <summary>HasPosition = false 면 위치(맵·좌표)는 건드리지 않음 (던전 안 — 다시 들어오면 마을)</summary>
     public sealed record CharacterSave(long CharId, bool HasPosition, int MapId, float X, float Z, short Dir, int PlayedSeconds,
-                                       int Level, long Exp, int Hp, int Mp, long Gold);
+                                       int Level, long Exp, int Hp, int Mp, long Gold, long Bp);
 
     /// <summary>
     /// 트랜잭션 하나로 실행할 작업. Work 가 결과를 돌려주면 커밋, 예외면 롤백.
@@ -46,9 +46,9 @@ public sealed class SaveWorker
 
     const string WithPosition =
         "UPDATE `character` SET map_id = @MapId, pos_x = @X, pos_z = @Z, dir = @Dir, play_seconds = play_seconds + @PlayedSeconds, " +
-        "level = @Level, exp = @Exp, hp = @Hp, mp = @Mp, gold = @Gold WHERE char_id = @CharId";
+        "level = @Level, exp = @Exp, hp = @Hp, mp = @Mp, gold = @Gold, bp = @Bp WHERE char_id = @CharId";
     const string StatsOnly =
-        "UPDATE `character` SET play_seconds = play_seconds + @PlayedSeconds, level = @Level, exp = @Exp, hp = @Hp, mp = @Mp, gold = @Gold WHERE char_id = @CharId";
+        "UPDATE `character` SET play_seconds = play_seconds + @PlayedSeconds, level = @Level, exp = @Exp, hp = @Hp, mp = @Mp, gold = @Gold, bp = @Bp WHERE char_id = @CharId";
 
     async Task RunAsync()
     {

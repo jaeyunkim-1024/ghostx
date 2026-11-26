@@ -140,19 +140,19 @@ public class PartyDungeonTests
         var before = _f.DungeonInstances;
 
         // 파티원은 입장 요청 못 함
-        await b.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await b.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         await b.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.NotLeader);
         // 마을은 던전이 아님
         await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = GameServerFixture.TownId });
         await a.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.BadMap);
 
-        await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await a.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         var ra = await a.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>();
         var rb = await b.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>();
         Assert.Equal(DungeonResultCode.Ok, ra.Code);
         Assert.Equal(ra.InstanceId, rb.InstanceId);
-        Assert.Equal(101, (await a.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
-        Assert.Equal(101, (await b.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        Assert.Equal(10010004, (await a.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        Assert.Equal(10010004, (await b.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
         Assert.Equal(before + 1, _f.DungeonInstances);
 
         // 마을에 남은 사람에게 둘 다 사라짐
@@ -160,10 +160,10 @@ public class PartyDungeonTests
         await townie.Client.ReceiveUntilAsync<S2C_EntityDespawn>(d => d.EntityId == b.CharId);
 
         // 던전 안에서 서로 보임 (MapReady 후)
-        await a.Client.SendAsync(new C2S_MapReady { MapId = 101 });
-        await b.Client.SendAsync(new C2S_MapReady { MapId = 101 });
+        await a.Client.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await b.Client.SendAsync(new C2S_MapReady { MapId = 10010004 });
         await b.Client.ReceiveUntilAsync<S2C_EntitySpawn>(s => s.Entity.EntityId == a.CharId);
-        await a.Client.ReceiveUntilAsync<S2C_PartyState>(s => s.Members.All(m => m.MapId == 101));
+        await a.Client.ReceiveUntilAsync<S2C_PartyState>(s => s.Members.All(m => m.MapId == 10010004));
 
         // 나가기 → 마을, 마지막 사람이 나가면 인스턴스 파괴
         await a.Client.SendAsync(new C2S_DungeonLeave());
@@ -180,14 +180,14 @@ public class PartyDungeonTests
     {
         var far = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _f1 = far.Client;
-        await far.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await far.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         await far.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.FarFromPortal);
 
         var leader = await _f.JoinAsync();
         var farMember = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _l = leader.Client; await using var _m = farMember.Client;
         await FormPartyAsync(leader, farMember);
-        await leader.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await leader.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         var r = await leader.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>();
         Assert.Equal(DungeonResultCode.MemberNotReady, r.Code);
         Assert.Contains(farMember.Name, r.Message);
@@ -198,12 +198,12 @@ public class PartyDungeonTests
     {
         var before = _f.DungeonInstances;
         var solo = await _f.JoinAsync();
-        await solo.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await solo.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         Assert.Equal(DungeonResultCode.Ok, (await solo.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>()).Code);
-        Assert.Equal(101, (await solo.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        Assert.Equal(10010004, (await solo.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
         Assert.Equal(before + 1, _f.DungeonInstances);
 
-        await solo.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 101 });
+        await solo.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
         await solo.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.AlreadyInDungeon);
 
         await solo.Client.DisposeAsync();   // 던전 안에서 끊김 → 인스턴스 파괴 (재접속은 마을, W6 에서 확인)

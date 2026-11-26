@@ -34,7 +34,7 @@ class CharacterController(
 ) {
 	data class CharacterRow(
 		val charId: Long, val accountId: Long, val accountEmail: String, val slot: Int?, val name: String?,
-		val gender: Int, val appearanceId: Int, val level: Int, val exp: Long, val gold: Long,
+		val gender: Int, val appearanceId: Int, val level: Int, val exp: Long, val gold: Long, val bp: Long,
 		val hp: Int, val mp: Int, val mapId: Int, val posX: Float, val posZ: Float,
 		val playSeconds: Int, val online: Boolean,
 		val createdAt: LocalDateTime, val deletedAt: LocalDateTime?,
@@ -56,7 +56,7 @@ class CharacterController(
 		charId = rs.getLong("char_id"), accountId = rs.getLong("account_id"), accountEmail = rs.getString("account_email"),
 		slot = rs.getInt("slot").takeUnless { rs.wasNull() }, name = rs.getString("name"),
 		gender = rs.getInt("gender"), appearanceId = rs.getInt("appearance_id"), level = rs.getInt("level"),
-		exp = rs.getLong("exp"), gold = rs.getLong("gold"), hp = rs.getInt("hp"), mp = rs.getInt("mp"),
+		exp = rs.getLong("exp"), gold = rs.getLong("gold"), bp = rs.getLong("bp"), hp = rs.getInt("hp"), mp = rs.getInt("mp"),
 		mapId = rs.getInt("map_id"), posX = rs.getFloat("pos_x"), posZ = rs.getFloat("pos_z"),
 		playSeconds = rs.getInt("play_seconds"), online = rs.getBoolean("is_online"),
 		createdAt = rs.getObject("created_at", LocalDateTime::class.java),

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GhostX.Shared.Net;
+using GhostX.Client.View.Fx;
 using UnityEngine;
 
 namespace GhostX.Client.View
@@ -98,21 +99,251 @@ namespace GhostX.Client.View
         void FitBounds()
         {
             var rs = GetComponentsInChildren<Renderer>(true);
+            _bodyRs = rs;
             float top = 1.8f, radius = 0.5f;
             if (rs.Length > 0)
             {
-                var b = rs[0].bounds;
-                for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                var b = PosedBounds(rs);
                 top = Mathf.Clamp(b.max.y - transform.position.y, 0.8f, 12f);
                 radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z), 0.35f, 4f);
             }
             NameHeight = top + 0.3f;
+            BodyTop = top;
+            // 몬스터: 이름표·HP 막대가 몸과 절대 겹치지 않게 (사용자 2026-11-26) — 대기 첫 프레임 하나가 아니라
+            // 가진 클립 전체(대기·달리기·전투 태세·예비·공격·피격 등)의 여러 프레임 최고점 + 여유
+            if (rs.Length > 0 && Kind == EntityKind.Monster)
+            {
+                float idleTop = top;
+                BodyTop = Mathf.Clamp(MaxPosedTop(rs, top), 0.5f, 14f);
+                NameHeight = BodyTop + MonsterNameMargin;
+                if (s_plateLogged.Add(DisplayName))
+                    Debug.Log($"[GhostX] 몬스터 이름표 높이: {DisplayName} 몸 최고점 {BodyTop:0.00}m (대기 첫 프레임 {idleTop:0.00}m) → 이름표 {NameHeight:0.00}m (데미지 숫자는 이름표 오른쪽 '머리 옆')");
+            }
             Radius = radius;
+            if (rs.Length > 0 && Kind == EntityKind.Player) GroundFeet(rs);
             var col = gameObject.AddComponent<CapsuleCollider>();
             col.isTrigger = true;
             col.center = new Vector3(0f, top * 0.5f, 0f);
             col.height = top;
             col.radius = Mathf.Min(radius, top * 0.5f);
+        }
+
+        /// <summary>몸 최고점 (루트 기준 m). 몬스터는 모든 클립·프레임 최고점, 그 밖은 대기 첫 프레임</summary>
+        public float BodyTop { get; private set; } = 1.7f;
+
+        Renderer[] _bodyRs;
+        float _liveTop = -1f;
+        int _liveTopFrame = -1;
+        /// <summary>
+        /// 지금 프레임의 몸 최고점 (루트 기준 m, 살짝 부드럽게). 몬스터 이름표를 몬스터마다 따로 정한 높이가 아니라
+        /// "실제 몸 최고점 + 고정 여백 1개" 로 두기 위한 동적 값 (사용자 2026-11-27). 스킨 메시는 updateWhenOffscreen 이라 bounds 가 매 프레임 실제 자세.
+        /// </summary>
+        public float LiveBodyTop()
+        {
+            if (_liveTopFrame == Time.frameCount) return _liveTop;
+            _liveTopFrame = Time.frameCount;
+            float top = float.MinValue;
+            if (_bodyRs != null)
+                foreach (var r in _bodyRs)
+                    if (r != null && r.enabled && r.gameObject.activeInHierarchy && (r is SkinnedMeshRenderer || r is MeshRenderer))
+                        top = Mathf.Max(top, r.bounds.max.y);
+            float now = top > float.MinValue ? Mathf.Clamp(top - transform.position.y, 0.3f, 14f) : BodyTop;
+            // 동작마다 머리가 오르내려 이름표가 떨리지 않게 아주 짧게만 부드럽게 (0.1초 남짓)
+            _liveTop = _liveTop < 0f ? now : Mathf.Lerp(_liveTop, now, 1f - Mathf.Exp(-Time.deltaTime * 18f));
+            return _liveTop;
+        }
+        /// <summary>몬스터 이름표 = 몸 최고점 + 이 여유 (m). 화면에서도 겹치면 TownHud 가 위로 밀어 올림</summary>
+        public const float MonsterNameMargin = 0.15f;   // 0.25 → 0.15: 머리 바로 위 (사용자: 허공에 떠 보임)
+        static readonly HashSet<string> s_plateLogged = new HashSet<string>();
+        static readonly Dictionary<string, float> s_maxTopCache = new Dictionary<string, float>();
+
+        /// <summary>
+        /// 평소 자세 클립(대기·달리기·걷기·전투 태세·예비·공격) × 8 프레임의 최고점 (모델별로 한 번만 계산해 캐시).
+        /// 2026-11-26 사용자: "체력바 위치 제대로 안 맞고" — 예전엔 가진 클립 전부(피격 MA_ATKD·넉다운·사망 KO/DIE 등)를 재서
+        /// 날아가거나 튀는 프레임이 최고점이 돼 이름표가 머리 한참 위 허공에 떴음. 그런 클립은 뺌.
+        /// 원작 근거: 한국판 list_mob.xml 에 이름표 높이 값 없음(id·이름·그림·보스만), enemybar.xml 은 화면 위 고정 대상 창 → 높이 규칙 데이터 없음 (추정 규칙)
+        /// </summary>
+        float MaxPosedTop(Renderer[] rs, float fallback)
+        {
+            if (_anim == null) return fallback;
+            var key = _anim.gameObject.name + "|" + DisplayName;
+            if (s_maxTopCache.TryGetValue(key, out var cached)) return cached;
+            float best = fallback;
+            var baked = new Mesh();
+            var states = new List<AnimationState>();
+            foreach (AnimationState s in _anim) states.Add(s);
+            foreach (var st in states)
+            {
+                if (st == null || st.length <= 0f) continue;
+                if (!IsPoseClipForPlate(st.name)) continue;
+                for (int f = 0; f < 8; f++)
+                {
+                    foreach (var o in states) if (o != null) o.enabled = false;
+                    st.enabled = true; st.weight = 1f; st.time = st.length * f / 7f;
+                    _anim.Sample();
+                    foreach (var r in rs)
+                    {
+                        if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                        {
+                            smr.BakeMesh(baked, true);
+                            var t = smr.transform;
+                            var m = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                            var vs = baked.vertices;
+                            for (int i = 0; i < vs.Length; i++)
+                            {
+                                float y = m.MultiplyPoint3x4(vs[i]).y - transform.position.y;
+                                if (y > best) best = y;
+                            }
+                        }
+                        else if (r != null) best = Mathf.Max(best, r.bounds.max.y - transform.position.y);
+                    }
+                }
+                st.enabled = false;
+            }
+            Destroy(baked);
+            s_maxTopCache[key] = best;
+            return best;
+        }
+
+        /// <summary>이름표 높이 계산에 쓰는 평소 자세 클립인지 (피격·넉백·넉다운·사망·특수 연출 제외)</summary>
+        static bool IsPoseClipForPlate(string clip)
+        {
+            var n = clip.ToUpperInvariant();
+            if (n.Contains("ATKD") || n.Contains("_KO") || n.Contains("DIE") || n.Contains("DOWN") || n.Contains("BUMP")
+                || n.Contains("_KB") || n.Contains("GROGGY") || n.Contains("GETUP") || n.Contains("DEAD")) return false;
+            return n.Contains("STAND") || n.Contains("RUN") || n.Contains("WALK") || n.Contains("WAIT") || n.Contains("WARMODE")
+                || n.Contains("SIGN") || n.Contains("ATK");
+        }
+
+        /// <summary>모델(Model) 기본 높이. 발바닥이 루트보다 아래면 그만큼 올린 값 (GroundFeet)</summary>
+        float _modelBaseY;
+        static readonly HashSet<string> s_footLogged = new HashSet<string>();
+
+        /// <summary>
+        /// 발바닥을 루트(= 바닥 높이) 에 맞춤. 원작 데이터는 남녀·5계열 모두 대기·달리기·공격 자세의 발 뼈 최저점이 y 0 (glb FK 확인, 오차 1cm 미만)
+        /// 이라 보통은 0 이지만, 임포트 결과가 다르면 여기서 바로잡고 Console 에 측정값을 남김 (사용자: "발이 바닥에 잠김")
+        /// </summary>
+        void GroundFeet(Renderer[] rs)
+        {
+            var model = transform.Find("Model");
+            if (model == null) return;
+            var b = PosedBounds(rs);
+            float foot = b.min.y - transform.position.y;
+            bool lift = foot < -0.005f && foot > -0.5f;
+            if (lift) { _modelBaseY = -foot; model.localPosition = new Vector3(model.localPosition.x, _modelBaseY, model.localPosition.z); }
+            var key = _anim != null ? _anim.gameObject.name : name;
+            if (s_footLogged.Add(key))
+                Debug.Log($"[GhostX] 발바닥 측정 {DisplayName}: 대기 자세 최저점 {foot:+0.000;-0.000}m (루트 기준){(lift ? $" → 모델을 {-foot:0.000}m 올림" : "")}");
+        }
+
+        // ---- 발 접지 (매 프레임, 신발 밑창 기준) — 사용자: "발 잠김. 신발과 발을 나눠서 생각 안 하고 있니?"
+        // 확인 (glb 스키닝 계산, 2026-11-25):
+        //  - 신발은 부위 파츠 i1 6 xxx(남)/i2 6 xxx(여). 87종 모두 바인드 자세 밑창이 루트 높이(−3mm ~ +4.5cm) — 원작에 신발 크기·높이 보정 값은 없음.
+        //  - 위 GroundFeet 는 대기 첫 프레임 한 번만 잼(남 CA_STAND −0.7cm). 그런데 원작 클립은 동작 중에 밑창이 더 내려감:
+        //    남 X_ATK_2 너클 −3.1cm·이도 −3.0cm, 너클 X_STAND/READY −1.2cm, LANDING1 −1.3cm / 여 LANDING1 −2.6cm, 너클 X_ATK_2 −2.6cm.
+        //    원작 엔진은 루트를 바닥에 두므로 원작도 그만큼 묻힘 — 그래픽 품질 개선으로 매 프레임 밑창을 바닥 위로 맞춤(올리기만).
+        //  - 밑창이 바닥과 같은 높이면 같은 평면(z-fighting 금지 규칙) → 3mm 띄움 (카메라 5m 거리 깊이 정밀도 ~0.02mm 이라 눈에 안 보임).
+        // 점프·공중 공격 중에는 건드리지 않음(그 높이는 점프 처리가 정함). 앉은 자세(로비)처럼 밑창이 위에 있으면 내리지 않음.
+        const float FootClearance = 0.003f, FootLiftMax = 0.10f;
+        SkinnedMeshRenderer[] _shoes;
+        Mesh _shoeBake;
+        readonly List<Vector3> _shoeVerts = new List<Vector3>();
+
+        /// <summary>신발 파츠 (원작 부위 번호 6: i16xxx·i26xxx). 없으면 무기를 뺀 모든 스킨 메시</summary>
+        static SkinnedMeshRenderer[] FindShoes(Transform model)
+        {
+            var all = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            var shoes = new List<SkinnedMeshRenderer>();
+            foreach (var s in all)
+            {
+                var n = s.name;
+                if (n.Length >= 3 && (n[0] == 'i' || n[0] == 'I') && (n[1] == '1' || n[1] == '2') && n[2] == '6') shoes.Add(s);
+            }
+            if (shoes.Count > 0) return shoes.ToArray();
+            foreach (var s in all)
+            {
+                bool weapon = false;
+                for (var p = s.transform; p != null && p != model; p = p.parent) if (p.name.StartsWith("Weapon ")) { weapon = true; break; }
+                if (!weapon) shoes.Add(s);
+            }
+            return shoes.ToArray();
+        }
+
+        /// <summary>장비(신발)가 바뀌면 부름 — 다음 프레임에 신발을 다시 찾음</summary>
+        public void RefreshFeet() { _shoes = null; }
+
+        void GroundFeetLate()
+        {
+            // 2026-11-27 몬스터·NPC 도 (사용자: 던전에서 몬스터 발도 잠김). 원작 몬스터 클립도 몸 최저점이 루트 아래로 내려감 —
+            // glb 스키닝 측정: 미글 MA_STAND −6.5cm·WARMODE −5.8·RUN −2.4, 모스키 RUN −7.6·ATK −22, 앨리오 ATK_2 −19 (신발 파츠가 없어 몸 전체 최저점).
+            // 띄우기(_kbLeft) 중엔 그 높이를 KnockTick 이 정하므로 건드리지 않음
+            if (_dead || IsJumping || _airHold || _kbLeft > 0f) return;
+            var model = transform.Find("Model");
+            if (model == null) return;
+            if (_shoes == null || _shoes.Length == 0 || _shoes[0] == null) _shoes = FindShoes(model);
+            if (_shoes.Length == 0) return;
+            if (_shoeBake == null) _shoeBake = new Mesh();
+            float minY = float.MaxValue;
+            foreach (var s in _shoes)
+            {
+                if (s == null || !s.enabled || !s.gameObject.activeInHierarchy || s.sharedMesh == null) continue;
+                s.BakeMesh(_shoeBake, true);
+                _shoeBake.GetVertices(_shoeVerts);
+                var t = s.transform;
+                var m = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                for (int i = 0; i < _shoeVerts.Count; i++)
+                {
+                    float y = m.MultiplyPoint3x4(_shoeVerts[i]).y;
+                    if (y < minY) minY = y;
+                }
+            }
+            if (minY == float.MaxValue) return;
+            var lp = model.localPosition;
+            float soleWithoutLift = minY - transform.position.y - lp.y;   // 지금 올린 값을 뺀 원래 밑창 높이
+            float want = Mathf.Min(Mathf.Max(0f, FootClearance - soleWithoutLift), FootLiftMax);
+            _modelBaseY = want;
+            if (Mathf.Abs(lp.y - want) > 1e-5f) model.localPosition = new Vector3(lp.x, want, lp.z);
+        }
+
+        /// <summary>
+        /// 대기 동작 첫 프레임 자세의 범위. 바인드 자세로 재면 안 됨: 원작 드라크(m00007)는 바인드 메시가 y −1.35~−0.44 인데
+        /// MA_STAND·MA_RUN 의 루트(Bip01)가 +1.86m 올려 실제 몸통은 약 0.5~1.4m 에 떠 있음 (확인: glb 바인드 −0.647 → 애니 1.21).
+        /// 원작 배치도 다른 몹과 같이 y 0 (list_mapmoblist mobregeny=0 — 확인) 이라 따로 띄우지 않는다
+        /// </summary>
+        Bounds PosedBounds(Renderer[] rs)
+        {
+            if (_anim != null)
+            {
+                var idle = AnimClipPicker.PickFor(_anim, AnimKind.Idle);
+                if (idle.Count > 0 && _anim[idle[0]] != null)
+                {
+                    var st = _anim[idle[0]];
+                    st.enabled = true; st.weight = 1f; st.time = 0f;
+                    _anim.Sample();
+                    st.enabled = false;
+                }
+            }
+            bool any = false;
+            var b = new Bounds();
+            var baked = new Mesh();
+            foreach (var r in rs)
+            {
+                Bounds rb;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                {
+                    smr.BakeMesh(baked, true);
+                    var t = smr.transform;
+                    var m = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                    var vs = baked.vertices;
+                    if (vs.Length == 0) continue;
+                    rb = new Bounds(m.MultiplyPoint3x4(vs[0]), Vector3.zero);
+                    for (int i = 1; i < vs.Length; i++) rb.Encapsulate(m.MultiplyPoint3x4(vs[i]));
+                }
+                else rb = r.bounds;
+                if (!any) { b = rb; any = true; } else b.Encapsulate(rb);
+            }
+            Destroy(baked);
+            return any ? b : rs[0].bounds;
         }
 
         List<string> Picks(AnimKind k)
@@ -125,14 +356,74 @@ namespace GhostX.Client.View
         /// <summary>요괴병기를 든 상태면 대기·달리기를 무기 든 자세로</summary>
         AnimKind Eff(AnimKind k)
         {
+            if (Kind == EntityKind.Monster) return WarMode && k == AnimKind.Idle ? AnimKind.MonWarMode : k;   // 원작 몬스터 전투 태세 MA_WARMODE
             if (Kind != EntityKind.Player || !Armed) return k;
             return k == AnimKind.Idle ? AnimKind.ArmedIdle : k == AnimKind.Run ? AnimKind.ArmedRun : k;
+        }
+
+        /// <summary>원작 엔진 보간·속도로 재생 (AnimClipPicker.FadeOf/SpeedOf). 돌려줌: 재생 시간(초)</summary>
+        float PlayK(AnimKind k)
+        {
+            float fade = AnimClipPicker.FadeOf(Eff(k));
+            if (_cancelFadeNext > 0f) { fade = Mathf.Max(fade, _cancelFadeNext); _cancelFadeNext = 0f; }
+            return AnimClipPicker.Play(_anim, Picks(k), k, fade);
+        }
+
+        /// <summary>공격을 끊고 넘어간 다음 동작에 한 번만 쓸 보간 (원작엔 달리기 캔슬이 없어 원작 값 없음 — 추정 0.1초)</summary>
+        float _cancelFadeNext;
+
+        /// <summary>
+        /// 한 번 동작(공격·피격·착지·합체 등)이 끝난 뒤 반복 동작으로 돌아감.
+        /// 원작: 무장 상태면 CA_X_READY 를 0.3초 섞어 반복, 맨손이면 CA_STAND 0.08초 (exe 대기 복귀 함수 — 확인)
+        /// </summary>
+        void ReturnToLoop()
+        {
+            if (Kind == EntityKind.Player && Armed && _loopKind == AnimKind.Idle) EnterReady();
+            else PlayK(_loopKind);
+        }
+
+        // ---- 전투 대기 → 무장 기본 대기 (사용자 확인 2026-11-25)
+        // 공격·피격·착지 뒤 CA_X_READY(전투 대기). 일정 시간 아무 동작이 없으면 CA_X_STAND 로 돌아감.
+        // 전투 대기 중 움직이면 전투 대기 끝 → 멈추면 CA_X_STAND (중국판 exe 0x42ab80 과 동일, 사용자 결정).
+        // 중국판 exe: 공격 끝 → 대기 복귀 함수 0x423020 이 CA_X_READY 0.3초·상태 0xd 로 반복 (확인).
+        //   멈춤 처리 0x42ab80 은 상태가 0xd(전투 대기)면 그대로 둠 (확인). READY → STAND 로 바꾸는 시간 값은 찾지 못함 (추정)
+        /// <summary>전투 대기에서 무장 기본 대기로 돌아가기까지 무동작 시간 (초) — 추정값</summary>
+        public const float ReadyToStandAfter = 5f;
+        bool _combatReady;
+        float _readySince;
+        /// <summary>
+        /// 원작 상태값 0xd 이상(0x14 제외)에 해당하는 "전투 상태" — 카메라 전투 거리용 (FollowCamera, 중국판 exe 0x4161dd).
+        /// 전투 대기(0xd)·땅 공격·스킬(0xe~)·합체(0x1d). 점프 공격(0x14)은 제외
+        /// </summary>
+        public bool InCombatStance => Kind == EntityKind.Player && !_dead && (_combatReady || (_attacking && !IsJumping) || IsTransforming);
+
+        void EnterReady()
+        {
+            _combatReady = true;
+            _readySince = Time.time;
+            PlayK(AnimKind.ArmedReady);
+        }
+
+        void UpdateReadyTimeout()
+        {
+            if (!_combatReady) return;
+            if (Kind != EntityKind.Player || !Armed || _dead) { _combatReady = false; return; }
+            if (_state != MoveState.Idle || IsJumping || _oneShotLeft > 0f) return;
+            if (Time.time - _readySince < ReadyToStandAfter) return;
+            _combatReady = false;
+            PlayK(AnimKind.Idle);   // 무장이면 CA_X_STAND (보간 0.12, FadeOf)
         }
 
         /// <summary>대기/달리기 (한 번 동작 중이면 끝난 뒤 이 상태로 돌아감)</summary>
         public void SetState(MoveState s)
         {
             if (_dead) return;
+            if (IsTransforming)
+            {
+                // 합체·해제 동작 중: 점프·달리기로 끊지 않음 (남의 캐릭터도 — 서버 상태가 먼저 와도 동작은 끝까지). 끝나면 _loopKind 로 돌아감
+                if (s != MoveState.Jump) { _state = s; _loopKind = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle; }
+                return;
+            }
             if (s == MoveState.Jump)
             {
                 if (_state != MoveState.Jump) StartHop();
@@ -141,29 +432,268 @@ namespace GhostX.Client.View
             }
             var k = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle;
             if (IsJumping) { _state = s; _loopKind = k; return; }   // 공중에서는 착지 뒤에 반영
+            // 기본 공격 중에는 달리기로 덮어쓰지 않음 (사용자: "이동 중 공격이 안 됨" — 매 프레임 Run 이 공격 동작을 지웠음).
+            // 원작 중국판 exe 0x41f618: 방향키로 달리기를 시작하는 건 상태가 대기(1)·전투 대기(0xd)·0xc 일 때뿐 → 공격 중엔 안 달림 (확인)
+            if (_attacking && k == AnimKind.Run) { _state = s; _loopKind = k; _combatReady = false; return; }
             if (s == _state && _oneShotLeft <= 0f) return;
             _state = s;
             _loopKind = k;
             if (_oneShotLeft > 0f && k == AnimKind.Idle) return;   // 공격 모션 중 대기로 바뀌면 끝까지 보여줌
             _oneShotLeft = 0f;
-            AnimClipPicker.Play(_anim, Picks(k), k);
+            // 중국판 exe 멈춤 처리 0x42ab80: 달리기(상태 2)에서 멈추면 CA_STAND(무장이면 CA_X_STAND) 0.12초·상태 1.
+            // 즉 전투 대기 중 움직이면 전투 대기는 끝나고, 멈추면 무장 기본 대기 (사용자 결정: 중국판 exe 와 동일하게)
+            if (k == AnimKind.Run) _combatReady = false;
+            PlayK(k);
+        }
+
+        // ---- 몬스터 동작 (서버 S2C_MonsterAction, 원작 MA_WARMODE · MA_SIGN_n → MA_ATK_n)
+        /// <summary>몬스터가 대상을 잡은 전투 태세 (대기 동작이 MA_WARMODE 로)</summary>
+        public bool WarMode { get; private set; }
+
+        public void SetWarMode(bool on)
+        {
+            if (Kind != EntityKind.Monster || WarMode == on) return;
+            WarMode = on;
+            if (!_dead && _oneShotLeft <= 0f && _state != MoveState.Run) PlayK(AnimKind.Idle);
+        }
+
+        static readonly AnimKind[] MonSigns = { AnimKind.MonSign1, AnimKind.MonSign2, AnimKind.MonSign3, AnimKind.MonSign4, AnimKind.MonSign5 };
+        static readonly AnimKind[] MonAtks = { AnimKind.Attack, AnimKind.MonAtk2, AnimKind.MonAtk3, AnimKind.MonAtk4, AnimKind.MonAtk5 };
+
+        /// <summary>몬스터 예비 동작(sign=true) 또는 공격 동작 n (1~5)</summary>
+        public void PlayMonsterSwing(bool sign, int no)
+        {
+            if (Kind != EntityKind.Monster) return;
+            WarMode = true;
+            var i = Mathf.Clamp(no, 1, 5) - 1;
+            PlayOnce(sign ? MonSigns[i] : MonAtks[i]);
         }
 
         /// <summary>공격·피격 한 번 재생 (사망 중이면 무시)</summary>
+        /// <summary>원작 스킬 동작(CA_X_&lt;anim&gt;) 한 번 재생. 돌려줌: 길이(초), 그 계열 세트에 클립이 없으면 0. 끝나면 ReturnToLoop 로 전투 대기</summary>
+        public float PlaySkill(string anim, int skillId = 0)
+        {
+            if (_dead || _anim == null) return 0f;
+            // 스킬 소리 = ask_<계열>_<스킬번호%100> — 원작은 동작이 아니라 스킬 ID 로 고름 (중국판 exe 0x424bb0).
+            // 같은 동작을 쓰는 스킬이 있어서(건곤검·폭우검린 = W_SCALE2 등, exe 스위치 0x424c4f) GxAnimSound 가 이 값을 씀
+            CurrentSkillId = skillId;
+            _hitQueued = false;   // 예약 피격은 그 스킬 동안 맞은 것만
+            var picks = AnimClipPicker.PickSkill(_anim, anim, Mathf.Max(0, WeaponFamily));
+            if (picks.Count == 0) return 0f;
+            var len = AnimClipPicker.Play(_anim, picks, AnimKind.Attack, AnimClipPicker.FadeOf(AnimKind.Attack));
+            _oneShotLeft = len > 0f ? len : 0f;
+            // 스킬 중 앞으로 나아가기 (원작 sap run→stop, 스킬별 속도 — SkillMotion). 땅 위에서만 (공중 스킬은 점프 곡선 그대로)
+            _skillSegs = null;
+            if (_oneShotLeft > 0f && !IsJumping)
+            {
+                // 스킬 중에는 방향키·점프가 먹지 않음 — 동작이 끝날 때까지 잠금 (사용자 지시 2026-11-26, 원작 0x41f618 과 같음: 스킬 상태에서 달리기 시작 안 함)
+                _attacking = true;
+                _skillCasting = true;
+                _lungeTo = 0f;       // 기본 공격 내딛기 구간은 끔
+                _cancelAt = Time.time + _oneShotLeft;   // 끊기 없음 (끝까지)
+                if (SkillMotion.TryGet(anim, IsFemaleSet, out var sm))
+                {
+                    _skillStart = Time.time;
+                    _skillSegs = sm.Segs != null && sm.Segs.Length >= 2 ? sm.Segs : null;
+                    _lungeSpeed = SkillMotion.Speed(skillId, Mathf.Max(1, WeaponFamily));
+                }
+            }
+            return _oneShotLeft;
+        }
+
+        float[] _skillSegs;
+        float _skillStart;
+
+        /// <summary>마지막으로 PlaySkill 한 스킬 ID (0 = 없음). 스킬 소리 고르기용</summary>
+        public int CurrentSkillId { get; private set; }
+
+        bool InSkillSegment()
+        {
+            if (_skillSegs == null) return false;
+            float t = Time.time - _skillStart;
+            for (int i = 0; i + 1 < _skillSegs.Length; i += 2)
+                if (t >= _skillSegs[i] && t < _skillSegs[i + 1]) return true;
+            return false;
+        }
+
         public void PlayOnce(AnimKind k)
         {
             if (_dead || _anim == null) return;
             if (IsJumping && (k == AnimKind.Attack || k == AnimKind.Attack2 || k == AnimKind.Attack3)) k = AnimKind.JumpAttack;
-            var len = AnimClipPicker.Play(_anim, Picks(k), k);
+            if (IsJumping && (k == AnimKind.JumpAttack || k == AnimKind.JumpCombo2 || k == AnimKind.JumpCombo3)) _airAttacked = true;
+            var len = PlayK(k);
             _oneShotLeft = len > 0f ? len : 0f;
         }
 
-        public void PlayDie()
+        // ---- 기본 공격 연타 (원작 A 키: CA_X_ATK_1 → 2 → 3 → 4). 타이밍은 원작 sap 이벤트 (ComboTiming)
+        // 다음 타 입력은 이번 타의 combo 지점부터 클립이 끝나기 전까지. 클립이 끝나면 1타부터
+        int _comboStep, _comboLen = -1;
+        float _comboLastAt = -10f, _comboLastLen;
+
+        static AnimKind ComboKind(int step) =>
+            step == 2 ? AnimKind.Combo2 : step == 3 ? AnimKind.Combo3 : step == 4 ? AnimKind.Combo4 : AnimKind.Attack;
+
+        /// <summary>이 계열 세트에 실제로 있는 연타 수 (1~4)</summary>
+        public int ComboLength
         {
-            if (_dead) return;
+            get
+            {
+                if (_comboLen > 0) return _comboLen;
+                _comboLen = 1;
+                for (int n = 2; n <= 4; n++)
+                {
+                    var p = Picks(ComboKind(n));
+                    bool has = false;
+                    foreach (var name in p) if (name.ToUpperInvariant().Split('+')[0].EndsWith("X_ATK_" + n)) { has = true; break; }
+                    if (!has) break;
+                    _comboLen = n;
+                }
+                return _comboLen;
+            }
+        }
+
+        // ---- 기본 공격 중 상태 (이동 잠금·내딛기)
+        bool _attacking;
+        float _lungeFrom, _lungeTo, _lungeSpeed;
+
+        /// <summary>땅 기본 공격 동작 중 (방향키로 달리지 않음 — 원작 0x41f618)</summary>
+        public bool IsAttacking => _attacking && !_dead;
+
+        /// <summary>지금 공격 내딛기 속도 (m/s, 앞 방향). 내딛는 구간이 아니면 0</summary>
+        public float LungeSpeedNow => IsAttacking && ((Time.time >= _lungeFrom && Time.time < _lungeTo) || InSkillSegment()) ? _lungeSpeed : 0f;
+
+        void EndAttack() { _attacking = false; _skillCasting = false; _lungeTo = 0f; _skillSegs = null; }
+
+        bool _skillCasting;
+        /// <summary>스킬 동작 중 (방향키·점프 입력 무시 — LocalPlayer)</summary>
+        public bool IsSkillCasting => _skillCasting && IsAttacking;
+
+        // ---- 공격 캔슬 (사용자 2026-11-25: "첫 공격 누르고 방향키·점프 누르면 바로 그 동작이 나가야 한다")
+        // 중국판 exe(같은 엔진) 확인:
+        //   상태값 0xe = 땅 공격 CA_X_ATK_n (push 0xe → 0x4181a0), 0xc = 착지 CA_LANDING, 0xd = 전투 대기, 1 = 대기.
+        //   sap "combo" 이벤트(0x41d185)가 전역 플래그 0x88cd26 을 켬 → 다음 A(0x41f6f2) 와 **점프(0x4221ac: 상태 0xe 면 플래그가 있어야 점프)** 를 허용.
+        //   달리기 시작(0x41f618)은 상태 1·0xd·0xc 에서만 → 원작은 공격 중 달리기 캔슬이 없음(클립 끝까지 방향만 바뀜).
+        // 구현: combo 지점(마지막 타는 combo 가 없어 타격 atk 시각)부터 점프·달리기로 캔슬.
+        //   점프 캔슬 = 원작 그대로(확인). 달리기 캔슬 = 사용자 요구라 원작과 다름(원작은 클립 끝까지), 마지막 타의 atk 시각 기준은 추정
+        float _cancelAt = float.MaxValue;
+
+        /// <summary>지금 땅 공격을 달리기·점프로 끊을 수 있는지 (combo 지점, 마지막 타는 타격 시각 이후)</summary>
+        public bool CanCancelAttack => IsAttacking && !IsJumping && Time.time >= _cancelAt;
+
+        /// <summary>땅 공격을 끊음 (내딛기 멈춤, 연타는 다음 A 에서 이어질 수 있게 단계는 유지). 다음 동작은 짧게 섞임</summary>
+        public void CancelAttack()
+        {
+            if (!IsAttacking) return;
+            EndAttack();
+            _oneShotLeft = 0f;
+            _combatReady = false;
+            _cancelAt = float.MaxValue;
+            _cancelFadeNext = 0.1f;
+            _state = (MoveState)255;   // 다음 SetState 가 같은 상태라고 건너뛰지 않게
+        }
+
+        // ---- 공중 공격: 점프 높이 곡선을 그대로 따라감 (사용자 규칙 2026-11-25: "공격하면서도 점프한 대로 올라가고 내려와야 한다.
+        // 공격 안 할 때와 내려오는 시간·위치 변화는 똑같아야 한다" — 이전 구현은 공격 동안 높이를 붙잡아 연타로 공중에 머무는 글리치가 있었음).
+        // 원작 JATK 클립의 루트(Bip01) 높이는 클립마다 제각각 (세검 JATK_1 골반 0.08→1.18→0.00, JATK_2 1.03→−0.16, 대기 0.80 — glb 확인)
+        // 이라 그대로 틀면 몸이 위아래로 튐 → 공격 시작 순간의 "점프 곡선 대비 골반 높이"를 유지하도록 모델만 보정하고,
+        // 점프 시간(Hop)은 공격과 상관없이 그대로 흐름. 착지하면 남은 공중 연타는 취소 (Hop 착지 처리)
+        bool _airHold;
+        float _airPelvisRel;   // 공격 시작 순간 골반 높이 (점프 곡선 위 모델 기준점 대비)
+        Transform _pelvis;
+
+        float ModelRestY => transform.position.y + _modelBaseY + _hopY;   // 점프 곡선을 따른 모델 기준 높이 (보정 전)
+
+        void BeginAirHold()
+        {
+            if (_airHold) return;
+            _airHold = true;
+            if (_pelvis == null) { var m = transform.Find("Model"); if (m != null) _pelvis = FindDeep(m, "Bip01"); }
+            _airPelvisRel = _pelvis != null ? _pelvis.position.y - ModelRestY : 0.8f;
+        }
+
+        void EndAirHold() { _airHold = false; }
+
+        void LateUpdate()
+        {
+            GroundFeetLate();
+            if (!_airHold || _pelvis == null || !IsJumping) return;
+            var model = transform.Find("Model");
+            if (model == null) return;
+            // 애니가 놓은 골반 높이 → (지금 점프 높이 + 시작 때 골반 차이) 로 맞추도록 모델만 위아래로 옮김 (모양은 그대로).
+            // Hop 이 매 프레임 model 높이를 점프 곡선으로 다시 놓으므로 보정이 쌓이지 않음
+            float want = ModelRestY + _airPelvisRel;
+            float delta = want - _pelvis.position.y;
+            var lp = model.localPosition;
+            model.localPosition = new Vector3(lp.x, lp.y + delta, lp.z);
+        }
+
+        static AnimKind AirComboKind(int step) =>
+            step == 2 ? AnimKind.JumpCombo2 : step == 3 ? AnimKind.JumpCombo3 : AnimKind.JumpAttack;
+
+        int _airStep;
+        int _female = -1;
+        /// <summary>여자 동작 세트(c2000N) 모델인지 — 클립 이름으로 판단</summary>
+        bool IsFemaleSet
+        {
+            get
+            {
+                if (_female < 0)
+                {
+                    _female = 0;
+                    if (_anim != null) foreach (AnimationState st in _anim) if (st.name.StartsWith("c2000")) { _female = 1; break; }
+                }
+                return _female == 1;
+            }
+        }
+        float _airLastAt = -10f, _airLastLen;
+
+        /// <summary>
+        /// 연타 다음 타 재생 (땅: CA_X_ATK_n, 공중: CA_X_JATK_n — 계열마다 타수 다름, ComboTiming).
+        /// 돌려줌: 이번 타 번호(1~)와 원작 타이밍
+        /// </summary>
+        public (int step, ComboTiming.Hit hit) PlayComboHit()
+        {
+            int fam = Mathf.Max(1, WeaponFamily);
+            if (IsJumping)
+            {
+                BeginAirHold();
+                int na = ComboTiming.Count(fam, air: true, female: IsFemaleSet);
+                if (Time.time - _airLastAt > _airLastLen || _airStep >= na) _airStep = 0;
+                _airStep++;
+                var ah = ComboTiming.Get(fam, _airStep, air: true, female: IsFemaleSet);
+                _airLastAt = Time.time;
+                PlayOnce(AirComboKind(_airStep));
+                _airLastLen = _oneShotLeft > 0f ? _oneShotLeft : ah.Len;
+                _comboStep = 0;   // 땅 연타는 처음부터
+                return (_airStep, ah);
+            }
+            int n = Mathf.Min(ComboLength, ComboTiming.Count(fam, female: IsFemaleSet));
+            if (Time.time - _comboLastAt > _comboLastLen || _comboStep >= n) _comboStep = 0;
+            _comboStep++;
+            var hit = ComboTiming.Get(fam, _comboStep, female: IsFemaleSet);
+            if (_comboStep >= n) hit = new ComboTiming.Hit(hit.Len, hit.Atk, 0f, hit.Run, hit.Stop);   // 이 계열 세트의 마지막 타
+            _comboLastAt = Time.time;
+            PlayOnce(ComboKind(_comboStep));
+            _comboLastLen = _oneShotLeft > 0f ? _oneShotLeft : hit.Len;
+            _airStep = 0;
+            _skillSegs = null;   // 스킬 내딛기 구간은 끝냄 (기본 공격 구간만)
+            _attacking = _oneShotLeft > 0f;
+            _cancelAt = Time.time + (hit.Combo > 0f ? hit.Combo : hit.Atk);   // 캔슬 가능 시점 (CancelAttack 주석)
+            // 공격 중 내딛기 (원작 sap run→stop 구간, 계열별 속도 — ComboTiming.LungeSpeed). 이동은 LocalPlayer 가 LungeSpeedNow 로 적용
+            if (hit.HasLunge) { _lungeFrom = Time.time + hit.Run; _lungeTo = Time.time + hit.Stop; _lungeSpeed = ComboTiming.LungeSpeed(fam); }
+            else _lungeTo = 0f;
+            return (_comboStep, hit);
+        }
+
+        /// <summary>사망 동작. 돌려줌: 동작 길이(초, 없으면 0)</summary>
+        public float PlayDie()
+        {
+            if (_dead) return 0f;
             _dead = true;
             _oneShotLeft = 0f;
-            AnimClipPicker.Play(_anim, Picks(AnimKind.Die), AnimKind.Die);
+            _hitQueued = false;
+            EndAttack(); EndAirHold();
+            return PlayK(AnimKind.Die);
         }
 
         /// <summary>이미 죽어 있는 개체로 생성될 때 (모델 숨김)</summary>
@@ -171,6 +701,46 @@ namespace GhostX.Client.View
         {
             _dead = true;
             SetModelVisible(false);
+        }
+
+        // ---- 피격 동작 (원작 CA_ATKD_1~4). 순서대로 번갈아 씀 — 번갈아인지 맞은 방향인지는 미확인 (추정).
+        // 탑승 계열(4)이 합체해 탄 상태면 _4 판. 넉백(KB)·쓰러짐(KO_1→GETUP)·기절(GROGGY) 은 서버가 피격 종류를 주지 않아 아직 못 씀
+        int _hitStep;
+
+        /// <summary>
+        /// 원작 슈퍼아머 (확인: 중국판 hmzy.exe 캐릭터 피격 0x429600 → 0x429928~0x42997a): 상태가 스킬(0x11)·땅 공격(0xe)·점프 공격(0x14)·
+        /// 0x12·0x13·0x1b·합체(0x1d)면 피격 동작·상태 변경 없이 숫자·몸 빨강(0x417850)만 내고 끝 (0x429a00) — 스킬 동작·이펙트·타격은 끝까지 진행.
+        /// 이 동안엔 치명 피격 critical 폭발(0x429c3b~)도 건너뜀
+        /// </summary>
+        public bool HitArmor => Kind == EntityKind.Player && !_dead && (IsTransforming || IsAttacking || (IsJumping && _airHold));
+
+        /// <summary>스킬 중 보통 피격으로 예약된 피격 동작 — 스킬 동작이 끝나면 한 번 (원작 +0x1fac = 1 → 0x422ed0 이 CA_ATKD)</summary>
+        bool _hitQueued;
+
+        /// <summary>맞았을 때 (몬스터는 기존 MA_ATKD 그대로). crit = 치명 피격 (원작 종류 2 — 스킬 중이면 예약도 안 함)</summary>
+        public void PlayHit(bool crit = false)
+        {
+            if (Kind != EntityKind.Player) { PlayOnce(AnimKind.Hit); return; }
+            if (HitArmor)
+            {
+                // 0x429983~0x4299b0: 스킬 상태(0x11)에서 보통 피격(종류 1)만 +0x1fac 에 예약 → 스킬 동작 끝(0x41c7bb → 0x422ed0)에 CA_ATKD.
+                // 땅 공격·점프 공격·합체 중, 또는 치명 피격이면 동작 없음 (사용자 버그 2026-11-27: 예전엔 스킬 동작만 끊기고 스킬은 계속 진행됐음)
+                if (_skillCasting && !crit) _hitQueued = true;
+                return;
+            }
+            PlayHitClip();
+        }
+
+        void PlayHitClip()
+        {
+            _hitQueued = false;
+            EndAttack();
+            _hitStep = _hitStep % 4 + 1;
+            bool mount = WeaponFamily == 4 && Armed;
+            AnimKind k;
+            if (mount) k = _hitStep == 1 ? AnimKind.MountHit1 : _hitStep == 2 ? AnimKind.MountHit2 : _hitStep == 3 ? AnimKind.MountHit3 : AnimKind.MountHit4;
+            else k = _hitStep == 1 ? AnimKind.Hit : _hitStep == 2 ? AnimKind.Hit2 : _hitStep == 3 ? AnimKind.Hit3 : AnimKind.Hit4;
+            PlayOnce(k);
         }
 
         public void Revive()
@@ -189,28 +759,33 @@ namespace GhostX.Client.View
             ApplyArmedVisibility(v);
         }
 
-        // ---- 점프 (원작 키 S): 원작 클립 CA_JUMP1(도약) → CA_FALL1(낙하) → CA_LANDING1(착지).
-        // 공중에서 공격하면 CA_X_JATK_1 (원작 점프 공격). 높이는 모델만 띄우는 연출 — 위치·판정은 평면 그대로
+        // ---- 점프 (원작 키 S): 원작 클립 CA_JUMP1(도약, 1.5배속) → CA_FALL1(낙하) → CA_LANDING1(착지).
+        // 공중에서 공격하면 CA_X_JATK_n → CA_FALL2 → CA_LANDING2 (JATK 끝 자세 = FALL2 시작 — 확인). 높이는 모델만 띄우는 연출
         public const float JumpHeight = 1.2f;
         const float MinHalf = 0.28f, MaxHalf = 0.55f;
         float _hopT = -1f, _half = 0.4f;
-        bool _falling;
+        bool _falling, _airAttacked;
         public bool IsJumping => _hopT >= 0f;
+        AnimKind FallKind => _airAttacked ? AnimKind.Fall2 : AnimKind.Fall;
 
         void StartHop()
         {
             if (_dead) return;
             _hopT = 0f;
             _falling = false;
+            _airAttacked = false;
+            EndAttack(); EndAirHold();
             _oneShotLeft = 0f;
-            var up = AnimClipPicker.Play(_anim, Picks(AnimKind.JumpUp), AnimKind.JumpUp);
+            var up = PlayK(AnimKind.JumpUp);
             _half = Mathf.Clamp(up > 0f ? up : 0.4f, MinHalf, MaxHalf);   // 오르는 시간 = 도약 클립 길이
         }
+
+        float _hopY;
 
         void Hop()
         {
             if (_hopT < 0f) return;
-            _hopT += Time.deltaTime;
+            _hopT += Time.deltaTime;   // 공중 공격 중에도 점프 시간은 그대로 흐름 (연타로 체공 연장 없음)
             float total = _half * 2f;
             float t = Mathf.Clamp01(_hopT / total);
             SetHopHeight(4f * JumpHeight * t * (1f - t));
@@ -218,23 +793,56 @@ namespace GhostX.Client.View
             if (!_falling && _hopT >= _half)
             {
                 _falling = true;
-                if (_oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(AnimKind.Fall), AnimKind.Fall);
+                if (_oneShotLeft <= 0f) PlayK(FallKind);
             }
             if (t >= 1f)
             {
                 _hopT = -1f;
+                EndAirHold();
+                EndAttack();
+                _airStep = 0; _airLastAt = -10f;   // 착지하면 남은 공중 연타 취소
                 SetHopHeight(0f);
                 if (_dead) return;
-                var land = AnimClipPicker.Play(_anim, Picks(AnimKind.Land), AnimKind.Land);
+                var land = PlayK(_airAttacked ? AnimKind.Land2 : AnimKind.Land);
+                _airAttacked = false;
                 _oneShotLeft = land > 0f ? Mathf.Min(land, 0.35f) : 0f;   // 착지 후 바로 다시 움직일 수 있게 짧게
-                if (land <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+                if (land <= 0f) ReturnToLoop();
             }
+        }
+
+        // ---- 띄우기 (원작 넉백 패킷 — 중국판 exe 0x524d50·0x523900·0x522ed0). 값(어느 스킬·높이·시간)은 서버 skill_knock.csv
+        //   T = 시간, H = 높이(정수), r = 남은 시간 (처음 T).
+        //   매 프레임 r −= dt, u = r < 0.75T ? r/T/1.5 : (T−r)/T×2, 몸 높이 = 5·H·(u − u²)  → 앞 1/4 동안 1.25H 까지 오르고 뒤 3/4 동안 내려옴
+        //   체공 중 또 맞으면: 내려오는 중(r < 0.75T)이면 r = T − r/3, 오르는 중이면 그대로 (0x524e44~0x524eaa)
+        //   동작 = MA_KB (없으면 피격 동작). 착지(r = 0) 하면 높이 0, 다음 동작은 평소대로
+        float _kbT, _kbLeft, _kbH;
+
+        /// <summary>띄우기 남은 시간(초) — 처치된 몬스터가 내려온 뒤 사라지게 (TownController.OnDie)</summary>
+        public float KnockLeft => _kbLeft;
+
+        public void KnockUp(float height, float seconds)
+        {
+            if (Kind != EntityKind.Monster || height <= 0f || seconds <= 0f) return;
+            _kbT = seconds; _kbH = height;
+            if (_kbLeft <= 0f) _kbLeft = seconds;
+            else if (0.75f * seconds > _kbLeft) _kbLeft = seconds - _kbLeft / 3f;
+            if (!_dead) PlayOnce(AnimKind.MonKb);
+        }
+
+        void KnockTick()
+        {
+            if (_kbLeft <= 0f) return;
+            _kbLeft -= Time.deltaTime;
+            if (_kbLeft <= 0f) { _kbLeft = 0f; SetHopHeight(0f); return; }
+            float u = _kbLeft < 0.75f * _kbT ? _kbLeft / _kbT / 1.5f : (_kbT - _kbLeft) / _kbT * 2f;
+            SetHopHeight(5f * _kbH * (u - u * u));
         }
 
         void SetHopHeight(float y)
         {
+            _hopY = y;
             var model = transform.Find("Model");
-            float baseY = 0f;
+            float baseY = _modelBaseY;
             if (model == null) { model = transform.Find("Model (캡슐)"); baseY = model != null ? model.localScale.y : 0f; }
             if (model == null) return;
             var lp = model.localPosition;
@@ -244,39 +852,59 @@ namespace GhostX.Client.View
         void Update()
         {
             Hop();
+            KnockTick();
             UpdateArmed();
+            UpdateReadyTimeout();
             if (_oneShotLeft <= 0f) return;
             _oneShotLeft -= Time.deltaTime;
             if (_oneShotLeft > 0f || _dead) return;
-            if (IsJumping) AnimClipPicker.Play(_anim, Picks(AnimKind.Fall), AnimKind.Fall);   // 공중 공격이 끝나면 낙하 자세
-            else AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+            bool skillEnded = _skillCasting;
+            EndAttack();
+            if (IsJumping) { EndAirHold(); PlayK(FallKind); }   // 공중 공격이 끝나면 그 자리(점프 곡선)에서 낙하 동작 (원작 FALL2)
+            else if (skillEnded && _hitQueued) PlayHitClip();   // 스킬 중 맞은 보통 피격 → 스킬이 끝난 뒤 CA_ATKD (원작 0x422ed0)
+            else { _hitQueued = false; ReturnToLoop(); }
         }
 
+        /// <summary>지금 장착한 요괴병기 아이템 ID (모델·초상 기준)</summary>
+        public int WeaponItemId { get; private set; }
+
         /// <summary>
-        /// 손에 드는 무기 (요괴병기 계열별 원작 대표 무기, WeaponLook). 장비를 바꿔 계열이 달라지면 다시 부른다.
+        /// 손에 드는 무기와 옆에 떠 있는 요괴병기 본체 — **장착한 요괴병기 ID 의 원작 모델** (WeaponLook, 2026-11-26 계열 대표 → ID 별).
         /// 원작 부착: 무기 모델을 캐릭터 뼈의 자식으로, pos·scale 만 (회전 보정 없음, 무기 루트 Dummy01 회전은 쓰지 않음).
-        /// 캡슐(모델 없음)이거나 무기 모델이 반입되지 않았으면 그리지 않는다.
+        /// 모델이 반입되지 않았으면 다른 모델로 대신하지 않고 Console 오류.
         /// </summary>
-        public void SetWeapon(int familyId, ModelCatalog weapons)
+        public void SetWeapon(int familyId, int weaponItemId, ModelCatalog weapons)
         {
-            if (familyId == WeaponFamily) return;
+            if (familyId == WeaponFamily && weaponItemId == WeaponItemId) return;
+            bool familyChanged = familyId != WeaponFamily;
             WeaponFamily = familyId;
+            WeaponItemId = weaponItemId;
             if (familyId <= 0) Armed = false;   // 무기를 빼면 소환할 것도 없음
-            _picks.Clear();   // 동작 세트가 계열을 따라 바뀜 (c1000<계열>)
-            if (!_dead && !IsJumping && _oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+            if (familyChanged)
+            {
+                _picks.Clear();   // 동작 세트가 계열을 따라 바뀜 (c1000<계열>)
+                _comboLen = -1; _comboStep = 0;
+                if (!_dead && !IsJumping && _oneShotLeft <= 0f) PlayK(_loopKind);
+            }
             foreach (var w in _weaponParts) if (w != null) Destroy(w);
             _weaponParts.Clear();
             if (_pet != null) { Destroy(_pet); _pet = null; _petAnim = null; }
-            if (weapons == null || Kind != EntityKind.Player) return;
+            if (weapons == null || Kind != EntityKind.Player || weaponItemId <= 0) return;
             var model = transform.Find("Model");
             if (model == null) return;
-            BuildPet(familyId, weapons);
+            BuildPet(weaponItemId, weapons);
 
-            foreach (var part in WeaponLook.For(familyId))
+            foreach (var part in WeaponLook.For(weaponItemId))
             {
                 var prefab = weapons.Find(part.Model);
-                if (prefab == null) continue;
-                var parent = string.IsNullOrEmpty(part.Bone) ? transform : FindDeep(model, part.Bone);
+                if (prefab == null)
+                {
+                    Debug.LogError($"[GhostX] 요괴병기 {weaponItemId} 손 무기 모델 {part.Model} 이 무기 카탈로그에 없음 → 메뉴 GhostX/Client/무기 모델 반입");
+                    continue;
+                }
+                // 뼈 없음(탑승) = 원작은 탈것과 캐릭터가 같은 원점 → 캐릭터 모델 원점(Model)에 붙임 (2026-11-27 ATTACH2: 예전엔 루트라
+                // 점프(SetHopHeight)·발 맞춤으로 Model 만 오르면 탈것이 땅에 남았음). part.Pos 는 Unity 축 값 (WeaponLook.Part.Pos)
+                var parent = string.IsNullOrEmpty(part.Bone) ? model : FindDeep(model, part.Bone);
                 if (parent == null) { Debug.LogWarning($"[GhostX] 무기 뼈 '{part.Bone}' 없음 ({DisplayName})"); continue; }
 
                 var go = Instantiate(prefab, parent);
@@ -299,13 +927,17 @@ namespace GhostX.Client.View
             ApplyArmedVisibility(!_dead);
         }
 
-        // ------------------------------------------------------------------ 요괴병기 펫 ↔ 무기 (원작 소환·회수)
-        // 평소: 본체(xp)가 펫으로 옆에서 따라다니고 캐릭터는 맨손 자세(CA_STAND·CA_RUN).
-        // 소환(Tab·공격): 캐릭터 CA_X_ARMS + 무기 XA_ARMS(손에 나타나 펼침) + 펫 XA_ARMS(뛰어올라 사라짐) → 무기 든 자세(CA_X_STAND·CA_X_RUN).
-        // 회수(Tab): 캐릭터 CA_X_PET + 무기 XA_PET(사라짐) + 펫 XA_PET(내려와 착지). 근거: 02-무기_부착_분석.md
-        /// <summary>펫이 서는 자리 (캐릭터 기준, 뒤쪽 옆) — 원작 값 못 찾음, 임시</summary>
-        static readonly Vector3 PetOffset = new Vector3(0.9f, 0f, -0.7f);
-        const float PetVanish = 0.45f, WeaponVanish = 0.5f;
+        // ------------------------------------------------------------------ 요괴병기 합체 전 ↔ 합체 (원작)
+        // 합체 전: 요괴병기 본체(xp)가 캐릭터 옆 공중에 떠서 따라다니고 캐릭터는 맨손 자세(CA_STAND·CA_RUN). 공격 없음.
+        // 합체(Tab): 캐릭터 CA_X_ARMS + 무기 XA_ARMS + 본체 XA_ARMS(끝까지 재생 후 사라짐) → 무기 든 자세(CA_X_STAND·CA_X_RUN).
+        // 해제(Tab): 캐릭터 CA_X_PET + 무기 XA_PET(사라짐) + 본체 XA_PET(머리 위에서 내려옴).
+        // 근거: 01.Rebuild/03.원작_동작_분석/02-요괴병기_동작.md
+        /// <summary>
+        /// 합체 전 요괴병기 자리 (캐릭터 기준). 원작 이벤트 씬 petpos 집계: 높이 발 +1.0m (103건),
+        /// 수평 x·z 각 0.5m 대각선이 가장 흔함 (확인). 앞/뒤 쪽은 뒤쪽 옆으로 보임 (추정)
+        /// </summary>
+        static readonly Vector3 PetOffset = new Vector3(0.5f, 1.0f, -0.5f);
+        const float WeaponVanish = 0.5f;
 
         public bool Armed { get; private set; }
         GameObject _pet;
@@ -313,27 +945,49 @@ namespace GhostX.Client.View
         float _petHideAt = -1f, _weaponHideAt = -1f, _petBusyUntil;
         Vector3 _petVel;
 
-        void BuildPet(int familyId, ModelCatalog weapons)
+        void BuildPet(int weaponItemId, ModelCatalog weapons)
         {
-            var name = WeaponLook.PetModel(familyId);
+            var name = WeaponLook.PetModel(weaponItemId);
             var prefab = name != null ? weapons.Find(name) : null;
             if (prefab == null)
             {
-                if (name != null) Debug.LogWarning($"[GhostX] 펫 모델 {name} 이 무기 카탈로그에 없음 → 메뉴 GhostX/Client/무기 모델 반입");
+                if (name != null) Debug.LogError($"[GhostX] 요괴병기 본체 모델 {name} 이 무기 카탈로그에 없음 → 메뉴 GhostX/Client/무기 모델 반입");
                 return;
             }
             _pet = Instantiate(prefab, transform.parent);
-            _pet.name = $"Pet {name} ({DisplayName})";
+            _pet.name = $"Yokai {name} ({DisplayName})";
+            _pet.transform.localScale = WeaponLook.PetScale(weaponItemId);   // 원작 xplist scale (예: 마사무네 1.1)
             if (_toon != null) ToToon(_pet, _toon);
             foreach (var smr in _pet.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
             foreach (var c in _pet.GetComponentsInChildren<Collider>(true)) Destroy(c);
             _petAnim = _pet.GetComponentInChildren<Animation>(true);
             if (_petAnim != null) _petAnim.playAutomatically = false;
             _pet.transform.SetPositionAndRotation(PetSpot(), transform.rotation);
-            PlayNamed(_petAnim, "XA_STAND", WrapMode.Loop);
+            PlayNamed(_petAnim, "XA_STAND", WrapMode.Loop);   // 위아래 흔들림은 XA_STAND 에 들어 있음 (원작)
         }
 
-        Vector3 PetSpot() => transform.position + transform.rotation * PetOffset;
+        /// <summary>
+        /// 장면 연출용 요괴병기 자리 덮어쓰기 (월드 좌표). null 이면 평소 규칙(PetOffset).
+        /// 캐릭터 선택 로비처럼 동작 클립이 몸을 루트에서 떨어뜨려 옮기는 곳에서만 씀 (LobbyStage)
+        /// </summary>
+        public Vector3? PetWorldOverride;
+
+        Vector3 PetSpot() => PetWorldOverride ?? transform.position + transform.rotation * PetOffset;
+
+        /// <summary>뼈 이름으로 모델 안 Transform 찾기 (로비 연출용)</summary>
+        public Transform FindBone(string name)
+        {
+            var model = transform.Find("Model");
+            return model != null ? FindDeep(model, name) : null;
+        }
+
+        // ---- 합체·해제 중 잠금 (사용자 규칙 2026-11-25: 합체·해제 동작 중에는 방향 입력·점프·공격·스킬·줍기·출구·Tab 재입력 모두 무시)
+        // 원작 중국판 exe: 합체 0x4328a0 / 해제 0x432b40 둘 다 CA_X_ARMS·CA_X_PET 를 상태 0x1d 로 걸고(0x432a7b·0x432d20 push 0x1d → 0x4181a0),
+        // 달리기 시작(0x41f618)은 상태 1·0xd·0xc 에서만 → 합체·해제 동작이 끝날 때까지 이동 불가 (확인). 잠금 길이 = 동작 클립 길이
+        float _armLockUntil = -1f;
+
+        /// <summary>합체·해제 동작 중 (입력·이동 잠금)</summary>
+        public bool IsTransforming => Kind == EntityKind.Player && !_dead && Time.time < _armLockUntil;
 
         /// <summary>소환(true)·회수(false). animate=false 면 연출 없이 바로 (입장·다른 사람 처음 보일 때)</summary>
         public void SetArmed(bool armed, bool animate)
@@ -342,43 +996,54 @@ namespace GhostX.Client.View
             if (armed && WeaponFamily <= 0) armed = false;
             if (Armed == armed) return;
             Armed = armed;
-            _petHideAt = _weaponHideAt = -1f;
+            _combatReady = false;   // 합체·해제는 전투 대기를 끝냄
+            _petHideAt = _weaponHideAt = _weaponShowAt = -1f;
+            ResetWeaponGrow();
             bool show = !_dead && _anim != null;
             if (!animate || !show)
             {
+                _armLockUntil = -1f;
                 ApplyArmedVisibility(!_dead);
-                if (!_dead && !IsJumping && _oneShotLeft <= 0f) AnimClipPicker.Play(_anim, Picks(_loopKind), _loopKind);
+                if (!_dead && !IsJumping && _oneShotLeft <= 0f) PlayK(_loopKind);
                 return;
             }
             if (armed)
             {
-                SetWeaponPartsVisible(true);
-                foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_ARMS", WrapMode.Once);
+                // 원작 (중국판 exe 합체 함수 0x4328a0): 발밑에 gx_arm 이펙트 + 본체 XA_ARMS + 캐릭터 CA_X_ARMS.
+                // 무기는 tran_arm 시각에 손에 생기고(0x41d3c8) 0 에서 자라남 (영상, SummonFx). 근거: 02-요괴병기_동작.md
+                SummonFx.PlayArm(transform, WeaponFamily);
+                SetWeaponPartsVisible(false);
+                ResetWeaponGrow();
+                _weaponShowAt = Time.time + SummonFx.TranArm(WeaponFamily);
                 if (_pet != null)
                 {
                     _pet.SetActive(true);
-                    _petHideAt = Time.time + Mathf.Min(PetVanish, PlayNamed(_petAnim, "XA_ARMS", WrapMode.Once));
+                    _petHideAt = Time.time + PlayNamed(_petAnim, "XA_ARMS", WrapMode.Once);   // 원작: 본체 XA_ARMS 1.0초 끝까지
                 }
-                if (!IsJumping) PlayOnce(AnimKind.Summon);
+                if (!IsJumping) { EndAttack(); PlayOnce(AnimKind.Summon); _armLockUntil = Time.time + _oneShotLeft; }
+                SummonStarted?.Invoke(this);
             }
             else
             {
-                float len = 0f;
-                foreach (var w in _weaponParts) len = Mathf.Max(len, PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.Once));
-                _weaponHideAt = Time.time + Mathf.Min(WeaponVanish, len > 0f ? len : WeaponVanish);
+                // 원작: 발밑 gx_disarm 이펙트, 무기는 CA_X_PET 의 tran_pet 시각에 사라짐 (sap 이벤트)
+                SummonFx.PlayDisarm(transform, WeaponFamily);
+                _weaponShowAt = -1f;
+                ResetWeaponGrow();
+                foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.Once);
+                _weaponHideAt = Time.time + SummonFx.TranPet(WeaponFamily);
                 if (_pet != null)
                 {
                     _pet.SetActive(true);
                     _pet.transform.SetPositionAndRotation(PetSpot(), transform.rotation);
                     _petBusyUntil = Time.time + PlayNamed(_petAnim, "XA_PET", WrapMode.Once);
                 }
-                if (!IsJumping) PlayOnce(AnimKind.Unsummon);
+                if (!IsJumping) { EndAttack(); PlayOnce(AnimKind.Unsummon); _armLockUntil = Time.time + _oneShotLeft; }
             }
         }
 
         void ApplyArmedVisibility(bool alive)
         {
-            SetWeaponPartsVisible(alive && Armed);
+            SetWeaponPartsVisible(alive && Armed && _weaponShowAt < 0f);   // 합체 연출 중이면 tran_arm 전까지 숨김
             if (_pet != null) _pet.SetActive(alive && !Armed);
         }
 
@@ -388,13 +1053,48 @@ namespace GhostX.Client.View
                 if (w != null) foreach (var r in w.GetComponentsInChildren<Renderer>(true)) r.enabled = v;
         }
 
+        // ---- 합체 연출 (FIX-C): 무기가 tran_arm 에 손에 나타나 자라남
+        /// <summary>합체 연출이 시작될 때 (FollowCamera 가 본인 캐릭터면 카메라 확대 연출을 붙임)</summary>
+        public event System.Action<CharacterView> SummonStarted;
+        float _weaponShowAt = -1f, _growStart = -1f;
+        readonly Dictionary<GameObject, Vector3> _weaponBaseScale = new Dictionary<GameObject, Vector3>();
+
+        void ResetWeaponGrow()
+        {
+            _growStart = -1f;
+            foreach (var w in _weaponParts)
+                if (w != null && _weaponBaseScale.TryGetValue(w, out var s)) w.transform.localScale = s;
+        }
+
+        void UpdateWeaponGrow()
+        {
+            if (_weaponShowAt >= 0f && Time.time >= _weaponShowAt)
+            {
+                _weaponShowAt = -1f;
+                if (Armed && !_dead)
+                {
+                    foreach (var w in _weaponParts)
+                        if (w != null && !_weaponBaseScale.ContainsKey(w)) _weaponBaseScale[w] = w.transform.localScale;
+                    SetWeaponPartsVisible(true);
+                    foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_ARMS", WrapMode.Once);
+                    _growStart = Time.time;
+                }
+            }
+            if (_growStart < 0f) return;
+            float g = SummonFx.Grow((Time.time - _growStart) / SummonFx.GrowTime);
+            foreach (var w in _weaponParts)
+                if (w != null && _weaponBaseScale.TryGetValue(w, out var s)) w.transform.localScale = s * Mathf.Max(g, 0.001f);
+            if (g >= 1f) _growStart = -1f;
+        }
+
         void UpdateArmed()
         {
+            UpdateWeaponGrow();
             if (_petHideAt >= 0f && Time.time >= _petHideAt) { _petHideAt = -1f; if (_pet != null && Armed) _pet.SetActive(false); }
             if (_weaponHideAt >= 0f && Time.time >= _weaponHideAt) { _weaponHideAt = -1f; if (!Armed) SetWeaponPartsVisible(false); }
             if (_pet == null || !_pet.activeSelf || Armed) return;
 
-            // 펫 따라오기: 캐릭터 옆 자리로 부드럽게, 멀어지면 달리기 동작
+            // 요괴병기 본체 따라오기: 캐릭터 옆 자리로 부드럽게, 멀어지면 달리기 동작
             var t = _pet.transform;
             var goal = PetSpot();
             var before = t.position;
@@ -433,6 +1133,7 @@ namespace GhostX.Client.View
         void OnDestroy()
         {
             if (_pet != null) Destroy(_pet);
+            if (_shoeBake != null) Destroy(_shoeBake);
         }
 
         static Transform FindDeep(Transform t, string name)
@@ -454,7 +1155,7 @@ namespace GhostX.Client.View
         static readonly string[] BaseColorProps = { "baseColorFactor", "_BaseColor", "_Color" };
 
         /// <summary>glTFast 머티리얼 → GX_Toon (룩뎁 LookdevSampleImporter.ToToon 과 같은 규칙, 런타임판)</summary>
-        static void ToToon(GameObject model, Shader toon)
+        internal static void ToToon(GameObject model, Shader toon)
         {
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
@@ -468,8 +1169,9 @@ namespace GhostX.Client.View
                     if (!s_toonCache.TryGetValue(s, out var m))
                     {
                         m = new Material(toon) { name = s.name + " (GX_Toon)" };
+                        // 원작 glb 텍스처 → 03.업스케일 판 (무기·요괴병기 본체·몬스터 카탈로그의 짝, 없으면 ModelCatalog 가 Error)
                         foreach (var p in BaseTexProps)
-                            if (s.HasProperty(p) && s.GetTexture(p) != null) { m.SetTexture("_BaseMap", s.GetTexture(p)); break; }
+                            if (s.HasProperty(p) && s.GetTexture(p) != null) { m.SetTexture("_BaseMap", ModelCatalog.HiRes(s.GetTexture(p))); break; }
                         foreach (var p in BaseColorProps)
                             if (s.HasProperty(p)) { m.SetColor("_BaseColor", s.GetColor(p)); break; }
                         bool clip = s.IsKeywordEnabled("_ALPHATEST_ON") || s.renderQueue >= 2450;
