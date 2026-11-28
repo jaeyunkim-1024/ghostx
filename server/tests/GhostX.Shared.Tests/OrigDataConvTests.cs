@@ -39,7 +39,7 @@ public class OrigDataConvTests
         Assert.Equal("2 13", d.ItemIcons[150000001].Png);                                    // 원작 아이콘 칸 (icon_item_02)
 
         var mig = d.Monsters[1001];
-        Assert.Equal((10, 130, 26, 10, 17, 45f), (mig.Level, mig.Hp, mig.Atk, mig.Def, mig.Exp, mig.Respawn));
+        Assert.Equal((10, 130, 26, 10, 17 * 15, 45f), (mig.Level, mig.Hp, mig.Atk, mig.Def, mig.Exp, mig.Respawn));   // exp × k 15 (2026-11-28 PROPOSE)
         Assert.Equal(("KR", 10010008, 1), (mig.Origin, mig.OrigId, mig.Phase));
         Assert.Equal(3901, d.Monsters[1004].SkillId);
         // 원작 번호 10010008 등은 유지 행 1001~1004 로 대신 — 같은 몬스터를 두 번 넣지 않음

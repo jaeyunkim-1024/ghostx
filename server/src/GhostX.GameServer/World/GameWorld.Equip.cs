@@ -361,7 +361,7 @@ public sealed partial class GameWorld
     {
         foreach (var t in _data.Titles.Values)
         {
-            if (t.Cond != "dogam" || t.Phase != 1) continue;
+            if (t.Cond != "dogam" || t.Phase > Settings.ContentPhase) continue;   // 운영값 content.phase (기본 1 = 1차만, QUEST 2026-11-29)
             if (p.Level < t.CondLevel || p.Equip.DogamCount < t.CondCount) continue;
             if (p.Equip.Titles.Any(x => x.TitleId == t.Id) || p.Equip.Granting.Contains(t.Id)) continue;
             GrantTitle(p, t.Id);

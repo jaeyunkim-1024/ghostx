@@ -12,24 +12,25 @@ namespace GhostX.Client.Audio
     /// 원작 사운드 (BGM · 효과음 · UI). 근거: 01.Rebuild/03.원작_동작_분석/10-사운드.md
     /// - 소리 파일: 한국판 Sound.pak 의 mp3 그대로 (tools/ui/import_sounds.py → Resources/GhostXSound, gitignore)
     /// - BGM: 중국판 exe 맵 BGM 선택 함수(0x553290 안, 0x5555ae~0x556990) 의 맵 → BGM·트랙 볼륨 그대로. 시작화면은 0x44e2b0 (bgm_1 0.7)
-    /// - 볼륨: 원작 옵션 창(interface/option.xml) 은 BGM·효과음 두 막대, 기본값 0.50 (TXT_BGM·TXT_EFTM content) — 같은 구조
+    /// - 볼륨: 원작 옵션 창(interface/option.xml) 은 BGM·효과음 두 막대, 기본값 1.0 (exe 기본값 — 아래 옵션 줄) — 같은 구조
     /// - 캐릭터·몬스터 효과음: 각 CharacterView 에 GxAnimSound 를 붙여 동작 시작·footprint 이벤트에 맞춰 재생 (GxAnimSound 참고)
     /// - UI: 원작 exe 0x46cb4c — 시작화면 메뉴 단추(1802~1805) 등은 ui_btn_03, 그 밖의 단추는 ui_btn_01
     /// 소리 파일이 없으면 조용히 넘어가지 않고 Console Error (몬스터별 소리처럼 원작에 원래 없는 것은 예외 — 원작도 무음)
     /// </summary>
     public sealed class GxAudio : MonoBehaviour
     {
-        // ---- 옵션 (원작 option.xml: BGM · 효과음, 기본 0.50). 옵션 창은 아직 없음 — PlayerPrefs 로만 바꿈
+        // ---- 옵션 (원작 option.xml: 배경음 · 효과음 막대). 기본 1.0 = 원작 exe 기본값 "1.f" (중국판 0x49ceb7 Music · 0x49cef3 Sound, AS-IS Config.ini 1.00 —
+        // xml 의 "0.50" 은 자리 예시 글). 설정 창(OptionPanel, OPTHELP)이 바꾸고 [확인] 때 OptHelpSettings.Save 가 PlayerPrefs.Save (끄는 중 미리 듣기는 저장 없이)
         const string KeyBgm = "gx.vol.bgm", KeySfx = "gx.vol.sfx";
         public static float BgmVolume
         {
-            get => PlayerPrefs.GetFloat(KeyBgm, 0.5f);
-            set { PlayerPrefs.SetFloat(KeyBgm, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get => PlayerPrefs.GetFloat(KeyBgm, 1f);
+            set => PlayerPrefs.SetFloat(KeyBgm, Mathf.Clamp01(value));
         }
         public static float SfxVolume
         {
-            get => PlayerPrefs.GetFloat(KeySfx, 0.5f);
-            set { PlayerPrefs.SetFloat(KeySfx, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get => PlayerPrefs.GetFloat(KeySfx, 1f);
+            set => PlayerPrefs.SetFloat(KeySfx, Mathf.Clamp01(value));
         }
 
         const string Dir = "GhostXSound/";

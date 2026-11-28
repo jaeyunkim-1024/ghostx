@@ -74,10 +74,16 @@ public sealed class RuntimeSettings
     public Dictionary<int, float> RespawnSeconds { get; } = new();
     /// <summary>캐릭터 스탯 계수 "stat.{char_stats.csv 열}" (EQUIP 2026-11-28 사용자 결정 S1 — GameWorld.Equip.cs 가 csv 값 위에 덮어씀)</summary>
     public Dictionary<string, double> CharStat { get; } = new();
+    /// <summary>
+    /// 콘텐츠 단계 content.phase (배포 계획 확정: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 기본 1.
+    /// 단계보다 큰 phase 의 퀘스트(새 수락 · 전화 · NPC 목록) · 미션(입장)은 막음 — 이미 받은 퀘스트는 진행 유지 (QUEST, 22 §12)
+    /// </summary>
+    public int ContentPhase { get; set; } = 1;
 
     public void Reset()
     {
         CharStat.Clear();
+        ContentPhase = 1;
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = 1f;
         DropGroupChance.Clear();
         RespawnSeconds.Clear();
@@ -96,6 +102,9 @@ public sealed class RuntimeSettings
             case "exp.mult": ExpMult = v; return true;
             case "respawn.mult": RespawnMult = v; return true;
             case "bp.mult": BpMult = v; return true;
+            case "content.phase":   // 1 또는 2 만 (QUEST)
+                if (value != 1 && value != 2) return false;
+                ContentPhase = (int)value; return true;
         }
         // stat.{열}: 모르는 열 · 범위 밖이면 false (모르는 키로 로그) — 범위 = Shared CharStatsDef.Spec
         if (key.StartsWith("stat.", StringComparison.Ordinal))

@@ -363,7 +363,8 @@ public class ItemTests
         Assert.Equal(10f, s.RespawnFor(1001, 20));
         Assert.Equal(2.5f, s.RespawnFor(1003, 60));   // 설계 §4-8 순서: 몬스터별 덮어쓰기 5초 → 전체 배율 0.5
 
-        // exp.mult 2 → 미글 17 → 34
+        // exp.mult 2 → 미글 exp(표 값 17 × k) × 2
+        int migExp = _f.Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>().Monsters[1001].Exp;
         var j = await EnterDungeonAsync();
         await using var c = j.Client;
         await World.InvokeAsync(() => { World.Settings.ExpMult = 2f; return 0; });
@@ -371,7 +372,7 @@ public class ItemTests
         {
             var a = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1001, 0, 1.0f, 1));
             var got = await KillAsync(c, a);
-            Assert.Equal(34, got.OfType<S2C_ExpGain>().Single().Gained);
+            Assert.Equal(migExp * 2, got.OfType<S2C_ExpGain>().Single().Gained);
         }
         finally { await World.InvokeAsync(() => { World.Settings.Reset(); return 0; }); }
     }

@@ -52,6 +52,8 @@ namespace GhostX.Shared.Net
         public List<QuestProgressInfo> Active { get; set; } = new List<QuestProgressInfo>();
         /// <summary>휴대폰으로 이미 제안받은(전화 온) 퀘스트 — 원작 상태 2 "수락 가능". 다시 전화하지 않음, 휴대폰 퀘스트 창 · NPC 대화에서 다시 받음</summary>
         public List<int> Offered { get; set; } = new List<int>();
+        /// <summary>콘텐츠 단계 (서버 운영값 content.phase: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 클라는 이보다 큰 phase 퀘스트 · 미션을 목록에서 뺌</summary>
+        public byte ContentPhase { get; set; } = 1;
     }
 
     /// <summary>퀘스트 수락. NpcId = 말 건 NPC (0 = 휴대폰으로 온 퀘스트)</summary>

@@ -103,6 +103,8 @@ namespace GhostX.Client.Town
         /// <summary>몬스터 이름표 아랫변(HP 막대)과 지금 몸 최고점 사이 화면 간격 (px) — 모든 몬스터 공통 한 값</summary>
         const float MonsterPlateGapPx = 8f;
         readonly Dictionary<CharacterView, Tag> _tags = new Dictionary<CharacterView, Tag>();
+        /// <summary>원작 설정 창 「대상 정보바 표시」(Config Tag) — 끄면 머리 위 이름표 전부 숨김 (OPTHELP, exe 0x6d3a90 첫 조건)</summary>
+        public static bool OptTagsShown = true;
 
         sealed class Floater
         {
@@ -685,7 +687,7 @@ namespace GhostX.Client.Town
                 var v = kv.Key;
                 if (v == null) continue;
                 var world = v.transform.position + Vector3.up * v.NameHeight;
-                bool show = !v.IsDead && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;
+                bool show = OptTagsShown && !v.IsDead && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;   // OptTagsShown = 설정 「대상 정보바 표시」
                 kv.Value.Box.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
@@ -720,6 +722,8 @@ namespace GhostX.Client.Town
                     if (hasH && boxTop + h > panelRect.height - 2f) boxTop = panelRect.height - 2f - h;
                     if (!float.IsNaN(bw) && bw > 0f) boxLeft = Mathf.Clamp(boxLeft, 2f, Mathf.Max(2f, panelRect.width - bw - 2f));
                 }
+                // NPLATE: 벽 너머(카메라에서 이름표 자리가 맵에 가려짐)면 숨김 — 원작 이름표는 깊이 판정하는 3D 판 (03 문서 §5-1, NplateSight). 내 이름표는 제외
+                if (v != _selfView && !NplateSight.Visible(v, Cam)) { kv.Value.Box.style.display = DisplayStyle.None; continue; }
                 kv.Value.Box.style.left = Mathf.Round(boxLeft);
                 kv.Value.Box.style.top = Mathf.Round(boxTop);
             }

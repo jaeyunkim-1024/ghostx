@@ -14,6 +14,8 @@ public class CombatTests
     public CombatTests(GameServerFixture f) => _f = f;
 
     GameWorld World => _f.Host.Services.GetRequiredService<GameWorld>();
+    /// <summary>경험치 기대값은 표에서 계산 (exp.csv · monsters.csv — 경험치 배수 k, data/tuning.csv exp.k)</summary>
+    GhostX.Shared.Data.GameData Data => _f.Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>();
 
     /// <summary>혼자 던전 입장 → MapReady 까지</summary>
     async Task<(GameServerFixture.Joined J, S2C_EnterMap Dungeon)> EnterDungeonAsync(Func<long, Task>? beforeJoin = null)
@@ -130,14 +132,15 @@ public class CombatTests
         Assert.True(d0 >= lo && d0 <= hi || d0 >= clo && d0 <= chi, $"데미지 {d0} (보통 {lo}~{hi} · 치명 {clo}~{chi})");
         Assert.Equal(SkillFailReason.Cooldown, (await c.ReceiveUntilAsync<S2C_SkillFail>(f => f.Seq == 3)).Reason);
 
-        // 끝까지 → EntityDie + ExpGain 17 (솔로, 미글 exp 17 — 몬스터가 더 높으면 감쇄 없음)
+        // 끝까지 → EntityDie + ExpGain = 미글 exp (솔로 — 몬스터가 더 높으면 감쇄 없음, 표 값 = 17 × k)
+        int migExp = Data.Monsters[1001].Exp;
         var got = await AttackUntilDeadAsync(c, a);
         var die = got.OfType<S2C_EntityDie>().Single(d => d.EntityId == a);
         Assert.Equal(j.CharId, die.KillerId);
         var exp = got.OfType<S2C_ExpGain>().Single();
-        Assert.Equal(17, exp.Gained);
-        Assert.Equal(17, exp.Exp);
-        Assert.Equal(50, exp.Need);
+        Assert.Equal(migExp, exp.Gained);
+        Assert.Equal(migExp, exp.Exp);
+        Assert.Equal(Data.ExpToNext(1), exp.Need);
 
         // 이미 죽은 대상 → NoTarget (검사 순서가 쿨타임 → MP → 대상이라 쿨타임이 끝난 뒤에)
         await Task.Delay(900);
@@ -274,7 +277,9 @@ public class CombatTests
     {
         var (j, _) = await EnterDungeonAsync();
         await using var c = j.Client;
-        await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, exp: 45); return 0; });
+        long need1 = Data.ExpToNext(1), start = need1 - 5;   // Lv1 → 2 까지 5 남김
+        int migExp = Data.Monsters[1001].Exp;
+        await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, exp: start); return 0; });
         var a = await OnlyMonsterAsync(j.CharId, 1001, 0, 1.5f, hp: 1);
 
         var got = await AttackUntilDeadAsync(c, a);
@@ -283,7 +288,7 @@ public class CombatTests
         Assert.Equal(1255, lv.MaxHp);                 // 1220 + 35 (원작 HUD 레벨당 35)
         Assert.Equal(lv.MaxHp, lv.Hp);
         var exp = got.OfType<S2C_ExpGain>().Single();
-        Assert.Equal(12, exp.Exp);                    // 45 + 17 − 50
+        Assert.Equal(start + migExp - need1, exp.Exp);
 
         await c.DisposeAsync();
         var end = DateTime.UtcNow.AddSeconds(5);
@@ -295,7 +300,7 @@ public class CombatTests
             if (row.Level == 2) break;
             await Task.Delay(100);
         }
-        Assert.Equal((2, 12L), row);
+        Assert.Equal((2, start + migExp - need1), row);
     }
 
     [DbFact]
@@ -319,8 +324,9 @@ public class CombatTests
 
         var m = await OnlyMonsterAsync(a.CharId, 1001, 0, 1.5f, hp: 1);
         var got = await AttackUntilDeadAsync(ca, m);
-        Assert.Equal(9, got.OfType<S2C_ExpGain>().Single().Gained);        // 17 × 1.1 / 2 = 9.35 → 9
-        Assert.Equal(9, (await cb.ReceiveUntilAsync<S2C_ExpGain>(timeoutMs: 5000)).Gained);
+        int share = GhostX.Shared.Rules.ExpRules.ForMember(Data.Monsters[1001].Exp, 2, 1, Data.Monsters[1001].Level);   // 미글 exp × 1.1 / 2 (표 값 17 × k)
+        Assert.Equal(share, got.OfType<S2C_ExpGain>().Single().Gained);
+        Assert.Equal(share, (await cb.ReceiveUntilAsync<S2C_ExpGain>(timeoutMs: 5000)).Gained);
         // BP 는 나누지 않고 각자 굴림: 1001 = 1~2 를 둘 다 받음
         Assert.InRange(got.OfType<S2C_BpDelta>().Single().Delta, 1, 2);
         Assert.InRange((await cb.ReceiveUntilAsync<S2C_BpDelta>(timeoutMs: 5000)).Delta, 1, 2);

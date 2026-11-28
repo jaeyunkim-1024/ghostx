@@ -61,8 +61,9 @@ public class SaveAndCommandTests
         var j = await _f.JoinAsync();
         await using var c = j.Client;
 
-        // 레벨업(Lv1 → 2, 50 필요) 은 즉시 — 주기(2초)보다 훨씬 빨리 DB 에
-        await World.InvokeAsync(() => { World.DebugAddExp(j.CharId, 60); return 0; });
+        // 레벨업(Lv1 → 2, exp.csv 필요량) 은 즉시 — 주기(2초)보다 훨씬 빨리 DB 에
+        long need1 = _f.Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>().ExpToNext(1);
+        await World.InvokeAsync(() => { World.DebugAddExp(j.CharId, need1 + 10); return 0; });
         await WaitDbAsync<int>("SELECT level FROM `character` WHERE char_id = @id", new { id = j.CharId }, v => v == 2, ms: 800);
 
         // 작은 골드(5) 는 즉시 저장 안 함 → 주기 저장으로

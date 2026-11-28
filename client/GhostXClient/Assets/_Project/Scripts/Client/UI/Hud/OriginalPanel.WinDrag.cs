@@ -51,6 +51,7 @@ namespace GhostX.Client.UI.Hud
         static readonly Dictionary<string, string> WinDragTopId = new Dictionary<string, string>
         {
             { "pet_menu", "ID_PETMENU_SPR_BAR" },   // 요괴병기 메뉴 위 막대 (1024×49, 탭 단추는 단추라 그대로 눌림)
+            { "gstar_syspop", "ID_GSTARSYSPOP_SPR_SYSP19" },   // ESC 시스템 메뉴: 닫기 단추가 맨 아래라 위 「현재채널」 막대를 손잡이로 (OPTHELP)
         };
 
         static readonly Dictionary<string, Vector2> s_dragOffset = new Dictionary<string, Vector2>();   // 원하는 이동량 (원작 px)

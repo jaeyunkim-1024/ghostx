@@ -66,6 +66,8 @@ public sealed partial class GameWorld
     void OnMissionStart(Player p, int missionId)
     {
         if (!_data.Missions.TryGetValue(missionId, out var m)) { DungeonResult(p, DungeonResultCode.NoMission, "없는 미션입니다."); return; }
+        // 콘텐츠 단계 (운영값 content.phase, 기본 1 — QUEST): 2차(중국판 전용) 미션은 단계 2 부터
+        if (m.Phase > Settings.ContentPhase) { DungeonResult(p, DungeonResultCode.NotOpen, "아직 갈 수 없는 곳입니다."); return; }
         // 입장 조건 = 원작 limit 퀘스트 완료 (22 문서 §8 — limit 은 늘 시작 퀘스트 − 1, 이름으로 추정). 파티면 들어갈 사람 모두 (추정 — 원작 검사 위치 못 찾음).
         // 퀘스트 완료 기록 = M1 QuestBook.IsDone (GameWorld.Quest.cs). 시험용 던전 바로가기(C2S_DungeonEnterReq)는 조건 없이 그대로.
         if (m.LimitQuest > 0)

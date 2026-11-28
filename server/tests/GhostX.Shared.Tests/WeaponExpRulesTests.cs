@@ -22,8 +22,8 @@ public class WeaponExpRulesTests
         Assert.Equal(8, d.WeaponLevels[10001].BaseLevel);   // 로렐라이
         Assert.Equal(1, d.WeaponLevels[10002].BaseLevel);   // 비류
         Assert.Equal((10005, 13), (d.WeaponLevels[10001].EvolveTo, d.WeaponLevels[10001].EvolveLevel));   // 로렐라이 → 옥토퍼스 Lv13
-        // 캐릭터 exp.csv 와 같은 곡선, 최고 59 (중국판 얼티밋 최고 level·진화 사슬 — 2026-11-27, 52 는 NEXT "-" 표시 규칙)
-        for (int lv = 1; lv <= 9; lv++) Assert.Equal(d.ExpToNext(lv), d.WeaponExpToNext(lv));
+        // 캐릭터 exp.csv 와 같은 곡선(캐릭터는 × k = 15 — 2026-11-28 PROPOSE, 요괴병기는 그대로), 최고 59 (중국판 얼티밋 최고 level·진화 사슬 — 2026-11-27, 52 는 NEXT "-" 표시 규칙)
+        for (int lv = 1; lv <= 9; lv++) Assert.Equal(d.ExpToNext(lv), d.WeaponExpToNext(lv) * d.Tuning.ExpK);
         Assert.Equal(59, GameData.WeaponMaxLevel);
         Assert.Equal(52, GameData.WeaponNextHiddenLevel);
         Assert.Equal(-1, d.WeaponExpToNext(59));

@@ -110,6 +110,7 @@ public sealed partial class GameWorld
         DoneBits = (byte[])p.Quests.Done.Clone(),
         Active = p.Quests.Active.Values.OrderBy(e => e.QuestId).Select(Info).ToList(),
         Offered = p.Quests.Offered.OrderBy(x => x).ToList(),
+        ContentPhase = (byte)Settings.ContentPhase,
     });
 
     // ------------------------------------------------------------------ 수락
@@ -159,6 +160,13 @@ public sealed partial class GameWorld
         // 원작 결과 코드(완료·진행 중·레벨·선행 …)를 먼저, 그다음 받는 자리 (원작 클라는 그 NPC 앞에서만 보냄 — 위치 거절은 리메이크 사유)
         var code = QuestRules.CanAccept(_data, q, p.Level, book);
         if (code != QuestAcceptResult.Ok) { QuestAcceptReply(p, code, q.Id); return; }
+        // 콘텐츠 단계 (운영값 content.phase, 기본 1): 지금 단계보다 뒤(2차 중국판 전용) 퀘스트는 새로 안 줌 → 원작 −13 "받는 조건이 맞지 않습니다"
+        if (q.Phase > Settings.ContentPhase)
+        {
+            _log.LogInformation("퀘스트 수락 거절(콘텐츠 단계 {Phase} — {QPhase}차 퀘스트): {Name} 퀘스트 {Quest}", Settings.ContentPhase, q.Phase, p.Name, q.Id);
+            QuestAcceptReply(p, QuestAcceptResult.Condition, q.Id);
+            return;
+        }
         if (m.NpcId == 0)
         {
             // 휴대폰 퀘스트: 그 맵에서, 또는 이미 전화로 제안받은 것(Offered — 거절했어도 휴대폰 퀘스트 창에서 다시 받기)
@@ -601,6 +609,7 @@ public sealed partial class GameWorld
         {
             // 한 번 건 전화는 다시 걸지 않음 (사용자 지정 2026-11-28 — 원작 재통화 규칙은 클라에 없음, 22 §4-3).
             // 기록 = character_quest 상태 2(원작 "수락 가능") 줄 → 다시 접속해도 유지. 거절해도 NPC 대화 · 휴대폰 퀘스트 창에서 다시 받음
+            if (q.Phase > Settings.ContentPhase) continue;   // 콘텐츠 단계 밖(2차) 퀘스트는 전화 안 함
             if (book.Offered.Contains(q.Id) || (now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
             if (QuestRules.CanAccept(_data, q, p.Level, book) != QuestAcceptResult.Ok) continue;
             book.Offered.Add(q.Id);

@@ -132,6 +132,7 @@ namespace GhostX.Client.Town
                 // 룩뎁 게임 시점 전환(사용자 기능)은 F9 로 옮김
                 if (kb.f9Key.wasPressedThisFrame) { UseOriginal = !UseOriginal; _snap = true; }
             }
+            if (s_modeRequest >= 0) { int m = s_modeRequest; s_modeRequest = -1; SetOriginalMode(m); }   // 설정 창 카메라 줄 (OPTHELP)
             if (Target == null) return;
             HookSummon();
 
@@ -260,6 +261,25 @@ namespace GhostX.Client.Town
             OriginalMode = (OriginalMode + 1) % 3;
             SetupCamera();
             Debug.Log($"[GhostX] 카메라 모드 {OriginalMode} (원작 모드 키) · 거리 {_dist:0.##}m · 내려다보는 각 {_pitch:0.#}°");
+        }
+
+        static int s_modeRequest = -1;
+
+        /// <summary>설정 창(OPTHELP)의 카메라 줄: 모드를 바로 고름 — 다음 LateUpdate 에 ` 키와 같은 규칙(저장 거리 0 · 1017/1021 막힘 · 새 카메라)으로 바꿈</summary>
+        public static void RequestOriginalMode(int mode) => s_modeRequest = Mathf.Clamp(mode, 0, 2);
+
+        void SetOriginalMode(int mode)
+        {
+            if (mode == OriginalMode) return;
+            if (_mapId == MapForceMode0 || _mapId == MapFixed1021)
+            {
+                Debug.Log($"[GhostX] 카메라 모드: 맵 {_mapId} 에서는 원작처럼 모드를 바꿀 수 없음 (설정 창)");
+                return;
+            }
+            s_savedZoom = 0f;
+            OriginalMode = mode;
+            SetupCamera();
+            Debug.Log($"[GhostX] 카메라 모드 {OriginalMode} (설정 창) · 거리 {_dist:0.##}m · 내려다보는 각 {_pitch:0.#}°");
         }
 
         /// <summary>맵 설정 함수 0x559d60 의 처음 호출과 같음: 카메라를 새로 만들고 맵·모드 값을 넣음</summary>

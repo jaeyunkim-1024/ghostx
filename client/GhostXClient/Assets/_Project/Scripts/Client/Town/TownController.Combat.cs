@@ -95,6 +95,8 @@ namespace GhostX.Client.Town
             UpdateSocial();      // 소셜 창 · 대상 메뉴 · O/I/H 키 (TownController.Social.cs)
             UpdatePassiveTree();   // 캐릭터 패시브 트리 U 키·창 (TownController.PassiveTree.cs)
             UpdateQuest();         // 퀘스트 대화 · 진행창 · L 휴대폰 퀘스트 · 시계 · NPC 표시 · 조사 (TownController.Quest.cs)
+            UpdatePartyQ();        // 파티매칭 창 · 퀘스트 상세 창 ESC (TownController.PartyQ.cs)
+            UpdateOption();        // ESC 시스템 메뉴 · 설정 · 도움말 F1 (TownController.Option.cs)
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }

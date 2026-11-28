@@ -217,7 +217,8 @@ public class NpcFnTests
         {
             npc.MapId = 121; npc.X = -30f; npc.Z = -15f;
             await c.SendAsync(new C2S_NpcHeal { NpcId = 9, Code = 1 });
-            var s = await c.ReceiveUntilAsync<S2C_SelfStats>();
+            // 자연 회복 틱의 SelfStats(HP 10 → 35 등)가 먼저 올 수 있어 가득 찬 것을 기다림 (전체 실행에서 가끔 실패하던 원인)
+            var s = await c.ReceiveUntilAsync<S2C_SelfStats>(x => x.Hp == x.MaxHp && x.Mp == x.MaxMp);
             Assert.Equal((s.MaxHp, s.MaxMp), (s.Hp, s.Mp));
             Assert.Equal(NpcFnCode.Ok, (await c.ReceiveUntilAsync<S2C_NpcHealResult>()).Code);
             await c.SendAsync(new C2S_NpcHeal { NpcId = 9, Code = 2 });   // [대화] 선택지 번호

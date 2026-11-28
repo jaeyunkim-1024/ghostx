@@ -17,7 +17,8 @@ namespace GhostX.Client.UI.Hud
     /// - 고른 퀘스트: 목표 3줄 TXT_ORDER1~3 (dlgOrder + (현재/목표)), 보상 HIS_REWARD "경험치 %d"(s_00596) · "돈 %d"(s_00597) + 아이템 칸 SPR_ITEM1~3,
     ///   남은 시간 TXT_TIME(시간 제한 퀘스트만), [포기] BTN_GIVEUP = 실패(상태 5)만 "[ 제목 ]\n이 퀘스트를 포기하시겠습니까?"(s_00594), 아니면 "실패한 퀘스트만 포기가 가능합니다."(s_00595),
     ///   [연락] BTN_CALL = finish/phone=1 이고 달성(4)일 때 휴대폰 보고 (추정 — 한국판 phone_quest.xml 에만 있는 단추).
-    /// - BTN_REPEAT(용도 미확인 — 중국판은 아무것도 안 함) · BTN_STAGEMAP(지도, 추정) · 상세(QSTDETAIL) 는 뜻을 못 찾아 숨김.
+    /// - BTN_STAGEMAP = 원작 그림 「진행창」 → 퀘스트 진행창 켜고 끄기(OnStageMap, 중국판 0x480d2e), BTN_REPEAT = 「다시듣기」 → 고른 퀘스트 dlgQuest 를
+    ///   상세 창(QuestDetailPanel, phone_questdetail.xml)으로 (OnRepeat, 중국판 0x498840). 근거 22 문서 §13 (PARTYQ 2026-11-29).
     /// 여는 키: L (원작 도움말 s_01459 "퀘스트 L·End" — 진행창인지 이 창인지 미확인, 추정)
     /// </summary>
     public sealed class QuestPhonePanel
@@ -25,7 +26,7 @@ namespace GhostX.Client.UI.Hud
         const string Xml = "phone_quest.xml";
         static readonly string[] Hidden =
         {
-            "ID_PHONEQUEST_BTN_REPEAT", "ID_PHONEQUEST_BTN_STAGEMAP", "ID_PHONEQUEST_SPR_OVER", "ID_PHONEQUEST_SPR_CLICK", "ID_PHONEQUEST_SPR_FOLDER",
+            "ID_PHONEQUEST_SPR_OVER", "ID_PHONEQUEST_SPR_CLICK", "ID_PHONEQUEST_SPR_FOLDER",
         };
         const float RowH = 17f;   // 원작 SPR_FOLDER·OVER 높이 (28,97~276,114)
 
@@ -45,6 +46,10 @@ namespace GhostX.Client.UI.Hud
         /// <summary>전화 온(제안받은) 퀘스트 다시 받기 → 수락 대화(NPC 0). 리메이크 묶음 "전화 온 퀘스트" (사용자 지정 2026-11-28: 전화는 한 번만 자동, 거절해도 여기서 다시)</summary>
         public Action<QuestDef> OnReaccept;
         public Action<string> OnNotice;
+        /// <summary>[다시듣기] — 고른 퀘스트 (PARTYQ: 상세 창)</summary>
+        public Action<QuestDef> OnRepeat;
+        /// <summary>[진행창] — 퀘스트 진행창 켜고 끄기 (PARTYQ)</summary>
+        public Action OnStageMap;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
 
@@ -81,6 +86,17 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick("ID_PHONEQUEST_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); SetVisible(false); });
             _p.OnClick("ID_PHONEQUEST_BTN_GIVEUP", GiveUp);
             _p.OnClick("ID_PHONEQUEST_BTN_CALL", Call);
+            _p.OnClick("ID_PHONEQUEST_BTN_STAGEMAP", () =>
+            {
+                GxAudio.Play("ui_btn_01");
+                if (OnStageMap != null) OnStageMap(); else Debug.LogError("[GhostX] 휴대폰 퀘스트 [진행창]: 연결 없음 (TownController.PartyQ)");
+            });
+            _p.OnClick("ID_PHONEQUEST_BTN_REPEAT", () =>
+            {
+                GxAudio.Play("ui_btn_01");
+                if (_sel == 0 || !ClientData.Data.Quests.TryGetValue(_sel, out var q)) return;   // 고른 퀘스트가 없으면 아무것도 안 함 (원작 0x498873)
+                if (OnRepeat != null) OnRepeat(q); else Debug.LogError("[GhostX] 휴대폰 퀘스트 [다시듣기]: 연결 없음 (TownController.PartyQ)");
+            });
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             Relayout();
         }

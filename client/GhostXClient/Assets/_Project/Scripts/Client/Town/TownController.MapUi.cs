@@ -116,7 +116,8 @@ namespace GhostX.Client.Town
         {
             if (_cityMap == null) { Debug.LogError("[GhostX] 시티맵 창이 없음 (InitMapUi 안 됨) → 열지 못함"); return; }
             var d = ClientData.Data;
-            var open = d.Missions.Values.Where(m => m.Phase == 1 && MissionEnterable(d, m)).ToList();
+            int phase = GhostX.Client.Quest.QuestLog.Of(S).ContentPhase;   // 서버 운영값 content.phase (S2C_QuestList — QUEST, 기본 1)
+            var open = d.Missions.Values.Where(m => m.Phase <= phase && MissionEnterable(d, m)).ToList();
             var story = open.Where(m => !m.IsDungeon).OrderBy(m => m.Id).ToList();
             // 영상 순서: 최종훈련코스(Lv 3) 위, 악마의 발톱(Lv 10) 아래 → 권장 레벨 순 (추정 — 원작은 서버가 준 순서)
             var extra = open.Where(m => m.IsDungeon).OrderBy(m => m.Level).ThenBy(m => m.Id).ToList();

@@ -265,6 +265,7 @@ public sealed partial class GameWorld : IHostedService
         _players.Remove(p.CharId);
         RemoveFromRoom(p);
         if (p.Party != null) LeaveParty(p);
+        PartyMatchOnLeave(p);   // 혼자 신청한 파티매칭 취소 (GameWorld.PartyMatch.cs)
         _invites.Remove(p.CharId);
         foreach (var k in _invites.Where(kv => kv.Value.InviterId == p.CharId).Select(kv => kv.Key).ToList()) _invites.Remove(k);
     }
@@ -366,6 +367,8 @@ public sealed partial class GameWorld : IHostedService
                 else LeaveParty(p);
                 break;
             case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
+            case C2S_PartyMatchApply pma: OnPartyMatchApply(p, pma.MissionId); break;   // 파티 찾기 (GameWorld.PartyMatch.cs)
+            case C2S_PartyMatchCancel: OnPartyMatchCancel(p); break;
             case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
             case C2S_MissionStart mst: OnMissionStart(p, mst.MissionId); break;   // 미션 (GameWorld.Mission.cs)
@@ -422,6 +425,7 @@ public sealed partial class GameWorld : IHostedService
         if (p.Party != null && p.Party.Leader != p) { PartyResult(p, PartyResultCode.NotLeader, "파티장만 초대할 수 있습니다."); return; }
         if (p.Party is { IsFull: true }) { PartyResult(p, PartyResultCode.Full, $"파티는 {Party.MaxMembers}명까지입니다."); return; }
         if (target.Party != null) { PartyResult(p, PartyResultCode.AlreadyInParty, $"{target.Name}님은 이미 파티에 들어가 있습니다."); return; }
+        if (PartyMatching(p) || PartyMatching(target)) { PartyResult(p, PartyResultCode.Matching, PartyMatchRules.NoInviteWhileMatching); return; }   // 원작 s_01333 (GameWorld.PartyMatch.cs)
 
         _invites[target.CharId] = (p.CharId, DateTime.UtcNow + InviteLifetime);
         target.Session.Send(new S2C_PartyInvited { InviterId = p.CharId, InviterName = p.Name });
@@ -445,6 +449,7 @@ public sealed partial class GameWorld : IHostedService
         if (p.Party != null) { PartyResult(p, PartyResultCode.AlreadyInParty, "이미 파티에 들어가 있습니다."); return; }
         if (inviter.Party != null && inviter.Party.Leader != inviter) { PartyResult(p, PartyResultCode.NotLeader, "초대한 사람이 더 이상 파티장이 아닙니다."); return; }
         if (inviter.Party is { IsFull: true }) { PartyResult(p, PartyResultCode.Full, $"파티가 가득 찼습니다 ({Party.MaxMembers}명)."); return; }
+        if (PartyMatching(p) || PartyMatching(inviter)) { PartyResult(p, PartyResultCode.Matching, PartyMatchRules.NoInviteWhileMatching); return; }   // 원작 s_01333 (GameWorld.PartyMatch.cs)
 
         var party = inviter.Party ?? new Party(inviter);
         party.Add(p);
@@ -456,6 +461,7 @@ public sealed partial class GameWorld : IHostedService
     {
         var party = p.Party;
         if (party == null) return;
+        PartyMatchOnLeave(p);   // 신청 중 파티 탈퇴 = 그 신청 취소 (GameWorld.PartyMatch.cs)
         party.Remove(p);
         p.Session.Send(Party.None);
         AfterMemberRemoved(party);
@@ -485,6 +491,7 @@ public sealed partial class GameWorld : IHostedService
         var target = party.Members.FirstOrDefault(m => m.CharId == targetId);
         if (target == null) { PartyResult(p, PartyResultCode.NotFound, "파티원이 아닙니다."); return; }
 
+        PartyMatchOnLeave(target);   // 신청 중 추방 = 그 신청 취소 (GameWorld.PartyMatch.cs)
         party.Remove(target);
         target.Session.Send(Party.None);
         PartyResult(target, PartyResultCode.Kicked, "파티에서 추방됐습니다.");

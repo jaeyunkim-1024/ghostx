@@ -107,7 +107,9 @@ XMLS = ['userbar.xml', 'pet_skill.xml', 'chat.xml', 'quick.xml', 'progressquest.
         'mission_result.xml', 'mission_ranking.xml', 'mission_ranking2.xml',
         'missionscene_complete.xml', 'missionscene_fail.xml', 'missionscene_perfect.xml', 'mission_title.xml', 'party_rebirth.xml',
         # EQUIP (28-장비_능력치_평판_도감.md §6): 명예칭호 변경 창 (그림 yogeect_01 · phone 은 위에 있음)
-        'reputation.xml']
+        'reputation.xml',
+        # PARTYQ (36-파티_찾기.md): 파티매칭 창 (그림 market_01 · yogeect_01/02 · petbank_01 · ghost-x_ic2 · inven_01 은 위에 있음)
+        'partymatching.xml']
 
 
 def png_size(path):

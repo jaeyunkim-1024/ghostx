@@ -11,7 +11,10 @@
 #   P = 원작 perfect_score (없으면 default_score — 랭킹용, 퍼펙트는 원작 조건대로) · 처치율 · 보스율 = 파티 합 ÷ missions.csv mob_count · boss_count (최대 1, 보스 없으면 1)
 #   T = 기준 시간 × time_full_pct% 이내 1 · × time_zero_pct% 이상 0 · 사이 직선. 기준 시간 = 원작 perfect_time (없으면 mob_count × sec_per_mob 초)
 #   결과 EXP = 권장 레벨 → 다음 레벨 필요 경험치(data/exp.csv) × exp_complete_pct% (클리어) · exp_perfect_pct% (퍼펙트) · 실패 0 — 파티원 각자 · 클리어마다
+# exp.k = 캐릭터 경험치 배수 (사용자 결정 2026-11-28 k = 15 — 원작 표 없음, 원작 퀘스트 EXP 규모에 맞춤): exp.csv = 10 단위 반올림(50 × L^1.8) × k (tools/data/gen_exp.py),
+#   monsters.csv exp 도 × k (tools/data/gen_monsters.py). 바꾸면 두 생성기를 다시 돌리고, 기존 캐릭터 exp 는 마이그레이션으로 같은 비율 보정 (022 = × 15). 요괴병기 경험치(weapon_exp)는 별개
 key,value,note
+exp.k,15,캐릭터 경험치 표 · 몬스터 처치 경험치 배수
 enchant.durability.2,5,고급
 enchant.durability.3,6,희귀
 enchant.durability.4,7,궁극

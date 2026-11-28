@@ -475,7 +475,7 @@ namespace GhostX.Client.Town
             list.Sort((a, b) => a.Id.CompareTo(b.Id));
             foreach (var q in list)
             {
-                if (!q.GuideListed || q.Daily) continue;
+                if (!q.GuideListed || q.Daily || !log.InPhase(q)) continue;
                 if (QuestRules.CanAccept(d, q, S.Level, log) != QuestAcceptResult.Ok) continue;
                 long key = (long)q.ActivateMap * 100000000L + (q.AcceptPhone ? 0 : q.AcceptNpc);
                 if (!seen.Add(key)) continue;

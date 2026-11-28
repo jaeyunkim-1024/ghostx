@@ -449,6 +449,17 @@ namespace GhostX.EditorTools
             s_lastZLeft = MapZFight.Report(root, $"map_{map.MapId} (조립 직후, 꺼진 개체 포함)");
             // 바닥 판정은 z-fighting 분리가 끝난 최종 자리·메시로 (옮긴 만큼 서는 높이도 같이)
             if (groundLayer >= 0) floors += AddWalkGroundColliders(map, walk, placedList, groundSprites, groundLayer);
+            // 이름표 시야 판정 (NPLATE, 03-몬스터_전투_UI.md §5-1): 불투명 메시마다 판정 전용 콜라이더 자식(층 2 Ignore Raycast — 바닥·이동 판정과 분리).
+            // z-fighting 분리 · 바닥 판정이 끝난 최종 메시로. 프리팹에 넣어 두어야 플레이어 빌드에서도 콜라이더가 미리 구워짐(실행 중 붙이기는 읽기 가능 메시만)
+            var sdir = $"{MapRoot}/Sight/map_{map.MapId}";
+            if (AssetDatabase.IsValidFolder(sdir)) AssetDatabase.DeleteAsset(sdir);
+            int sightNo = 0;
+            var sight = GhostX.Client.Town.NplateSight.AddColliders(root, m =>
+            {
+                LookdevSceneBuilder.EnsureFolder(sdir);
+                AssetDatabase.CreateAsset(m, $"{sdir}/{sightNo++:D3}.asset");
+            });
+            Debug.Log($"[GhostX] map_{map.MapId}: 이름표 시야 판정 — 메시 {sight.Made}개 · 양면 재질 뒷면 콜라이더 {sight.TwoSided}개 · 바닥 콜라이더 같이 씀 {sight.Reused}개");
             foreach (var go in hiddenList) go.SetActive(false);
             if (hiddenObjs.Count > 0)
                 Debug.Log($"[GhostX] map_{map.MapId}: 원작 투명도 0 개체 {hiddenList.Count}/{hiddenObjs.Count}개를 꺼진 채로 조립 (Hidden — 퀘스트 연출이 켬, z-fighting 검사 포함)");

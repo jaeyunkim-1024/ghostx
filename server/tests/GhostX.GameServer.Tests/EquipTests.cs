@@ -171,7 +171,11 @@ public class EquipTests
         {
             await using var db = new MySqlConnection(GameServerFixture.TestDb);
             await db.ExecuteAsync("DELETE FROM live_override WHERE setting_key LIKE 'stat.%'");
-            await db.ExecuteAsync("INSERT INTO server_command (type) VALUES ('SETTINGS_RELOAD')");
+            long cmd = await db.ExecuteScalarAsync<long>("INSERT INTO server_command (type) VALUES ('SETTINGS_RELOAD'); SELECT LAST_INSERT_ID();");
+            // 다시 읽기가 끝날 때까지 기다림 — 안 기다리면 다음 테스트가 str_atk 4 를 봄 (전체 실행에서 Stat_points_up_and_reset_are_saved 가 169 ≠ 170 으로 실패하던 원인)
+            var until = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < until && await db.ExecuteScalarAsync<int>("SELECT status FROM server_command WHERE cmd_id = @cmd", new { cmd }) == 0)
+                await Task.Delay(100);
         }
     }
 

@@ -26,6 +26,8 @@ namespace GhostX.Shared.Net
         NotInParty = 8,
         /// <summary>추방당함 (본인에게)</summary>
         Kicked = 9,
+        /// <summary>초대한 사람이나 받는 사람이 파티매칭 신청 중 — 「파티매칭 신청 중에는 초대할 수 없습니다.」 (원작 s_01333, 2026-11-29 PARTYQ)</summary>
+        Matching = 10,
     }
 
     /// <summary>초대 (대상 = 화면에 보이는 개체 id = charId)</summary>

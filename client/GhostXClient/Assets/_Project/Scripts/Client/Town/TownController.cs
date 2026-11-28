@@ -120,6 +120,8 @@ namespace GhostX.Client.Town
             InitQuestFx();     // 퀘스트 트리거 연출 · 이벤트 장면 · 미션 안내 화살표 (TownController.QuestFx.cs)
             InitQuest();       // 퀘스트 대화 · 진행창 · 휴대폰 퀘스트 · NPC 머리 위 표시 (TownController.Quest.cs) — NPC 대화창(InitNpcs) 뒤
             InitMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 · 파티원 부활 (TownController.Mission.cs) — 가방 · 미션 정보 창 뒤
+            InitPartyQ();      // 파티 찾기(파티매칭) · 휴대폰 퀘스트 [진행창]·[다시듣기] · 상세 창 (TownController.PartyQ.cs) — InitQuest 뒤
+            InitOption();      // ESC 시스템 메뉴 · 설정 창 · 도움말 F1 (TownController.Option.cs) — 다른 창보다 위
 
             foreach (var e in enter.Entities) Spawn(e);
 
@@ -221,6 +223,7 @@ namespace GhostX.Client.Town
                     if (HandleWeaponExp(msg)) break;   // 요괴병기 경험치 (TownController.WeaponExp.cs)
                     if (HandlePassiveTree(msg)) break;   // 캐릭터 패시브 트리 (TownController.PassiveTree.cs)
                     if (HandleQuest(msg)) break;         // 퀘스트 0x0900~ (TownController.Quest.cs)
+                    if (HandlePartyQ(msg)) break;        // 파티 찾기 0x0A00~ (TownController.PartyQ.cs)
                     if (!HandleItems(msg)) HandleCombat(msg);
                     break;
             }

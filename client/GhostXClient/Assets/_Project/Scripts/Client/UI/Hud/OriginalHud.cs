@@ -75,8 +75,8 @@ namespace GhostX.Client.UI.Hud
         static readonly string[] QuickHide = { "ID_QUICK_SPR_COUNT1", "ID_QUICK_SPR_COUNT2", "ID_QUICK_SPR_COUNT3", "ID_QUICK_SPR_COUNT4" };
         static readonly string[] QuestHide =
         {
-            "ID_PROGRESSQUEST_SPR_BG2", "ID_PROGRESSQUEST_BTN_SIZE2", "ID_PROGRESSQUEST_BTN_PARTYMATCHING",
-            "ID_PROGRESSQUEST_BTN_CANCELPM", "ID_PROGRESSQUEST_SPR_MSGBACK", "ID_PROGRESSQUEST_TXT_MSG",
+            "ID_PROGRESSQUEST_SPR_BG2", "ID_PROGRESSQUEST_BTN_SIZE2",
+            // 파티매칭 단추 · 알림 줄(BTN_PARTYMATCHING · BTN_CANCELPM · SPR_MSGBACK · TXT_MSG)은 숨기지 않음 — 그림을 읽어야 함. 보임은 TownController.PartyQ 가 신청 상태로 정함
         };
         // 이 게임에 없는 기능: PvP·캐시 상점 (사용자 결정: PvP 없음, 캐시 폐기)
         static readonly string[] MenuHide = { "ID_PHONEMENU_BTN_PVP", "ID_PHONEMENU_BTN_CASH" };
@@ -219,6 +219,9 @@ namespace GhostX.Client.UI.Hud
             _questOn = on;
             Quest.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }
+
+        /// <summary>퀘스트 진행창 켜고 끄기 — 휴대폰 퀘스트 창 [진행창] 단추 (원작 STAGEMAP 0x480d2e, PARTYQ 22 문서 §13)</summary>
+        public void ToggleQuest() => SetQuestVisible(!_questOn);
 
         /// <summary>
         /// 원작 안내 칸 (info.png 200×85 칸, 왼쪽 열). 행: 0 나간다 · 1 들어간다 · 2 조사한다 · 3 맵선택 · 4 대화한다 (확인: 그림 글자).

@@ -30,6 +30,9 @@ namespace GhostX.Client.Quest
         public readonly Dictionary<int, QuestProgressInfo> Active = new Dictionary<int, QuestProgressInfo>();
         /// <summary>휴대폰으로 이미 제안받은(전화 온) 퀘스트 — 서버 기록(상태 2). 다시 자동으로 띄우지 않고 휴대폰 퀘스트 창 · NPC 대화에서 다시 받음</summary>
         public readonly HashSet<int> Offered = new HashSet<int>();
+        /// <summary>서버 콘텐츠 단계 (운영값 content.phase — 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 이보다 큰 phase 퀘스트 · 미션은 목록에서 뺌 (진행 중인 것은 그대로)</summary>
+        public int ContentPhase { get; private set; } = 1;
+        public bool InPhase(QuestDef q) => q.Phase <= ContentPhase;
         /// <summary>시간 제한 퀘스트 → 끝나는 시각 (Time.realtimeSinceStartup 기준, 서버 남은 초로 맞춤)</summary>
         readonly Dictionary<int, float> _deadline = new Dictionary<int, float>();
         /// <summary>기록이 바뀔 때마다 +1 (진행창·머리 위 표시 다시 그리기)</summary>
@@ -43,6 +46,7 @@ namespace GhostX.Client.Quest
             foreach (var e in m.Active) Set(e);
             Offered.Clear();
             if (m.Offered != null) foreach (var id in m.Offered) Offered.Add(id);
+            ContentPhase = m.ContentPhase > 0 ? m.ContentPhase : 1;
             Loaded = true;
             Version++;
         }
@@ -75,7 +79,7 @@ namespace GhostX.Client.Quest
         {
             var list = new List<QuestDef>();
             foreach (var id in Offered)
-                if (d.Quests.TryGetValue(id, out var q) && QuestRules.CanAccept(d, q, level, this) == QuestAcceptResult.Ok) list.Add(q);
+                if (d.Quests.TryGetValue(id, out var q) && InPhase(q) && QuestRules.CanAccept(d, q, level, this) == QuestAcceptResult.Ok) list.Add(q);
             list.Sort((a, b) => a.Id.CompareTo(b.Id));
             return list;
         }
@@ -122,7 +126,7 @@ namespace GhostX.Client.Quest
             if (!Loaded) return list;
             foreach (var q in d.Quests.Values)
             {
-                if (q.Daily) continue;
+                if (q.Daily || !InPhase(q)) continue;   // 콘텐츠 단계 밖(2차 중국판 전용)은 새로 안 줌
                 if (!QuestRules.NpcMatches(q.AcceptNpc, npc.Id, mapId)) continue;
                 // 휴대폰 퀘스트는 전화가 온 뒤(거절했어도) 전화 건 NPC 에게서 다시 받음 (어느 맵에 서 있든), 일반 퀘스트는 받는 맵(activate_map)에서
                 if (q.AcceptPhone ? !Offered.Contains(q.Id) : q.ActivateMap != mapId) continue;

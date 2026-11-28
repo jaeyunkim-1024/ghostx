@@ -29,6 +29,7 @@ import java.time.LocalDateTime
  *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
  *   bp.mult              처치 BP 배율 (0~100)
  *   bp.{몬스터}.min/max   해당 몬스터 처치 BP 최소·최대 (정수 0~1,000,000). 2026-11-25 결정: PvP 없음, BP = 사냥
+ *   content.phase        콘텐츠 단계 1 · 2 (없으면 1 = 1차 공통 + 한국판). 2 = 2차 중국판 전용 퀘스트 · 미션까지 열림
  */
 @RestController
 @RequestMapping("/admin/overrides")
@@ -74,6 +75,11 @@ class OverrideController(
 
 	private fun validate(key: String, v: Double) {
 		if (!v.isFinite()) badRequest("값이 숫자가 아닙니다.")
+		// 콘텐츠 단계 (배포 계획: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지) — 게임 서버 RuntimeSettings.ContentPhase (QUEST 2026-11-29)
+		if (key == "content.phase") {
+			if (v != 1.0 && v != 2.0) badRequest("콘텐츠 단계는 1(1차: 공통 + 한국판) 또는 2(2차: 중국판 전용까지)입니다.")
+			return
+		}
 		val m = KEY.matchEntire(key) ?: badRequest(
 			"알 수 없는 키 '$key' — drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)

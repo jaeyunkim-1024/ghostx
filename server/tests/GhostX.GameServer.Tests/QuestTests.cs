@@ -125,7 +125,7 @@ public class QuestTests
         var r = await c.ReceiveUntilAsync<S2C_QuestCompleteResult>();
         Assert.Equal((sbyte)QuestCompleteResult.Ok, r.Result);
         Assert.Equal((0L, 0L, 0), (r.Exp, r.Money, r.Items.Count));   // 원작 800 보상 없음 (기억의 나침반은 대사만)
-        Assert.Equal(0, await Db<int>("SELECT COUNT(*) FROM character_quest WHERE char_id = @ch", new { ch = j.CharId }));
+        Assert.Equal(0, await Db<int>("SELECT COUNT(*) FROM character_quest WHERE char_id = @ch AND quest_id = 800", new { ch = j.CharId }));
         var bits = await Db<byte[]>("SELECT bits FROM character_quest_done WHERE char_id = @ch", new { ch = j.CharId });
         Assert.True(QuestRules.IsDone(bits, 800));
 
@@ -165,6 +165,23 @@ public class QuestTests
         // 원작 미션 클리어 = 클리어 퀘스트(미궁 1001 okquest 802) 완료 → 미션 결과 (보스 처치 때가 아니라 802 완료 뒤)
         var res = await c.ReceiveUntilAsync<S2C_MissionResult>(x => x.MissionId == 1001);
         Assert.Equal(1001, res.MissionId);
+    }
+
+    [DbFact]
+    public async Task Content_phase_1_does_not_give_2nd_phase_quests()
+    {
+        // 운영값 content.phase (기본 1 = 1차 공통 + 한국판) → 2차(중국판 전용) 퀘스트는 새로 안 줌 (원작 −13)
+        var s = new RuntimeSettings();
+        Assert.Equal(1, s.ContentPhase);
+        Assert.True(s.Apply("content.phase", 2));
+        Assert.False(s.Apply("content.phase", 3));
+        var q = TestQuest(16060, new QuestObjectiveDef { Type = 3, Code = Hipa });
+        q.Phase = 2; q.Origin = "CN";
+        await Put(q);
+        var (j, _) = await JoinAsync(Seed());
+        await using var c = j.Client;
+        await c.SendAsync(new C2S_QuestAccept { QuestId = 16060, NpcId = Hipa });
+        Assert.Equal((sbyte)QuestAcceptResult.Condition, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>()).Result);
     }
 
     [DbFact]
@@ -318,7 +335,8 @@ public class QuestTests
         Assert.Equal((sbyte)QuestCompleteResult.TimeOver, (await c.ReceiveUntilAsync<S2C_QuestCompleteResult>()).Result);   // −14
         await c.SendAsync(new C2S_QuestGiveUp { QuestId = 16020 });
         Assert.Equal((sbyte)QuestGiveUpResult.Ok, (await c.ReceiveUntilAsync<S2C_QuestGiveUpResult>()).Result);
-        Assert.Equal(0, await Db<int>("SELECT COUNT(*) FROM character_quest WHERE char_id = @ch", new { ch = j.CharId }));
+        // (실제 휴대폰 퀘스트 전화 기록 = 상태 2 줄이 같은 캐릭터에 생길 수 있어 그 퀘스트만 봄)
+        Assert.Equal(0, await Db<int>("SELECT COUNT(*) FROM character_quest WHERE char_id = @ch AND quest_id = 16020", new { ch = j.CharId }));
     }
 
     [DbFact]
@@ -356,7 +374,8 @@ public class QuestTests
         var call = await c.ReceiveUntilAsync<S2C_QuestPhoneCall>(x => x.QuestId == 16040, 4000);
         Assert.Equal(16040, call.QuestId);
         // 한 번 건 전화는 다시 안 옴 (기록 = 상태 2 줄 — 다시 접속해도 유지)
-        await c.ExpectNoneAsync<S2C_QuestPhoneCall>(x => x.QuestId == 16040, 2500);
+        await c.SendAsync(new C2S_Ping { ClientTime = 1 });   // 테스트 서버 무응답 끊김(3초) 피하기
+        await c.ExpectNoneAsync<S2C_QuestPhoneCall>(x => x.QuestId == 16040, 2000);
         Assert.Equal(2, await DbEventually(2, "SELECT state FROM character_quest WHERE char_id = @ch AND quest_id = 16040", new { ch = j.CharId }));
         await c.SendAsync(new C2S_QuestAccept { QuestId = 16040, NpcId = 0 });
         Assert.Equal((sbyte)0, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(x => x.QuestId == 16040)).Result);

@@ -19,6 +19,8 @@ public class WeaponExpTests
     public WeaponExpTests(GameServerFixture f) => _f = f;
 
     GameWorld World => _f.Host.Services.GetRequiredService<GameWorld>();
+    /// <summary>경험치 기대값은 표에서 계산 (monsters.csv exp · data/tuning.csv exp.k)</summary>
+    GhostX.Shared.Data.GameData Data => _f.Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>();
 
     async Task<GameServerFixture.Joined> EnterDungeonAsync(Func<long, Task>? beforeJoin = null)
     {
@@ -103,12 +105,15 @@ public class WeaponExpTests
         var m = await OnlyMonsterAsync(j.CharId, 1001, 0, 1.5f, hp: 1);
         var got = await KillAsync(c, m);
         var w = got.OfType<S2C_WeaponExp>().Single();
-        Assert.Equal((active.ItemUid, 10001, 17, m), (w.ItemUid, w.WeaponItemId, w.Amount, w.MonsterEntityId));
+        // 캐릭터 = 미글 exp(표 17 × k) · 요괴병기 = 캐릭터 몫 ÷ k = 예전 그대로 17 (2026-11-28 PROPOSE k = 15, 요괴병기 성장 속도 유지)
+        int charExp = Data.Monsters[1001].Exp, armExp = (int)Math.Round((double)charExp / Data.Tuning.ExpK, MidpointRounding.AwayFromZero);
+        Assert.Equal(17, armExp);
+        Assert.Equal((active.ItemUid, 10001, armExp, m), (w.ItemUid, w.WeaponItemId, w.Amount, w.MonsterEntityId));
         Assert.Equal(((short)8, 0L, 2110L), (w.FromLevel, w.FromExp, w.FromNeed));
-        Assert.Equal(((short)8, 17L, 2110L), (w.Level, w.Exp, w.Need));
-        Assert.Equal(17, got.OfType<S2C_ExpGain>().Single().Gained);   // 캐릭터와 같은 양
+        Assert.Equal(((short)8, (long)armExp, 2110L), (w.Level, w.Exp, w.Need));
+        Assert.Equal(charExp, got.OfType<S2C_ExpGain>().Single().Gained);
 
-        Assert.Equal((8, 17L), await DbArmAsync(active.ItemUid, r => r.Item2 == 17));
+        Assert.Equal((8, (long)armExp), await DbArmAsync(active.ItemUid, r => r.Item2 == armExp));
         Assert.Equal((0, 0L), await DbArmAsync(wait.ItemUid));
     }
 

@@ -21,6 +21,9 @@
   - 유지 목록 (KEEP): 1001~1004 (악마의 발톱, 테스트·스폰이 씀) 은 id·값 그대로. 원작 번호 10010008·10010026·10010007·10010060 은 이 4행으로 대신함
     (같은 몬스터를 두 번 넣지 않음).
   - 스폰(spawns.csv)은 건드리지 않음 — 배치는 지역 작업 때.
+  - 경험치 배수 k (data/tuning.csv exp.k = 15, 사용자 결정 2026-11-28 PROPOSE): 처치 exp = 위 식 × k (exp.csv 도 같은 k — gen_exp.py).
+  - **주의 (2026-11-28 PROPOSE 발견)**: EQUIP 작업으로 player.csv atk_per_lv = 0 이 된 뒤 이 스크립트를 다시 돌리면 hp 식(캐릭터ATK(L) 비례)이
+    레벨이 올라도 거의 안 늘어남(Lv59 일반 hp 94). 지금 monsters.csv = 그 전 생성값 + exp × 15 만 바꾼 것. hp 식을 스탯 포인트 기준으로 고치기 전엔 다시 돌리지 말 것 (결정 필요).
 쓰는 법: python -I tools/data/gen_monsters.py  → 그 다음 python -I tools/data/gen_drops.py → DataTool validate
 손으로 고치지 말 것 — 이 스크립트를 고친 뒤 다시 생성.
 """
@@ -77,6 +80,15 @@ def read_csv(path):
         return list(csv.DictReader(l for l in f if not l.startswith("#")))
 
 
+def exp_k():
+    """캐릭터 경험치 배수 k (data/tuning.csv exp.k — 사용자 결정 2026-11-28 = 15, 원작 표 없음 · 퀘스트 EXP 규모 맞춤).
+    exp.csv(gen_exp.py)와 같은 k 를 처치 경험치에 곱함 — 기준(유지 행 FIX-5 값 · 보스 배율)은 k 곱하기 전 값으로 계산"""
+    for r in read_csv(os.path.join(DATA, "tuning.csv")):
+        if r["key"] == "exp.k":
+            return int(r["value"])
+    raise SystemExit("tuning.csv 에 exp.k 가 없음")
+
+
 def xml_rows(path, tag, enc):
     t = open(path, "rb").read().decode(enc, "replace")
     return [dict(re.findall(r'(\w+)="([^"]*)"', m)) for m in re.findall(rf"<{tag}\s([^>]*)/?>", t)]
@@ -101,6 +113,7 @@ def main():
     dogam = {str(m["id"]): m for m in json.loads(t[t.index("{"):t.rindex("}") + 1])["mobs"] if m["mod"] is None}   # 한국판 서버 기준 (개조 mod 제외)
     player = read_csv(os.path.join(DATA, "player.csv"))[0]
     need = {int(r["level"]): int(r["need"]) for r in read_csv(os.path.join(DATA, "exp.csv"))}
+    K = exp_k()   # exp.csv 도 같은 k (gen_exp.py) — 아래 pneed 비율은 k 와 상관없음
 
     P = {k: float(player[k]) for k in ("atk_base", "atk_per_lv", "def_base", "def_per_lv", "hp_base", "hp_per_lv")}
     patk = lambda L: P["atk_base"] + P["atk_per_lv"] * (L - 1)
@@ -135,6 +148,7 @@ def main():
         if is_boss:
             s = {c: s[c] * BOSS_MUL[c] for c in s}
         out = {c: max(1, int(round(s[c]))) for c in ("hp", "atk", "def", "exp")}
+        out["exp"] = max(1, int(round(s["exp"]))) * K   # 경험치 배수 k (exp_k)
         gmin = max(1, int(round(s["gold_min"])))
         out["gold_min"], out["gold_max"] = gmin, max(gmin, int(round(s["gold_max"])))
         bmin, bmax = max(1, L // 10), max(2, math.ceil(L / 5))
@@ -257,7 +271,9 @@ def main():
         f.write(",".join(COLS) + "\n")
         f.write(KEEP_HEADER + "\n")
         for line, o in KEEP:
-            f.write(line + f",1,KR,{o},1,유지 (FIX-5 손 값)\n")
+            cells = line.split(",")
+            cells[COLS.index("exp")] = str(int(cells[COLS.index("exp")]) * K)   # 경험치 배수 k (FIX-5 손 값 × k)
+            f.write(",".join(cells) + f",1,KR,{o},1,유지 (FIX-5 손 값 · exp × {K})\n")
         f.write("# ---- 원작 몬스터 전부 (master mob.csv) — 1차 = 둘다·한국판, 2차 = 중국판\n")
         for r in rows:
             f.write(",".join(str(r[c]) for c in COLS) + "\n")

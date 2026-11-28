@@ -12,19 +12,28 @@ namespace GhostX.Shared.Rules
     /// </summary>
     public static class DropRoller
     {
-        public static List<ItemStack> Roll(MonsterDef m, Random rng, float chanceMul = 1f, Func<int, float?>? groupChance = null)
+        /// <param name="allowItem">굴릴 수 있는 아이템인지 (null = 전부). 운영값 content.phase 로 2차(중국판 전용) 아이템을 빼는 데 씀 —
+        /// 빠진 줄의 무게는 그룹 합에서도 빠짐 (그룹 안 다른 아이템 비율 유지). 아무것도 안 빠지면 난수 순서가 예전과 같음</param>
+        public static List<ItemStack> Roll(MonsterDef m, Random rng, float chanceMul = 1f, Func<int, float?>? groupChance = null, Func<int, bool>? allowItem = null)
         {
             var result = new List<ItemStack>();
             foreach (var g in m.Drops)
             {
                 var over = groupChance?.Invoke(g.Group);
                 var chance = (over ?? g.Chance) * chanceMul;
-                if (chance <= 0 || g.TotalWeight <= 0) continue;
+                int total = g.TotalWeight;
+                if (allowItem != null)
+                {
+                    total = 0;
+                    foreach (var e in g.Entries) if (allowItem(e.ItemId)) total += e.Weight;
+                }
+                if (chance <= 0 || total <= 0) continue;
                 if (chance < 1f && rng.NextDouble() >= chance) continue;
 
-                var pick = rng.Next(g.TotalWeight);
+                var pick = rng.Next(total);
                 foreach (var e in g.Entries)
                 {
+                    if (allowItem != null && !allowItem(e.ItemId)) continue;
                     if (pick < e.Weight)
                     {
                         // 원작 수량 범위 (drops.csv count~count_max, 2026-11-28 CONV). 범위가 없으면 난수를 더 쓰지 않음 (예전 시드 결과 그대로)
