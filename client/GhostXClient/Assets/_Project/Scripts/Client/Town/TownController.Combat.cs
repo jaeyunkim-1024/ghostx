@@ -182,6 +182,8 @@ namespace GhostX.Client.Town
         /// <summary>연타 중 A 를 미리 눌러 두면 이 시간 안에 다음 타로 이어짐</summary>
         const float AttackBuffer = 0.4f;
         float _attackBufferedAt = -10f;
+        /// <summary>마지막 기본 공격이 공중 공격이었는지 — 착지 뒤 첫 A 는 공중 대기 시간을 기다리지 않음</summary>
+        bool _lastBasicAir;
 
         /// <summary>스킬 사용 (클라 검사 후 모션 먼저, 판정은 서버)</summary>
         void TryUse(int skillId, bool notice)
@@ -196,6 +198,9 @@ namespace GhostX.Client.Town
             if (skillId == BasicAttack && _meView.AirAttackBlocked) { _attackBufferedAt = -10f; return; }
             // 점프 중에는 스킬(Q W E R Z) 금지 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 글리치 방지 · 서버도 InAir 로 거절)
             if (skillId != BasicAttack && _meView.IsJumping) return;
+            // 공중 공격 대기는 착지하면 끝 (사용자 피드백 2026-11-29: 공중 2타 → 착지 → 바로 A 가 늦게 먹음 — 공중 마지막 타의 클립 길이만큼
+            // 잡아 둔 다음 공격 시각이 착지 뒤에도 남아 있었음). 착지와 함께 공중 연타는 원작도 취소(CharacterView 착지 0x422760 _airStep = 0)
+            if (skillId == BasicAttack && _lastBasicAir && !_meView.IsJumping) { _readyAt.Remove(BasicAttack); _lastBasicAir = false; }
             if (!Ready(skillId)) return;
             if (skillId != BasicAttack)
             {
@@ -218,6 +223,7 @@ namespace GhostX.Client.Town
             if (skillId == BasicAttack)
             {
                 // 연타 (원작 sap): 다음 타는 이번 타의 combo 지점부터. 마지막 타는 클립 끝까지 재생 후 1타
+                _lastBasicAir = _meView.IsJumping;
                 var (step, hit) = _meView.PlayComboHit();
                 _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? hit.Len : hit.Combo);
                 // 휘두름 이펙트는 동작 시작과 함께 (베기 궤적 시각은 이펙트 안에 있음), 판정은 이 타의 atk 시각에 서버가 (13-타격_연출_영상분석.md)
