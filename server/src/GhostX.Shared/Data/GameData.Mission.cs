@@ -33,6 +33,9 @@ namespace GhostX.Shared.Data
         /// <summary>보상 칸별 개수 (원작 rewardCnt, 비면 1)</summary>
         public List<int> RewardCounts { get; } = new List<int>();
         public string RewardTitle { get; set; } = "";
+        /// <summary>원작 배치표 list_mapmoblist 미션 맵 몬스터 · 보스 줄 수 (미션 점수 처치율 · 보스율 분모, 09-결정_적용_수치.md M1)</summary>
+        public int MobCount { get; set; }
+        public int BossCount { get; set; }
         public string Dlg { get; set; } = "";
         /// <summary>미션 안 맵 (seq 순)</summary>
         public List<MissionMapDef> Maps { get; } = new List<MissionMapDef>();
@@ -87,7 +90,7 @@ namespace GhostX.Shared.Data
                     Level = r.Int("level"), LimitQuest = r.Int("limit_quest"), StartQuest = r.Int("start_quest"), OkQuest = r.Int("ok_quest"),
                     OkMap = r.Int("ok_map"), PerfectScore = r.Int("perfect_score"), PerfectTime = r.Int("perfect_time"),
                     PerfectNoDeath = r.Int("perfect_nodeath") != 0, Png = r.Str("png"), RewardTitle = r.Str("reward_title"),
-                    Dlg = r.Str("dlg").Replace("[nl]", "\n"),
+                    Dlg = r.Str("dlg").Replace("[nl]", "\n"), MobCount = r.Int("mob_count"), BossCount = r.Int("boss_count"),
                 };
                 m.NeedItems.AddRange(SplitList(r.Str("need_items")));
                 m.Rewards.AddRange(SplitList(r.Str("rewards")));

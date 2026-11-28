@@ -32,6 +32,8 @@ namespace GhostX.Shared.Net
         NotReady = 7,
         /// <summary>요괴병기 합체 전(본체가 옆에 떠 있는 상태)</summary>
         NotArmed = 8,
+        /// <summary>점프 중(MoveState.Jump · Jump2)에는 스킬 못 씀 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 글리치 방지)</summary>
+        InAir = 9,
     }
 
     /// <summary>서버가 스킬을 거부 (본인에게만). 클라는 모션을 끊거나 쿨타임 표시를 되돌림</summary>

@@ -11,7 +11,9 @@ public sealed class EquipState
 {
     /// <summary>분배한 힘 · 기 · 체 · 속 · 인 (시작 10)</summary>
     public short[] Stats { get; set; } = { 10, 10, 10, 10, 10 };
+    /// <summary>능력치 초기화 추가 횟수 (아이템 등, stat_reset_count) · 쓴 횟수 (stat_reset_used). 받은 횟수는 레벨에서 계산 (EquipRules.ResetsGranted)</summary>
     public int ResetCount { get; set; }
+    public int ResetUsed { get; set; }
     /// <summary>장착한 명예칭호 (0 = 없음)</summary>
     public int TitleId { get; set; }
     /// <summary>가진 명예칭호 (얻은 순서)</summary>
@@ -49,6 +51,7 @@ public sealed partial class GameWorld
             _log.LogError("캐릭터 {Name} 스탯 줄이 {N}칸 (5칸이어야 함) — 기본 10 으로 읽음", p.Name, e.Stats?.Length ?? 0);
         else st.Stats = (short[])e.Stats.Clone();
         st.ResetCount = e.ResetCount;
+        st.ResetUsed = e.ResetUsed;
         st.DogamCount = e.DogamCount;
         st.ItemOptions = e.ItemOptions ?? new Dictionary<long, int[]>();
         // 소마: NPC 기능(K)의 캐시가 이미 있으면 그것(이 서버만 DB 를 고치므로 최신), 없으면 접속 때 읽은 것을 그 캐시로 씀 → 한 사전을 같이 봄
@@ -65,7 +68,7 @@ public sealed partial class GameWorld
             _log.LogError("캐릭터 {Name} 의 장착 명예칭호 {Title} 를 가지고 있지 않음(또는 대기열) — 장착 안 함", p.Name, st.TitleId);
             st.TitleId = 0;
         }
-        int left = EquipRules.PointsLeft(_data.CharStats, p.Level, st.Stats);
+        int left = EquipRules.PointsLeft(CS, p.Level, st.Stats);
         if (left < 0) _log.LogError("캐릭터 {Name} Lv{Lv} 스탯 포인트가 {Left} (분배가 레벨보다 많음 — char_stats.csv points_per_level 확인)", p.Name, p.Level, left);
     }
 
@@ -95,7 +98,38 @@ public sealed partial class GameWorld
             ws = new int[EquipRules.StatCount];
             for (int i = 0; i < ws.Length; i++) ws[i] = Math.Max(0, WeaponExpRules.Stat(wl, i, lv));
         }
-        return new CharStatInput { Stats = p.Equip.Stats, WeaponStats = ws, Bonus = EquipRules.Sum(_data, gear, p.Equip.TitleId, extra) };
+        return new CharStatInput { Stats = p.Equip.Stats, WeaponStats = ws, Bonus = EquipRules.Sum(_data, gear, p.Equip.TitleId, extra), Def = CS };
+    }
+
+    // ------------------------------------------------------------------ 스탯 계수 운영값 (사용자 결정 2026-11-28 S1)
+
+    CharStatsDef? _charStatsEff;
+
+    /// <summary>지금 쓰는 스탯 계수 = char_stats.csv 위에 운영값 live_override "stat.{열}" 을 덮어쓴 것 (SETTINGS_RELOAD 때 다시 만듦)</summary>
+    CharStatsDef CS => _charStatsEff ??= BuildCharStats();
+
+    CharStatsDef BuildCharStats()
+    {
+        var c = _data.CharStats.Clone();
+        foreach (var kv in Settings.CharStat)
+            if (!c.TrySet(kv.Key, kv.Value)) _log.LogError("스탯 운영값 stat.{Key} = {Value} 을 적용하지 못함 (모르는 열 또는 범위 밖) — csv 값 유지", kv.Key, kv.Value);
+        return c;
+    }
+
+    int ResetsLeft(Player p) => EquipRules.ResetsLeft(CS, p.Level, p.Equip.ResetCount, p.Equip.ResetUsed);
+
+    /// <summary>운영값을 다시 읽은 뒤 (GameWorld.Commands.cs ApplyOverrides): 계수 다시 만들고 접속 중 캐릭터 능력치 · 정보창 다시</summary>
+    void OnCharStatsOverridesApplied()
+    {
+        _charStatsEff = BuildCharStats();
+        if (Settings.CharStat.Count > 0)
+            _log.LogInformation("스탯 운영값 {Count}개 적용: {Keys}", Settings.CharStat.Count, string.Join(", ", Settings.CharStat.Select(kv => $"{kv.Key}={kv.Value}")));
+        foreach (var p in _players.Values)
+        {
+            RefreshEquipment(p);
+            SendSelfStats(p);
+            SendCharSheet(p);
+        }
     }
 
     /// <summary>소마 결합 · 분리 뒤 (GameWorld.NpcFn.cs): 입고 있는 옷이면 능력치 다시</summary>
@@ -138,8 +172,9 @@ public sealed partial class GameWorld
         {
             Base = (short[])p.Equip.Stats.Clone(),
             Total = s.Stat.Select(x => (short)Math.Clamp(x, short.MinValue, short.MaxValue)).ToArray(),
-            Points = Math.Max(0, EquipRules.PointsLeft(_data.CharStats, p.Level, p.Equip.Stats)),
-            ResetCount = p.Equip.ResetCount,
+            Points = Math.Max(0, EquipRules.PointsLeft(CS, p.Level, p.Equip.Stats)),
+            ResetCount = ResetsLeft(p),
+            StartStat = (short)CS.StartStat,
             PhysAtk = (int)MathF.Round(s.Atk), PhysDef = (int)MathF.Round(s.Def), MagAtk = (int)MathF.Round(s.MagAtk), MagDef = (int)MathF.Round(s.MagDef),
             CritPermille = (short)MathF.Round(s.CritRate * 1000f), DefRatePermille = (short)MathF.Round(s.DefRate * 1000f),
             MaxHp = p.MaxHp, MaxMp = p.MaxMp, TitleId = p.Equip.TitleId,
@@ -194,7 +229,7 @@ public sealed partial class GameWorld
         const EquipOp Op = EquipOp.StatUp;
         if (p.Dead) { EquipResultTo(p, Op, EquipCode.Dead, stat); return; }
         if (p.InvBusy) { EquipResultTo(p, Op, EquipCode.Busy, stat); return; }
-        var code = EquipRules.CheckStatUp(_data.CharStats, p.Level, p.Equip.Stats, stat);
+        var code = EquipRules.CheckStatUp(CS, p.Level, p.Equip.Stats, stat);
         if (code != EquipCode.Ok)
         {
             _log.LogInformation("스탯 올리기 거절: {Name} {Stat} → {Why}", p.Name, stat < 5 ? EquipRules.StatNames[stat] : $"번호 {stat}", EquipRules.Text(code));
@@ -215,7 +250,7 @@ public sealed partial class GameWorld
             if (!ok) { EquipResultTo(p, Op, EquipCode.DbError, stat); return; }
             p.Equip.Stats[stat] = (short)(old + 1);
             _log.LogInformation("스탯 올림: {Name} {Stat} {Old}→{New} (남은 포인트 {Left})", p.Name, EquipRules.StatNames[stat], old, old + 1,
-                EquipRules.PointsLeft(_data.CharStats, p.Level, p.Equip.Stats));
+                EquipRules.PointsLeft(CS, p.Level, p.Equip.Stats));
             AfterCharStatsChange(p);
             EquipResultTo(p, Op, EquipCode.Ok, stat);
         });
@@ -226,21 +261,23 @@ public sealed partial class GameWorld
         const EquipOp Op = EquipOp.StatReset;
         if (p.Dead) { EquipResultTo(p, Op, EquipCode.Dead); return; }
         if (p.InvBusy) { EquipResultTo(p, Op, EquipCode.Busy); return; }
-        var code = EquipRules.CheckReset(_data.CharStats, p.Equip.Stats, p.Equip.ResetCount);
+        int leftNow = ResetsLeft(p);
+        var code = EquipRules.CheckReset(CS, p.Equip.Stats, leftNow);
         if (code != EquipCode.Ok)
         {
-            _log.LogInformation("능력치 초기화 거절: {Name} → {Why} (남은 횟수 {N})", p.Name, EquipRules.Text(code), p.Equip.ResetCount);
+            _log.LogInformation("능력치 초기화 거절: {Name} → {Why} (남은 횟수 {N})", p.Name, EquipRules.Text(code), leftNow);
             EquipResultTo(p, Op, code);
             return;
         }
-        long charId = p.CharId; int start = _data.CharStats.StartStat;
+        long charId = p.CharId; int start = CS.StartStat; int used = p.Equip.ResetUsed;
         p.InvBusy = true;
         RunDb(p, "능력치 초기화", async (c, tx) =>
         {
+            // 쓴 횟수 +1 (받은 횟수는 레벨에서 계산 — 사용자 결정 S2). 메모리 값과 다르면 거절
             int n = await c.ExecuteAsync(
                 "UPDATE `character` SET stat_str = @start, stat_spr = @start, stat_vit = @start, stat_dex = @start, stat_pat = @start, " +
-                "stat_reset_count = stat_reset_count - 1 WHERE char_id = @charId AND stat_reset_count > 0", new { charId, start }, tx);
-            if (n != 1) throw new InvalidOperationException("남은 초기화 횟수가 DB 에서 0");
+                "stat_reset_used = stat_reset_used + 1 WHERE char_id = @charId AND stat_reset_used = @used", new { charId, start, used }, tx);
+            if (n != 1) throw new InvalidOperationException($"stat_reset_used 가 메모리 값 {used} 과 다름");
             return null;
         },
         (ok, _) =>
@@ -248,9 +285,9 @@ public sealed partial class GameWorld
             p.InvBusy = false;
             if (!ok) { EquipResultTo(p, Op, EquipCode.DbError); return; }
             for (int i = 0; i < EquipRules.StatCount; i++) p.Equip.Stats[i] = (short)start;
-            p.Equip.ResetCount--;
-            _log.LogInformation("능력치 초기화: {Name} (남은 횟수 {N}, 남은 포인트 {Left})", p.Name, p.Equip.ResetCount,
-                EquipRules.PointsLeft(_data.CharStats, p.Level, p.Equip.Stats));
+            p.Equip.ResetUsed = used + 1;
+            _log.LogInformation("능력치 초기화: {Name} (남은 횟수 {N}, 남은 포인트 {Left})", p.Name, ResetsLeft(p),
+                EquipRules.PointsLeft(CS, p.Level, p.Equip.Stats));
             AfterCharStatsChange(p);
             EquipResultTo(p, Op, EquipCode.Ok);
         });
@@ -282,7 +319,7 @@ public sealed partial class GameWorld
             return;
         }
         if (!p.Equip.Granting.Add(titleId)) return;
-        var cs = _data.CharStats;
+        var cs = CS;
         bool standby = TitleListCount(p) >= cs.TitleMax;
         var standbys = p.Equip.Titles.Where(t => t.Standby).ToList();
         if (standby && cs.TitleStandby <= 0)
@@ -340,6 +377,8 @@ public sealed partial class GameWorld
     {
         var name = (m.RewardTitle ?? "").Trim();
         if (name.Length == 0) return;
+        // 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호 제거 → 중국판(2차) 미션 퍼펙트는 칭호 없이 (검증기 ValidateEquip 같은 규칙)
+        if (GameData.MissionTitleExcluded(m)) { _log.LogInformation("미션 {Mission} 퍼펙트: 보상 칭호 '{Title}' 는 중국판 칭호라 지급 안 함 (사용자 결정)", m.Id, name); return; }
         var t = _data.Titles.Values.FirstOrDefault(x => x.Name == name);
         if (t == null) { _log.LogError("미션 {Mission} 퍼펙트 보상 칭호 '{Title}' 가 titles.csv 에 없음 — 지급 못 함", m.Id, name); return; }
         GrantTitle(p, t.Id);
@@ -421,7 +460,7 @@ public sealed partial class GameWorld
         if (p.InvBusy) { EquipResultTo(p, Op, EquipCode.Busy, titleId); return; }
         var have = p.Equip.Titles.FirstOrDefault(t => t.TitleId == titleId);
         if (have == null || !have.Standby) { EquipResultTo(p, Op, EquipCode.NoTitle, titleId); return; }
-        if (TitleListCount(p) >= _data.CharStats.TitleMax) { EquipResultTo(p, Op, EquipCode.TitleFull, titleId); return; }   // 원작 s_01838
+        if (TitleListCount(p) >= CS.TitleMax) { EquipResultTo(p, Op, EquipCode.TitleFull, titleId); return; }   // 원작 s_01838
         long charId = p.CharId;
         p.InvBusy = true;
         RunDb(p, "명예칭호 정식", async (c, tx) =>
@@ -444,7 +483,7 @@ public sealed partial class GameWorld
     internal (short[] Stats, int Reset, int Title, int Titles, float DefRate) DebugEquip(long charId)
     {
         var p = _players[charId];
-        return ((short[])p.Equip.Stats.Clone(), p.Equip.ResetCount, p.Equip.TitleId, p.Equip.Titles.Count, p.Stats.DefRate);
+        return ((short[])p.Equip.Stats.Clone(), ResetsLeft(p), p.Equip.TitleId, p.Equip.Titles.Count, p.Stats.DefRate);
     }
 
     internal void DebugGrantTitle(long charId, int titleId) => GrantTitle(_players[charId], titleId);

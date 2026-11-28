@@ -107,6 +107,29 @@ def mission_row(m, phase, origin, ko):
             items_field(m, 'item_', 3), items_field(m, 'rewardItem_', 3), cnt, nl(text(g('rewardtitle'))), nl(text(g('dlg')))]
 
 
+def mob_counts():
+    """미션 몬스터 수 · 보스 수 = 원작 배치표 list_mapmoblist(중국판 — 한국판 클라엔 없음, 같은 엔진) 의 미션 맵(맵 // 10000 = 미션) 줄 합.
+    보스 = list_mob boss="1" (한국판 먼저, 없으면 중국판). 미션 점수 처치율 · 보스율 · 기준 시간(perfect_time 없을 때) 분모 (09-결정_적용_수치.md M1)"""
+    boss = {}
+    for path, enc in ((os.path.join(CN_UI, 'list_mob.xml'), 'utf-8'), (os.path.join(KR_UI, 'list_mob.xml'), 'cp949')):
+        t = open(path, 'rb').read().decode(enc, 'replace')
+        for m in re.finditer(r'<mob ([^>]*)/?>', t):
+            a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            if 'id' in a:
+                boss[int(a['id'])] = a.get('boss') == '1'   # 한국판을 나중에 읽어 겹치면 한국판 값
+    t = open(os.path.join(CN_UI, 'list_mapmoblist.xml'), 'rb').read().decode('utf-8', 'strict')
+    mobs, bosses = {}, {}
+    for mp, key in re.findall(r'<id map="(\d+)"[^>]*?mobkey="(\d+)"', t):
+        mp, key = int(mp), int(key)
+        if mp < 10000:
+            continue
+        k = mp // 10000
+        mobs[k] = mobs.get(k, 0) + 1
+        if boss.get(key, False):
+            bosses[k] = bosses.get(k, 0) + 1
+    return mobs, bosses
+
+
 def missions():
     ko = ko_strings()
     kr = load_xml(os.path.join(KR_UI, 'list_mission.xml'), 'cp949')
@@ -126,6 +149,9 @@ def missions():
         keys.add(key)
         rows.append(r)
     rows.sort(key=lambda r: (r[2], r[0]))
+    mobs, bosses = mob_counts()
+    for r in rows:
+        r.extend([mobs.get(r[0], 0), bosses.get(r[0], 0)])
     return rows
 
 
@@ -194,8 +220,10 @@ def main():
         'ok_map = 클리어 뒤 돌아갈 맵 · perfect_score/time/nodeath = 원작 perfectclear "점수 초 노데쓰" (0 = 그 조건 없음) · png = m_missionPic 그림 "시트 열 행"',
         'need_items = 입장 필요 아이템(원작 item_1~3, 0 뺌) · rewards = PERFECT CLEAR 보상(원작 rewardItem_1~3 "번호 옵션…" 원문, ";" 구분) · reward_counts = 원작 rewardCnt (칸별 개수, 빈 값 = 1)',
         'reward_title = 보상칭호 · dlg = 미션 설명 ([nl] = 줄바꿈)',
+        'mob_count · boss_count = 원작 배치표 list_mapmoblist(중국판) 미션 맵 몬스터 · 보스 줄 수 — 미션 점수 처치율 · 보스율 분모 (09-결정_적용_수치.md M1)',
     ], ['id', 'title', 'phase', 'origin', 'start_map', 'level', 'limit_quest', 'start_quest', 'ok_quest', 'ok_map',
-        'perfect_score', 'perfect_time', 'perfect_nodeath', 'png', 'need_items', 'rewards', 'reward_counts', 'reward_title', 'dlg'], rows)
+        'perfect_score', 'perfect_time', 'perfect_nodeath', 'png', 'need_items', 'rewards', 'reward_counts', 'reward_title', 'dlg',
+        'mob_count', 'boss_count'], rows)
     maps = mission_maps(rows)
     write('mission_maps.csv', [
         '미션 안 맵(방) 순서. tools/data/gen_missions.py 로 만듦 — 손으로 고치지 말 것. 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md §2',

@@ -74,8 +74,11 @@ public class BagTests
         Assert.Contains(d.Changed, x => x.ItemUid == mp && x.Slot == 20);
         Assert.Equal((Hp, Mp), (await ItemAt(j.CharId, 1), await ItemAt(j.CharId, 20)));
 
-        // 6) 가방 밖 칸 번호는 거절
-        await c.SendAsync(new C2S_BagMove { ItemUid = hp, ToSlot = 30 });
+        // 6) 탭 Ⅲ 칸(89, 가방 90칸 = 한 쪽 30 × 3 — 2026-11-28 결정)으로 옮김 · 가방 밖 칸 번호(90)는 거절
+        await c.SendAsync(new C2S_BagMove { ItemUid = hp, ToSlot = 89 });
+        d = await c.ReceiveUntilAsync<S2C_InventoryDelta>(x => x.Reason == InventoryReason.Move);
+        Assert.Contains(d.Changed, x => x.ItemUid == hp && x.Slot == 89);
+        await c.SendAsync(new C2S_BagMove { ItemUid = hp, ToSlot = (short)GhostX.Shared.Rules.BagPlanner.BagSlots });
         Assert.Equal(ItemResultCode.BadRequest, (await c.ReceiveUntilAsync<S2C_ItemResult>()).Code);
     }
 }

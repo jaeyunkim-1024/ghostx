@@ -28,6 +28,8 @@ namespace GhostX.Client.Quest
         public bool Loaded { get; private set; }
         public byte[] Done = System.Array.Empty<byte>();
         public readonly Dictionary<int, QuestProgressInfo> Active = new Dictionary<int, QuestProgressInfo>();
+        /// <summary>휴대폰으로 이미 제안받은(전화 온) 퀘스트 — 서버 기록(상태 2). 다시 자동으로 띄우지 않고 휴대폰 퀘스트 창 · NPC 대화에서 다시 받음</summary>
+        public readonly HashSet<int> Offered = new HashSet<int>();
         /// <summary>시간 제한 퀘스트 → 끝나는 시각 (Time.realtimeSinceStartup 기준, 서버 남은 초로 맞춤)</summary>
         readonly Dictionary<int, float> _deadline = new Dictionary<int, float>();
         /// <summary>기록이 바뀔 때마다 +1 (진행창·머리 위 표시 다시 그리기)</summary>
@@ -39,6 +41,8 @@ namespace GhostX.Client.Quest
             Active.Clear();
             _deadline.Clear();
             foreach (var e in m.Active) Set(e);
+            Offered.Clear();
+            if (m.Offered != null) foreach (var id in m.Offered) Offered.Add(id);
             Loaded = true;
             Version++;
         }
@@ -47,6 +51,7 @@ namespace GhostX.Client.Quest
         {
             if (e == null) return;
             Active[e.QuestId] = e;
+            Offered.Remove(e.QuestId);
             if (e.RemainSeconds >= 0) _deadline[e.QuestId] = Time.realtimeSinceStartup + e.RemainSeconds;
             else _deadline.Remove(e.QuestId);
             Version++;
@@ -57,6 +62,22 @@ namespace GhostX.Client.Quest
             Active.Remove(quest);
             _deadline.Remove(quest);
             Version++;
+        }
+
+        /// <summary>전화 옴 / 휴대폰 퀘스트 포기 → 제안받은 퀘스트로</summary>
+        public void AddOffered(int quest)
+        {
+            if (Offered.Add(quest)) Version++;
+        }
+
+        /// <summary>제안받았고 지금 받을 수 있는 휴대폰 퀘스트 (휴대폰 퀘스트 창 "전화 온 퀘스트" 묶음)</summary>
+        public List<QuestDef> OfferedAcceptable(GameData d, int level)
+        {
+            var list = new List<QuestDef>();
+            foreach (var id in Offered)
+                if (d.Quests.TryGetValue(id, out var q) && QuestRules.CanAccept(d, q, level, this) == QuestAcceptResult.Ok) list.Add(q);
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+            return list;
         }
 
         public void MarkDone(int quest)
@@ -101,8 +122,10 @@ namespace GhostX.Client.Quest
             if (!Loaded) return list;
             foreach (var q in d.Quests.Values)
             {
-                if (q.AcceptPhone || q.Daily) continue;
-                if (!QuestRules.NpcMatches(q.AcceptNpc, npc.Id, mapId) || q.ActivateMap != mapId) continue;
+                if (q.Daily) continue;
+                if (!QuestRules.NpcMatches(q.AcceptNpc, npc.Id, mapId)) continue;
+                // 휴대폰 퀘스트는 전화가 온 뒤(거절했어도) 전화 건 NPC 에게서 다시 받음 (어느 맵에 서 있든), 일반 퀘스트는 받는 맵(activate_map)에서
+                if (q.AcceptPhone ? !Offered.Contains(q.Id) : q.ActivateMap != mapId) continue;
                 if (QuestRules.CanAccept(d, q, level, this) != QuestAcceptResult.Ok) continue;
                 list.Add(q);
             }

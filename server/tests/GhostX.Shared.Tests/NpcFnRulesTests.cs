@@ -98,10 +98,11 @@ public class NpcFnRulesTests
         Assert.Equal(180004011, NpcFnRules.JewelResult(r, 0));
         Assert.Equal(180004012, NpcFnRules.JewelResult(r, 250000101));
         Assert.Equal(180004015, NpcFnRules.JewelResult(r, 250000104));
-        // 창고: 계약 30 → 5000·20000·50000 원으로 +5 씩 → 45 최대
+        // 창고: 처음부터 90칸(탭 3 전부, 결정 N1) → 확장 없음 · 가방도 처음부터 90칸(N2) → 확장 없음
         Assert.Equal(-1L, NpcFnRules.NextStorageExpandCost(0));
-        Assert.Equal(new[] { 5000L, 20000L, 50000L, -1L }, new[] { 30, 35, 40, 45 }.Select(NpcFnRules.NextStorageExpandCost));
-        Assert.Equal(45, NpcFnRules.StorageMaxSlots);
+        Assert.Equal(-1L, NpcFnRules.NextStorageExpandCost(90));
+        Assert.Equal(90, NpcFnRules.StorageMaxSlots);
+        Assert.Equal((90, 30), (BagPlanner.BagSlots, BagPlanner.BagPageSlots));
         Assert.False(NpcFnRules.BagExpandable(BagPlanner.BagSlots));
     }
 }

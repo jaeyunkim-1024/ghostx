@@ -66,9 +66,76 @@ namespace GhostX.Shared.Data
         /// <summary>옵션 13 크리티컬 · 14 방어율 값 1 의 비율</summary>
         public float OptRateUnit { get; set; }
         public float DefRateMax { get; set; }
-        public int ResetCountStart { get; set; }
+        /// <summary>능력치 초기화 처음 횟수 (사용자 결정 2026-11-28: 1)</summary>
+        public int ResetFirst { get; set; }
+        /// <summary>능력치 초기화가 1회 늘어나는 레벨 구간 (사용자 결정: 레벨 구간마다 1회 — 기본 10, 0 = 늘지 않음)</summary>
+        public int ResetEveryLevels { get; set; }
         public int TitleMax { get; set; }
         public int TitleStandby { get; set; }
+
+        /// <summary>
+        /// 운영값 키 (관리자 대시보드 live_override "stat.{키}" — char_stats.csv 열 이름과 같음) · 허용 범위 · 정수 여부 · 설명.
+        /// 관리자 서버(admin-server CharStatsController)의 범위 표와 같아야 함 (사용자 결정 2026-11-28 S1: DB 에서 대시보드로 조작)
+        /// </summary>
+        public static readonly (string Key, double Min, double Max, bool Int, string Desc)[] Spec =
+        {
+            ("start_stat", 1, 1000, true, "다섯 스탯 시작 · 초기화 값 (원작 10)"),
+            ("start_points", 0, 10000, true, "첫 생성 스탯 포인트"),
+            ("points_per_level", 0, 100, true, "레벨업마다 스탯 포인트"),
+            ("str_atk", 0, 100, false, "힘 1 = 물리공격"),
+            ("spr_matk", 0, 100, false, "기 1 = 요력공격 (표시만)"),
+            ("vit_hp", 0, 1000, false, "체 1 = 최대 HP"),
+            ("dex_crit", 0, 0.1, false, "속 1 = 크리티컬 비율 (0.001 = 0.1%)"),
+            ("pat_rate", 0, 0.1, false, "인 1 = 방어율 비율"),
+            ("opt_rate_unit", 0, 0.1, false, "옵션 13 · 14 값 1 의 비율"),
+            ("def_rate_max", 0, 0.95, false, "방어율 상한"),
+            ("reset_first", 0, 100, true, "능력치 초기화 처음 횟수"),
+            ("reset_every_levels", 0, 100, true, "능력치 초기화 +1 레벨 구간 (0 = 늘지 않음)"),
+            ("title_max", 1, 100, true, "명예칭호 목록 최대"),
+            ("title_standby", 0, 10, true, "대기 명예칭호 칸"),
+        };
+
+        public CharStatsDef Clone() => (CharStatsDef)MemberwiseClone();
+
+        /// <summary>키 하나 바꾸기 (운영값). 모르는 키 · 범위 밖 · 정수 키에 소수면 false (값은 그대로)</summary>
+        public bool TrySet(string key, double v)
+        {
+            int idx = Array.FindIndex(Spec, s => s.Key == key);
+            if (idx < 0 || double.IsNaN(v) || double.IsInfinity(v)) return false;
+            var s = Spec[idx];
+            if (v < s.Min || v > s.Max || (s.Int && Math.Floor(v) != v)) return false;
+            int i = (int)v; float f = (float)v;
+            switch (key)
+            {
+                case "start_stat": StartStat = i; break;
+                case "start_points": StartPoints = i; break;
+                case "points_per_level": PointsPerLevel = i; break;
+                case "str_atk": StrAtk = f; break;
+                case "spr_matk": SprMatk = f; break;
+                case "vit_hp": VitHp = f; break;
+                case "dex_crit": DexCrit = f; break;
+                case "pat_rate": PatRate = f; break;
+                case "opt_rate_unit": OptRateUnit = f; break;
+                case "def_rate_max": DefRateMax = f; break;
+                case "reset_first": ResetFirst = i; break;
+                case "reset_every_levels": ResetEveryLevels = i; break;
+                case "title_max": TitleMax = i; break;
+                case "title_standby": TitleStandby = i; break;
+                default: return false;
+            }
+            return true;
+        }
+
+        public static bool IsKey(string key) => Array.FindIndex(Spec, s => s.Key == key) >= 0;
+
+        public double Get(string key) => key switch
+        {
+            "start_stat" => StartStat, "start_points" => StartPoints, "points_per_level" => PointsPerLevel,
+            "str_atk" => StrAtk, "spr_matk" => SprMatk, "vit_hp" => VitHp, "dex_crit" => DexCrit, "pat_rate" => PatRate,
+            "opt_rate_unit" => OptRateUnit, "def_rate_max" => DefRateMax, "reset_first" => ResetFirst, "reset_every_levels" => ResetEveryLevels,
+            "title_max" => TitleMax, "title_standby" => TitleStandby,
+            _ => double.NaN,
+        };
     }
 
     public sealed partial class GameData
@@ -141,7 +208,8 @@ namespace GhostX.Shared.Data
             {
                 StartStat = c.Int("start_stat"), StartPoints = c.Int("start_points"), PointsPerLevel = c.Int("points_per_level"),
                 StrAtk = c.Float("str_atk"), SprMatk = c.Float("spr_matk"), VitHp = c.Float("vit_hp"), DexCrit = c.Float("dex_crit"), PatRate = c.Float("pat_rate"),
-                OptRateUnit = c.Float("opt_rate_unit"), DefRateMax = c.Float("def_rate_max"), ResetCountStart = c.Int("reset_count_start"),
+                OptRateUnit = c.Float("opt_rate_unit"), DefRateMax = c.Float("def_rate_max"),
+                ResetFirst = c.Int("reset_first"), ResetEveryLevels = c.Int("reset_every_levels"),
                 TitleMax = c.Int("title_max"), TitleStandby = c.Int("title_standby"),
             };
         }
@@ -160,6 +228,12 @@ namespace GhostX.Shared.Data
             }
             return list;
         }
+
+        /// <summary>
+        /// 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호는 전부 제거 → 중국판(2차) 미션의 퍼펙트 보상칭호(rewardTitle)는 주지 않음.
+        /// 한국판(1차) 미션의 보상칭호는 titles.csv 에 반드시 있어야 함 (ValidateEquip)
+        /// </summary>
+        public static bool MissionTitleExcluded(MissionDef m) => m.Phase == 2;
 
         /// <summary>장비 · 세트 · 칭호 표 검사 (GameDataValidator 가 부름)</summary>
         internal static void ValidateEquip(GameData d, List<string> e)
@@ -190,7 +264,21 @@ namespace GhostX.Shared.Data
                     if (o.Kind < 1) e.Add($"{w}: 옵션 종류 {o.Kind}");
                 if (t.Cond == "dogam" && (t.CondLevel < 1 || t.CondCount < 1)) e.Add($"{w}: 도감 조건 레벨 {t.CondLevel} · 개수 {t.CondCount}");
             }
+            // 미션 퍼펙트 보상칭호 (원작 list_mission rewardTitle): 1차는 titles.csv 에 있어야 함, 2차(중국판)는 사용자 결정으로 칭호 없음
+            var titleNames = new HashSet<string>(d.Titles.Values.Select(t => t.Name));
+            foreach (var m in d.Missions.Values)
+            {
+                var rt = (m.RewardTitle ?? "").Trim();
+                if (rt.Length == 0 || MissionTitleExcluded(m)) continue;
+                if (!titleNames.Contains(rt)) e.Add($"missions.csv 미션 {m.Id}: 퍼펙트 보상칭호 '{rt}' 가 titles.csv 에 없음");
+            }
+            if (d.Titles.Values.Any(t => t.Phase == 2)) e.Add("titles.csv: 중국판 전용 칭호가 있음 — 사용자 결정(S4)으로 제외해야 함 → python -I tools/data/gen_equip.py");
             var c = d.CharStats;
+            foreach (var s in CharStatsDef.Spec)
+            {
+                double v = c.Get(s.Key);
+                if (!c.Clone().TrySet(s.Key, Math.Round(v, 6))) e.Add($"char_stats.csv: {s.Key} = {v} (허용 {s.Min}~{s.Max}{(s.Int ? " 정수" : "")})");
+            }
             if (c.StartStat < 1) e.Add($"char_stats.csv: start_stat {c.StartStat}");
             if (c.PointsPerLevel < 0 || c.StartPoints < 0) e.Add($"char_stats.csv: start_points {c.StartPoints} · points_per_level {c.PointsPerLevel}");
             if (c.DefRateMax < 0 || c.DefRateMax >= 1) e.Add($"char_stats.csv: def_rate_max {c.DefRateMax} (0 이상 1 미만)");

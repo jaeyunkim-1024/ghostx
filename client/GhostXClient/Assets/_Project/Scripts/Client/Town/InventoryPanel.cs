@@ -14,12 +14,16 @@ namespace GhostX.Client.Town
     /// <summary>
     /// 가방 창(B · 오른쪽 아래 메뉴 맨 끝 가방 단추) + 아이템 퀵바(키 1~4). 근거 01.Rebuild/03.원작_동작_분석/31-가방_창.md
     /// - 창 = 원작 inven.xml (ID_PARTITION_INVENTORY 5150) 배치 그대로: 위(TOP) · 위 보탬(TOPADD) · 칸 줄(BODY) · 아래(BOTTOM, 원·BP 숫자) · 닫기 · 탭 Ⅰ/Ⅱ.
-    ///   칸 = 5열, 줄 수만큼 BODY 를 늘리고 BOTTOM 을 내림 (원작 줄 반복 — 중국판 exe 0x7141eb·0x713b90). 리메이크 가방 30칸 = 6줄
-    ///   (원작 inven_01 그림에 6번째 줄이 그려져 있음 — 같은 그림을 쓰는 창고 bank.xml 은 6줄). 탭 Ⅱ(원작 캐시 "넉넉한 가방")는 막힘 표시.
+    ///   칸 = 5열, 줄 수만큼 BODY 를 늘리고 BOTTOM 을 내림 (원작 줄 반복 — 중국판 exe 0x7141eb·0x713b90). 한 쪽 30칸 = 6줄
+    ///   (원작 inven_01 그림에 6번째 줄이 그려져 있음 — 같은 그림을 쓰는 창고 bank.xml 은 6줄).
+    ///   가방 90칸 = 한 쪽 30칸 × 탭 Ⅰ·Ⅱ·Ⅲ (사용자 결정 2026-11-28 N2 · B1). 탭 그림 = 원작 market_01 의 Ⅰ·Ⅱ·Ⅲ 단추(800 · 861 · 922, 24px 상태 4칸 — 0 보통 · 2 고름),
+    ///   탭 Ⅲ 자리 = Ⅰ·Ⅱ 와 같은 61px 간격(추정). 끄는 중에 탭 위에 올리면 그 쪽으로 넘어감.
     /// - 조작 (원작 도움말 s_01475 "사용: 오른 클릭 / 개수 분리: Ctrl + 왼클릭으로 빈칸 위에 드래그 / 버리기: 아이템 창 밖으로 드래그"):
     ///   끌어 다른 칸에 놓기 = 옮기기·합치기·바꾸기(원작 0x2397 → C2S_BagMove), Ctrl + 끌기 = 개수 분리(원작 item_divide 개수 창, s_00192),
     ///   창 밖으로 끌기 = 버리기 확인(s_01504), 퀵바 칸에 놓기 = 퀵슬롯 등록, 장비 창 칸에 놓기 = 장착(OnDropElsewhere).
-    ///   오른쪽 클릭 = 메뉴(사용·장착·퀵슬롯·버리기 …, 리메이크 — 원작은 바로 사용), 두 번 클릭 = 사용·장착. 마우스 올림 = 원작 설명창(tooltip.xml).
+    ///   오른쪽 클릭 = 원작처럼 바로 사용·장착 (사용자 결정 2026-11-28 B2 — 메뉴 없앰. 원작 오른쪽 클릭 처리 중국판 exe 0x467600~0x46851b:
+    ///   창고 열림 → 창고로 · NPC 창 → 칸 올리기 · 시드 s_01408 · 재계약 s_01410/s_01411 확인 · 그 밖 0x717980 사용 요청), 두 번 클릭 = 사용·장착.
+    ///   소마 → 옷 칸에 끌어 놓기 = 결합 확인(원작 가방 놓기 0x476436, s_01489). 마우스 올림 = 원작 설명창(tooltip.xml).
     /// - 아이콘 = 원작 아이템 아이콘 (items.csv png "열 행" → icon_item 시트, CubeAssets), 요괴병기 = 원작 초상(ArmAssets). 아이콘이 없으면 Error + 이름 글자.
     /// - 장비 칸은 가방에서 뺌 → 캐릭터 정보 창(phone_info + phone_infoequip, CharInfoPanel).
     /// 화면만 그리고, 요청은 TownController 가 서버로 보낸다 (가방은 서버 응답 S2C_InventoryDelta 로만 바뀜).
@@ -49,7 +53,15 @@ namespace GhostX.Client.Town
         const float BodyY = 80f, RowH = 56f, CellX0 = 21f, ColW = 59f, CellW = 58f, CellH = 53f, IconSize = 46f;
         const int XmlRows = 5;        // 원작 xml 의 BODY = 5줄 (src 64~344)
         const float BottomH = 53f;    // 원작 BOTTOM target 높이
-        static int Rows => (SessionState.BagSlots + Cols - 1) / Cols;
+        /// <summary>한 쪽(탭) 칸 수 · 쪽 수 (가방 90칸 = 30 × 3)</summary>
+        const int PageSlots = GhostX.Shared.Rules.BagPlanner.BagPageSlots;
+        static int Pages => (SessionState.BagSlots + PageSlots - 1) / PageSlots;
+        static int Rows => (PageSlots + Cols - 1) / Cols;
+        /// <summary>지금 보이는 쪽 (0 = Ⅰ)</summary>
+        int _page;
+        int PageBase => _page * PageSlots;
+        readonly List<VisualElement> _tabs = new List<VisualElement>();
+        static readonly int[] TabSrcX = { 800, 861, 922 };   // 원작 market_01 Ⅰ · Ⅱ · Ⅲ
 
         public Action<long> OnUse;
         public Action<long> OnEquip;
@@ -150,9 +162,9 @@ namespace GhostX.Client.Town
                 Shift("ID_INVENTORY_TXT_BP", dy);
                 _p.OnClick("ID_INVENTORY_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); SetVisible(false); });
 
-                // 탭 Ⅰ = 고른 상태(원작 단추 셋째 칸), 탭 Ⅱ = 막힘(넷째 칸 — 원작 캐시 가방 "넉넉한 가방" 이 없을 때). market_01 800,136 / 861,136 · 24px 씩
-                AddTab(21, 800, 2);
-                AddTab(82, 861, 3);
+                // 탭 Ⅰ · Ⅱ · Ⅲ (원작 market_01 800 · 861 · 922, 136 부터 24px 씩 상태 — 고름 = 셋째 칸, 보통 = 첫째 칸). 자리 x 21 · 82 · 143 (원작 TAB1 · TAB2 간격 61)
+                for (int t = 0; t < Pages && t < TabSrcX.Length; t++) AddTab(t);
+                ShowTabs();
             }
 
             _money = _p.Get<Label>("ID_INVENTORY_TXT_MONEY") ?? new Label();
@@ -160,22 +172,22 @@ namespace GhostX.Client.Town
             HoverTip(_money, "소지금 (원)");
             HoverTip(_bp, "BP");
 
-            // ---- 칸 30개 (5열 × 6줄) ----
-            for (int i = 0; i < SessionState.BagSlots; i++)
+            // ---- 칸 30개 (5열 × 6줄 = 한 쪽). 칸 i 의 가방 칸 번호 = 지금 쪽 × 30 + i ----
+            for (int i = 0; i < PageSlots; i++)
             {
-                int slot = i;
+                int cellNo = i;
                 var c = MakeCell(IconSize);
-                c.userData = slot;
+                c.userData = cellNo;
                 c.style.position = Position.Absolute;
                 c.style.left = CellX0 + (i % Cols) * ColW;
                 c.style.top = BodyY + (i / Cols) * RowH;
                 c.style.width = CellW; c.style.height = CellH;
                 var icon = c.Q("icon");
                 icon.style.left = (CellW - IconSize) * 0.5f; icon.style.top = (CellH - IconSize) * 0.5f;
-                c.RegisterCallback<PointerDownEvent>(e => OnCellDown(slot, c, e));
+                c.RegisterCallback<PointerDownEvent>(e => OnCellDown(PageBase + cellNo, c, e));
                 c.RegisterCallback<PointerMoveEvent>(e => OnCellMove(c, e));
-                c.RegisterCallback<PointerUpEvent>(e => OnCellUp(slot, c, e));
-                c.RegisterCallback<PointerEnterEvent>(_ => { if (!_dragging) { ShowSelect(slot); ShowTip(_s?.BagAt(slot), c); } });
+                c.RegisterCallback<PointerUpEvent>(e => OnCellUp(PageBase + cellNo, c, e));
+                c.RegisterCallback<PointerEnterEvent>(_ => { if (!_dragging) { ShowSelect(PageBase + cellNo); ShowTip(_s?.BagAt(PageBase + cellNo), c); } });
                 c.RegisterCallback<PointerLeaveEvent>(_ => { if (!_dragging) { ShowSelect(-1); _tip.Hide(); } });
                 _bagCells.Add(c);
                 _p.Root.Add(c);
@@ -272,15 +284,43 @@ namespace GhostX.Client.Town
             e.style.top = e.style.top.value.value + dy;
         }
 
-        void AddTab(float x, int srcX, int state)
+        void AddTab(int page)
         {
-            var t = new VisualElement { pickingMode = PickingMode.Ignore };
+            var t = new VisualElement { pickingMode = PickingMode.Position };
             t.style.position = Position.Absolute;
-            t.style.left = x; t.style.top = 19; t.style.width = 60; t.style.height = 24;
-            var sp = HudArt.Crop("market_01", srcX, 136 + state * 24, srcX + 60, 136 + (state + 1) * 24);
-            t.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+            t.style.left = 21 + page * 61; t.style.top = 19; t.style.width = 60; t.style.height = 24;
             t.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            t.RegisterCallback<PointerDownEvent>(e =>
+            {
+                e.StopPropagation();
+                if (e.button != 0 || page == _page) return;
+                GxAudio.Play("ui_btn_01");
+                ShowPage(page);
+            });
             _p.Root.Add(t);
+            _tabs.Add(t);
+        }
+
+        /// <summary>탭 그림: 고른 쪽 = 원작 셋째 칸(밝은 틀), 나머지 = 첫째 칸(보통)</summary>
+        void ShowTabs()
+        {
+            for (int t = 0; t < _tabs.Count; t++)
+            {
+                int state = t == _page ? 2 : 0, srcX = TabSrcX[t];
+                var sp = HudArt.Crop("market_01", srcX, 136 + state * 24, srcX + 60, 136 + (state + 1) * 24);
+                if (sp == null) Debug.LogError($"[GhostX] 가방 탭 {t + 1} 그림(market_01) 없음 → python -I tools/ui/import_hud_assets.py");
+                _tabs[t].style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+            }
+        }
+
+        /// <summary>가방 쪽 넘기기 (탭 클릭 · 끄는 중 탭 위)</summary>
+        void ShowPage(int page)
+        {
+            if (page < 0 || page >= Pages || page == _page) return;
+            _page = page;
+            ShowTabs();
+            _tip.Hide();
+            if (_s != null) Refresh(_s);
         }
 
         void HoverTip(Label l, string text)
@@ -317,7 +357,7 @@ namespace GhostX.Client.Town
         {
             _s = s;
             if (s == null) return;
-            for (int i = 0; i < _bagCells.Count; i++) Paint(_bagCells[i], s.BagAt(i));
+            for (int i = 0; i < _bagCells.Count; i++) Paint(_bagCells[i], s.BagAt(PageBase + i));   // 지금 쪽(탭)의 30칸
             // 원작 TXT_MONEY · TXT_BP: 견본 "222,222" — 가방은 단위 없이 숫자만 (12-화폐_GP_BP_용어.md)
             _money.text = s.Gold.ToString("N0");
             _bp.text = s.Bp.ToString("N0");
@@ -376,10 +416,11 @@ namespace GhostX.Client.Town
 
         void ShowSelect(int slot)
         {
-            if (slot < 0 || _s?.BagAt(slot) == null && !_dragging) { _select.style.display = DisplayStyle.None; return; }
+            if (slot < PageBase || slot >= PageBase + PageSlots || _s?.BagAt(slot) == null && !_dragging) { _select.style.display = DisplayStyle.None; return; }
+            int cellNo = slot - PageBase;
             // 원작 SELECT 56×56 을 칸(58×53) 가운데에
-            _select.style.left = CellX0 + (slot % Cols) * ColW + (CellW - 56f) * 0.5f;
-            _select.style.top = BodyY + (slot / Cols) * RowH + (CellH - 56f) * 0.5f;
+            _select.style.left = CellX0 + (cellNo % Cols) * ColW + (CellW - 56f) * 0.5f;
+            _select.style.top = BodyY + (cellNo / Cols) * RowH + (CellH - 56f) * 0.5f;
             _select.style.display = DisplayStyle.Flex;
         }
 
@@ -392,8 +433,8 @@ namespace GhostX.Client.Town
             if (item == null) { HideMenu(); return; }
             if (e.button == 0 && e.clickCount == 1 && OnBagPick != null && OnBagPick(item)) { HideMenu(); return; }   // NPC 기능 창 칸에 올리기
             if (e.button == 0 && e.clickCount >= 2) { HideMenu(); CancelDrag(); Primary(item); return; }
-            if (e.button == 1 && OnBagRightClick != null && OnBagRightClick(item)) { HideMenu(); return; }            // 창고로
-            if (e.button == 1) { ShowBagMenu(item, e.position); return; }
+            if (e.button == 1 && OnBagRightClick != null && OnBagRightClick(item)) { HideMenu(); return; }            // 창고로 (NPC 기능 창 규칙 먼저)
+            if (e.button == 1) { HideMenu(); CancelDrag(); RightUse(item); return; }                                  // 원작: 바로 사용 · 장착 (결정 B2)
             if (e.button != 0) return;
             // 끌기 준비 (움직이면 시작). Ctrl = 개수 분리 (원작 s_01475)
             HideMenu();
@@ -422,6 +463,8 @@ namespace GhostX.Client.Town
             }
             float half = IconSize * Scale * 0.5f;
             _ghost.style.left = pos.x - half; _ghost.style.top = pos.y - half;
+            // 끄는 중 탭 위 = 그 쪽으로 넘김 (다른 쪽 칸으로 옮기기)
+            for (int t = 0; t < _tabs.Count; t++) if (t != _page && _tabs[t].worldBound.Contains(pos)) { ShowPage(t); break; }
             int over = CellAt(pos);
             ShowSelect(over >= 0 ? over : -1);
         }
@@ -446,11 +489,11 @@ namespace GhostX.Client.Town
             ShowSelect(-1);
         }
 
-        /// <summary>화면 위치(패널 좌표)에 있는 가방 칸 (없으면 −1)</summary>
+        /// <summary>화면 위치(패널 좌표)에 있는 가방 칸 번호 — 지금 쪽 기준 (없으면 −1)</summary>
         int CellAt(Vector2 pos)
         {
             if (!Visible) return -1;
-            for (int i = 0; i < _bagCells.Count; i++) if (_bagCells[i].worldBound.Contains(pos)) return i;
+            for (int i = 0; i < _bagCells.Count; i++) if (_bagCells[i].worldBound.Contains(pos)) return PageBase + i;
             return -1;
         }
 
@@ -468,6 +511,13 @@ namespace GhostX.Client.Town
                     if (item.Count < 2) { OnMove?.Invoke(item.ItemUid, (short)to, 0); return; }
                     if (_s.BagAt(to) != null) { _confirm.Ask("빈 슬롯에만 넣을 수 있습니다.", null, okOnly: true); return; }   // 원작 s_02061
                     ShowDivide(item, (short)to);
+                    return;
+                }
+                // 원작 가방 놓기(0x476436~): 소마를 맞는 옷 위에 놓으면 결합 확인(s_01489, 기존 소마는 사라짐 s_01490) — 옮기기 대신
+                var onto = _s.BagAt(to);
+                if (onto != null && OnSomaAttach != null && def != null && (def.Kind == 19 || def.Kind == 20) && GhostX.Shared.Rules.NpcFnRules.SomaFits(item.ItemId, onto.ItemId))
+                {
+                    AskSomaAttach(item, def, onto);
                     return;
                 }
                 GxAudio.Play("ui_btn_02");
@@ -499,53 +549,40 @@ namespace GhostX.Client.Town
             // 큐브 두 번 클릭 = 연성 창 → 없앰 (2026-11-26): 원작은 제노바 대화 [요괴병기] 로만 엶 — 15-NPC_제노바.md
         }
 
-        // ------------------------------------------------------------------ 오른쪽 클릭 메뉴 (리메이크)
+        // ------------------------------------------------------------------ 오른쪽 클릭 = 바로 사용 · 장착 (원작, 사용자 결정 2026-11-28 B2 — 메뉴 없앰)
 
-        void ShowBagMenu(ItemSlotInfo item, Vector2 panelPos)
+        /// <summary>
+        /// 원작 가방 칸 오른쪽 클릭 (중국판 exe 0x467600~0x46851b — 창고·NPC 창 처리는 OnBagPick/OnBagRightClick 이 먼저):
+        /// 재계약 아이템 = 확인 s_01411 / s_01410, 시드 = 확인 s_01408, 요혼 = 순도 낮추기, 소비 = 사용, 장비 · 요괴병기 · 장비 10칸 아이템 = 장착.
+        /// 그 밖(재료 · 큐브 · 소마 등)은 아무것도 안 함 — 큐브는 제노바 [요괴병기](15 문서), 소마는 옷 칸에 끌어 놓기(결합).
+        /// 퀵슬롯 등록 = 퀵바 칸에 끌어 놓기(결정 B3), 버리기 = 창 밖으로 끌기(s_01475). 요괴병기 대기 칸 넣기는 메뉴와 함께 없어짐(장비 창 요괴병기 칸 — H)
+        /// </summary>
+        void RightUse(ItemSlotInfo item)
         {
             var def = Def(item.ItemId);
             if (def == null) return;
             _tip.Hide();
-            OpenMenu(panelPos);
-            if (def.Type == ItemType.Consumable)
-            {
-                MenuItem("사용", () => OnUse?.Invoke(item.ItemUid));
-                for (int q = 0; q < QuickCount; q++)
-                {
-                    int qq = q;
-                    MenuItem($"퀵슬롯 {q + 1} 에 등록", () => OnSetQuick?.Invoke(QuickFirst + qq, item.ItemId));
-                }
-            }
-            else if (def.IsEquipment || GhostX.Shared.Rules.EquipRules.SlotsFor(def).Length > 0)   // 장비 10칸 아이템 포함 (EQUIP)
-            {
-                MenuItem("장착", () => OnEquip?.Invoke(item.ItemUid));
-                // 요괴병기면 대기 칸에도 넣을 수 있음 (데리고 다니는 3칸 = 활성 + 대기 2, Space 로 교체)
-                if (GhostX.Shared.Rules.BagPlanner.EquipSlotOf(def) == GhostX.Shared.Rules.BagPlanner.EquipWeapon)
-                {
-                    MenuItem("대기 칸 1 에 넣기", () => OnSetWait?.Invoke(item.ItemUid, 1));
-                    MenuItem("대기 칸 2 에 넣기", () => OnSetWait?.Invoke(item.ItemUid, 2));
-                }
-            }
-            // 큐브 "연성" 메뉴 없앰 (2026-11-26): 원작은 가방에서 못 엶 — 큐브 설명 "자세한 사항은 제노바에게 문의하세요!", 제노바 [요괴병기] 로 엶 (15-NPC_제노바.md)
-            else if (def.Type == ItemType.Soul && GhostX.Shared.Rules.CubeRules.LowerSoul(ClientData.Data, item.ItemId) != null)
-                MenuItem("순도 낮추기", () => OnSoulConvert?.Invoke(item.ItemUid));   // 원작: 요혼 오른쪽 클릭 = 순도 조절
-            else if (def.Type == ItemType.Seed)
-                MenuItem("도감에 등록", () => _confirm.Ask("시드를 도감에 등록하시겠습니까?", () => OnSeedRegister?.Invoke(item.ItemUid)));   // 원작 오른쪽 클릭 → s_01408
-            else if (item.ItemId == GhostX.Shared.Rules.SkillTreeRules.ResetItemId)
-                // 원작 「요괴병기 스킬의 재계약」 사용 → 확인 s_01411 → 활성 요괴병기 스킬 트리 초기화 (21-요괴병기_스킬트리.md)
-                MenuItem("사용", () => _confirm.Ask("요괴병기스킬트리를 초기화하시겠습니까?\n\n현재 장착중인 요괴병기의\n스킬트리만이 초기화됩니다.", () => OnArmSkillReset?.Invoke(item.ItemUid)));
+            if (item.ItemId == GhostX.Shared.Rules.SkillTreeRules.ResetItemId)
+                // 원작 「요괴병기 스킬의 재계약」 → 확인 s_01411 (0x467f00) → 활성 요괴병기 스킬 트리 초기화 (21-요괴병기_스킬트리.md)
+                _confirm.Ask("요괴병기스킬트리를 초기화하시겠습니까?\n\n현재 장착중인 요괴병기의\n스킬트리만이 초기화됩니다.", () => OnArmSkillReset?.Invoke(item.ItemUid));
             else if (item.ItemId == GhostX.Shared.Rules.PassiveTreeRules.ResetItemId)
-                // 원작 「스킬의 재계약」 사용 → 확인 s_01410 → 캐릭터 패시브 트리 초기화 (29-캐릭터_패시브_트리.md §6)
-                MenuItem("사용", () => _confirm.Ask("캐릭터 스킬트리를 초기화하시겠습니까?\n\n보유 요괴병기의 현재 스킬 중 캐릭터\n 선행스킬이 필요한 경우 이전 단계의\n스킬로 초기화됩니다.", () => OnPassiveReset?.Invoke(item.ItemUid)));
-            // 소마 → 옷 결합: 진(19) → 상의·하의, 인(20) → 모자·장갑·신발 (원작 가방 드롭 0x476436, 확인 s_01489 — 이미 붙은 소마는 사라짐 s_01490)
-            if (OnSomaAttach != null && (def.Kind == 19 || def.Kind == 20) && _s != null)
-                foreach (var cloth in System.Linq.Enumerable.Where(_s.Items.Values, i => (i.Container == 0 || i.Container == 1) && GhostX.Shared.Rules.NpcFnRules.SomaFits(item.ItemId, i.ItemId)))
-                {
-                    var cl = cloth;
-                    var clName = Def(cl.ItemId)?.Name ?? cl.ItemId.ToString();
-                    MenuItem($"결합: {clName}", () => _confirm.Ask($"{clName}에\n{def.Name}을 결합 합니다.\n결합 하시겠습니까?\n(기존에 결합된 소마가 있으면 사라집니다.)", () => OnSomaAttach?.Invoke(item.ItemUid, cl.ItemUid)));
-                }
-            MenuItem("버리기", () => AskDiscard(item, def));
+                // 원작 「스킬의 재계약」 → 확인 s_01410 (0x467e68) → 캐릭터 패시브 트리 초기화 (29-캐릭터_패시브_트리.md §6)
+                _confirm.Ask("캐릭터 스킬트리를 초기화하시겠습니까?\n\n보유 요괴병기의 현재 스킬 중 캐릭터\n 선행스킬이 필요한 경우 이전 단계의\n스킬로 초기화됩니다.", () => OnPassiveReset?.Invoke(item.ItemUid));
+            else if (def.Type == ItemType.Seed)
+                _confirm.Ask("시드를 도감에 등록하시겠습니까?", () => OnSeedRegister?.Invoke(item.ItemUid));   // 원작 s_01408 (0x467c2a)
+            else if (def.Type == ItemType.Soul)
+            {
+                if (GhostX.Shared.Rules.CubeRules.LowerSoul(ClientData.Data, item.ItemId) != null) OnSoulConvert?.Invoke(item.ItemUid);   // 원작: 요혼 오른쪽 클릭 = 순도 조절
+            }
+            else if (def.Type == ItemType.Consumable) OnUse?.Invoke(item.ItemUid);
+            else if (def.IsEquipment || GhostX.Shared.Rules.EquipRules.SlotsFor(def).Length > 0) OnEquip?.Invoke(item.ItemUid);   // 장비 10칸 아이템 포함 (EQUIP)
+        }
+
+        /// <summary>소마 → 옷 결합 확인 (원작 s_01489 + 기존 소마 안내 s_01490 — 클라는 옷에 소마가 붙었는지 몰라 늘 같이 보여 줌)</summary>
+        void AskSomaAttach(ItemSlotInfo soma, ItemDef somaDef, ItemSlotInfo cloth)
+        {
+            var clName = Def(cloth.ItemId)?.Name ?? cloth.ItemId.ToString();
+            _confirm.Ask($"{clName}에\n{somaDef.Name}을 결합 합니다.\n결합 하시겠습니까?\n(기존에 결합된 소마가 있으면 사라집니다.)", () => OnSomaAttach?.Invoke(soma.ItemUid, cloth.ItemUid));
         }
 
         void AskDiscard(ItemSlotInfo item, ItemDef def)

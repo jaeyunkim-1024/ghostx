@@ -38,6 +38,8 @@ namespace GhostX.Shared.Rules
         /// <summary>활성 요괴병기 힘기체속인 (WeaponExpRules.Stat, 없으면 null)</summary>
         public int[]? WeaponStats { get; set; }
         public EquipRules.Bonus Bonus { get; set; } = EquipRules.Bonus.Empty;
+        /// <summary>계수 (운영값을 덮어쓴 것 — null 이면 data.CharStats = char_stats.csv)</summary>
+        public CharStatsDef? Def { get; set; }
     }
 
     /// <summary>
@@ -85,7 +87,7 @@ namespace GhostX.Shared.Rules
 
             if (input != null)
             {
-                var c = data.CharStats;
+                var c = input.Def ?? data.CharStats;
                 var b = input.Bonus ?? EquipRules.Bonus.Empty;
                 var st = EquipRules.Totals(input.Stats, input.WeaponStats, b);
                 float weaponAtk = 0;

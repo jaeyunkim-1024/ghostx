@@ -68,6 +68,7 @@ namespace GhostX.Client.Town
             {
                 OnGiveUp = id => _pump.Send(new C2S_QuestGiveUp { QuestId = id }),
                 OnCall = q => { _questPhone.SetVisible(false); OpenQuestFinish(q, 0); },
+                OnReaccept = q => { _questPhone.SetVisible(false); OpenQuestOffer(q, 0); },   // 전화 온 퀘스트 다시 받기 (휴대폰, NPC 0)
                 OnNotice = t => CubeSystemMessage(t, Color.white),
             };
             // 시간 제한 시계 (원작 quest_time.xml — 화면 기준점 0, 395,126)
@@ -127,7 +128,7 @@ namespace GhostX.Client.Town
             if (_phoneCalls.Count > 0 && !QuestUiOpen && !NpcUiOpen)
             {
                 int id = _phoneCalls.Dequeue();
-                if (ClientData.Data.Quests.TryGetValue(id, out var q) && log.State(id) == QuestState.None) _questDlg.OpenOffer(q, 0);
+                if (ClientData.Data.Quests.TryGetValue(id, out var q) && log.State(id) == QuestState.None) OpenQuestOffer(q, 0);   // PlayerName 도 채움 ([name] — 빈 이름이면 ", 나 루나야" 처럼 보였음)
             }
             // 자동 다음 퀘스트: 그 NPC 대화창이 열리면 바로 수락 대화로 (원작 0x4860a4)
             if (_autoNextQuest != 0 && _dlg != null && _dlg.Visible && _dlg.Npc != null &&
@@ -314,6 +315,7 @@ namespace GhostX.Client.Town
                     if (g.Result != 0) { CubeSystemMessage("퀘스트 포기가 불가능합니다.", Color.white); return true; }   // s_01959
                     log.Remove(g.QuestId);
                     var title = d.Quests.TryGetValue(g.QuestId, out var q) ? QuestRules.Plain(q.Title) : g.QuestId.ToString();
+                    if (q != null && q.AcceptPhone) log.AddOffered(g.QuestId);   // 서버도 상태 2 로 남김 — 다시 받기는 휴대폰 퀘스트 창
                     QuestChat($"{title} 퀘스트를 포기하였습니다.", QuestRed);   // s_01611 (빨강)
                     QuestFx.OnQuestRemoved(g.QuestId);
                     return true;
@@ -346,8 +348,11 @@ namespace GhostX.Client.Town
                 }
 
                 case S2C_QuestPhoneCall pc:
+                    // 서버는 퀘스트마다 한 번만 전화 (기록 = 상태 2). 거절 · 닫기 뒤엔 다시 자동으로 안 뜨고 휴대폰 퀘스트 창(L) · 전화 건 NPC 대화에서 다시 받음
                     Debug.Log($"[GhostX] 휴대폰 퀘스트 전화: {pc.QuestId}");
-                    _phoneCalls.Enqueue(pc.QuestId);
+                    log.AddOffered(pc.QuestId);
+                    if (!_phoneCalls.Contains(pc.QuestId) && !(_questDlg.Visible && _questDlg.Quest != null && _questDlg.Quest.Id == pc.QuestId))
+                        _phoneCalls.Enqueue(pc.QuestId);
                     return true;
             }
             return false;

@@ -56,20 +56,58 @@ namespace GhostX.Client.Town
             JumpSpamSay?.Invoke(Random.value < 0.5f ? 1 : 2);   // 원작 rand() 홀수 → seq 1, 짝수 → seq 2 (0x414761~0x4147be)
         }
 
+        // ---- MOVE360 (사용자 개편 2026-11-28, 35-360도_이동_개편.md — 원작에 없음, 수치 = Move360Settings 에셋)
+        //   원작: 누르는 순간 몸이 그 방향으로 꺾이고(0x420740) 최고 속도, 떼면 바로 멈춤 (8방향 느낌).
+        //   리메이크: 몸은 회전 속도로 돌고(RotateTowards), 땅에서는 가속·감속(속도 벡터), 대기 ↔ 달리기 동작을 섞고,
+        //   패드 왼쪽 스틱은 360도 + 기울기 속도(느리면 달리기 클립을 느리게 — 원작에 걷기 클립 없음).
+        //   그대로 두는 원작 규칙: 카메라 고정 각 · 공격 중 방향만(달리지 않음) · 공중 속도 상수와 "떼면 수평 0" · 합체/스킬/대화 잠금 · 2단 점프
+        Vector3 _vel;            // 지금 땅 수평 속도 (m/s)
+        float _lastYaw;
+        bool _yawInit;
+        short _sentDir;
+
+        /// <summary>방향 입력 읽기 — 돌려줌: 방향(길이 1 또는 0)과 속도 비율(0~1). 키보드 · D패드 = 8방향 최고 속도, 스틱 = 360도 + 기울기</summary>
+        static Vector2 ReadMove360(Keyboard kb, Gamepad gp, Move360Settings s, out float amount)
+        {
+            amount = 0f;
+            Vector2 v = Vector2.zero;
+            // 원작 keyinfo: 방향키 이동, S 점프 (A·S·D·Q·W·E 는 공격·스킬 등이라 WASD 이동 없음)
+            if (kb != null)
+            {
+                if (kb.upArrowKey.isPressed) v.y += 1f;
+                if (kb.downArrowKey.isPressed) v.y -= 1f;
+                if (kb.rightArrowKey.isPressed) v.x += 1f;
+                if (kb.leftArrowKey.isPressed) v.x -= 1f;
+            }
+            if (gp != null && s.DpadAsArrows)
+            {
+                if (gp.dpad.up.isPressed) v.y += 1f;
+                if (gp.dpad.down.isPressed) v.y -= 1f;
+                if (gp.dpad.right.isPressed) v.x += 1f;
+                if (gp.dpad.left.isPressed) v.x -= 1f;
+            }
+            if (v.sqrMagnitude > 0.01f) { amount = 1f; return v.normalized; }
+            if (gp == null) return Vector2.zero;
+            // 스틱: Input System 기본 데드존 처리기를 거치지 않은 값에 우리 원형 데드존 (조정은 Move360Settings 한 곳)
+            var raw = gp.leftStick.ReadUnprocessedValue();
+            amount = s.StickAmount(raw.magnitude);
+            return amount > 0f ? raw.normalized : Vector2.zero;
+        }
+
         void Update()
         {
             var kb = Keyboard.current;
+            var gp = Gamepad.current;
+            var mv = Move360Settings.S;
             Vector2 input = Vector2.zero;
+            float amount = 0f;
             // 합체·해제 동작 중에는 방향·점프 입력 무시 (원작 상태 0x1d — CharacterView.IsTransforming)
             // 스킬 동작 중에도 방향키·점프 무시 (사용자 지시 2026-11-26) — 방향도 바꾸지 않음
             bool transforming = View != null && (View.IsTransforming || View.IsSkillCasting);
-            if (kb != null && !transforming && (InputBlocked == null || !InputBlocked()))
+            bool blocked = InputBlocked != null && InputBlocked();
+            if (!transforming && !blocked) input = ReadMove360(kb, gp, mv, out amount);
+            if (kb != null && !transforming && !blocked)
             {
-                // 원작 keyinfo: 방향키 이동, S 점프 (A·S·D·Q·W·E 는 공격·스킬 등이라 WASD 이동 없음)
-                if (kb.upArrowKey.isPressed) input.y += 1f;
-                if (kb.downArrowKey.isPressed) input.y -= 1f;
-                if (kb.rightArrowKey.isPressed) input.x += 1f;
-                if (kb.leftArrowKey.isPressed) input.x -= 1f;
                 // 공격 중 점프: combo 지점(마지막 타는 타격 시각) 이후면 공격을 끊고 바로 점프
                 // (중국판 exe 0x4221ac: 땅 공격 상태 0xe 에서는 combo 플래그 0x88cd26 이 켜져 있어야 점프 — 확인). 그 전에는 무시
                 if (kb.sKey.wasPressedThisFrame && View != null && !View.IsJumping && !View.IsDead
@@ -83,8 +121,13 @@ namespace GhostX.Client.Town
             }
             TickJumpSpam();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (!transforming && DevInputOverride != null && input.sqrMagnitude < 0.01f) input = DevInputOverride();
+            if (!transforming && DevInputOverride != null && amount <= 0f)
+            {
+                var dev = DevInputOverride();
+                if (dev.sqrMagnitude > 0.01f) { input = dev.normalized; amount = 1f; }
+            }
 #endif
+            bool hasInput = amount > 0f;
 
             bool airborne = View != null && View.IsJumping;
             // 기본 공격 중: 방향키로 달리지 않고 방향만 바꿈 (원작 중국판 exe 0x41f5dd~0x41f63c: 방향키 처리에서 방향 설정은 항상,
@@ -93,30 +136,75 @@ namespace GhostX.Client.Town
             // 공격 캔슬 → 달리기: combo 지점(마지막 타는 타격 시각) 이후 방향키를 누르면 남은 공격을 끊고 바로 달림.
             // 사용자 요구(2026-11-25). 원작(0x41f618)은 공격 상태 0xe 에서 달리기를 시작하지 않아 클립 끝까지 방향만 바뀜 — 원작과 다른 점.
             // 타격 전에는 지금처럼 방향만 바꿈
-            if (attacking && input.sqrMagnitude > 0.01f && View.CanCancelAttack) { View.CancelAttack(); attacking = false; }
-            var state = airborne ? (View.DidSecondJump ? MoveState.Jump2 : MoveState.Jump)
-                : (!attacking && input.sqrMagnitude > 0.01f) ? MoveState.Run : MoveState.Idle;
+            if (attacking && hasInput && View.CanCancelAttack) { View.CancelAttack(); attacking = false; }
             var pos = transform.position;
             var area = MapWalkArea.Current;
-            if (input.sqrMagnitude > 0.01f)
+            float dt = Time.deltaTime;
+            Vector3 wish = Vector3.zero;
+            if (hasInput)
             {
                 // 원작 방향키는 월드 고정 방향 (중국판 exe 0x420740 — 카메라를 읽지 않음). 원작 카메라도 방향이 고정이라
                 // 화면 위 = 원작 +z. 카메라 실제 회전(합체 연출·흔들림)을 읽으면 방향이 튀므로 FollowCamera 의 고정 각을 씀
                 var fc = CameraTransform != null ? CameraTransform.GetComponent<FollowCamera>() : null;
                 var yaw = fc != null ? fc.InputYaw : CameraTransform != null ? CameraTransform.eulerAngles.y : FollowCamera.OriginalYaw;
                 var rot = Quaternion.Euler(0f, yaw, 0f);
-                var dir = rot * new Vector3(input.x, 0f, input.y).normalized;
-                transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-                if (!attacking)
-                {
-                    // 공중 수평 속도는 원작 상수 (1단 오름 3.2 · 2단 오름 2.6 · 낙하 3.6, 탑승 합체 3.6 · 3.0 · 3.6 — CharacterView.AirMoveSpeed).
-                    // 원작도 공중에서 방향키로 방향을 바꾸고, 떼면 그 자리로 떨어짐 (0x41f526~0x41f5a6 · 0x42ac10)
-                    float speed = airborne ? View.AirMoveSpeed : MoveSpeed;
-                    var next = pos + dir * (speed * Time.deltaTime);
-                    if (area != null) next = area.Slide(pos, next);
-                    if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
-                }
+                wish = rot * new Vector3(input.x, 0f, input.y);
+                wish.y = 0f;
+                wish.Normalize();
+                // MOVE360: 즉시 꺾지 않고 회전 속도로 (공격 중 방향만 바꿀 때는 더 빠르게 — 원작 규칙 "공격 중엔 방향만" 은 그대로)
+                float turn = attacking ? mv.AttackTurnSpeedDeg : mv.TurnSpeedDeg;
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(wish, Vector3.up), turn * dt);
             }
+            bool dead = View != null && View.IsDead;
+            if (airborne)
+            {
+                // 공중 규칙은 원작 그대로(크기만 J1 로 키움): 수평 속도 = 원작 상수 비율 (1단 오름 3.2 · 2단 오름 2.6 · 낙하 3.6, 탑승 합체 3.6 · 3.0 · 3.6 — CharacterView.AirMoveSpeed)
+                // × 스틱 기울기 비율. 원작도 공중에서 방향키로 방향을 바꾸고, 떼면 그 자리로 떨어짐 (0x41f526~0x41f5a6 · 0x42ac10)
+                // 사용자 결정 J1 (2026-11-28): 원작 땅 속도를 몰라(서버 스탯) 공중이 임시 땅 속도보다 느려 어색 → 세 값의 비율은 지키고
+                // 원작 공중 최고(낙하 3.6) = 땅 속도 × AirFallToGroundRatio(추정 1.0) 로 키움 (Move360Settings.AirSpeed)
+                float air = mv.AirSpeed(View.AirMoveSpeed, CharacterView.AirFallSpeed, MoveSpeed);
+                _vel = hasInput ? wish * (air * amount) : Vector3.zero;
+            }
+            else if (attacking || transforming || blocked || dead)
+            {
+                // 원작: 공격 중엔 달리지 않음(0x41f618) · 합체/스킬 중 이동 없음 · 대화창 등 이동 잠금 → 미끄러지지 않고 바로 멈춤
+                _vel = Vector3.zero;
+            }
+            else
+            {
+                // MOVE360 가속 · 감속은 "속력"에만. 이동 방향은 누른 방향을 바로 따름 (사용자 2026-11-29: 회전 때 키 입력과 이동이 어긋나 보임 —
+                // 예전엔 속도 벡터째 MoveTowards 라 꺾을 때 0.3초쯤 옛 방향으로 미끄러졌음). 몸은 TurnSpeedDeg 로 따라 돔.
+                // 반대쪽으로 꺾으면(내적 < 0) 남은 속력을 ReverseKeep 만큼만 남기고 다시 가속 (TurnAccel)
+                var flat = new Vector3(_vel.x, 0f, _vel.z);
+                float cur = flat.magnitude;
+                float targetSpeed = hasInput ? MoveSpeed * amount : 0f;
+                bool reverse = hasInput && cur > 1e-4f && Vector3.Dot(flat, wish) < 0f;
+                if (reverse) cur *= mv.ReverseKeep;
+                float rate = !hasInput ? mv.Decel : reverse ? mv.TurnAccel : mv.Accel;
+                cur = Mathf.MoveTowards(cur, targetSpeed, rate * dt);
+                var dir = hasInput ? wish : (cur > 1e-4f && flat.sqrMagnitude > 1e-8f ? flat.normalized : Vector3.zero);
+                _vel = dir * cur;
+            }
+            if (_vel.sqrMagnitude > 1e-8f)
+            {
+                var before = pos;
+                var next = pos + _vel * dt;
+                if (area != null) next = area.Slide(pos, next);
+                if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
+                // 벽에 막혀 미끄러진 만큼만 속도로 남김 (막힌 쪽 속도가 쌓였다가 벽 끝에서 튀어 나가지 않게). 공중은 원작 상수 그대로
+                if (!airborne && dt > 0f) { var real = (pos - before) / dt; real.y = 0f; _vel = real; }
+            }
+            float speedNow = airborne ? 0f : new Vector2(_vel.x, _vel.z).magnitude;
+            bool moving = !attacking && (hasInput || speedNow > mv.StopSpeed);
+            var state = airborne ? (View.DidSecondJump ? MoveState.Jump2 : MoveState.Jump)
+                : moving ? MoveState.Run : MoveState.Idle;
+            // 회전 기울기 · 느린 이동 재생 배율 (CharacterView — MOVE360)
+            float yawNow = transform.eulerAngles.y;
+            float yawRate = _yawInit && dt > 0f ? Mathf.DeltaAngle(_lastYaw, yawNow) / dt : 0f;
+            if (!_yawInit) _sentDir = CharacterView.RotationToDir(transform.rotation);   // 입장 방향은 서버가 이미 앎
+            _lastYaw = yawNow; _yawInit = true;
+            float speed01 = MoveSpeed > 0f ? speedNow / MoveSpeed : 0f;
+            if (View != null) View.SetTurnLean(yawRate, speed01);
             // 공격 중 내딛기: 원작 sap run→stop 구간 동안 캐릭터 앞으로 계열별 속도 (exe 0x42ade0 — ComboTiming.LungeSpeed)
             float lunge = View != null ? View.LungeSpeedNow : 0f;
             if (lunge > 0f)
@@ -134,7 +222,12 @@ namespace GhostX.Client.Town
                 var hitName = GroundHeight.ProbeName(pos.x, pos.z, pos.y);
                 Debug.Log($"[GhostX] 바닥 진단: 위치 ({pos.x:F2}, {pos.y:F3}, {pos.z:F2}) · 바닥 콜라이더 {(hitName ?? "없음 → 높이 0 사용")} · 맵 {(MapWalkArea.Current != null ? MapWalkArea.Current.MapId.ToString() : "-")}");
             }
-            if (!airborne) View.SetState(state);
+            if (!airborne)
+            {
+                View.SetState(state);
+                // 느리게 움직일 때(스틱 조금 · 가속 · 감속) 달리기 클립을 느리게 — SetState 가 클립을 새로 틀면 배율 1 로 돌아가므로 그 뒤에
+                if (moving) View.SetMoveAnimScale(Mathf.Clamp(speed01, mv.RunAnimMinPlayback, 1f));
+            }
 
             if (_syncTimer >= 0f)
             {
@@ -146,7 +239,9 @@ namespace GhostX.Client.Town
             bool stateChanged = state != _sentState;
             bool lungeEnded = _wasLunging && lunge <= 0f && _dirtySinceSend;   // 내딛기가 끝난 자리를 바로 한 번 알림
             _wasLunging = lunge > 0f;
-            if (stateChanged || lungeEnded || ((state != MoveState.Idle || lunge > 0f) && _sendTimer >= ClientConfig.MoveSendInterval && _dirtySinceSend))
+            // MOVE360: 몸이 천천히 도는 동안(멈춰서 · 공격 중 방향 바꾸기)에도 방향을 10Hz 로 알림 (예전엔 즉시 회전이라 위치와 같이 갔음)
+            bool turned = Mathf.Abs(Mathf.DeltaAngle(_sentDir, CharacterView.RotationToDir(transform.rotation))) >= 3f;
+            if (stateChanged || lungeEnded || ((state != MoveState.Idle || lunge > 0f || turned) && _sendTimer >= ClientConfig.MoveSendInterval && (_dirtySinceSend || turned)))
                 SendMove(state);
         }
 
@@ -156,9 +251,10 @@ namespace GhostX.Client.Town
             _sentState = state;
             _dirtySinceSend = false;
             var p = transform.position;
+            _sentDir = CharacterView.RotationToDir(transform.rotation);
             NetPump.Instance.Send(new C2S_Move
             {
-                Seq = ++_seq, X = p.x, Z = p.z, Dir = CharacterView.RotationToDir(transform.rotation), State = state,
+                Seq = ++_seq, X = p.x, Z = p.z, Dir = _sentDir, State = state,
             });
         }
 
@@ -167,6 +263,7 @@ namespace GhostX.Client.Town
         {
             var y = GroundHeight.Sample(c.X, c.Z, transform.position.y);
             transform.position = new Vector3(c.X, y, c.Z);
+            _vel = Vector3.zero;   // MOVE360: 보정되면 남은 속도 버림
             Debug.Log($"[GhostX] 이동 보정 seq {c.Seq} → ({c.X:F2}, {c.Z:F2})");
         }
     }

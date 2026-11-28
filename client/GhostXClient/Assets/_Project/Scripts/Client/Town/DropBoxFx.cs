@@ -107,6 +107,11 @@ namespace GhostX.Client.Town
             {
                 case 2001: return 100010001;
                 case 2002: return 100020001;
+                // 2026-11-29: 리메이크 전용 시험 아이템도 같은 종류 원작 아이템 겉모습 (tools/data/gen_items.py RM_LOOK 과 같게)
+                case 2201: return 20013004;   // 방어구 T1 = 귀 T셔츠
+                case 2202: return 20013009;   // 방어구 T2 = Y 셔츠
+                case 2301: return 60110146;   // 장신구 T2 = 잡동사니 반지
+                case 2901: return 170011087;  // 재료 A = 바쿠이의 티타늄바퀴
                 default: return remakeId;
             }
         }

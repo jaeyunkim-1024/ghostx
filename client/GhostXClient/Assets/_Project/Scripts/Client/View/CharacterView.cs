@@ -381,8 +381,56 @@ namespace GhostX.Client.View
         {
             float fade = AnimClipPicker.FadeOf(Eff(k));
             if (_cancelFadeNext > 0f) { fade = Mathf.Max(fade, _cancelFadeNext); _cancelFadeNext = 0f; }
+            if (_moveFadeNext > 0f) { fade = Mathf.Max(fade, _moveFadeNext); _moveFadeNext = 0f; }   // MOVE360 달리기 시작·멈춤 섞기
             return AnimClipPicker.Play(_anim, Picks(k), k, fade);
         }
+
+        // ---- MOVE360 (사용자 개편 2026-11-28, 35-360도_이동_개편.md — 원작에 없음): 달리기 시작·멈춤 섞기 · 느린 이동 재생 배율 · 회전 기울기
+        /// <summary>대기 ↔ 달리기로 바뀔 때 다음 PlayK 에 한 번 쓸 섞기 시간 (Move360Settings.RunStartBlend / RunStopBlend)</summary>
+        float _moveFadeNext;
+        float _leanDeg, _leanTarget;
+        Transform _leanModel;
+
+        /// <summary>
+        /// 달리기 클립 재생 배율 (1 = 원작 속도). 원작엔 걷기 클립이 없어(한국판 sap 전부 확인 — CA_WALK 없음)
+        /// 스틱을 조금 기울이거나 가속·감속 중이면 달리기를 느리게 튼다. 남녀 · 5계열 · 맨손/무장 공통 (Eff 로 지금 달리기 클립)
+        /// </summary>
+        public void SetMoveAnimScale(float scale)
+        {
+            if (_anim == null || _dead || Kind == EntityKind.Monster) return;
+            foreach (var n in Picks(AnimKind.Run))
+            {
+                var st = _anim[n];
+                if (st != null && st.enabled) st.speed = scale;
+            }
+        }
+
+        /// <summary>돌면서 달릴 때 안쪽으로 기울이기 — yawRate = 회전 속도(도/초, 오른쪽 +), speed01 = 지금 속도 / 최고 속도</summary>
+        public void SetTurnLean(float yawRate, float speed01)
+        {
+            var s = Move360Settings.S;
+            if (Kind != EntityKind.Player || _dead || s.LeanMaxDeg <= 0f) { _leanTarget = 0f; return; }
+            // Unity 왼손 좌표: 앞 축 + 회전은 머리를 왼쪽으로 → 오른쪽으로 돌 때(+) 오른쪽으로 기울도록 부호 반대
+            _leanTarget = -Mathf.Clamp(yawRate * s.LeanPerTurnRate, -s.LeanMaxDeg, s.LeanMaxDeg) * Mathf.Clamp01(speed01);
+        }
+
+        /// <summary>LateUpdate: 기울기를 모델(루트 자식 "Model")에 — 루트 앞 축 기준이라 모델의 원래 회전(identity)과 무관</summary>
+        void ApplyTurnLate()
+        {
+            if (Kind != EntityKind.Player) return;
+            if (_leanModel == null) { _leanModel = transform.Find("Model"); if (_leanModel == null) return; }
+            var s = Move360Settings.S;
+            _leanDeg = Mathf.Lerp(_leanDeg, IsJumping || IsTransforming ? 0f : _leanTarget, 1f - Mathf.Exp(-s.LeanSmooth * Time.deltaTime));
+            if (Mathf.Abs(_leanDeg) < 0.01f && Mathf.Abs(_leanTarget) < 0.01f)
+            {
+                _leanDeg = 0f;
+                if (_leanApplied) { _leanModel.localRotation = Quaternion.identity; _leanApplied = false; }   // 기울인 적 있을 때만 되돌림 (다른 코드의 Model 회전을 덮지 않게)
+                return;
+            }
+            _leanModel.localRotation = Quaternion.AngleAxis(_leanDeg, Vector3.forward);
+            _leanApplied = true;
+        }
+        bool _leanApplied;
 
         /// <summary>공격을 끊고 넘어간 다음 동작에 한 번만 쓸 보간 (원작엔 달리기 캔슬이 없어 원작 값 없음 — 추정 0.1초)</summary>
         float _cancelFadeNext;
@@ -462,6 +510,8 @@ namespace GhostX.Client.View
             // 원작 중국판 exe 0x41f618: 방향키로 달리기를 시작하는 건 상태가 대기(1)·전투 대기(0xd)·0xc 일 때뿐 → 공격 중엔 안 달림 (확인)
             if (_attacking && k == AnimKind.Run) { _state = s; _loopKind = k; _combatReady = false; return; }
             if (s == _state && _oneShotLeft <= 0f) return;
+            // MOVE360: 대기 ↔ 달리기 섞기 (원작은 달리기 0 · 멈춤 0.08/0.12 — 사용자 개편, Move360Settings). 바로 아래 PlayK 에만 씀
+            bool moveSwap = (s == MoveState.Run) != (_state == MoveState.Run);
             _state = s;
             _loopKind = k;
             if (_oneShotLeft > 0f && k == AnimKind.Idle) return;   // 공격 모션 중 대기로 바뀌면 끝까지 보여줌
@@ -469,6 +519,7 @@ namespace GhostX.Client.View
             // 중국판 exe 멈춤 처리 0x42ab80: 달리기(상태 2)에서 멈추면 CA_STAND(무장이면 CA_X_STAND) 0.12초·상태 1.
             // 즉 전투 대기 중 움직이면 전투 대기는 끝나고, 멈추면 무장 기본 대기 (사용자 결정: 중국판 exe 와 동일하게)
             if (k == AnimKind.Run) _combatReady = false;
+            if (moveSwap) _moveFadeNext = k == AnimKind.Run ? Move360Settings.S.RunStartBlend : Move360Settings.S.RunStopBlend;
             PlayK(k);
         }
 
@@ -641,6 +692,7 @@ namespace GhostX.Client.View
         void LateUpdate()
         {
             GroundFeetLate();
+            ApplyTurnLate();   // MOVE360 회전 기울기
             if (!_airHold || _pelvis == null || !IsJumping) return;
             var model = transform.Find("Model");
             if (model == null) return;
@@ -905,14 +957,14 @@ namespace GhostX.Client.View
             {
                 _rise1T = _phaseT;
                 float t = Mathf.Min(_phaseT, Jump1Curve);
-                SetHopHeight(_hopFrom + (Mounted ? Jump1MountHeight : Jump1Height) * Mathf.Log10(1f + 10f * t / Jump1Curve));
+                SetHopHeight(_hopFrom + (Mounted ? Jump1MountHeight : Jump1Height) * Move360Settings.S.JumpHeightScale * Mathf.Log10(1f + 10f * t / Jump1Curve));
                 if (_phaseT >= _riseLen) BeginFall();
                 return;
             }
             if (_phase == HopPhase.Rise2)
             {
                 float t = Mathf.Min(_phaseT, Jump2Time);
-                SetHopHeight(_hopFrom + (Mounted ? Jump2MountHeight : Jump2Height) * t / Jump2Time);
+                SetHopHeight(_hopFrom + (Mounted ? Jump2MountHeight : Jump2Height) * Move360Settings.S.JumpHeightScale * t / Jump2Time);
                 if (_phaseT >= _riseLen) BeginFall();
                 return;
             }
@@ -985,8 +1037,9 @@ namespace GhostX.Client.View
             if (_oneShotLeft > 0f || _dead) return;
             bool skillEnded = _skillCasting;
             EndAttack();
-            // 공중 공격이 끝나면 그 자리(점프 곡선)에서 낙하 동작 — 원작 0x41c7eb → 0x4223b0: 상태 0x14(점프 공격)에서 오면 CA_FALL1 (33 §8)
-            if (IsJumping) { EndAirHold(); PlayK(AnimKind.Fall); }
+            // 공중 공격이 끝나면 그 자리(점프 곡선)에서 낙하 동작. 원작 0x41c7eb → 0x4223b0 은 상태 0x14(점프 공격)에서 오면 CA_FALL1 (33 §8) 이지만
+            // **사용자 결정 J2 (2026-11-28)**: JATK 끝 자세와 차이가 커서 튀어 보임 → CA_FALL2 로 (탑승 합체는 Eff 가 FALL2_4). 착지 규칙(0.9초 → LANDING2)은 그대로
+            if (IsJumping) { EndAirHold(); PlayK(AnimKind.Fall2); }
             else if (skillEnded && _hitQueued) PlayHitClip();   // 스킬 중 맞은 보통 피격 → 스킬이 끝난 뒤 CA_ATKD (원작 0x422ed0)
             else { _hitQueued = false; ReturnToLoop(); }
         }
@@ -1230,7 +1283,22 @@ namespace GhostX.Client.View
             if (Time.time < _petBusyUntil || _petAnim == null) return;
             bool moving = _petVel.sqrMagnitude > 0.5f;
             var want = moving ? "XA_RUN" : "XA_STAND";
-            if (!IsPlayingNamed(_petAnim, want)) PlayNamed(_petAnim, want, WrapMode.Loop);
+            if (!IsPlayingNamed(_petAnim, want)) Move360CrossFadeNamed(_petAnim, want, Move360Settings.S.PetAnimBlend);   // MOVE360: 섞어 넘김 (예전 바로 바뀜)
+        }
+
+        /// <summary>MOVE360: 이름이 suffix 로 끝나는 반복 클립으로 섞어 넘김 (요괴병기 본체 대기 ↔ 달리기). 앞 동작이 없으면 바로 재생</summary>
+        static void Move360CrossFadeNamed(Animation a, string suffix, float fade)
+        {
+            if (a == null) return;
+            foreach (AnimationState s in a)
+            {
+                if (!s.name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase)) continue;
+                s.wrapMode = WrapMode.Loop;
+                if (!s.enabled) s.time = 0f;
+                if (fade > 0f && a.isPlaying) a.CrossFade(s.name, fade, PlayMode.StopAll);
+                else { a.Stop(); a.Play(s.name); }
+                return;
+            }
         }
 
         /// <summary>이름이 suffix 로 끝나는 클립 재생, 길이(초) 돌려줌 (없으면 0)</summary>

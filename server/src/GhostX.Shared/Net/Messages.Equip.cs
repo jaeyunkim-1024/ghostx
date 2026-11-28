@@ -32,8 +32,10 @@ namespace GhostX.Shared.Net
     {
         /// <summary>분배한 힘 · 기 · 체 · 속 · 인 (원작 phone_info STR · SPR · VIT · DEX · PAT, 시작 10)</summary>
         public short[] Stats { get; set; } = { 10, 10, 10, 10, 10 };
-        /// <summary>남은 능력치 초기화 횟수 (원작 "남은 횟수 %d회" s_00798)</summary>
+        /// <summary>능력치 초기화 추가 횟수 (아이템 등 — 원작 s_00688 "능력치 초기화 횟수 1회 상승", character.stat_reset_count)</summary>
         public int ResetCount { get; set; }
+        /// <summary>능력치 초기화 쓴 횟수 (character.stat_reset_used — migration 018). 남은 = 받은(레벨) + 추가 − 쓴</summary>
+        public int ResetUsed { get; set; }
         /// <summary>장착한 명예칭호 (0 = 없음)</summary>
         public int TitleId { get; set; }
         public List<TitleInfo> Titles { get; set; } = new List<TitleInfo>();
@@ -90,7 +92,10 @@ namespace GhostX.Shared.Net
         /// <summary>최종 스탯 = 분배 + 요괴병기 + 옵션 (숫자 · 막대 2겹)</summary>
         public short[] Total { get; set; } = System.Array.Empty<short>();
         public int Points { get; set; }
+        /// <summary>남은 능력치 초기화 횟수 (원작 "남은 횟수 %d회" s_00798)</summary>
         public int ResetCount { get; set; }
+        /// <summary>스탯 시작 · 초기화 값 (운영값 stat.start_stat — 클라가 "이미 초기화 상태" s_00799 판단에 씀)</summary>
+        public short StartStat { get; set; } = 10;
         public int PhysAtk { get; set; }
         public int PhysDef { get; set; }
         public int MagAtk { get; set; }

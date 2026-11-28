@@ -28,6 +28,9 @@ namespace GhostX.Client.Town
                 OnStatUp = stat => { Debug.Log($"[GhostX] 스탯 올리기 요청: {GhostX.Shared.Rules.EquipRules.StatNames[stat]}"); _pump.Send(new C2S_StatUp { Stat = stat }); },
                 OnStatReset = () => { Debug.Log("[GhostX] 능력치 초기화 요청"); _pump.Send(new C2S_StatReset()); },
                 OnNotice = t => Hud?.AddNotice(t),
+                // 요괴병기 칸 3개 (B5): 대기 칸 넣기 · 활성 ↔ 대기 교체 = 원작 Space 교체 규칙(합체 중 막힘 — SwapWeapon)
+                OnSetWait = (uid, w) => _pump.Send(new C2S_SetWaitWeapon { ItemUid = uid, WaitSlot = w }),
+                OnSwapWeapon = w => SwapWeapon(w),
             };
             _inv.OnDropElsewhere = (item, pos) => _charInfo.TryDrop(item, pos);   // 가방 칸을 장비 창 칸에 놓기 = 장착
             if (Hud.Original != null) Hud.Original.OnInfo = () => _charInfo?.Toggle();   // 오른쪽 아래 메뉴 INFO = Y

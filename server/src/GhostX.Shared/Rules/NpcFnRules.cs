@@ -18,27 +18,34 @@ namespace GhostX.Shared.Rules
         public const byte StorageContainer = 2;
         /// <summary>창고 계약 150원 (원작 s_01988 "창고를 계약하는데, 150원이 필요합니다.")</summary>
         public const long StorageContractCost = 150;
-        /// <summary>계약 때 열리는 칸 — 원작 숫자 없음, 추정 = bank.xml 한 쪽 5열 × 6줄 (결정 필요)</summary>
-        public const int StorageBaseSlots = 30;
-        /// <summary>확장 한 번에 늘어나는 칸 — 원작 숫자 없음, 추정 = 1줄 5칸 (중국판도 한 번에 1줄, 0x466042) (결정 필요)</summary>
-        public const int StorageStep = 5;
-        /// <summary>창고 확장 비용 원 (원작 s_01398 5000 · s_01399 20000 · s_01400 50000, 그 뒤 s_01401 "더 이상의 창고 확장은 불가능 합니다.")</summary>
-        public static readonly long[] StorageExpandCost = { 5000, 20000, 50000 };
+        /// <summary>
+        /// 창고 칸 = 처음부터 90칸 (bank.xml 한 쪽 5열 × 6줄 × 탭 3 전부 — 사용자 결정 2026-11-28 N1). 모든 캐릭터 character.storage_slots = 90 (migration 019),
+        /// 혹시 0 이면 원작 150원 계약 즉시 90칸.
+        /// </summary>
+        public const int StorageBaseSlots = 90;
+        /// <summary>확장 없음 (N1 — 처음부터 최대)</summary>
+        public const int StorageStep = 0;
+        /// <summary>
+        /// 창고 확장 비용 — 처음부터 최대라 비움. 원작 값은 s_01398 5000 · s_01399 20000 · s_01400 50000(참고),
+        /// [창고확장] 은 원작 최대 문구 "더 이상의 창고 확장은 불가능 합니다."(s_01401)
+        /// </summary>
+        public static readonly long[] StorageExpandCost = new long[0];
         public static int StorageMaxSlots => StorageBaseSlots + StorageStep * StorageExpandCost.Length;
 
         /// <summary>지금 칸 수에서 다음 창고 확장 비용 (−1 = 더 못 늘림, 0 칸 = 계약 안 함도 −1)</summary>
         public static long NextStorageExpandCost(int slots)
         {
-            if (slots < StorageBaseSlots) return -1;
+            if (slots < StorageBaseSlots || StorageStep <= 0) return -1;
             int n = (slots - StorageBaseSlots) / StorageStep;
             return n < StorageExpandCost.Length ? StorageExpandCost[n] : -1;
         }
 
         /// <summary>
         /// 가방 확장 — 원작 1000원 → 10000원 (s_01402·s_01403), 원작 가방 = 한 쪽 5×5 = 25칸(inven.xml)이 최대.
-        /// 리메이크 가방은 이미 30칸(BagPlanner.BagSlots, 원작 최대 25 이상) → 늘릴 칸이 없어 원작 −2 "더이상 확장이 불가능합니다."(s_01557) (결정 필요: 처음 칸 수를 원작처럼 줄일지)
+        /// 리메이크 가방은 처음부터 최대 90칸(BagPlanner.BagSlots — 사용자 결정 2026-11-28 N2) → 늘릴 칸 없음:
+        /// 클라 "더 이상 가방 크기를 늘릴 수 없습니다."(s_01404), 서버 원작 −2 "더이상 확장이 불가능합니다."(s_01557)
         /// </summary>
-        public static bool BagExpandable(int bagSlots) => bagSlots < 25;
+        public static bool BagExpandable(int bagSlots) => bagSlots < BagPlanner.BagSlots;
 
         /// <summary>옷 (모자·헤어·상의·하의·장갑·신발) — 소마 붙는 곳</summary>
         public static bool IsCloth(int itemId) { int k = Kind(itemId); return k >= 1 && k <= 5; }
@@ -85,12 +92,54 @@ namespace GhostX.Shared.Rules
         public static int CatalystGrade(int itemId) => itemId >= 250000101 && itemId <= 250000104 ? itemId - 250000101 + 2 : 0;
 
         /// <summary>
-        /// 증폭옥 생성 결과 아이템 = 하급 번호 + (등급 − 1). 등급 확률 = 원작 숫자 없음 → 촉매 없음 = 하급(1), 촉매 = 그 바닥 등급 그대로 (결정 필요)
+        /// 증폭옥 생성 창에 보여 주는 결과 = 나올 수 있는 가장 낮은 등급(촉매 없음 = 하급, 촉매 = 그 바닥 등급 — 원작 설명 "…이상을 만들 수 있습니다").
+        /// 실제 결과는 <see cref="JewelRollGrade"/> (data/tuning.csv jewel.grade_pct — 2026-11-28 PROPOSE 추천안)
         /// </summary>
         public static int JewelResult(JewelRecipeDef recipe, int catalystItemId)
         {
             int g = CatalystGrade(catalystItemId);
             return recipe.Id + Math.Max(1, g) - 1;
+        }
+
+        // ------------------------------------------------------------------ 리메이크 조정값 (원작 숫자 없음 — data/tuning.csv, 01.Rebuild/00.설계/09-결정_적용_수치.md)
+
+        /// <summary>바닥 등급(1~5)에서 등급별 확률(%) — 바닥 아래 등급의 확률을 바닥 등급에 몰아줌 (원작 촉매 설명 "중급 이상" 등)</summary>
+        public static int[] JewelGradeChances(TuningDef t, int floorGrade)
+        {
+            int f = Math.Max(1, Math.Min(5, floorGrade));
+            var p = (int[])t.JewelGradePct.Clone();
+            for (int i = 0; i < f - 1; i++) { p[f - 1] += p[i]; p[i] = 0; }
+            return p;
+        }
+
+        /// <summary>증폭옥 등급 굴림 (1 하급 ~ 5 최상급). 실패 없음 — 재료를 쓰면 반드시 하나 나옴</summary>
+        public static int JewelRollGrade(TuningDef t, int catalystItemId, Random rng)
+        {
+            var p = JewelGradeChances(t, Math.Max(1, CatalystGrade(catalystItemId)));
+            int roll = rng.Next(100), acc = 0;
+            for (int g = 0; g < 5; g++) { acc += p[g]; if (roll < acc) return g + 1; }
+            for (int g = 4; g >= 0; g--) if (p[g] > 0) return g + 1;
+            return 1;
+        }
+
+        /// <summary>강화 내구력 = 그 등급 장비에 강화를 시도할 수 있는 횟수 (일반 등급 = 0 — 원작 s_00250 "일반 등급 아이템은 올릴 수 없습니다.")</summary>
+        public static int EnchantDurability(TuningDef t, int grade) => t.EnchantDurability.TryGetValue(grade, out var n) ? n : 0;
+
+        /// <summary>이미 used 번 시도한 장비의 다음 시도 성공률(%) — 표보다 많으면 마지막 값</summary>
+        public static int EnchantRate(TuningDef t, int used) =>
+            t.EnchantRates.Count == 0 ? 0 : t.EnchantRates[Math.Max(0, Math.Min(used, t.EnchantRates.Count - 1))];
+
+        public static bool EnchantRoll(TuningDef t, int used, Random rng) => rng.Next(100) < EnchantRate(t, used);
+
+        /// <summary>강화 뒤 줄 값: 성공 = + 리매 값 × up% (최소 1), 실패 = − 리매 값 × down% (최소 1, allow_negative 0 이면 0 에서 멈춤). 파괴 없음</summary>
+        public static short EnchantApply(TuningDef t, int lineValue, int rimaeValue, bool success)
+        {
+            int r = Math.Abs(rimaeValue);
+            int up = Math.Max(1, (int)Math.Round(r * t.EnchantUpPct / 100.0, MidpointRounding.AwayFromZero));
+            int down = Math.Max(1, (int)Math.Round(r * t.EnchantDownPct / 100.0, MidpointRounding.AwayFromZero));
+            int v = success ? lineValue + up : lineValue - down;
+            if (!success && !t.EnchantAllowNegative && v < 0) v = 0;
+            return (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, v));
         }
     }
 }

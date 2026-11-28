@@ -208,9 +208,10 @@ def main():
         n = 0
         for m in re.finditer(r'<map ([^>]*)/?>', s):
             a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
-            if 'id' not in a or 'png' not in a:
+            # lock=1 (그림 없이 NOMAP "네비게이션 시스템 접속불가", 예 미궁 10010001~0004) 줄도 넣음 — png 없음 (MAPUI 2026-11-28)
+            if 'id' not in a or ('png' not in a and a.get('lock') != '1'):
                 continue
-            c, r = (a['png'].split() + ['0', '0'])[:2]
+            c, r = (a.get('png', '0 0').split() + ['0', '0'])[:2]
             f.write('\t'.join([a['id'], a.get('img', '').lower(), c, r, a.get('name', ''),
                                a.get('section', '0'), a.get('layer', '0'), a.get('lock', '0')]) + '\n')
             n += 1

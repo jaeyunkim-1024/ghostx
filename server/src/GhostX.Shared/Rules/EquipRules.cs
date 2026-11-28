@@ -191,6 +191,16 @@ namespace GhostX.Shared.Rules
         }
 
         /// <summary>초기화: 다섯 스탯이 이미 모두 시작값이면 s_00799 · 남은 횟수 0 이면 막힘 (원작은 0회면 단추를 숨김)</summary>
+        /// <summary>
+        /// 레벨 L 까지 받은 능력치 초기화 횟수 = 처음 reset_first + ⌊L ÷ reset_every_levels⌋ (사용자 결정 2026-11-28 S2: 처음 1회 + 레벨 구간마다 1회,
+        /// 기본 Lv10 · 20 · 30 … 에 +1). 저장하지 않고 계산 → 기존 캐릭터도 지금 레벨 기준으로 받은 것, 구간을 바꾸면 바로 따라감
+        /// </summary>
+        public static int ResetsGranted(CharStatsDef c, int level) =>
+            c.ResetFirst + (c.ResetEveryLevels > 0 ? Math.Max(0, level) / c.ResetEveryLevels : 0);
+
+        /// <summary>남은 능력치 초기화 횟수 = 받은 횟수 + 아이템 등 추가(stat_reset_count, 원작 s_00688) − 쓴 횟수(stat_reset_used)</summary>
+        public static int ResetsLeft(CharStatsDef c, int level, int bonus, int used) => Math.Max(0, ResetsGranted(c, level) + bonus - used);
+
         public static EquipCode CheckReset(CharStatsDef c, IReadOnlyList<short> stats, int resetCount)
         {
             bool all = true;

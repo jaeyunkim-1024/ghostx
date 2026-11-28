@@ -56,7 +56,7 @@ public class QuestTests
             await c.ExecuteAsync("INSERT INTO character_quest_done (char_id, bits) VALUES (@ch, @bits)", new { ch, bits });
         }
         if (fillBag)
-            for (short s = 1; s < 30; s++)
+            for (short s = 1; s < BagPlanner.BagSlots; s++)
                 await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 10002, 0, @s, 1)", new { ch, s });
     };
 
@@ -355,6 +355,9 @@ public class QuestTests
         await using var c = j.Client;
         var call = await c.ReceiveUntilAsync<S2C_QuestPhoneCall>(x => x.QuestId == 16040, 4000);
         Assert.Equal(16040, call.QuestId);
+        // 한 번 건 전화는 다시 안 옴 (기록 = 상태 2 줄 — 다시 접속해도 유지)
+        await c.ExpectNoneAsync<S2C_QuestPhoneCall>(x => x.QuestId == 16040, 2500);
+        Assert.Equal(2, await DbEventually(2, "SELECT state FROM character_quest WHERE char_id = @ch AND quest_id = 16040", new { ch = j.CharId }));
         await c.SendAsync(new C2S_QuestAccept { QuestId = 16040, NpcId = 0 });
         Assert.Equal((sbyte)0, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(x => x.QuestId == 16040)).Result);
         // 휴대폰 보고는 finish_phone 일 때만

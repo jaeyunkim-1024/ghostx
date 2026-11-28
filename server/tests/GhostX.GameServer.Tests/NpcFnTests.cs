@@ -123,20 +123,26 @@ public class NpcFnTests
         // 원작 list_jewel 180004011 물공옥(Lv20~24): 170022016 ×5 · 170012025 ×5 · 순도 1% 요혼 ×50. 트위너 [증폭옥생성] Lv20~
         var recipe = Data.JewelRecipes[180004011];
         foreach (var (item, _) in recipe.Req) EnsureItem(item, 99);
-        EnsureItem(250000101, 250); EnsureItem(180004011, 1); EnsureItem(180004012, 1);
+        EnsureItem(250000101, 250);
+        for (int g = 1; g <= 5; g++) EnsureItem(180004010 + g, 1);
         var j = await _f.JoinAsync(beforeJoin: At(121, -46.25f, -57.5f, level: 20,
             items: new[] { (170022016, (short)1, 10), (170012025, (short)2, 10), (130000001, (short)3, 100), (250000101, (short)4, 1) }));
         await using var c = j.Client;
+        // 등급 = data/tuning.csv jewel.grade_pct 굴림 (2026-11-28 PROPOSE 추천안 — 원작 숫자 없음), 비용 0원, 실패 없음
         await c.SendAsync(new C2S_JewelMake { NpcId = Tweener, Code = 1, JewelId = 180004011 });
         var r = await c.ReceiveUntilAsync<S2C_JewelResult>();
-        Assert.Equal((NpcFnCode.Ok, 180004011), (r.Code, r.ResultItemId));   // 촉매 없음 = 하급
+        Assert.Equal(NpcFnCode.Ok, r.Code);
+        Assert.InRange(r.ResultItemId, 180004011, 180004015);   // 촉매 없음 = 하급 ~ 최상급
         Assert.Equal((5, 5, 50), (await Count(j.CharId, 170022016), await Count(j.CharId, 170012025), await Count(j.CharId, 130000001)));
+        Assert.Equal(1, await Count(j.CharId, r.ResultItemId));
 
         await c.SendAsync(new C2S_JewelMake { NpcId = Tweener, Code = 1, JewelId = 180004011, CatalystItemId = 250000101 });
-        r = await c.ReceiveUntilAsync<S2C_JewelResult>();
-        Assert.Equal((NpcFnCode.Ok, 180004012), (r.Code, r.ResultItemId));   // 증폭옥 촉매 = 중급 이상 → 중급
+        var r2 = await c.ReceiveUntilAsync<S2C_JewelResult>();
+        Assert.Equal(NpcFnCode.Ok, r2.Code);
+        Assert.InRange(r2.ResultItemId, 180004012, 180004015);   // 증폭옥 촉매 = 중급 이상 (원작 설명)
         Assert.Equal(0, await Count(j.CharId, 250000101));
-        Assert.Equal(1, await Count(j.CharId, 180004012));
+        Assert.Equal(r2.ResultItemId == r.ResultItemId ? 2 : 1, await Count(j.CharId, r2.ResultItemId));
+        Assert.Equal(0L, await Db<long>("SELECT gold FROM `character` WHERE char_id = @ch", new { ch = j.CharId }));
 
         // 재료가 떨어짐 → −2 · 촉매 아닌 아이템 · Lv19 이하는 선택지가 안 보임
         await c.SendAsync(new C2S_JewelMake { NpcId = Tweener, Code = 1, JewelId = 180004011 });
@@ -150,7 +156,7 @@ public class NpcFnTests
     }
 
     [DbFact]
-    public async Task Enchant_extracts_option_into_rimae_and_enhance_waits_for_decision()
+    public async Task Enchant_extracts_option_into_rimae_then_enhance_rolls_tuning_rate()
     {
         var j = await _f.JoinAsync(beforeJoin: At(121, -75f, -13f, gold: 1000, level: 8, items: new[] { (Ring, (short)1, 1), (NpcFnRules.Rimae, (short)2, 1) }));
         await using var c = j.Client;
@@ -175,16 +181,21 @@ public class NpcFnTests
         await c.SendAsync(new C2S_Enchant { NpcId = Rapper, Code = 1, Mode = 0, ItemUid = ring, RimaeUid = rimae, Line = 1 });
         Assert.Equal(S2C_EnchantResult.BadType, (await c.ReceiveUntilAsync<S2C_EnchantResult>()).Code);
 
-        // 강화 (모드 1, 같은 종류 9 줄 2): 원작 숫자 없음 → 결정 전 거절, 돈 그대로
+        // 강화 (모드 1, 같은 종류 9 줄 2 = +5) — data/tuning.csv 추천안 (2026-11-28 PROPOSE): 1번째 시도 90%, 성공 + 리매 20 × 50% = +10 → 15 / 실패 − 20 × 25% = −5 → 0 (원작 1 s_02077)
         await c.SendAsync(new C2S_Enchant { NpcId = Rapper, Code = 1, Mode = 1, ItemUid = ring, RimaeUid = rimae, Line = 1 });
         r = await c.ReceiveUntilAsync<S2C_EnchantResult>();
-        Assert.Equal((NpcFnCode.Decision, 1000L - cost), (r.Code, r.Gold));
-        // 강화 대상이 아닌 아이템(햄버거 자리에 리매 그대로) · 줄 번호 3
+        Assert.Contains(r.Code, new[] { NpcFnCode.Ok, S2C_EnchantResult.Fail });
+        Assert.Equal(1000L - 2 * cost, r.Gold);   // 성공 · 실패 모두 비용
+        Assert.Equal(r.Code == NpcFnCode.Ok ? 15 : 0, await Db<int>("SELECT opt2_value FROM character_item_option WHERE item_uid = @ring", new { ring }));
+        Assert.Equal(1, await Db<int>("SELECT enchant_used FROM character_item_option WHERE item_uid = @ring", new { ring }));
+        Assert.Equal(0, await Count(j.CharId, NpcFnRules.Rimae));   // 리매 소모 (성공 · 실패 모두)
+        Assert.Equal(0, await Db<int>("SELECT COUNT(*) FROM character_item_option WHERE item_uid = @rimae", new { rimae }));
+        // 강화 대상이 아닌 아이템(없어진 리매) · 줄 번호 3
         await c.SendAsync(new C2S_Enchant { NpcId = Rapper, Code = 1, Mode = 0, ItemUid = rimae, RimaeUid = rimae, Line = 0 });
         Assert.Equal(S2C_EnchantResult.BadType, (await c.ReceiveUntilAsync<S2C_EnchantResult>()).Code);
         await c.SendAsync(new C2S_Enchant { NpcId = Rapper, Code = 1, Mode = 0, ItemUid = ring, RimaeUid = rimae, Line = 3 });
         Assert.Equal(S2C_EnchantResult.BadLine, (await c.ReceiveUntilAsync<S2C_EnchantResult>()).Code);
-        Assert.Equal(1000L - cost, await Db<long>("SELECT gold FROM `character` WHERE char_id = @ch", new { ch = j.CharId }));
+        Assert.Equal(1000L - 2 * cost, await Db<long>("SELECT gold FROM `character` WHERE char_id = @ch", new { ch = j.CharId }));
     }
 
     [DbFact]
@@ -219,23 +230,13 @@ public class NpcFnTests
     public async Task Storage_contract_move_and_expand_at_heepah()
     {
         // 히파히파 [창고] = 선택지 1, [창고확장] = 4, [가방확장] = 5
-        var j = await _f.JoinAsync(beforeJoin: At(120, -113.5f, -11.2f, gold: 100));
-        await using var c = j.Client;
-        await c.SendAsync(new C2S_StorageOpen { NpcId = Heepah, Code = 1 });
-        Assert.Equal(S2C_StorageInfo.NoContract, (await c.ReceiveUntilAsync<S2C_StorageInfo>()).Code);   // 원작 −3 → 150원 계약
-        await c.SendAsync(new C2S_StorageContract { NpcId = Heepah, Code = 1 });
-        Assert.Equal(S2C_StorageResult.NoContractGold, (await c.ReceiveUntilAsync<S2C_StorageResult>()).Code);   // 원작 −4
-
-        await using (var db = new MySqlConnection(GameServerFixture.TestDb))
-            await db.ExecuteAsync("UPDATE `character` SET gold = 100000 WHERE char_id = @ch", new { ch = j.CharId });
+        // 결정 N1(2026-11-28): 새 캐릭터도 처음부터 90칸 (migration 019 기본값) — 계약 없이 바로 열림
         var k = await _f.JoinAsync(beforeJoin: At(120, -113.5f, -11.2f, gold: 100000));
         await using var c2 = k.Client;
-        await c2.SendAsync(new C2S_StorageContract { NpcId = Heepah, Code = 1 });
-        var r = await c2.ReceiveUntilAsync<S2C_StorageResult>(x => x.Op == S2C_StorageResult.OpContract);
-        Assert.Equal((NpcFnCode.Ok, (byte)30, 100000L - 150), (r.Code, r.Slots, r.Gold));
         await c2.SendAsync(new C2S_StorageOpen { NpcId = Heepah, Code = 1 });
         var info = await c2.ReceiveUntilAsync<S2C_StorageInfo>();
-        Assert.Equal((NpcFnCode.Ok, (byte)30, 0), (info.Code, info.Slots, info.Items.Count));
+        Assert.Equal((NpcFnCode.Ok, (byte)90, 0), (info.Code, info.Slots, info.Items.Count));
+        S2C_StorageResult r;
 
         // 시작 물약(가방 칸 0, ×10) → 창고 → 다시 가방
         long potion = await Uid(k.CharId, 2001);
@@ -248,12 +249,26 @@ public class NpcFnTests
         r = await c2.ReceiveUntilAsync<S2C_StorageResult>(x => x.Op == S2C_StorageResult.OpMove);
         Assert.Contains(r.Changed, x => x.ItemUid == potion && x.Container == 0);
 
-        // 창고 확장 5000원 → 35칸, 가방 확장 = 원작 −2 (리메이크 가방 30칸 ≥ 원작 최대 25)
+        // 창고 · 가방 모두 처음부터 최대 90칸 → 확장 = 원작 −2 (s_01992 · s_01557), 돈 그대로
         await c2.SendAsync(new C2S_NpcExpand { NpcId = Heepah, Code = 4 });
         r = await c2.ReceiveUntilAsync<S2C_StorageResult>(x => x.Op == S2C_StorageResult.OpExpand);
-        Assert.Equal((NpcFnCode.Ok, (byte)35, 100000L - 150 - 5000), (r.Code, r.Slots, r.Gold));
+        Assert.Equal((S2C_StorageResult.Max, 100000L), (r.Code, r.Gold));
         await c2.SendAsync(new C2S_NpcExpand { NpcId = Heepah, Code = 5, Bag = true });
         Assert.Equal(S2C_StorageResult.Max, (await c2.ReceiveUntilAsync<S2C_StorageResult>(x => x.Op == S2C_StorageResult.OpBagExpand)).Code);
-        Assert.Equal(35, await Db<int>("SELECT storage_slots FROM `character` WHERE char_id = @ch", new { ch = k.CharId }));
+        Assert.Equal(90, await Db<int>("SELECT storage_slots FROM `character` WHERE char_id = @ch", new { ch = k.CharId }));
+
+        // 혹시 storage_slots 0 인 캐릭터 = 원작 흐름: −3 → 150원 계약 → 즉시 90칸
+        var z = await _f.JoinAsync(beforeJoin: async ch =>
+        {
+            await At(120, -113.5f, -11.2f, gold: 1000)(ch);
+            await using var db = new MySqlConnection(GameServerFixture.TestDb);
+            await db.ExecuteAsync("UPDATE `character` SET storage_slots = 0 WHERE char_id = @ch", new { ch });
+        });
+        await using var c3 = z.Client;
+        await c3.SendAsync(new C2S_StorageOpen { NpcId = Heepah, Code = 1 });
+        Assert.Equal(S2C_StorageInfo.NoContract, (await c3.ReceiveUntilAsync<S2C_StorageInfo>()).Code);
+        await c3.SendAsync(new C2S_StorageContract { NpcId = Heepah, Code = 1 });
+        r = await c3.ReceiveUntilAsync<S2C_StorageResult>(x => x.Op == S2C_StorageResult.OpContract);
+        Assert.Equal((NpcFnCode.Ok, (byte)90, 1000L - 150), (r.Code, r.Slots, r.Gold));
     }
 }

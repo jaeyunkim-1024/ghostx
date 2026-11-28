@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/characters", label: "캐릭터" },
   { href: "/commands", label: "명령 기록" },
   { href: "/overrides", label: "운영값" },
+  { href: "/char-stats", label: "캐릭터 스탯" },
 ];
 
 /** 왼쪽 메뉴 + 로그인 확인 (안 돼 있으면 /login 으로). /login 은 메뉴 없이 */

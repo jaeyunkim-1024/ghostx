@@ -162,6 +162,8 @@ def gen_shops(rows):
     s = open(DOGAM, encoding='utf-8').read()
     dogam = json.loads(s[s.index('{'):s.rindex('}') + 1])
     cubes = {int(r['id']): int(r.get('bp_price') or 0) for r in load_data('cubes.csv')}
+    # 제노바 BP상점에 더하는 원작 캐시 품목 (data/tuning.csv bpshop.아이템 = BP 값 — 사용자 결정 2026-11-28 P6, 확정 규칙 캐시 × 2)
+    bp_extra = [(int(r['key'].split('.')[1]), int(r['value'])) for r in load_data('tuning.csv') if r['key'].startswith('bpshop.')]
     have = {int(r['id']) for r in load_data('items.csv')} | {int(r['id']) for r in load_data('arm_items.csv')}
     by_npc = {}
     for it in dogam['items']:
@@ -176,6 +178,7 @@ def gen_shops(rows):
     out.write('# 품목·값 = 도감 data.js items[].src {t:shop|bp, npcs, cost} (원작 KR 클라 표 + 서버 기준, mod 있는 줄 제외)\n')
     out.write('# 제노바(10·26) BP상점 큐브 값 = 확정 결정 cubes.csv bp_price (슈퍼큐브 1~7), bp_price 0 큐브는 판매 안 함 (15-요기석_후속_결정_반영.md · 16-BP_사냥_밸런스.md B안)\n')
     out.write('# items.csv 에 아직 없는 원작 번호도 있음(아이템 변환기 대기) → 그 품목은 서버·클라가 빼고 경고 로그. 티켓 상점(17)·중국판 코인 상점은 원작 품목 자료 없음\n')
+    out.write('# 제노바(10·26) BP상점 끝 = 추가 품목 data/tuning.csv bpshop.* (재계약 240000003 · 240000002 · 증폭옥 촉매 250000101~104 — 사용자 결정 2026-11-28, 01.Rebuild/00.설계/09-결정_적용_수치.md)\n')
     w = csv.writer(out, lineterminator='\n')
     w.writerow(['npc', 'code', 'currency', 'item_id', 'price'])
     total = pending = 0
@@ -183,6 +186,8 @@ def gen_shops(rows):
         codes = shop_codes(r['id'], r['origin'], r['orig_id'])
         for kind, code in sorted(codes.items(), key=lambda kv: kv[1]):
             lst = by_npc.get((r['orig_id'], kind), [])
+            if r['orig_id'] in (10, 26) and kind == 'bp':
+                lst = lst + [(item, price, '') for item, price in bp_extra if item not in {x[0] for x in lst}]
             seen = set()
             n = 0
             for item, cost, ko in lst:

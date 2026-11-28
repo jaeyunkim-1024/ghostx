@@ -86,7 +86,8 @@ namespace GhostX.Client.Town
             _fnMsg = new ArmMsgBox(root);   // 창들 위에 뜨게 마지막에 만듦
 
             RegisterNpcFn("storage", (npc, d) => { _dlg.Close(); AskStorage(npc, d.Code, StorageAskKind.Open); });         // [창고] 기능 0xc → 0x23a3
-            RegisterNpcFn("storageexpand", (npc, d) => { _dlg.Close(); AskStorage(npc, d.Code, StorageAskKind.Expand); }); // [창고확장] 기능 0x15
+            // [창고확장] 기능 0x15 — 창고는 처음부터 90칸(결정 N1) → 원작 최대 문구 s_01401 (서버에 묻지 않음)
+            RegisterNpcFn("storageexpand", (npc, d) => { _dlg.Close(); _fnMsg.Ok("더 이상의 창고 확장은\n불가능 합니다."); });
             RegisterNpcFn("bagexpand", (npc, d) => { _dlg.Close(); AskBagExpand(npc, d.Code); });                          // [가방확장] 기능 0x16
             RegisterNpcFn("heal", (npc, d) => { _dlg.Close(); Heal(npc, d.Code); });                                        // [치유] 기능 0xd
             RegisterNpcFn("soma", (npc, d) => { _dlg.Close(); OpenFnWindow(() => _somaPanel.Open(npc, d.Code)); });          // [소마분리] 기능 0xf
@@ -195,8 +196,8 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>
-        /// [가방확장]: 원작 1000원(s_01402) → 10000원(s_01403), 원작 최대 25칸. 리메이크 가방은 이미 30칸 → 원작 클라 문구 "더 이상 가방 크기를 늘릴 수 없습니다."(s_01404)
-        /// (결정 필요: 처음 칸 수를 원작처럼 줄일지 — 25 문서 §4-2)
+        /// [가방확장]: 원작 1000원(s_01402) → 10000원(s_01403), 원작 최대 25칸. 리메이크 가방은 처음부터 최대 90칸(결정 N2)
+        /// → 원작 클라 문구 "더 이상 가방 크기를 늘릴 수 없습니다."(s_01404). 아래 확인 문구 분기는 칸 수가 최대보다 작을 때만(지금은 안 탐)
         /// </summary>
         void AskBagExpand(NpcDef npc, int code)
         {
@@ -347,15 +348,17 @@ namespace GhostX.Client.Town
 
         void OnJewelResult(S2C_JewelResult r)
         {
-            // 증폭옥 생성 결과 = 원작 패킷·문구 자료 없음 → 리메이크 문구 (25 문서 §4-6)
+            // 증폭옥 생성 결과 = 원작 패킷·문구 자료 없음 → 원작 NPC 기능 문구 틀을 본뜬 리메이크 문구 (25 문서 §4-6 · 09-결정_적용_수치.md N6):
+            // 성공 = s_02074 "%s가\n추출 되었습니다." · s_02070 "…이(가)\n결합되었습니다." 모양, 가방 = 교환 s_02058 "가방공간이 부족하여 교환할 수 없습니다." 틀, 재료 = 창 글 "생성 재료"
             if (r.Code == NpcFnCode.Ok)
             {
                 GxAudio.Play("ui_perfect_clear");
-                _fnMsg.Ok($"{ItemName(r.ResultItemId)}\n생성되었습니다.");
+                _fnMsg.Ok($"{ItemName(r.ResultItemId)}이(가)\n생성되었습니다.");
                 Debug.Log($"[GhostX] 증폭옥 생성: {r.JewelId} → {r.ResultItemId}");
             }
             else if (r.Code == S2C_NpcExchangeResult.NoItem) _fnMsg.Ok("생성 재료가 부족합니다.");
-            else if (r.Code == S2C_NpcExchangeResult.BagFull) _fnMsg.Ok("가방 공간이 부족합니다.");
+            else if (r.Code == S2C_NpcExchangeResult.BagFull) _fnMsg.Ok("가방공간이 부족하여 생성할 수 없습니다.");
+            else if (r.Code == S2C_EnchantResult.NoGold) _fnMsg.Ok("소지 금액이 부족합니다.");   // s_01589 (data/tuning.csv jewel.cost > 0 일 때만)
             else { Debug.LogWarning($"[GhostX] 증폭옥 생성 거절 ({NpcFnCodeText(r.Code)})"); _fnMsg.Ok($"증폭옥 생성 실패 #{r.Code}"); }
             _jewel?.Refresh();
         }

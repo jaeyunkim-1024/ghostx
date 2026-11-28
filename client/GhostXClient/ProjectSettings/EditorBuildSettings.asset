@@ -18,6 +18,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/Town_121.unity
     guid: 44bd7446fa823c94ca0996d7f5de8836
   - enabled: 1
+    path: Assets/_Project/Scenes/Town_122.unity
+    guid: ec5ef66de42176d47967b961de663dda
+  - enabled: 1
     path: Assets/_Project/Scenes/Town_124.unity
     guid: 5022cac4c9727174089944e892e53fb9
   - enabled: 1
@@ -26,6 +29,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Town_129.unity
     guid: ea8eb8b226874e54093fd16495dd5ac8
+  - enabled: 1
+    path: Assets/_Project/Scenes/Dungeon_10010001.unity
+    guid: 76e43c6009650874fbbc84e27216e29a
+  - enabled: 1
+    path: Assets/_Project/Scenes/Dungeon_10010002.unity
+    guid: 396523089691cae48a0d4bdcf1f9363d
+  - enabled: 1
+    path: Assets/_Project/Scenes/Dungeon_10010003.unity
+    guid: d8000ca5b728ad54c8253ac3a63d0033
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

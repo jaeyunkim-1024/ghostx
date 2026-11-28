@@ -50,6 +50,8 @@ namespace GhostX.Shared.Net
     {
         public byte[] DoneBits { get; set; } = System.Array.Empty<byte>();
         public List<QuestProgressInfo> Active { get; set; } = new List<QuestProgressInfo>();
+        /// <summary>휴대폰으로 이미 제안받은(전화 온) 퀘스트 — 원작 상태 2 "수락 가능". 다시 전화하지 않음, 휴대폰 퀘스트 창 · NPC 대화에서 다시 받음</summary>
+        public List<int> Offered { get; set; } = new List<int>();
     }
 
     /// <summary>퀘스트 수락. NpcId = 말 건 NPC (0 = 휴대폰으로 온 퀘스트)</summary>

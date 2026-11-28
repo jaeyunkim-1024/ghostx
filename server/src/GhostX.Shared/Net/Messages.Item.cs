@@ -51,7 +51,7 @@ namespace GhostX.Shared.Net
 
     // 0x0303 C2S_Pickup 은 프로토콜 15 에서 없앰 — 원작은 줍기 키가 없고 가까이 가면 저절로 주워짐 (서버 근접 판정)
 
-    public enum InventoryReason : byte { Pickup = 1, Use = 2, Discard = 3, Equip = 4, Admin = 5, Buy = 6 /* NPC 상점 구입 (프로토콜 16) */, NpcFn = 7 /* NPC 기능 교환·소마·증폭옥·강화 (25-NPC_기능.md) */, Move = 8 /* 가방 칸 끌어 옮기기·나누기·합치기 (31-가방_창.md) */, Trade = 20, Mail = 21, Market = 22 /* SOCIAL 거래·쪽지·마켓 */, Quest = 30 /* 퀘스트 보상 (22-퀘스트_시스템.md) */ }
+    public enum InventoryReason : byte { Pickup = 1, Use = 2, Discard = 3, Equip = 4, Admin = 5, Buy = 6 /* NPC 상점 구입 (프로토콜 16) */, NpcFn = 7 /* NPC 기능 교환·소마·증폭옥·강화 (25-NPC_기능.md) */, Move = 8 /* 가방 칸 끌어 옮기기·나누기·합치기 (31-가방_창.md) */, Trade = 20, Mail = 21, Market = 22 /* SOCIAL 거래·쪽지·마켓 */, Quest = 30 /* 퀘스트 보상 (22-퀘스트_시스템.md) */, Mission = 31 /* 미션 PERFECT CLEAR 보상 (30-미션_진행.md) */ }
 
     /// <summary>바뀐 칸 (Count 가 0 이면 그 칸이 비었다는 뜻 — ItemUid 로 지움)</summary>
     [MemoryPackable]

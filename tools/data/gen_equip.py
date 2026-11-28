@@ -3,7 +3,7 @@
 근거: 01.Rebuild/03.원작_동작_분석/28-장비_능력치_평판_도감.md §4 · §6
   - 세트 = master set.csv (한국판 list_set.gml + 중국판, 출처 둘다·한국판·중국판). attr = (필요 개수 · 옵션 종류 · 값) 반복 → bonus "개수:종류:값;…"
     items = 세트 아이템 번호 (master 의 리메이크 번호 그대로). 효과는 누적 (exe 0x6ee5c2).
-  - 명예칭호 = master reputation.csv (원작 "평판" — 한국판 list_reputation.gml 64 + 중국판 242). ability "종류:값 …" → "종류:값;…"
+  - 명예칭호 = master reputation.csv (원작 "평판" — 한국판 list_reputation.gml 64 + 중국판 242). **중국판 전용 242 는 사용자 결정(2026-11-28 S4)으로 제외.** ability "종류:값 …" → "종류:값;…"
     이름: 한국판 = master ko_name, 중국판 = ko_final/reputation.csv name (다듬은 한국어, 없으면 master).
     설명(얻는 조건): 한국판 = list_reputation.gml EXPLAIN, 중국판 = ko_final explain.
     cond·ref·cond_level·cond_count = 설명에서 읽은 자동 지급 조건 (dogam = "N레벨에 요괴병기 M개 등록", mission = "미션 N 퍼펙트",
@@ -75,9 +75,14 @@ def main():
     for r in read_csv(os.path.join(CN, "ko_final", "reputation.csv")):
         kof[(r["id"], r["kind"])] = r["ko_text"].strip()
     titles = []
+    dropped_cn = 0
     for r in read_csv(os.path.join(MASTER, "reputation.csv")):
         tid = r["id"]
         cn = r["source"] == "중국판"
+        if cn:
+            # 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호는 전부 제거 — 2차 배포에도 넣지 않음 (28 문서 §9)
+            dropped_cn += 1
+            continue
         name = (kof.get((tid, "name")) or r["ko_name"]) if cn else r["ko_name"]
         explain = kof.get((tid, "explain"), "") if cn else kr_explain.get(tid, "")
         if not cn and tid not in kr_explain:
@@ -100,13 +105,14 @@ def main():
             f.write(",".join([str(s[0]), cell(s[1]), s[2], s[3], str(s[4])]) + "\n")
     with open(os.path.join(DATA, "titles.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 원작 명예칭호 (평판 reputation — master reputation.csv). tools/data/gen_equip.py 로 생성 — 손으로 고치지 말 것. 근거 28-장비_능력치_평판_도감.md §6\n")
+        f.write(f"# 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호 {dropped_cn}개는 전부 제거 (2차 배포에도 없음) — 한국판 list_reputation 출처(둘다 · 한국판)만\n")
         f.write("# ability = 옵션종류:값 (;) — 장착한 칭호만 능력치에 더함 · unique = 원작 서버 전체에 한 명 · explain = 원작 얻는 조건\n")
         f.write("# cond = dogam(cond_level 레벨에 요괴병기 cond_count 개 등록 — 서버가 스스로 검사) / mission(ref = 미션 번호 퍼펙트) / maze / pvp(리메이크 없음) / etc\n")
         f.write("id,name,phase,unique,ability,cond,ref,cond_level,cond_count,explain\n")
         for t in sorted(titles):
             f.write(",".join([str(t[0]), cell(t[1]), str(t[2]), str(t[3]), t[4], t[5], str(t[6]), str(t[7]), str(t[8]), cell(t[9])]) + "\n")
     p1 = sum(1 for t in titles if t[2] == 1)
-    print(f"sets.csv: {len(sets)} (1차 {sum(1 for s in sets if s[4] == 1)}) · titles.csv: {len(titles)} (1차 {p1} · 2차 {len(titles) - p1}) · "
+    print(f"sets.csv: {len(sets)} (1차 {sum(1 for s in sets if s[4] == 1)}) · titles.csv: {len(titles)} (1차 {p1} · 2차 {len(titles) - p1}, 중국판 전용 {dropped_cn}개 제외) · "
           f"dogam 조건 {sum(1 for t in titles if t[5] == 'dogam')} · mission {sum(1 for t in titles if t[5] == 'mission')}")
 
 

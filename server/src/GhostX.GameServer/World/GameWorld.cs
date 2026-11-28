@@ -161,6 +161,7 @@ public sealed partial class GameWorld : IHostedService
         var now = DateTime.UtcNow;
         foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
+        UpdateArmPassives(now);   // 요괴병기 패시브 중독 · 초열 지속 피해 (GameWorld.ArmPassive.cs)
         if (_tick % TickHz == 0) Regen(now);
         if (_tick % TickHz == 0) SocialTick(now);   // 거래·친구·크루 초대 응답 시간 · 거래 거리 (GameWorld.Social.cs)
         // 7. 룸별 변경분 송신
@@ -273,6 +274,7 @@ public sealed partial class GameWorld : IHostedService
     {
         var room = p.Room;
         if (!room.Remove(p)) return;
+        MissionOnLeave(p, room);   // 클리어 · 실패 전에 미션을 떠나면 포기 = 실패 결과 (GameWorld.Mission.cs, 방 이동은 제외)
         if (p.Ready) room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
         if (room.IsInstance && room.Count == 0)
         {

@@ -46,10 +46,14 @@ public class MissionRulesTests
         Assert.Equal(MissionRules.Perfect, MissionRules.Kind(true, c));
         Assert.Equal(MissionRules.Complete, MissionRules.Kind(true, MissionRules.PerfectChecks(dev, 0, 10, 1)));
         Assert.Equal(MissionRules.Fail, MissionRules.Kind(false, c));
-        // 본편 미션 1: 22000점 · 900초 · 노데쓰 — 점수 공식이 원작에 없어 지금 0 → 점수 줄은 못 채움 (결정 필요)
+        // 본편 미션 1 (원작 22000점 · 900초 · 노데쓰, 배치표 103마리 · 보스 0) — 사용자 결정 M1 점수식, 09 문서 예시 "잘한 판":
+        // 처치 93/103 · 기준 시간 80%(720초) · 콤보 45 · 노데쓰 → 22000 × (45×0.903 + 15 + 25×0.933 + 20×0.9 + 20) ÷ 100 = 25,732 → 10점 내림 25,730 → 퍼펙트
+        // (data/tuning.csv mission.* 기본값 기준 — 값을 바꾸면 이 예시도 바뀜)
         var m1 = d.Missions[1];
-        Assert.Equal(0, MissionRules.Score(61, 1, 22, 148, 0));
-        Assert.Equal((false, true, true), MissionRules.PerfectChecks(m1, MissionRules.Score(61, 1, 22, 148, 0), 148, 0));
+        Assert.Equal((103, 0), (m1.MobCount, m1.BossCount));
+        int score = MissionRules.Score(m1, d.Tuning.Mission, 93, 0, 45, 720, 0);
+        Assert.Equal(25730, score);
+        Assert.Equal((true, true, true), MissionRules.PerfectChecks(m1, score, 720, 0));
         Assert.Equal((true, false, false), MissionRules.PerfectChecks(m1, 22000, 901, 1));
         Assert.Equal(3.0, MissionRules.ComboResetSeconds);   // exe 0x72b8aa
     }

@@ -36,6 +36,7 @@ class OverrideController(
 	private val jdbc: JdbcClient,
 	private val commands: ServerCommands,
 	private val meta: GameMeta,
+	private val log: OverrideLog,   // 변경 이력 live_override_log (migration 018, 2026-11-28)
 ) {
 	data class Override(val key: String, val value: Double, val updatedAt: LocalDateTime)
 	data class ValueRequest(val value: Double)
@@ -48,8 +49,9 @@ class OverrideController(
 
 	@PutMapping("/{key}")
 	@Transactional
-	fun put(@PathVariable key: String, @RequestBody req: ValueRequest): Saved {
+	fun put(@PathVariable key: String, @RequestBody req: ValueRequest, principal: java.security.Principal?): Saved {
 		validate(key, req.value)
+		log.record(key, log.current(key), req.value, principal?.name)
 		jdbc.sql(
 			"INSERT INTO live_override (setting_key, value) VALUES (:k, :v) ON DUPLICATE KEY UPDATE value = VALUES(value)"
 		).param("k", key).param("v", req.value).update()
@@ -58,9 +60,11 @@ class OverrideController(
 
 	@DeleteMapping("/{key}")
 	@Transactional
-	fun delete(@PathVariable key: String): Saved {
+	fun delete(@PathVariable key: String, principal: java.security.Principal?): Saved {
+		val old = log.current(key)
 		val n = jdbc.sql("DELETE FROM live_override WHERE setting_key = :k").param("k", key).update()
 		if (n == 0) notFound("운영값 $key")
+		log.record(key, old, null, principal?.name)
 		return Saved(key, null, commands.enqueue(CommandType.SETTINGS_RELOAD))
 	}
 

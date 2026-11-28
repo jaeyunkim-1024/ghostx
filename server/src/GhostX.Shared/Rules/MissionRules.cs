@@ -1,3 +1,4 @@
+using System;
 using GhostX.Shared.Data;
 
 namespace GhostX.Shared.Rules
@@ -15,9 +16,42 @@ namespace GhostX.Shared.Rules
         /// 03 문서 영상 측정 "2~3초" 와 맞음. 서버는 이 시간 안에 다음 타가 들어오면 같은 콤보로 셈</summary>
         public const double ComboResetSeconds = 3.0;
 
-        /// <summary>미션 점수 계산식 — <b>원작 숫자 없음</b> (원작 클라에 없음, 23 문서 §8 · 03 문서 미해결). 결정 전까지 0.
-        /// 그래서 퍼펙트 조건 중 "점수 N점 이상"(perfect_score &gt; 0)은 달성할 수 없음 — 결정 필요로 보고</summary>
-        public static int Score(int monsterKills, int bossKills, int maxCombo, int seconds, int deaths) => 0;
+        /// <summary>
+        /// 미션 점수 — 원작 계산식 없음(서버) → 사용자 결정 M1 (2026-11-28, 09-결정_적용_수치.md · 30 문서 §12), 값은 data/tuning.csv mission.*:
+        /// P × (45·처치율 + 15·보스율 + 25·T + 20·min(1, 최대콤보/50) + 20·노데쓰 − 5·사망 수) ÷ 100, 10점 단위 내림, 0 미만 없음.
+        /// P = 원작 perfect_score (없으면 default_score 22,000 — 랭킹용). 처치율 · 보스율 = 파티 합 ÷ 원작 배치표 수(mob_count · boss_count, 최대 1, 보스 없으면 1).
+        /// T = 기준 시간(원작 perfect_time, 없으면 mob_count × 8초)의 75% 이내 1 · 150% 이상 0 · 사이 직선
+        /// </summary>
+        public static int Score(MissionDef m, MissionTuning t, int monsterKills, int bossKills, int maxCombo, int seconds, int deaths)
+        {
+            double p = m.PerfectScore > 0 ? m.PerfectScore : t.DefaultScore;
+            double k = m.MobCount > 0 ? Math.Min(1.0, monsterKills / (double)m.MobCount) : 1.0;
+            double b = m.BossCount > 0 ? Math.Min(1.0, bossKills / (double)m.BossCount) : 1.0;
+            double refSec = m.PerfectTime > 0 ? m.PerfectTime : m.MobCount * (double)t.SecPerMob;
+            double tt = 1.0;
+            if (refSec > 0)
+            {
+                double full = refSec * t.TimeFullPct / 100.0, zero = refSec * t.TimeZeroPct / 100.0;
+                tt = seconds <= full ? 1.0 : seconds >= zero ? 0.0 : (zero - seconds) / (zero - full);
+            }
+            double c = Math.Min(1.0, maxCombo / (double)Math.Max(1, t.ComboFull));
+            double sum = t.ScoreKill * k + t.ScoreBoss * b + t.ScoreTime * tt + t.ScoreCombo * c + (deaths == 0 ? t.ScoreNoDeath : 0) - t.ScoreDeath * deaths;
+            double raw = p * sum / 100.0;
+            int round = Math.Max(1, t.ScoreRound);
+            return raw <= 0 ? 0 : (int)Math.Floor(raw / round) * round;
+        }
+
+        /// <summary>
+        /// 미션 결과 EXP — 원작 값은 서버(퀘스트 보상)라 없음 → 사용자 결정 M2: 권장 레벨 L → L+1 필요 경험치(data/exp.csv 를 그때그때 읽음) ×
+        /// exp_complete_pct%(클리어) · exp_perfect_pct%(퍼펙트) · 실패 0. 파티원 각자, 클리어마다
+        /// </summary>
+        public static long Exp(GameData d, MissionDef m, byte kind)
+        {
+            int pct = kind == Perfect ? d.Tuning.Mission.ExpPerfectPct : kind == Complete ? d.Tuning.Mission.ExpCompletePct : 0;
+            if (pct <= 0) return 0;
+            long need = Math.Max(0, d.ExpToNext(Math.Max(1, m.Level)));
+            return need * pct / 100;
+        }
 
         /// <summary>퍼펙트 조건 3줄 (mission.xml IF1~3): 조건 값이 0 이면 그 줄이 없음 = 달성으로 봄</summary>
         public static (bool ScoreOk, bool TimeOk, bool NoDeathOk) PerfectChecks(MissionDef m, int score, int seconds, int deaths) =>

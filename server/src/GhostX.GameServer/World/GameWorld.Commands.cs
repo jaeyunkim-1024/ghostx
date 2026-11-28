@@ -311,6 +311,7 @@ public sealed partial class GameWorld
         }
         _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개)",
             n, Settings.DropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count);
+        OnCharStatsOverridesApplied();   // 캐릭터 스탯 계수 stat.* → 접속 중 캐릭터 능력치 다시 (GameWorld.Equip.cs)
     }
 
     /// <summary>서버 시작 시 live_override 읽기 (로직 스레드 시작 전이라 바로 적용)</summary>

@@ -31,6 +31,12 @@ namespace GhostX.Client.Town
         /// <summary>죽은 뒤 모델을 숨길 때까지 남은 시간 (사망 모션 보여주기)</summary>
         public float HideAfterDeath = -1f;
         readonly List<Snap> _snaps = new List<Snap>();
+        // MOVE360 (사용자 개편 2026-11-28, 35-360도_이동_개편.md): 받은 방향으로 바로 돌리지 않고 회전 속도로 (Move360Settings).
+        // 몬스터 서버 AI 는 이미 대상 쪽 연속 각(Atan2, 1도 단위)으로 움직임 — 끊겨 보이던 건 클라가 받은 방향을 그대로 꽂아서
+        float _faceYaw, _faceUntil = -1f;
+        float _lastYaw, _speedEst;
+        Vector3 _lastPos;
+        bool _hasLast;
 
         public void Init(EntityInfo info)
         {
@@ -45,6 +51,7 @@ namespace GhostX.Client.Town
         {
             _snaps.Clear();
             transform.SetPositionAndRotation(new Vector3(x, GroundHeight.Sample(x, z, 0f), z), CharacterView.DirToRotation(dir));
+            _hasLast = false; _faceUntil = -1f; _speedEst = 0f;
             Push(x, z, dir, state);
         }
 
@@ -54,11 +61,16 @@ namespace GhostX.Client.Town
             if (_snaps.Count > 32) _snaps.RemoveRange(0, _snaps.Count - 32);
         }
 
-        /// <summary>대상을 향해 돌기 (시전 연출)</summary>
+        /// <summary>대상을 향해 돌기 (시전 연출). MOVE360: 바로 꽂지 않고 RemoteFaceHold 초 동안 빠른 회전 속도로 그쪽을 봄</summary>
         public void Face(Vector3 target)
         {
             var d = target - transform.position; d.y = 0f;
-            if (d.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+            if (d.sqrMagnitude <= 0.001f) return;
+            _faceYaw = Quaternion.LookRotation(d.normalized, Vector3.up).eulerAngles.y;
+            _faceUntil = Time.time + Move360Settings.S.RemoteFaceHold;
+            // 플레이어 공격·스킬은 바로 (그 사람 화면에서도 공격 순간 대상 쪽으로 바로 돎 — TownController.Combat, 휘두름 이펙트 방향도 이 프레임에 정해짐).
+            // 몬스터 예비 동작은 빠른 회전으로. Update 가 돌지 않을 때(사망 · 스냅 없음)도 바로
+            if (Kind == EntityKind.Player || Dead || _snaps.Count == 0) transform.rotation = CharacterView.DirToRotation(_faceYaw);
         }
 
         void Update()
@@ -69,7 +81,9 @@ namespace GhostX.Client.Town
                 if (HideAfterDeath <= 0f && Dead) View.SetModelVisible(false);
             }
             if (_snaps.Count == 0 || Dead) return;
-            var renderTime = Time.time - ClientConfig.InterpolationDelay;
+            var mv = Move360Settings.S;
+            // 보간 지연: 플레이어는 10Hz 로 보내서 0.1초면 다음 스냅이 늦게 와 멈칫함 → 0.15, 몬스터(서버 20Hz)는 예전 0.1 (ClientConfig.InterpolationDelay)
+            var renderTime = Time.time - (Kind == EntityKind.Player ? mv.RemotePlayerInterpDelay : mv.MonsterInterpDelay);
 
             // renderTime 을 감싸는 두 스냅 찾기
             int i = _snaps.Count - 1;
@@ -90,11 +104,37 @@ namespace GhostX.Client.Town
                 dir = Mathf.LerpAngle(from.Dir, to.Dir, t);
             }
             pos.y = GroundHeight.Sample(pos.x, pos.z, transform.position.y);   // 서버는 x·z 만 — 높이는 바닥을 따라감
-            transform.SetPositionAndRotation(pos, CharacterView.DirToRotation(dir));
-            View.SetState(renderTime >= _snaps[_snaps.Count - 1].Time ? _snaps[_snaps.Count - 1].State : to.State);
+            // MOVE360: 받은 방향(또는 Face 대상)으로 회전 속도만큼만 돎
+            float dt = Time.deltaTime;
+            bool facing = Time.time < _faceUntil;
+            var want = CharacterView.DirToRotation(facing ? _faceYaw : dir);
+            var rot = Quaternion.RotateTowards(transform.rotation, want, (facing ? mv.RemoteFaceTurnSpeedDeg : mv.RemoteTurnSpeedDeg) * dt);
+            transform.SetPositionAndRotation(pos, rot);
+            var state = renderTime >= _snaps[_snaps.Count - 1].Time ? _snaps[_snaps.Count - 1].State : to.State;
+            View.SetState(state);
+            Move360Motion(pos, rot.eulerAngles.y, dt, mv, state);
 
             // 다 지나간 오래된 스냅 정리 (보간에 하나는 남김)
             while (_snaps.Count > 2 && _snaps[1].Time < renderTime) _snaps.RemoveAt(0);
+        }
+
+        /// <summary>
+        /// MOVE360 — 남의 캐릭터: 화면에서 움직인 속도로 달리기 재생 배율(패드로 천천히 걷는 사람)과 회전 기울기.
+        /// 몬스터는 원작 클립 속도 그대로(서버 속도 = 원작 몬스터 속도), 회전 보간만
+        /// </summary>
+        void Move360Motion(Vector3 pos, float yaw, float dt, Move360Settings mv, MoveState state)
+        {
+            if (!_hasLast || dt <= 0f) { _lastPos = pos; _lastYaw = yaw; _hasLast = true; return; }
+            var d = pos - _lastPos; d.y = 0f;
+            float inst = Mathf.Min(d.magnitude / dt, 20f);   // 순간이동 한 프레임이 튀지 않게
+            _speedEst = Mathf.Lerp(_speedEst, inst, 1f - Mathf.Exp(-mv.RemoteSpeedSmooth * dt));
+            float yawRate = Mathf.DeltaAngle(_lastYaw, yaw) / dt;
+            _lastPos = pos; _lastYaw = yaw;
+            if (Kind != EntityKind.Player || ClientData.Data == null) return;
+            float full = ClientData.MoveSpeed(View.WeaponFamily);
+            float speed01 = full > 0f ? _speedEst / full : 0f;
+            View.SetTurnLean(yawRate, speed01);
+            if (state == MoveState.Run) View.SetMoveAnimScale(Mathf.Clamp(speed01, mv.RunAnimMinPlayback, 1f));
         }
     }
 }

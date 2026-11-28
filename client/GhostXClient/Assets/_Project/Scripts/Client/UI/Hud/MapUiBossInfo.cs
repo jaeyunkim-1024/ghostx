@@ -1,0 +1,151 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace GhostX.Client.UI.Hud
+{
+    /// <summary>
+    /// 원작 보스 정보 bossinfo.xml (ID_PARTITION_BOSSINFO 4260) — 23-원작_UI_창.md §1-1 (중국판 exe 0x73ab00 · 0x73ad70 · 0x73a5d1 · 0x73b25c).
+    /// - 자리: 오른위 + (−441, 0), 바탕 BACK(yogeect_02 0,0 434×127)
+    /// - 뜨는 때: 내가 때린 보스 몬스터(monsters.csv boss = 원작 list_mob boss=1)의 HP 가 바뀔 때마다 갱신, 타이머 7초 (exe 0x73ad9d)
+    /// - 닫힘: 마지막 갱신 7초 뒤, 현재 HP 0 이면 바로 (exe 0x73b25c · 0x73adc3)
+    /// - HP 막대 줄 수: 최대 HP ≥ 60000 → 3줄, ≥ 30000 → 2줄, 그 밖 1줄(HP3·SLOW3 만). 막대 하나가 최대 HP 의 1/n, 위 줄(HP1)부터 깎임 (exe 0x73ad97~0x73adbd)
+    /// - SLOW = HP 를 천천히 따라 내려가는 잔상 (원작 값 0.0002, 단위 못 찾음 → 초당 막대 20% 로 둠, 추정)
+    /// - 이름: "%s[blue] (Lv%d)[/blue]" 14pt 빨강 오른쪽 정렬 (exe 0x73aea0)
+    /// - 초상: list_mob png "열 행" → bossPic.png 117px 칸 (bosspic.txt = 원작 번호 → 칸, import_hud_assets.py). 행 ≥ 8 은 bossPic2(반입 안 함) → Error
+    /// - DANGER: 현재 HP &lt; 최대 × 10% 일 때 알파 0→1→0, 1초 주기 (exe 0x73a5d1 · 0x73a4d0)
+    /// - WARNING: 켜는 조건 못 찾음 → 숨김
+    /// </summary>
+    public sealed class MapUiBossInfo
+    {
+        public const float HoldSeconds = 7f;
+        public const float SlowPerSecond = 0.2f;   // 추정 (원작 0.0002 단위 못 찾음)
+        const int PicCell = 117;
+
+        readonly VisualElement _root;
+        readonly OriginalPanel _p;
+        float _timer, _hpFrac, _slowFrac, _dangerT;
+        int _rows = 1, _monsterId;
+        bool _visible;
+
+        static Dictionary<int, (int Col, int Row)> s_pics;
+
+        public bool Visible => _visible;
+
+        public MapUiBossInfo(VisualElement root)
+        {
+            _root = root;
+            _p = new OriginalPanel(root, "bossinfo.xml", new[] { "ID_BOSSINFO_WARNING" });
+            _p.Root.style.display = DisplayStyle.None;
+            if (!_p.Loaded) { Debug.LogError("[GhostX] 보스 정보 창(bossinfo.xml)을 만들지 못함 → python -I tools/ui/import_hud_assets.py"); return; }
+            _p.Show("ID_BOSSINFO_SPR_DANGER", false);   // HP < 10% 일 때만 (Tick)
+            var name = _p.Get<Label>("ID_BOSSINFO_TXT_NAME");
+            if (name != null) name.enableRichText = true;
+            root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+            Relayout();
+        }
+
+        /// <summary>내 타격으로 보스 HP 가 바뀜 (원작 0x73ad70 갱신 — 표시 여부 = 때린 사람이 나)</summary>
+        public void OnMyHit(int monsterId, string name, int level, int hp, int maxHp)
+        {
+            if (!_p.Loaded || maxHp <= 0) return;
+            if (hp <= 0) { Hide(); return; }   // 원작: 현재 HP 0 이면 바로 숨김
+            if (!_visible || monsterId != _monsterId)
+            {
+                _monsterId = monsterId;
+                _rows = maxHp >= 60000 ? 3 : maxHp >= 30000 ? 2 : 1;
+                for (int i = 1; i <= 3; i++)
+                {
+                    bool on = i > 3 - _rows;   // 1줄 = HP3 · SLOW3 만, 2줄 = 2·3, 3줄 = 1·2·3
+                    _p.Show($"ID_BOSSINFO_PRO_HP{i}", on);
+                    _p.Show($"ID_BOSSINFO_PRO_SLOW{i}", on);
+                }
+                _p.SetText("ID_BOSSINFO_TXT_NAME", $"{Escape(name)}<color=#{ColorUtility.ToHtmlStringRGB(Blue)}> (Lv{level})</color>");
+                _p.SetSprite("ID_BOSSINFO_SPR_PIC", Portrait(monsterId));
+                _slowFrac = hp / (float)maxHp;
+            }
+            _hpFrac = Mathf.Clamp01(hp / (float)maxHp);
+            if (_slowFrac < _hpFrac) _slowFrac = _hpFrac;
+            _timer = HoldSeconds;
+            if (!_visible)
+            {
+                _visible = true;
+                _p.Root.style.display = DisplayStyle.Flex;
+                Relayout();
+            }
+            Apply();
+        }
+
+        /// <summary>원작 [blue] 글자 색 (LootFx 의 [blue] 와 같은 색)</summary>
+        static readonly Color Blue = new Color(0.33f, 0.86f, 0.84f);
+
+        static string Escape(string s) => (s ?? "").Replace("<", "‹").Replace(">", "›");
+
+        public void Hide()
+        {
+            _visible = false;
+            _monsterId = 0;
+            if (_p.Loaded) _p.Root.style.display = DisplayStyle.None;
+        }
+
+        public void Tick(float dt)
+        {
+            if (!_visible) return;
+            _timer -= dt;
+            if (_timer <= 0f) { Hide(); return; }
+            if (_slowFrac > _hpFrac) _slowFrac = Mathf.Max(_hpFrac, _slowFrac - SlowPerSecond * dt);
+            // DANGER: HP < 10% 동안 알파 0→1→0 (1초 주기)
+            bool danger = _hpFrac < 0.1f;
+            var d = _p.Get("ID_BOSSINFO_SPR_DANGER");
+            if (d != null)
+            {
+                d.style.display = danger ? DisplayStyle.Flex : DisplayStyle.None;
+                if (danger) { _dangerT = (_dangerT + dt) % 1f; d.style.opacity = 1f - Mathf.Abs(_dangerT * 2f - 1f); }
+            }
+            Apply();
+        }
+
+        void Apply()
+        {
+            // 막대 i (아래 HP3 = 첫 1/n 부터 위로) 채움 = clamp01(비율 × n − 단계)
+            for (int k = 0; k < _rows; k++)
+            {
+                int id = 3 - k;
+                _p.SetBar($"ID_BOSSINFO_PRO_HP{id}", Mathf.Clamp01(_hpFrac * _rows - k));
+                _p.SetBar($"ID_BOSSINFO_PRO_SLOW{id}", Mathf.Clamp01(_slowFrac * _rows - k));
+            }
+        }
+
+        static Sprite Portrait(int monsterId)
+        {
+            if (!ClientData.Data.Monsters.TryGetValue(monsterId, out var def)) return null;
+            if (s_pics == null)
+            {
+                s_pics = new Dictionary<int, (int, int)>();
+                var ta = Resources.Load<TextAsset>("GhostXOriginalUI/hud/bosspic");
+                if (ta == null) Debug.LogError("[GhostX] 보스 초상 표(bosspic.txt) 없음 → python -I tools/ui/import_hud_assets.py");
+                else
+                    foreach (var line in ta.text.Split('\n'))
+                    {
+                        var c = line.Trim().Split('\t');
+                        if (c.Length >= 3 && int.TryParse(c[0], out var id) && int.TryParse(c[1], out var col) && int.TryParse(c[2], out var row)) s_pics[id] = (col, row);
+                    }
+            }
+            // 리메이크 id → 출처 → 원작 번호 (bosspic.txt 는 한국판 list_mob)
+            if (def.Origin != "KR" || !s_pics.TryGetValue(def.OrigId, out var cell))
+            {
+                Debug.LogError($"[GhostX] 보스 초상 없음: 몬스터 {monsterId} (원작 {def.Origin} {def.OrigId}) — 한국판 list_mob png 칸이 없음");
+                return null;
+            }
+            if (cell.Row >= 8) { Debug.LogError($"[GhostX] 보스 초상 {def.OrigId}: 행 {cell.Row} ≥ 8 = bossPic2 (원작 컨트롤 4277, 반입 안 함)"); return null; }
+            return HudArt.Crop("bosspic", cell.Col * PicCell, cell.Row * PicCell, (cell.Col + 1) * PicCell, (cell.Row + 1) * PicCell);
+        }
+
+        void Relayout()
+        {
+            float w = _root.layout.width, h = _root.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0) return;
+            _p.Layout(w, h, MapUiKit.HudScale(h));
+        }
+    }
+}

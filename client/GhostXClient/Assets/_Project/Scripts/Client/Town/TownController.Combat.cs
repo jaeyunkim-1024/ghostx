@@ -192,6 +192,8 @@ namespace GhostX.Client.Town
             if (_meView.IsSkillCasting) { _attackBufferedAt = -10f; return; }
             // 2단 점프 오름 중에는 A 무시 — 예약도 남기지 않음 (원작 0x41f705: 상태 7 이면 공격 키 처리 끝. 33-2단_점프.md §8)
             if (skillId == BasicAttack && _meView.AirAttackBlocked) { _attackBufferedAt = -10f; return; }
+            // 점프 중에는 스킬(Q W E R Z) 금지 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 글리치 방지 · 서버도 InAir 로 거절)
+            if (skillId != BasicAttack && _meView.IsJumping) return;
             if (!Ready(skillId)) return;
             if (skillId != BasicAttack)
             {
@@ -305,7 +307,7 @@ namespace GhostX.Client.Town
                         foreach (var h in d.Hits)
                         {
                             OnHit(d, h);
-                            if (d.SourceId == S.CharId && h.TargetId != S.CharId) { myHits++; myCrit |= h.Crit; }
+                            if (d.SourceId == S.CharId && h.TargetId != S.CharId) { myHits++; myCrit |= h.Crit; MapUiBossHit(h.TargetId); }   // 원작 보스 정보 (TownController.MapUi.cs)
                         }
                         if (myHits > 0) Hud?.ShowComboHits(myHits, myCrit);
                     }

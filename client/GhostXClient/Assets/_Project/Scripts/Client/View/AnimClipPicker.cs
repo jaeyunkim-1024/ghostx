@@ -29,6 +29,7 @@ namespace GhostX.Client.View
             { AnimKind.ArmedReady, new[] { "X_READY", "X_STAND" } },
             // 낙하 CA_FALL2 = 2단 점프 오름이 끝난 뒤, 착지 CA_LANDING2 = 낙하 0.9초 이상 (중국판 exe 0x4223fc · 0x4228a5 — 33-2단_점프.md §5·§7).
             // (예전엔 "점프 공격 뒤 FALL2 → LANDING2" 로 썼음 — glb 자세가 비슷하다는 근거였는데 exe 는 점프 공격 뒤 FALL1)
+            // 사용자 결정 J2 (2026-11-28): 점프 공격 뒤 낙하는 다시 FALL2 (자세가 이어져 부드러움, CharacterView.Update). 착지는 낙하 시간 규칙 그대로
             { AnimKind.Fall2,      new[] { "FALL2" } },
             { AnimKind.Land2,      new[] { "LANDING2" } },
             { AnimKind.ArmedRun,   new[] { "X_RUN" } },

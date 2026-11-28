@@ -114,6 +114,34 @@ public class EquipRulesTests
         short[] used = { 11, 10, 10, 10, 10 };
         Assert.Equal(EquipCode.NoResetCount, EquipRules.CheckReset(c, used, 0));
         Assert.Equal(EquipCode.Ok, EquipRules.CheckReset(c, used, 1));
+
+        // 사용자 결정 S2: 처음 1회 + 10레벨마다 1회 (Lv10 · 20 … 에 +1), 남은 = 받은 + 추가 − 쓴
+        Assert.Equal((1, 1), (c.ResetFirst, EquipRules.ResetsGranted(c, 1)));
+        Assert.Equal(1, EquipRules.ResetsGranted(c, 9));
+        Assert.Equal(2, EquipRules.ResetsGranted(c, 10));
+        Assert.Equal(6, EquipRules.ResetsGranted(c, 59));
+        Assert.Equal(1, EquipRules.ResetsLeft(c, 10, 0, 1));
+        Assert.Equal(0, EquipRules.ResetsLeft(c, 1, 0, 3));
+        var every0 = c.Clone();
+        Assert.True(every0.TrySet("reset_every_levels", 0));
+        Assert.Equal(1, EquipRules.ResetsGranted(every0, 59));
+    }
+
+    [Fact]
+    public void Char_stats_live_override_keys_and_ranges()
+    {
+        // 사용자 결정 S1: char_stats.csv 값 전부를 운영값 stat.{열} 로 — 열 이름 = Spec 키, csv 값은 모두 범위 안 (검증기)
+        var c = D.CharStats.Clone();
+        Assert.Equal(14, CharStatsDef.Spec.Length);
+        Assert.True(c.TrySet("str_atk", 4));
+        Assert.Equal(4f, c.StrAtk);
+        Assert.True(c.TrySet("reset_every_levels", 5));
+        Assert.Equal(3, EquipRules.ResetsGranted(c, 10));   // 1 + ⌊10 ÷ 5⌋
+        Assert.False(c.TrySet("def_rate_max", 0.99));      // 상한 0.95
+        Assert.False(c.TrySet("points_per_level", 2.5));   // 정수 키
+        Assert.False(c.TrySet("nope", 1));
+        Assert.Equal(3f, D.CharStats.StrAtk);              // 원본은 그대로 (Clone)
+        foreach (var s in CharStatsDef.Spec) Assert.False(double.IsNaN(D.CharStats.Get(s.Key)), s.Key);
     }
 
     [Fact]
@@ -121,6 +149,11 @@ public class EquipRulesTests
     {
         // 한국판 list_reputation 64 (1차) — 도감 조건 10종 (40001~40010)
         Assert.Equal(64, D.Titles.Values.Count(t => t.Phase == 1));
+        // 사용자 결정 S4: 중국판 전용 칭호 전부 제거 (옵션 종류 15 · 16 도 같이 사라짐), 중국판 미션 퍼펙트는 칭호 없음
+        Assert.Equal(64, D.Titles.Count);
+        Assert.DoesNotContain(D.Titles.Values, t => t.Ability.Any(o => o.Kind == 15 || o.Kind == 16));
+        Assert.All(D.Missions.Values.Where(m => m.Phase == 2 && m.RewardTitle.Length > 0), m => Assert.True(GameData.MissionTitleExcluded(m)));
+        Assert.All(D.Missions.Values.Where(m => m.Phase == 1 && m.RewardTitle.Trim().Length > 0), m => Assert.Contains(D.Titles.Values, t => t.Name == m.RewardTitle.Trim()));
         var dogam = D.Titles.Values.Where(t => t.Cond == "dogam" && t.Phase == 1).OrderBy(t => t.Id).ToList();
         Assert.Equal(10, dogam.Count);
         Assert.Equal((5, 5), (dogam[0].CondLevel, dogam[0].CondCount));

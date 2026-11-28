@@ -1,0 +1,55 @@
+# 리메이크 조정값 (원작에 숫자가 없어 정한 값 — 사용자가 플레이하며 이 파일만 고치면 됨, 손으로 고쳐도 됨). 근거·계산 01.Rebuild/00.설계/09-결정_적용_수치.md (2026-11-28 PROPOSE 추천안)
+# 서버(GameData.Tuning.cs → NpcFnRules)가 읽음. 값을 바꾸면 Shared 다시 빌드(StreamingAssets 복사) · 서버 다시 시작. bpshop.* 를 바꾸면 python -I tools/data/gen_npcs.py 도 다시 (npc_shops.csv 생성)
+# enchant.* = [아이템강화] 리매 강화 (25 문서 §4-5): 원작 틀(리매로 같은 종류 노란 옵션 줄을 올림 · 성공/실패 하락/내구력 소진 문구 · 비용식)은 그대로, 숫자만
+#   durability.등급(2 고급 · 3 희귀 · 4 궁극 · 5 전설) = 그 장비에 강화를 시도할 수 있는 횟수(성공·실패 모두 1 소모) · rate.n = n 번째 시도 성공률(%) — n 이 표보다 크면 마지막 값
+#   up_pct = 성공 시 줄 값 + 리매 값 × up_pct% (최소 1) · down_pct = 실패 시 줄 값 − 리매 값 × down_pct% (최소 1) · allow_negative 1 = 음수까지 내려감(원작 "(ㅡ) 능력치" 문구) · 파괴 없음(원작 문구 없음)
+# jewel.* = [증폭옥생성] (25 문서 §4-6): grade_pct.1~5 = 하급·중급·중상급·상급·최상급 확률(%, 합 100) — 촉매는 원작 설명대로 "그 등급 이상"(바닥 아래 확률을 바닥 등급에 몰아줌) · cost = 원(원작 창에 비용 칸 없음 → 0)
+# bpshop.아이템 = 제노바(10·26) BP상점에 더하는 품목 값(BP) — 확정 규칙 캐시 × 2 (16-BP_사냥_밸런스.md B안): 재계약 2종 원작 캐시 3,000 · 진귀한 증폭옥 촉매 원작 캐시 1,000 (도감 src cash),
+#   캐시 값 없는 촉매 101~103 = 진귀한 값을 바닥 등급 비율(1/4 · 2/4 · 3/4)로 나눈 추정 (사용자 결정 2026-11-28: 촉매 4종 BP상점)
+# mission.* = 미션 점수 · 결과 EXP (09 문서 M1 · M2, 서버 MissionRules.Score · Exp — 30-미션_진행.md §12)
+#   점수 = P × (score_kill·처치율 + score_boss·보스율 + score_time·T + score_combo·min(1, 최대콤보/combo_full) + score_nodeath·노데쓰 − score_death·사망 수) ÷ 100 → score_round 단위 내림 · 0 미만 없음
+#   P = 원작 perfect_score (없으면 default_score — 랭킹용, 퍼펙트는 원작 조건대로) · 처치율 · 보스율 = 파티 합 ÷ missions.csv mob_count · boss_count (최대 1, 보스 없으면 1)
+#   T = 기준 시간 × time_full_pct% 이내 1 · × time_zero_pct% 이상 0 · 사이 직선. 기준 시간 = 원작 perfect_time (없으면 mob_count × sec_per_mob 초)
+#   결과 EXP = 권장 레벨 → 다음 레벨 필요 경험치(data/exp.csv) × exp_complete_pct% (클리어) · exp_perfect_pct% (퍼펙트) · 실패 0 — 파티원 각자 · 클리어마다
+key,value,note
+enchant.durability.2,5,고급
+enchant.durability.3,6,희귀
+enchant.durability.4,7,궁극
+enchant.durability.5,8,전설
+enchant.rate.1,90,1번째 시도
+enchant.rate.2,80,
+enchant.rate.3,70,
+enchant.rate.4,60,
+enchant.rate.5,50,
+enchant.rate.6,45,
+enchant.rate.7,40,
+enchant.rate.8,35,8번째 이후
+enchant.up_pct,50,성공 상승 = 리매 값 × 50%
+enchant.down_pct,25,실패 하락 = 리매 값 × 25%
+enchant.allow_negative,1,1 = 음수 허용
+jewel.grade_pct.1,55,하급
+jewel.grade_pct.2,28,중급
+jewel.grade_pct.3,12,중상급
+jewel.grade_pct.4,4,상급
+jewel.grade_pct.5,1,최상급
+jewel.cost,0,원
+bpshop.240000003,6000,요괴병기 스킬의 재계약 (원작 캐시 3000 × 2)
+bpshop.240000002,6000,스킬의 재계약 (원작 캐시 3000 × 2)
+bpshop.250000101,500,증폭옥 촉매 (원작 캐시 값 없음 · 원작 퀘스트 보상 — 104 값의 1/4 추정)
+bpshop.250000102,1000,강화된 증폭옥 촉매 (원작 캐시 값 없음 · 원작 퀘스트 보상 — 104 값의 2/4 추정)
+bpshop.250000103,1500,압축된 증폭옥 촉매 (원작 얻는 곳 없음 — 104 값의 3/4 추정)
+bpshop.250000104,2000,진귀한 증폭옥 촉매 (원작 캐시 1000 × 2)
+mission.score_kill,45,처치율 가중치
+mission.score_boss,15,보스율 가중치
+mission.score_time,25,시간 가중치
+mission.score_combo,20,최대 콤보 가중치
+mission.score_nodeath,20,노데쓰 가중치
+mission.score_death,5,사망 1번마다 빼는 값
+mission.score_round,10,점수 내림 단위
+mission.combo_full,50,이 콤보면 콤보 칸 가득
+mission.default_score,22000,perfect_score 없는 미션의 P (본편 중앙값 · 랭킹용)
+mission.time_full_pct,75,기준 시간의 이 % 이내면 시간 칸 가득
+mission.time_zero_pct,150,기준 시간의 이 % 이상이면 시간 칸 0
+mission.sec_per_mob,8,perfect_time 없을 때 몬스터 1마리당 기준 초
+mission.exp_complete_pct,30,클리어 결과 EXP = 다음 레벨 필요 × 30%
+mission.exp_perfect_pct,60,퍼펙트 결과 EXP = 다음 레벨 필요 × 60%

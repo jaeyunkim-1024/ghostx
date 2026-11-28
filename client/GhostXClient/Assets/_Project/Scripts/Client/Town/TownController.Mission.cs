@@ -150,7 +150,7 @@ namespace GhostX.Client.Town
         void OnMissionResult(S2C_MissionResult r)
         {
             ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
-            if (r.Kind != GhostX.Shared.Rules.MissionRules.Fail) s_missionCleared = true;
+            s_missionCleared = true;   // 결과가 오면(클리어 · 실패 모두) 진행 끝 — 나가기에 포기 확인을 더 묻지 않음 (실패 = 전원 사망 · 포기, M6)
             Debug.Log($"[GhostX] 미션 {r.MissionId} 결과: 종류 {r.Kind} · {r.Seconds}초 · 처치 {r.MonsterKills}(보스 {r.BossKills}) · 사망 {r.Deaths} · 최대 콤보 {r.MaxCombo} · 점수 {r.Score} · 최초 {r.FirstClear}");
             if (_missionScene == null || _missionResult == null) { Debug.LogError("[GhostX] 미션 결과 화면이 없음 (InitMission 안 됨) → 결과를 못 띄움"); return; }
             _missionScene.Play(r.Kind, () => _missionResult.Open(r, m));

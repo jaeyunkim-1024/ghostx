@@ -20,7 +20,7 @@ namespace GhostX.Client.Quest
     /// - 동작 줄은 BeginTime 순서대로. 문법 표 = 27 문서 §2-2.
     /// - walk: USR·CHA 는 줄의 speed 를 안 쓰고 **3.6 m/s 고정**(0x4f386e·0x4f38f8), MOB 는 speed × 10 m/s (0x517f60 → 0x522730 fmul 10).
     ///   run: USR·CHA speed 그대로 + direct 방향(0x4f399d). dodge 는 MOB 만 speed × 10 (0x4f3fed).
-    /// - 건너뛰기 키 없음 (장면 코드에 키 검사 없음 — 추정). 리메이크는 에디터·개발 빌드에서만 Esc (QuestFxRunner).
+    /// - 원작은 건너뛰기 키 없음 (장면 코드에 키 검사 없음 — 추정). 리메이크는 **Esc 로 항상 건너뜀** (사용자 결정 U3 2026-11-28, QuestFxRunner) + 오른쪽 아래 "ESC 건너뛰기" 안내.
     /// 그래픽 개선: 원작 이펙트 = OriginalFx(가산 감마·업스케일), 대사 = 진화 장면과 같은 반투명 자막 띠(도현체, 이름 청록), 모델 = GX_Toon·외곽선·업스케일.
     /// 추정(원작 숫자 없음/미확인 — 27 문서 §5): 방향 0~7 기준(EvolveScene 과 같음), TXT 자리 0(위)·2(가운데), petrun 속도(요괴병기 따라오기와 같은 0.25초 감쇠),
     /// 한 번 동작의 반복 여부(이름에 STAND·WAIT·READY·WARMODE·GROGGY·CONFUSION 이 있으면 반복), CHAINFO 외형 6칸(기본 남자 모델 + Error).
@@ -61,7 +61,7 @@ namespace GhostX.Client.Quest
         readonly Dictionary<int, ActorView> _actors = new Dictionary<int, ActorView>();
         readonly List<OriginalFx> _fx = new List<OriginalFx>();
         readonly VisualElement _caption;
-        readonly Label _captionText;
+        readonly Label _captionText, _skipHint;
         readonly HashSet<string> _warned = new HashSet<string>();
         float _t, _captionUntil;
         int _next, _camSeg;
@@ -115,7 +115,18 @@ namespace GhostX.Client.Quest
             _captionText.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.8f);
             _captionText.style.unityTextOutlineWidth = 1f;
             _caption.Add(_captionText);
-            if (ctx.UiRoot != null) { ctx.UiRoot.Add(_caption); _caption.BringToFront(); }
+            // 건너뛰기 안내 (사용자 결정 U3: 장면은 Esc 로 항상 건너뜀) — 오른쪽 아래 구석 작은 글자, 자막 띠와 같은 색
+            _skipHint = new Label("ESC 건너뛰기") { name = "event-scene-skip", pickingMode = PickingMode.Ignore };
+            _skipHint.style.position = Position.Absolute;
+            _skipHint.style.right = 24; _skipHint.style.bottom = 18;
+            _skipHint.style.fontSize = 15;
+            _skipHint.style.color = new Color(0.85f, 0.95f, 0.95f, 0.75f);
+            _skipHint.style.paddingLeft = 10; _skipHint.style.paddingRight = 10; _skipHint.style.paddingTop = 3; _skipHint.style.paddingBottom = 3;
+            _skipHint.style.backgroundColor = new Color(0.02f, 0.05f, 0.09f, 0.45f);
+            _skipHint.style.borderLeftWidth = 2; _skipHint.style.borderLeftColor = new Color(0.22f, 0.88f, 0.84f, 0.7f);
+            _skipHint.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.7f);
+            _skipHint.style.unityTextOutlineWidth = 0.5f;
+            if (ctx.UiRoot != null) { ctx.UiRoot.Add(_caption); _caption.BringToFront(); ctx.UiRoot.Add(_skipHint); _skipHint.BringToFront(); }
             else Debug.LogError($"[GhostX] 이벤트 장면 {scene.Id}: HUD 가 없어 대사를 못 띄움");
 
             if (scene.CamT.Count == 0) Debug.LogError($"[GhostX] 이벤트 장면 {scene.Id}: 카메라 키 없음 (cam{scene.Id}.xml) → 필드 카메라 그대로");
@@ -538,7 +549,7 @@ namespace GhostX.Client.Quest
             return true;
         }
 
-        /// <summary>장면 끝 (시간이 다 됨 · 개발용 건너뛰기 · 맵을 떠남)</summary>
+        /// <summary>장면 끝 (시간이 다 됨 · Esc 건너뛰기 · 맵을 떠남) — 어느 경우든 같은 정리</summary>
         public void Finish()
         {
             if (Done) return;
@@ -546,6 +557,7 @@ namespace GhostX.Client.Quest
             foreach (var f in _fx) if (f != null) UnityEngine.Object.Destroy(f.gameObject);
             _fx.Clear();
             _caption.RemoveFromHierarchy();
+            _skipHint.RemoveFromHierarchy();
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
             if (_meHidden && _ctx.MeView != null) _ctx.MeView.SetModelVisible(true);
             if (_mePetHidden != null) _mePetHidden.SetActive(true);

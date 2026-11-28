@@ -215,6 +215,7 @@ namespace GhostX.Shared.Data
             GameData.ValidatePassiveTree(d, e);    // 캐릭터 패시브 트리 (GameData.PassiveTree.cs — 29-캐릭터_패시브_트리.md)
             GameData.ValidateEquip(d, e);          // 장비 고정 옵션 · 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs — 28 문서)
             GameData.ValidateMissions(d, e);       // 미션 (GameData.Mission.cs — 30-미션_진행.md)
+            GameData.ValidateTuning(d, e);         // 조정값 · 요괴병기 패시브 수치 (GameData.Tuning.cs — 09-결정_적용_수치.md)
             return e;
         }
     }

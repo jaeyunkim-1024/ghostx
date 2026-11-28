@@ -27,9 +27,7 @@ namespace GhostX.Client.UI.Hud
         public static void LayoutFull(OriginalPanel p, VisualElement backdrop, float w, float h)
         {
             float s = Mathf.Min(w / 1024f, h / 768f);
-            p.Root.style.left = (w - 1024f * s) * 0.5f;
-            p.Root.style.top = (h - 768f * s) * 0.5f;
-            p.Root.style.scale = new Scale(new Vector3(s, s, 1f));
+            p.LayoutAt((w - 1024f * s) * 0.5f, (h - 768f * s) * 0.5f, s, w, h);   // 가운데 자리 + 끌어 옮긴 양 (WINDRAG)
             if (backdrop != null) backdrop.style.backgroundColor = Color.black;
         }
 

@@ -36,6 +36,9 @@ public sealed partial class GameWorld
         public readonly Dictionary<long, MissionStat> Stats = new();
         public int PartySize;
         public bool Cleared;
+        /// <summary>파티 전원 사망으로 실패 결과를 보냄 (사용자 결정 M6) — 그 뒤 기록 · 클리어 없음</summary>
+        public bool Failed;
+        public bool Over => Cleared || Failed;
         /// <summary>방 사이를 옮기는 중 (MovePlayerTo 가 빼고 넣는 사이에 진행이 비었다고 보지 않게)</summary>
         public int Moving;
         public MissionStat StatOf(long charId) => Stats.TryGetValue(charId, out var s) ? s : Stats[charId] = new MissionStat();
@@ -187,22 +190,65 @@ public sealed partial class GameWorld
 
     // ------------------------------------------------------------------ 기록 (처치 · 사망 · 콤보)
 
-    /// <summary>KillMonster 가 부름 — 막타 친 사람의 처치 수 (원작 결과 MONSTER KILLS 는 보스 포함: 61 = 30+15+15+1, 03 문서 §1-2)</summary>
+    /// <summary>KillMonster 가 부름 — 막타 친 사람에게 셈. 결과 창 MONSTER KILLS · BOSS KILLS 는 진행 안 모두의 합(사용자 결정 M3 — MissionTotals).
+    /// 원작 결과 MONSTER KILLS 는 보스 포함: 61 = 30+15+15+1 (03 문서 §1-2)</summary>
     void MissionOnKill(Monster m, Player killer)
     {
         var run = MissionOf(m.Room);
-        if (run == null || run.Cleared) return;
+        if (run == null || run.Over) return;
         var s = run.StatOf(killer.CharId);
         s.Kills++;
         if (m.Def.Boss) s.BossKills++;
     }
 
-    /// <summary>KillPlayer 가 부름 — DEATH</summary>
+    /// <summary>파티 합 처치 수 (사용자 결정 M3 2026-11-28: 처치 수 = 파티 합)</summary>
+    static (int Kills, int BossKills) MissionTotals(MissionRun run) =>
+        (run.Stats.Values.Sum(s => s.Kills), run.Stats.Values.Sum(s => s.BossKills));
+
+    /// <summary>KillPlayer 가 부름 — DEATH. 진행 안 사람이 모두 쓰러졌으면 실패 결과 (사용자 결정 M6)</summary>
     void MissionOnDeath(Player p)
     {
         var run = MissionOf(p.Room);
-        if (run == null || run.Cleared) return;
+        if (run == null || run.Over) return;
         run.StatOf(p.CharId).Deaths++;
+        CheckMissionAllDead(run);
+    }
+
+    /// <summary>진행 안에 남은 사람이 모두 쓰러져 있으면 실패 (M6). 사망 때 · 누가 나간 뒤 부름</summary>
+    void CheckMissionAllDead(MissionRun run)
+    {
+        if (run.Over) return;
+        var all = run.Rooms.Values.SelectMany(r => r.Players).ToList();
+        if (all.Count == 0 || !all.All(x => x.Dead)) return;
+        run.Failed = true;
+        _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 실패 — 파티 전원 사망 ({Count}명)", run.Def.Id, run.Def.Title, run.Id, all.Count);
+        foreach (var x in all) SendMissionFail(x, run);
+    }
+
+    /// <summary>
+    /// 실패 결과 (원작 missionscene_fail · 결과 종류 0 — 보내는 때는 원작 근거 없음 → 사용자 결정 M6: 파티 전원 사망 또는 포기).
+    /// 기록(character_mission)은 바꾸지 않음. 퀘스트 진행 % · 점수 = 0
+    /// </summary>
+    void SendMissionFail(Player p, MissionRun run)
+    {
+        var s = run.StatOf(p.CharId);
+        var (kills, boss) = MissionTotals(run);
+        p.Session.Send(new S2C_MissionResult
+        {
+            MissionId = run.Def.Id, Kind = MissionRules.Fail,
+            MaxCombo = (short)Math.Min(s.MaxCombo, short.MaxValue), Deaths = (short)Math.Min(s.Deaths, short.MaxValue),
+            MonsterKills = (short)Math.Min(kills, short.MaxValue), BossKills = (short)Math.Min(boss, short.MaxValue),
+            Seconds = (int)(DateTime.UtcNow - run.StartedAt).TotalSeconds,
+        });
+    }
+
+    /// <summary>RemoveFromRoom 이 미션 방에서 사람을 뺄 때 (방 이동 중 제외): 클리어 · 실패 전에 진행을 떠나면(나가기 · 후송 · 접속 끊김) = 포기 → 그 사람에게 실패 결과 (M6)</summary>
+    void MissionOnLeave(Player p, Room room)
+    {
+        if (MissionOf(room) is not { } run || run.Over || run.Moving > 0) return;
+        _log.LogInformation("미션 {Mission} 진행 {Run}: {Name} 포기 (클리어 전에 나감)", run.Def.Id, run.Id, p.Name);
+        SendMissionFail(p, run);
+        CheckMissionAllDead(run);   // 남은 사람이 모두 쓰러져 있으면 그들도 실패
     }
 
     /// <summary>플레이어 타격 묶음이 나갈 때 부름 — 맞힌 타수로 콤보, 3초(MissionRules.ComboResetSeconds) 동안 못 맞히면 끊김</summary>
@@ -210,7 +256,7 @@ public sealed partial class GameWorld
     {
         if (hits <= 0) return;
         var run = MissionOf(p.Room);
-        if (run == null || run.Cleared) return;
+        if (run == null || run.Over) return;
         var s = run.StatOf(p.CharId);
         if ((now - s.LastHitAt).TotalSeconds > MissionRules.ComboResetSeconds) s.Combo = 0;
         s.Combo += hits;
@@ -224,25 +270,30 @@ public sealed partial class GameWorld
     void OnMissionCleared(Room room)
     {
         var run = MissionOf(room);
-        if (run == null || run.Cleared) return;
+        if (run == null || run.Over) return;
         run.Cleared = true;
         int seconds = (int)(DateTime.UtcNow - run.StartedAt).TotalSeconds;
         var players = run.Rooms.Values.SelectMany(r => r.Players).ToList();
+        var (kills, boss) = MissionTotals(run);
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 클리어 · {Sec}초 · {Count}명", run.Def.Id, run.Def.Title, run.Id, seconds, players.Count);
         foreach (var p in players)
         {
             var s = run.StatOf(p.CharId);
-            int score = MissionRules.Score(s.Kills, s.BossKills, s.MaxCombo, seconds, s.Deaths);
+            // 점수 = 사용자 결정 M1 (처치율 · 보스율은 파티 합, 콤보 · 사망은 개인 — data/tuning.csv mission.*)
+            int score = MissionRules.Score(run.Def, _data.Tuning.Mission, kills, boss, s.MaxCombo, seconds, s.Deaths);
             var checks = MissionRules.PerfectChecks(run.Def, score, seconds, s.Deaths);
+            byte kind = MissionRules.Kind(true, checks);
+            long exp = MissionRules.Exp(_data, run.Def, kind);   // 결과 EXP = 사용자 결정 M2 (권장 레벨 필요 경험치 × 30% · 60%)
             var res = new S2C_MissionResult
             {
-                MissionId = run.Def.Id, Kind = MissionRules.Kind(true, checks),
+                MissionId = run.Def.Id, Kind = kind,
                 MaxCombo = (short)Math.Min(s.MaxCombo, short.MaxValue), Deaths = (short)Math.Min(s.Deaths, short.MaxValue),
-                MonsterKills = (short)Math.Min(s.Kills, short.MaxValue), BossKills = (short)Math.Min(s.BossKills, short.MaxValue),
-                Seconds = seconds, QuestPercent = 100, Score = score, Exp = 0,
+                MonsterKills = (short)Math.Min(kills, short.MaxValue), BossKills = (short)Math.Min(boss, short.MaxValue),   // 파티 합 (M3)
+                Seconds = seconds, QuestPercent = 100, Score = score, Exp = exp,
                 ScoreOk = checks.ScoreOk, TimeOk = checks.TimeOk, NoDeathOk = checks.NoDeathOk,
             };
             SaveMissionRecord(p, res);
+            if (exp > 0) AddExp(p, exp);   // 파티원 각자 · 클리어마다 (레벨업 · S2C_ExpGain 은 AddExp)
             if (res.Kind == MissionRules.Perfect) GrantMissionPerfectTitle(p, run.Def);   // 원작 list_mission rewardTitle = PERFECT CLEAR 보상칭호 (GameWorld.Equip.cs)
         }
     }
@@ -250,25 +301,149 @@ public sealed partial class GameWorld
     void SaveMissionRecord(Player p, S2C_MissionResult res)
     {
         long charId = p.CharId; int mid = res.MissionId;
+        byte earned = res.Kind == MissionRules.Perfect ? RewardEarnedBit : (byte)0;
         RunDb(p, "mission-clear", async (c, tx) =>
         {
             var before = await c.ExecuteScalarAsync<int?>("SELECT cleared FROM character_mission WHERE char_id = @charId AND mission_id = @mid FOR UPDATE", new { charId, mid }, tx);
             await c.ExecuteAsync(
-                @"INSERT INTO character_mission (char_id, mission_id, cleared, score_ok, time_ok, nodeath_ok, best_score, best_seconds, clear_count)
-                  VALUES (@charId, @mid, 1, @so, @to, @no, @score, @sec, 1)
+                @"INSERT INTO character_mission (char_id, mission_id, cleared, score_ok, time_ok, nodeath_ok, reward_got, best_score, best_seconds, clear_count)
+                  VALUES (@charId, @mid, 1, @so, @to, @no, @earned, @score, @sec, 1)
                   ON DUPLICATE KEY UPDATE cleared = 1, score_ok = GREATEST(score_ok, VALUES(score_ok)), time_ok = GREATEST(time_ok, VALUES(time_ok)),
-                    nodeath_ok = GREATEST(nodeath_ok, VALUES(nodeath_ok)), best_score = GREATEST(best_score, VALUES(best_score)),
+                    nodeath_ok = GREATEST(nodeath_ok, VALUES(nodeath_ok)), reward_got = reward_got | VALUES(reward_got), best_score = GREATEST(best_score, VALUES(best_score)),
                     best_seconds = IF(best_seconds = 0, VALUES(best_seconds), LEAST(best_seconds, VALUES(best_seconds))), clear_count = clear_count + 1",
-                new { charId, mid, so = res.ScoreOk, to = res.TimeOk, no = res.NoDeathOk, score = res.Score, sec = res.Seconds }, tx);
-            return (object?)(before is not 1);
+                new { charId, mid, so = res.ScoreOk, to = res.TimeOk, no = res.NoDeathOk, earned, score = res.Score, sec = res.Seconds }, tx);
+            var got = await c.ExecuteScalarAsync<int>("SELECT reward_got FROM character_mission WHERE char_id = @charId AND mission_id = @mid", new { charId, mid }, tx);
+            return (object?)(before is not 1, (byte)got);
         },
-        (ok, first) =>
+        (ok, r) =>
         {
             if (!ok) _log.LogError("미션 {Mission} 기록 저장 실패 · {Name} (캐릭터 {Char}) — 결과 창은 보냄", mid, p.Name, charId);
-            res.FirstClear = ok && first is true;
+            var (first, got) = ok ? ((bool, byte))r! : (false, (byte)0);
+            res.FirstClear = first;
             // 원작 s_01601 「새로운 맵이 열렸습니다.」 — 보스 처치 직후 화면 위 (05 문서 §5, 영상 02:30). 처음 깼을 때만 (추정: 새 미션이 열리는 때)
             if (res.FirstClear) p.Session.Send(new S2C_SystemNotice { Text = "새로운 맵이 열렸습니다." });
             p.Session.Send(res);
+            if (ok && earned != 0 && _data.Missions.TryGetValue(mid, out var m)) GrantMissionRewards(p, m, got, 0);   // PERFECT CLEAR 보상 아이템 (M5)
+        });
+    }
+
+    // ------------------------------------------------------------------ PERFECT CLEAR 보상 (사용자 결정 M5: 원작 표 보상 실제 지급)
+
+    /// <summary>character_mission.reward_got: 비트 0~2 = 보상 칸 1~3 받음(원작 REDCHECK1~3), 0x40 = 퍼펙트 달성(보상 받을 자격 — 열이 signed TINYINT 라 0x80 은 못 씀) — 가방이 가득해 못 받은 칸은 나중에 다시</summary>
+    const byte RewardEarnedBit = 0x40;
+    /// <summary>item_log reason 80 = 미션 퍼펙트 보상 (ref = 미션 번호)</summary>
+    const int MissionRewardLogReason = 80;
+
+    /// <summary>
+    /// 원작 list_mission rewardItem_1~3 "번호 등급 종류 값 …"(= list_item fixattr 와 같은 꼴: 등급 · 노란 옵션 종류/값 쌍, 28 문서 §2 — 예 200000009 3 7 360 = 소마의 인 Lv 9 · 등급 3 · 옵션 7 +360)
+    /// × rewardCnt 를 가방에 넣음. 칭호(rewardtitle)는 GrantMissionPerfectTitle (GameWorld.Equip.cs). 원작 표에 원 · 경험치 칸은 없음.
+    /// 받은 칸은 reward_got 비트로 한 번만. 가방이 가득하면 원작 문구 「인벤토리 공간이 부족합니다.」 + 그대로 남겨 두고, 미션 창 기록을 읽을 때(원작 0x597 자리) 다시 시도
+    /// </summary>
+    void GrantMissionRewards(Player p, MissionDef m, byte got, int attempt)
+    {
+        if ((got & RewardEarnedBit) == 0 || !_players.ContainsKey(p.CharId)) return;
+        var slots = new List<(int Slot, ItemDef Def, int Count, int Grade, int[] Opts)>();
+        for (int i = 0; i < 3; i++)
+        {
+            int itemId = m.RewardItemId(i);
+            if (itemId <= 0 || (got & (1 << i)) != 0) continue;
+            if (!_data.Items.TryGetValue(itemId, out var def))
+            {
+                _log.LogError("미션 {Mission} 퍼펙트 보상 칸 {Slot} 아이템 {Item} 이 items.csv 에 없음 — 그 칸은 지급 못 함 (아이템 변환기 확인)", m.Id, i + 1, itemId);
+                continue;
+            }
+            var nums = m.Rewards[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(x => int.TryParse(x, out var v) ? v : 0).ToArray();
+            int grade = nums.Length > 0 ? nums[0] : 0;
+            var opts = new int[6];
+            for (int k = 0; k < 3 && 2 + k * 2 < nums.Length; k++) { opts[k * 2] = nums[1 + k * 2]; opts[k * 2 + 1] = nums[2 + k * 2]; }   // [등급, 종류1, 값1, 종류2, 값2, 종류3, 값3]
+            if (nums.Length > 7) _log.LogWarning("미션 {Mission} 보상 칸 {Slot} 옵션이 3줄보다 많음 ({Raw}) — 앞 3줄만", m.Id, i + 1, m.Rewards[i]);
+            slots.Add((i, def, m.RewardCount(i), grade, opts));
+        }
+        if (slots.Count == 0) return;
+        if (p.InvBusy)
+        {
+            if (attempt >= 50) { _log.LogError("미션 {Mission} 퍼펙트 보상: {Name} 가방 작업이 10초 넘게 안 끝나 이번엔 못 줌 — 미션 창을 열면 다시 시도", m.Id, p.Name); return; }
+            Schedule(TimeSpan.FromMilliseconds(200), () => GrantMissionRewards(p, m, got, attempt + 1));
+            return;
+        }
+
+        // 가방 계획 (퀘스트 보상과 같은 방식 — 새 칸 = 음수 임시 번호). 하나라도 안 들어가면 전부 보류
+        var bag = BagSlots(p);
+        long tempUid = -1;
+        var ops = new List<(BagPlanner.Op Op, int Slot)>();
+        foreach (var s in slots)
+        {
+            var plan = BagPlanner.PlanAdd(bag, s.Def, s.Count);
+            if (plan == null)
+            {
+                _log.LogWarning("미션 {Mission} 퍼펙트 보상: {Name} 가방이 가득 차 보류 (미션 창을 열면 다시)", m.Id, p.Name);
+                p.Session.Send(new S2C_SystemNotice { Text = "인벤토리 공간이 부족합니다." });   // 원작 문자열 (s_01601 바로 앞 줄)
+                return;
+            }
+            foreach (var op in plan)
+            {
+                if (op.ItemUid == 0)
+                {
+                    op.ItemUid = tempUid--;
+                    bag.Add(new BagPlanner.Slot { ItemUid = op.ItemUid, ItemId = op.ItemId, SlotIndex = op.SlotIndex, Count = op.NewCount });
+                }
+                else bag.First(x => x.ItemUid == op.ItemUid).Count = op.NewCount;
+                ops.Add((op, s.Slot));
+            }
+        }
+        byte bits = 0;
+        foreach (var s in slots) bits |= (byte)(1 << s.Slot);
+        long charId = p.CharId; int mid = m.Id;
+        p.InvBusy = true;
+        RunDb(p, "미션 퍼펙트 보상", async (c, tx) =>
+        {
+            var now = await c.ExecuteScalarAsync<int>("SELECT reward_got FROM character_mission WHERE char_id = @charId AND mission_id = @mid FOR UPDATE", new { charId, mid }, tx);
+            if ((now & bits) != 0) return (object?)null;   // 그사이 다른 경로로 받음
+            var realUid = new Dictionary<long, long>();
+            var changed = new Dictionary<long, ItemSlotInfo>();
+            var optioned = new List<long>();
+            foreach (var (op, slot) in ops)
+            {
+                long uid = op.ItemUid;
+                var s = slots.First(x => x.Slot == slot);
+                if (uid < 0 && !realUid.ContainsKey(uid))
+                {
+                    realUid[uid] = await c.ExecuteScalarAsync<long>(
+                        "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@charId, @itemId, 0, @slot, @count); SELECT LAST_INSERT_ID();",
+                        new { charId, itemId = op.ItemId, slot = op.SlotIndex, count = op.NewCount }, tx);
+                    uid = realUid[uid];
+                    if (s.Grade > 0)
+                    {
+                        // 원작 등급 · 노란 옵션 (character_item_option — 013 마이그레이션, NPC 기능 강화와 같은 표)
+                        await c.ExecuteAsync(
+                            "INSERT INTO character_item_option (item_uid, char_id, grade, opt1_type, opt1_value, opt2_type, opt2_value, opt3_type, opt3_value) " +
+                            "VALUES (@uid, @charId, @g, @t1, @v1, @t2, @v2, @t3, @v3)",
+                            new { uid, charId, g = s.Grade, t1 = s.Opts[0], v1 = s.Opts[1], t2 = s.Opts[2], v2 = s.Opts[3], t3 = s.Opts[4], v3 = s.Opts[5] }, tx);
+                        optioned.Add(uid);
+                    }
+                }
+                else
+                {
+                    if (uid < 0) uid = realUid[uid];
+                    await c.ExecuteAsync("UPDATE character_item SET count = @count WHERE item_uid = @uid AND char_id = @charId", new { count = op.NewCount, uid, charId }, tx);
+                }
+                await InsertLog(c, tx, charId, uid, op.ItemId, op.Added, MissionRewardLogReason, mid);
+                changed[uid] = new ItemSlotInfo { ItemUid = uid, ItemId = op.ItemId, Container = 0, Slot = (short)op.SlotIndex, Count = op.NewCount };
+            }
+            await c.ExecuteAsync("UPDATE character_mission SET reward_got = reward_got | @bits WHERE char_id = @charId AND mission_id = @mid", new { bits, charId, mid }, tx);
+            return (object?)(changed.Values.ToList(), optioned);
+        },
+        (ok, res) =>
+        {
+            p.InvBusy = false;
+            if (!ok) { _log.LogError("미션 {Mission} 퍼펙트 보상 DB 실패: {Name} (캐릭터 {Char}) — 미션 창을 열면 다시 시도", mid, p.Name, charId); return; }
+            if (res == null) return;
+            var (changed, optioned) = ((List<ItemSlotInfo>, List<long>))res;
+            foreach (var it in changed) p.Items[it.ItemUid] = InvItem.From(it);
+            p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Mission, Changed = changed });
+            if (optioned.Count > 0) OnItemOptionsChanged(p, optioned.ToArray());   // 노란 옵션 캐시 (GameWorld.Equip.cs)
+            _log.LogInformation("미션 {Mission} 퍼펙트 보상 지급: {Name} (캐릭터 {Char}) · {Items}", mid, p.Name, charId,
+                string.Join(", ", slots.Select(s => $"{s.Def.Id}×{s.Count}{(s.Grade > 0 ? $"(등급 {s.Grade})" : "")}")));
         });
     }
 
@@ -291,7 +466,11 @@ public sealed partial class GameWorld
         (ok, list) =>
         {
             if (!ok) { _log.LogError("미션 기록 읽기 실패 · {Name}", p.Name); return; }
-            p.Session.Send(new S2C_MissionRecords { Records = (List<MissionRecordInfo>)list! });
+            var recs = (List<MissionRecordInfo>)list!;
+            p.Session.Send(new S2C_MissionRecords { Records = recs });
+            // 가방이 가득해 못 받은 PERFECT CLEAR 보상 다시 시도 (M5)
+            foreach (var r in recs)
+                if ((r.RewardGot & RewardEarnedBit) != 0 && _data.Missions.TryGetValue(r.MissionId, out var m)) GrantMissionRewards(p, m, r.RewardGot, 0);
         });
     }
 
@@ -382,6 +561,13 @@ public sealed partial class GameWorld
     /// <summary>테스트용: DB 에 이미 넣은 가방 칸을 메모리에도</summary>
     internal void DebugAddBagItem(long charId, long uid, int itemId, short slot, int count) =>
         _players[charId].Items[uid] = new InvItem { Uid = uid, ItemId = itemId, Container = 0, Slot = slot, Count = count };
+
+    /// <summary>테스트용: 메모리 가방 칸 지움 (uid 범위)</summary>
+    internal void DebugRemoveBagItems(long charId, long fromUid, long toUid)
+    {
+        var items = _players[charId].Items;
+        foreach (var uid in items.Keys.Where(u => u >= fromUid && u <= toUid).ToList()) items.Remove(uid);
+    }
 
     /// <summary>테스트용: 플레이어를 쓰러뜨림</summary>
     internal void DebugKillPlayer(long charId) => KillPlayer(_players[charId], 0);

@@ -10,7 +10,7 @@ namespace GhostX.Client.Net
     /// </summary>
     public sealed class SessionState
     {
-        public const int BagSlots = 30;
+        public const int BagSlots = GhostX.Shared.Rules.BagPlanner.BagSlots;   // 90 = 한 쪽 30 × 탭 3 (2026-11-28 결정 N2 · B1)
         public const int EquipSlots = 3;   // 0 무기 1 방어구 2 장신구
         public const int QuickSlots = 10;
 

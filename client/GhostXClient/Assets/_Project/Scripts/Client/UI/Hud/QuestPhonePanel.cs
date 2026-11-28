@@ -42,6 +42,8 @@ namespace GhostX.Client.UI.Hud
         public Action<int> OnGiveUp;
         /// <summary>휴대폰 보고 (퀘스트) → 완료 대화(NPC 0)</summary>
         public Action<QuestDef> OnCall;
+        /// <summary>전화 온(제안받은) 퀘스트 다시 받기 → 수락 대화(NPC 0). 리메이크 묶음 "전화 온 퀘스트" (사용자 지정 2026-11-28: 전화는 한 번만 자동, 거절해도 여기서 다시)</summary>
+        public Action<QuestDef> OnReaccept;
         public Action<string> OnNotice;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
@@ -129,7 +131,8 @@ namespace GhostX.Client.UI.Hud
                 if (!groups.TryGetValue(q.Mission, out var l)) groups[q.Mission] = l = new List<QuestDef>();
                 l.Add(q);
             }
-            if (_sel != 0 && !log.Active.ContainsKey(_sel)) _sel = 0;
+            var offered = log.OfferedAcceptable(d, _level());
+            if (_sel != 0 && !log.Active.ContainsKey(_sel) && !offered.Exists(x => x.Id == _sel)) _sel = 0;
             foreach (var g in groups)
             {
                 string head = g.Key == 0 ? "일반퀘스트"
@@ -141,6 +144,15 @@ namespace GhostX.Client.UI.Hud
                     if (_sel == 0) _sel = q.Id;
                     var c = QuestRules.TitleColor(q, _level());
                     _list.Add(Row("  " + QuestRules.Plain(q.Title), Argb(c), q));
+                }
+            }
+            if (offered.Count > 0)
+            {
+                _list.Add(Row("전화 온 퀘스트", new Color(0.89f, 0.99f, 0.8f), null));   // 리메이크 묶음 (원작 문구 없음)
+                foreach (var q in offered)
+                {
+                    if (_sel == 0) _sel = q.Id;
+                    _list.Add(Row("  " + QuestRules.Plain(q.Title), Argb(QuestRules.TitleColor(q, _level())), q));
                 }
             }
             ShowSelected();
@@ -197,10 +209,12 @@ namespace GhostX.Client.UI.Hud
                 var icon = rw != null ? InventoryPanel.ItemIcon(rw.ItemId) : null;
                 if (_itemIcon[i] != null) _itemIcon[i].style.backgroundImage = icon != null ? new StyleBackground(icon) : new StyleBackground(StyleKeyword.None);
             }
+            bool offeredSel = q != null && log.State(q.Id) == QuestState.None && log.Offered.Contains(q.Id);
             bool call = q != null && q.FinishPhone && log.State(q.Id) == QuestState.Ready;
-            _p.Show("ID_PHONEQUEST_BTN_CALL", call);
-            _p.SetText("ID_PHONEQUEST_TXT_CALL", call ? $"{GhostX.Client.Quest.QuestNames.Npc(q.FinishNpc)}에게 연락한다." : "");
-            _p.Show("ID_PHONEQUEST_BTN_GIVEUP", q != null);
+            _p.Show("ID_PHONEQUEST_BTN_CALL", call || offeredSel);
+            _p.SetText("ID_PHONEQUEST_TXT_CALL", call ? $"{GhostX.Client.Quest.QuestNames.Npc(q.FinishNpc)}에게 연락한다."
+                : offeredSel ? $"{GhostX.Client.Quest.QuestNames.Npc(q.AcceptNpc)}에게 다시 연락한다." : "");   // 다시 받기 = 리메이크 문구
+            _p.Show("ID_PHONEQUEST_BTN_GIVEUP", q != null && !offeredSel);
         }
 
         static Label Line(string s)
@@ -223,7 +237,9 @@ namespace GhostX.Client.UI.Hud
         {
             GxAudio.Play("ui_btn_01");
             if (_sel == 0 || !ClientData.Data.Quests.TryGetValue(_sel, out var q)) return;
-            if (!q.FinishPhone || _log().State(_sel) != QuestState.Ready) return;
+            var log = _log();
+            if (log.State(_sel) == QuestState.None && log.Offered.Contains(_sel)) { OnReaccept?.Invoke(q); return; }
+            if (!q.FinishPhone || log.State(_sel) != QuestState.Ready) return;
             OnCall?.Invoke(q);
         }
     }

@@ -8,9 +8,10 @@ namespace GhostX.GameServer.World;
 
 /// <summary>
 /// NPC [창고] · [창고확장] · [가방확장] (히파히파 14 · 꾼상 20 · X-S 32 · 앨런 45). 근거 01.Rebuild/03.원작_동작_분석/25-NPC_기능.md §창고
-/// - 캐릭터 창고 = character_item container 2, 열린 칸 = character.storage_slots (0 = 계약 안 함 → 150원 계약, s_01988).
+/// - 캐릭터 창고 = character_item container 2, 열린 칸 = character.storage_slots — 사용자 결정(2026-11-28 N1): 처음부터 90칸 (migration 019).
+///   혹시 0 이면 원작 흐름대로 150원 계약(s_01988) → 즉시 90칸.
 /// - 넣기·빼기 = 묶음째 (원작 0x23a1 — 개수 필드 없음), 같은 묶음에 다 들어가면 합치고 아니면 빈 칸 (원작 오른쪽 클릭 자동 자리). 창고를 연 NPC 옆에서만.
-/// - 확장 = 5000 / 20000 / 50000원, 한 번에 +5칸(추정) — NpcFnRules. 가방 확장 = 리메이크 가방 30칸이 원작 최대(25) 이상이라 원작 −2 "더이상 확장이 불가능합니다."
+/// - 확장 없음: 창고 = 원작 −2 "더 이상 확장이 불가능 합니다."(s_01992), 가방(처음부터 90칸, N2) = 원작 −2 "더이상 확장이 불가능합니다."(s_01557)
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -100,7 +101,7 @@ public sealed partial class GameWorld
         if (chk != NpcFnCode.Ok) { StorageResult(p, op, chk, 0); return; }
         if (m.Bag)
         {
-            // 원작 가방 최대 25칸(inven.xml 한 쪽) ≤ 리메이크 가방 30칸 → 원작 "더이상 확장이 불가능합니다."(s_01557, 코드 −2)
+            // 리메이크 가방은 처음부터 최대 90칸(결정 N2) → 원작 "더이상 확장이 불가능합니다."(s_01557, 코드 −2)
             if (!NpcFnRules.BagExpandable(BagPlanner.BagSlots)) { StorageResult(p, op, S2C_StorageResult.Max, 0); return; }
             StorageResult(p, op, NpcFnCode.Decision, 0);
             return;

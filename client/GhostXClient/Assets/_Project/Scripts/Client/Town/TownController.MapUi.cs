@@ -35,8 +35,44 @@ namespace GhostX.Client.Town
         static bool CanFlyTo(int region) =>
             ClientData.Data.Maps.TryGetValue(CityZones.WorldArrival(region), out var m) && m.Kind == MapKind.Town;
 
+        MapUiBossInfo _bossInfo;
+        MapUiHpWarn _hpWarn;
+
+        /// <summary>마을 · 던전 공통: 보스 정보 · HP 경고 · 미니맵 연결 (23 문서 §1-1 · §1-2 · §3-1)</summary>
+        void InitMapUiCommon()
+        {
+            if (Hud == null) return;
+            var root = Hud.UiRoot;
+            _hpWarn = new MapUiHpWarn(root);
+            _bossInfo = new MapUiBossInfo(root);
+            var mm = Hud.Original?.MinimapView;
+            if (mm != null)
+            {
+                mm.Self = () => _meView != null ? _meView.transform : null;
+                mm.Party = PartyMinimapPositions;
+            }
+        }
+
+        /// <summary>같은 맵에 보이는 파티원 위치 (나 빼고) — 미니맵 SPR_PARTY</summary>
+        IEnumerable<Vector3> PartyMinimapPositions()
+        {
+            if (S == null || !S.InParty) yield break;
+            foreach (var m in S.Party.Members)
+                if (m.CharId != S.CharId && _others.TryGetValue(m.CharId, out var r) && r != null && r.View != null)
+                    yield return r.View.transform.position;
+        }
+
+        /// <summary>DamageBatch: 내가 때린 몬스터가 보스면 원작 보스 정보 갱신 (exe 0x485710 — 표시 여부 = 때린 사람이 나)</summary>
+        void MapUiBossHit(long targetId)
+        {
+            if (_bossInfo == null || !_others.TryGetValue(targetId, out var r) || r.Kind != EntityKind.Monster) return;
+            if (!ClientData.Data.Monsters.TryGetValue(r.MonsterId, out var def) || !def.Boss) return;
+            _bossInfo.OnMyHit(r.MonsterId, r.Name, r.Level, r.Hp, r.MaxHp);
+        }
+
         void InitMapUi()
         {
+            InitMapUiCommon();
             if (Hud == null || InDungeon) return;
             var root = Hud.UiRoot;
             _cityMap = new CityMapWindow(root)
@@ -110,6 +146,14 @@ namespace GhostX.Client.Town
         /// <summary>매 프레임 (UpdateItems): ESC 로 위 창부터 닫기</summary>
         void UpdateMapUi()
         {
+            float dt = Time.deltaTime;
+            _bossInfo?.Tick(dt);
+            // HP 경고: 쓰러짐 · 사망 창 · 진화 장면 중엔 안 띄움 (원작 상태 플래그 — 추정)
+            _hpWarn?.Tick(S.Hp, S.MaxHp, S.Dead || (Hud != null && Hud.DeathPopupOpen) || _evolveScene != null, dt);
+            var mk = Keyboard.current;
+            // M = 미니맵 켜고 끄기 (원작 keyinfo M, exe 0x474b32). 입력칸 · 전체 화면 창 중엔 안 받음
+            if (mk != null && mk.mKey.wasPressedThisFrame && !MapUiOpen && (Hud == null || !Hud.IsTyping) && (_inv == null || !_inv.Typing))
+                Hud?.Original?.ToggleMinimap();
             if (!MapUiOpen) return;
             if (MissionRankingOpen) return;   // 미션 정보 창에서 연 랭킹 창이 위 — ESC 는 그 창이 받음 (TownController.Mission.cs)
             var kb = Keyboard.current;

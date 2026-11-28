@@ -28,6 +28,7 @@ namespace GhostX.Shared.Data
             "missions.csv", "mission_maps.csv",   // 미션 (GameData.Mission.cs — 30-미션_진행.md)
             "passive_skills.csv", "passive_effects.csv",   // 캐릭터 패시브 트리 (GameData.PassiveTree.cs — 29-캐릭터_패시브_트리.md)
             "sets.csv", "titles.csv", "char_stats.csv",   // 장비 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs — 28-장비_능력치_평판_도감.md)
+            "tuning.csv", "arm_passives.csv",   // 리메이크 조정값(아이템 강화 · 증폭옥 · BP상점 추가) · 요괴병기 패시브 수치 (GameData.Tuning.cs — 09-결정_적용_수치.md)
         };
 
         /// <summary>플레이어 공통 기본 스탯 (직업 없음)</summary>
@@ -306,6 +307,7 @@ namespace GhostX.Shared.Data
             LoadMissions(d, texts);   // 미션 (GameData.Mission.cs) — maps.csv 뒤
             LoadPassiveTree(d, texts);   // 캐릭터 패시브 트리 (GameData.PassiveTree.cs)
             LoadEquip(d, texts);   // 장비 고정 옵션 · 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs)
+            LoadTuning(d, texts);   // 조정값 · 요괴병기 패시브 수치 (GameData.Tuning.cs)
             return d;
         }
 

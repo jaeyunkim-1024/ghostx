@@ -84,6 +84,7 @@ public sealed partial class GameWorld
                     continue;
                 }
                 var st = (QuestState)r.State;
+                if (st == QuestState.Available) { book.Offered.Add(r.QuestId); continue; }   // 휴대폰으로 이미 제안된 퀘스트 (원작 상태 2 = 수락 가능)
                 if (st != QuestState.Progress && st != QuestState.Ready && st != QuestState.Failed)
                 {
                     _log.LogError("퀘스트 기록 {Quest} 상태 {State} 를 모름 (캐릭터 {Char}) — 건너뜀", r.QuestId, r.State, charId);
@@ -108,6 +109,7 @@ public sealed partial class GameWorld
     {
         DoneBits = (byte[])p.Quests.Done.Clone(),
         Active = p.Quests.Active.Values.OrderBy(e => e.QuestId).Select(Info).ToList(),
+        Offered = p.Quests.Offered.OrderBy(x => x).ToList(),
     });
 
     // ------------------------------------------------------------------ 수락
@@ -159,8 +161,8 @@ public sealed partial class GameWorld
         if (code != QuestAcceptResult.Ok) { QuestAcceptReply(p, code, q.Id); return; }
         if (m.NpcId == 0)
         {
-            // 휴대폰 퀘스트: 그 맵에서만 (전화가 온 뒤)
-            if (!q.AcceptPhone || p.Room.MapId != q.ActivateMap) { QuestAcceptReply(p, QuestAcceptResult.TooFar, q.Id); return; }
+            // 휴대폰 퀘스트: 그 맵에서, 또는 이미 전화로 제안받은 것(Offered — 거절했어도 휴대폰 퀘스트 창에서 다시 받기)
+            if (!q.AcceptPhone || (p.Room.MapId != q.ActivateMap && !book.Offered.Contains(q.Id))) { QuestAcceptReply(p, QuestAcceptResult.TooFar, q.Id); return; }
         }
         else if (!QuestNpcHere(p, q.AcceptNpc, m.NpcId, out var far))
         {
@@ -176,7 +178,8 @@ public sealed partial class GameWorld
         RunDb(p, "퀘스트 수락", async (c, tx) =>
         {
             await c.ExecuteAsync(
-                "INSERT INTO character_quest (char_id, quest_id, state, count1, count2, count3, accepted_at, deadline_at) VALUES (@charId, @qid, @st, 0, 0, 0, UTC_TIMESTAMP(), @dl)",
+                "INSERT INTO character_quest (char_id, quest_id, state, count1, count2, count3, accepted_at, deadline_at) VALUES (@charId, @qid, @st, 0, 0, 0, UTC_TIMESTAMP(), @dl) " +
+                "ON DUPLICATE KEY UPDATE state = VALUES(state), count1 = 0, count2 = 0, count3 = 0, accepted_at = UTC_TIMESTAMP(), deadline_at = VALUES(deadline_at)",   // 휴대폰 제안 줄(상태 2)을 덮음
                 new { charId, qid, st, dl }, tx);
             return null;
         },
@@ -185,6 +188,7 @@ public sealed partial class GameWorld
             book.Busy = false;
             if (!ok) { _log.LogError("퀘스트 수락 DB 실패: 캐릭터 {Char} 퀘스트 {Quest}", charId, qid); QuestAcceptReply(p, QuestAcceptResult.DbError, qid); return; }
             book.Active[qid] = e;
+            book.Offered.Remove(qid);
             QuestAcceptReply(p, QuestAcceptResult.Ok, qid, e);
             _log.LogInformation("퀘스트 수락: {Name} (캐릭터 {Char}) {Quest} {Title}{Ready}", p.Name, charId, qid, q.Title, e.State == QuestState.Ready ? " — 수락 즉시 달성" : "");
             if (e.State == QuestState.Ready && q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
@@ -527,10 +531,15 @@ public sealed partial class GameWorld
         // 원작: 실패(상태 5)한 퀘스트만 포기 가능 (s_00595 "실패한 퀘스트만 포기가 가능합니다." · 서버 −8)
         if (!book.Loaded || book.Busy || !book.Active.TryGetValue(m.QuestId, out var e) || e.State != QuestState.Failed) { Reply(QuestGiveUpResult.NotAllowed); return; }
         long charId = p.CharId; int qid = m.QuestId;
+        // 휴대폰 퀘스트는 포기해도 "전화 온 퀘스트"(상태 2)로 남김 → 전화가 다시 오지 않고 휴대폰 퀘스트 창에서 다시 받음
+        bool keepOffered = _data.Quests.TryGetValue(qid, out var gq) && gq.AcceptPhone;
         book.Busy = true;
         RunDb(p, "퀘스트 포기", async (c, tx) =>
         {
-            await c.ExecuteAsync("DELETE FROM character_quest WHERE char_id = @charId AND quest_id = @qid", new { charId, qid }, tx);
+            if (keepOffered)
+                await c.ExecuteAsync("UPDATE character_quest SET state = 2, count1 = 0, count2 = 0, count3 = 0, deadline_at = NULL WHERE char_id = @charId AND quest_id = @qid", new { charId, qid }, tx);
+            else
+                await c.ExecuteAsync("DELETE FROM character_quest WHERE char_id = @charId AND quest_id = @qid", new { charId, qid }, tx);
             return null;
         },
         (ok, _) =>
@@ -538,6 +547,7 @@ public sealed partial class GameWorld
             book.Busy = false;
             if (!ok) { _log.LogError("퀘스트 포기 DB 실패: 캐릭터 {Char} 퀘스트 {Quest}", charId, qid); Reply(QuestGiveUpResult.NotAllowed); return; }
             book.Active.Remove(qid);
+            if (keepOffered) book.Offered.Add(qid);
             Reply(QuestGiveUpResult.Ok);
             _log.LogInformation("퀘스트 포기: {Name} (캐릭터 {Char}) {Quest}", p.Name, charId, qid);
         });
@@ -576,7 +586,7 @@ public sealed partial class GameWorld
         }
     }
 
-    /// <summary>휴대폰 퀘스트: 그 맵(activate_map)에 들어와 delay 초가 지나면 전화 (맵에 들어올 때마다 한 번씩 — 추정, 22 §4-3)</summary>
+    /// <summary>휴대폰 퀘스트: 그 맵(activate_map)에 들어와 delay 초가 지나면 전화 (추정, 22 §4-3). 퀘스트마다 한 번만 — 기록 = Offered(상태 2 줄)</summary>
     void CheckPhoneQuests(Player p, DateTime now)
     {
         var book = p.Quests;
@@ -585,17 +595,30 @@ public sealed partial class GameWorld
         {
             book.PhoneMap = p.Room.MapId;
             book.PhoneArrivedAt = now;
-            book.PhoneCalled.Clear();
         }
         if (!PhoneQuests().TryGetValue(p.Room.MapId, out var list)) return;
         foreach (var q in list)
         {
-            if (book.PhoneCalled.Contains(q.Id) || (now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
+            // 한 번 건 전화는 다시 걸지 않음 (사용자 지정 2026-11-28 — 원작 재통화 규칙은 클라에 없음, 22 §4-3).
+            // 기록 = character_quest 상태 2(원작 "수락 가능") 줄 → 다시 접속해도 유지. 거절해도 NPC 대화 · 휴대폰 퀘스트 창에서 다시 받음
+            if (book.Offered.Contains(q.Id) || (now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
             if (QuestRules.CanAccept(_data, q, p.Level, book) != QuestAcceptResult.Ok) continue;
-            book.PhoneCalled.Add(q.Id);
+            book.Offered.Add(q.Id);
+            SaveQuestOffered(p, q.Id);
             p.Session.Send(new S2C_QuestPhoneCall { QuestId = q.Id });
             _log.LogInformation("휴대폰 퀘스트 전화: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
         }
+    }
+
+    /// <summary>전화로 제안한 퀘스트 기록 (상태 2 줄, 이미 줄이 있으면 그대로 — 저장 큐)</summary>
+    void SaveQuestOffered(Player p, int qid)
+    {
+        long charId = p.CharId; int st = (int)QuestState.Available;
+        _save.Enqueue(new SaveWorker.DbJob(charId, "퀘스트 전화 기록", async (c, tx) =>
+        {
+            await c.ExecuteAsync("INSERT IGNORE INTO character_quest (char_id, quest_id, state) VALUES (@charId, @qid, @st)", new { charId, qid, st }, tx);
+            return null;
+        }, (ok, _) => { if (!ok) _log.LogError("퀘스트 전화 기록 저장 실패: 캐릭터 {Char} 퀘스트 {Quest} — 다시 접속하면 전화가 또 올 수 있음", charId, qid); }));
     }
 
     // ------------------------------------------------------------------ 테스트용
@@ -636,7 +659,8 @@ public sealed class QuestBook : QuestRules.IQuestBook
     /// <summary>휴대폰 퀘스트 전화 판정 — 지금 맵 · 들어온 때 · 이 맵에서 이미 건 퀘스트</summary>
     public int PhoneMap { get; set; } = -1;
     public DateTime PhoneArrivedAt { get; set; }
-    public HashSet<int> PhoneCalled { get; } = new();
+    /// <summary>휴대폰으로 이미 제안한 퀘스트 (DB character_quest 상태 2 줄 — 다시 전화하지 않음, 거절했어도 다시 받을 수 있음)</summary>
+    public HashSet<int> Offered { get; } = new();
     /// <summary>조사 중인 (퀘스트, code)</summary>
     public (int Quest, int Code)? Investigating { get; set; }
 

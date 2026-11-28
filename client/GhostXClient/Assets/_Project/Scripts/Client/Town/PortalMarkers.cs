@@ -122,6 +122,15 @@ namespace GhostX.Client.Town
             return -1;
         }
 
+        /// <summary>그 맵의 원작 출구 표지 (이름 · 게임 좌표) — 미니맵 출구 칸 SPR_RANGE (MAPUI 2026-11-28, 23 문서 §3-1)</summary>
+        public static List<(string Name, Vector3 Pos)> RoutesOf(int mapId)
+        {
+            var list = new List<(string, Vector3)>();
+            var seen = new HashSet<int>();
+            foreach (var r in Routes()) if (r.Map == mapId && seen.Add(r.Event)) list.Add((r.Name, r.Pos));
+            return list;
+        }
+
         static List<Route> Routes()
         {
             if (s_routes != null) return s_routes;

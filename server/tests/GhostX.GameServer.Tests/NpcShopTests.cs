@@ -20,13 +20,13 @@ public class NpcShopTests
     const float NearX = -18.27f, NearZ = -18.0f;   // 걷는 칸 끝, 제노바와 1.6 m
     const float FarX = -5f, FarZ = -10f;            // 같은 맵, 약 16 m
 
-    /// <summary>루나 연구소(124)의 (x, z) 에서 돈·BP 를 갖고 시작. fillBag = 가방 30칸을 다 채움 (칸 0 = 시작 물약, 1~29 = 요괴병기)</summary>
+    /// <summary>루나 연구소(124)의 (x, z) 에서 돈·BP 를 갖고 시작. fillBag = 가방 90칸을 다 채움 (칸 0 = 시작 물약, 1~89 = 요괴병기)</summary>
     static Func<long, Task> At(float x, float z, long gold, long bp = 0, bool fillBag = false) => async ch =>
     {
         await using var c = new MySqlConnection(GameServerFixture.TestDb);
         await c.ExecuteAsync("UPDATE `character` SET map_id = 124, pos_x = @x, pos_z = @z, gold = @gold, bp = @bp WHERE char_id = @ch", new { ch, x, z, gold, bp });
         if (fillBag)
-            for (short s = 1; s < 30; s++)
+            for (short s = 1; s < GhostX.Shared.Rules.BagPlanner.BagSlots; s++)
                 await c.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 10002, 0, @s, 1)", new { ch, s });
     };
 

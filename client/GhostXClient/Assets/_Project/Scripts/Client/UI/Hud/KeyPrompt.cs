@@ -35,9 +35,9 @@ namespace GhostX.Client.UI.Hud
 
         /// <summary>
         /// 원작 시트의 두 열(키캡 기울기만 다른 두 장)을 번갈아 보일 간격(초). 0 = 왼쪽 열만.
-        /// 원작이 두 열을 번갈아 쓰는지·간격은 원작 숫자 없음(exe 에서 못 찾음) → 꺼 둠 (결정 필요, 34-입장_D_안내.md §4)
+        /// 원작 간격 숫자는 exe 에서 못 찾음 → 사용자 결정 J3(2026-11-28): 켬, 0.5초 (34-입장_D_안내.md §4)
         /// </summary>
-        static readonly float FrameSwapSec = 0f;
+        static readonly float FrameSwapSec = 0.5f;
 
         const string KeyArt = "guide_key";
         // 원작 칸 화소 측정 (info.png 1줄): 안쪽 흰 255·알파 128, 테두리 흰 불투명 1~2px, 모서리 반지름 약 4px

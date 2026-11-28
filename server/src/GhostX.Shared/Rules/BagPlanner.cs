@@ -6,12 +6,18 @@ using GhostX.Shared.Data;
 namespace GhostX.Shared.Rules
 {
     /// <summary>
-    /// 가방 칸 계산 (설계 06 §2-2: 가방 0~29, 장비 0무기 1방어구 2장신구). 같은 아이템은 stack 까지 기존 칸에 먼저 쌓고, 남으면 빈 칸(번호 작은 순).
+    /// 가방 칸 계산 (설계 06 §2-2: 가방 0~89(2026-11-28 결정, 처음 0~29), 장비 0무기 1방어구 2장신구). 같은 아이템은 stack 까지 기존 칸에 먼저 쌓고, 남으면 빈 칸(번호 작은 순).
     /// 서버가 줍기 전에 계획하고(DB 반영), 클라도 같은 규칙으로 미리 보여 줄 수 있다.
     /// </summary>
     public static class BagPlanner
     {
-        public const int BagSlots = 30;
+        /// <summary>
+        /// 가방 칸 0~89 = 한 쪽 30칸(6줄 × 5열) × 탭 Ⅰ·Ⅱ·Ⅲ (사용자 결정 2026-11-28 N2 · B1 — 모든 캐릭터 처음부터 90칸, 가방 확장 없음).
+        /// 원작 한국판은 한 쪽 25칸 + 탭 Ⅱ(캐시) — 31-가방_창.md §2 · 25-NPC_기능.md §4-2
+        /// </summary>
+        public const int BagSlots = 90;
+        /// <summary>가방 창 한 쪽(탭 하나) 칸 수</summary>
+        public const int BagPageSlots = 30;
         /// <summary>장비 칸: 0 활성 요괴병기 · 리메이크 방어구 = 상의 칸 12 · 장신구 = 악세서리 칸 16 (2026-11-28 EQUIP — 원작 10칸은 EquipRules, migration 010 이 옛 1·2 를 옮김)</summary>
         public const int EquipWeapon = 0, EquipArmor = EquipRules.SlotJacket, EquipAccessory = EquipRules.SlotAccessory;
         /// <summary>데리고 다니는 대기 요괴병기 칸 (장비 container 1 안의 칸 번호). 스탯·스킬에는 안 들어감 — 활성(EquipWeapon) 하나만</summary>

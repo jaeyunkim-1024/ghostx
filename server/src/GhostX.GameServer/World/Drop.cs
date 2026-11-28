@@ -72,9 +72,12 @@ public sealed class RuntimeSettings
     public Dictionary<(int Monster, int Group), float> DropGroupChance { get; } = new();
     /// <summary>몬스터 id → 리스폰 초 (CSV 대신 이 값, 그 위에 RespawnMult 가 곱해짐)</summary>
     public Dictionary<int, float> RespawnSeconds { get; } = new();
+    /// <summary>캐릭터 스탯 계수 "stat.{char_stats.csv 열}" (EQUIP 2026-11-28 사용자 결정 S1 — GameWorld.Equip.cs 가 csv 값 위에 덮어씀)</summary>
+    public Dictionary<string, double> CharStat { get; } = new();
 
     public void Reset()
     {
+        CharStat.Clear();
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = 1f;
         DropGroupChance.Clear();
         RespawnSeconds.Clear();
@@ -93,6 +96,13 @@ public sealed class RuntimeSettings
             case "exp.mult": ExpMult = v; return true;
             case "respawn.mult": RespawnMult = v; return true;
             case "bp.mult": BpMult = v; return true;
+        }
+        // stat.{열}: 모르는 열 · 범위 밖이면 false (모르는 키로 로그) — 범위 = Shared CharStatsDef.Spec
+        if (key.StartsWith("stat.", StringComparison.Ordinal))
+        {
+            var col = key.Substring(5);
+            if (!GhostX.Shared.Data.CharStatsDef.IsKey(col) || !new GhostX.Shared.Data.CharStatsDef().TrySet(col, value)) return false;
+            CharStat[col] = value; return true;
         }
         var parts = key.Split('.');
         if (parts.Length == 3 && parts[0] == "drop" && int.TryParse(parts[1], out var mon) && parts[2].Length > 1 && parts[2][0] == 'g'

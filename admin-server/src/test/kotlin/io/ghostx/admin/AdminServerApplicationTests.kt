@@ -51,6 +51,15 @@ class AdminServerApplicationTests {
 					s.execute("SET FOREIGN_KEY_CHECKS = 0")
 					tables.forEach { s.execute("TRUNCATE TABLE `$it`") }
 					s.execute("SET FOREIGN_KEY_CHECKS = 1")
+					// 이 테스트 DB 는 DbUp 마이그레이션을 돌리지 않음(001·002 표만) → 운영값 변경 이력 표(migration 018)를 같은 정의로 만듦
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS live_override_log (
+							log_id BIGINT NOT NULL AUTO_INCREMENT, setting_key VARCHAR(64) NOT NULL, old_value DOUBLE NULL, new_value DOUBLE NULL,
+							admin_login VARCHAR(32) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+							PRIMARY KEY (log_id), KEY ix_live_override_log_key (setting_key, log_id)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
+					s.execute("TRUNCATE TABLE live_override_log")
 				}
 			}
 		}
@@ -180,6 +189,41 @@ class AdminServerApplicationTests {
 		assertEquals(200, c.call("PUT", "/admin/overrides/bp.mult", "{\"value\":2}").statusCode())
 		assertContains(c.call("GET", "/admin/meta").body(), "\"bpMin\"")
 		listOf("bp.1001.min", "bp.1001.max", "bp.mult").forEach { assertEquals(200, c.call("DELETE", "/admin/overrides/$it").statusCode()) }
+	}
+
+	@Test
+	fun `char stats live override with range check history and reload`() {
+		// 2026-11-28 사용자 결정 S1: char_stats.csv = 기본값, 대시보드에서 바꾸면 live_override "stat.{열}" + SETTINGS_RELOAD + 이력
+		val c = loggedIn()
+		val list = c.call("GET", "/admin/char-stats")
+		assertEquals(200, list.statusCode(), list.body())
+		assertContains(list.body(), "\"key\":\"points_per_level\"")
+		assertContains(list.body(), "\"defaultValue\":5.0")   // start_points · points_per_level 기본 5 (사용자 결정)
+		assertContains(list.body(), "\"key\":\"reset_every_levels\"")
+
+		assertEquals(200, c.call("PUT", "/admin/char-stats/str_atk", """{"value":4}""").statusCode())
+		assertEquals("SETTINGS_RELOAD", lastCommand()["type"])
+		assertEquals(4.0, jdbc.sql("SELECT value FROM live_override WHERE setting_key = 'stat.str_atk'").query(Double::class.java).single())
+		assertEquals(200, c.call("PUT", "/admin/char-stats/str_atk", """{"value":5}""").statusCode())
+		assertContains(c.call("GET", "/admin/char-stats").body(), "\"override\":5.0")
+
+		// 범위 · 정수 · 모르는 키
+		assertEquals(400, c.call("PUT", "/admin/char-stats/def_rate_max", """{"value":0.99}""").statusCode())
+		assertEquals(400, c.call("PUT", "/admin/char-stats/points_per_level", """{"value":2.5}""").statusCode())
+		assertEquals(400, c.call("PUT", "/admin/char-stats/nope", """{"value":1}""").statusCode())
+
+		// 이력: 없음 → 4 → 5 → 지움
+		assertEquals(200, c.call("DELETE", "/admin/char-stats/str_atk").statusCode())
+		assertEquals(404, c.call("DELETE", "/admin/char-stats/str_atk").statusCode())
+		val hist = jdbc.sql("SELECT old_value, new_value, admin_login FROM live_override_log WHERE setting_key = 'stat.str_atk' ORDER BY log_id")
+			.query { rs, _ -> Triple(rs.getObject(1) as Double?, rs.getObject(2) as Double?, rs.getString(3)) }.list()
+		assertEquals(listOf(Triple(null, 4.0, "admin"), Triple(4.0, 5.0, "admin"), Triple(5.0, null, "admin")), hist)
+		assertContains(c.call("GET", "/admin/char-stats/history").body(), "stat.str_atk")
+
+		// 일반 운영값도 이력이 남음
+		assertEquals(200, c.call("PUT", "/admin/overrides/exp.mult", """{"value":2}""").statusCode())
+		assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM live_override_log WHERE setting_key = 'exp.mult'").query(Int::class.java).single())
+		assertEquals(200, c.call("DELETE", "/admin/overrides/exp.mult").statusCode())
 	}
 
 	@Test

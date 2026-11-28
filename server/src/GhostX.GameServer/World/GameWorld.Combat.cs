@@ -92,6 +92,8 @@ public sealed partial class GameWorld
         bool basic = sk.Id == StatCalc.BasicAttackSkillId;
         // 원작: 스킬은 장착 요괴병기에 붙음 (list_arm.xml skill 8칸 → weapon_skills.csv). 습득 레벨 이상, 보통 스킬(form 0)만
         if (!basic && !CanUseWeaponSkill(p, sk)) { Fail(p, u, SkillFailReason.NoSkill); return; }
+        // 점프 중에는 스킬 금지 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 공중 스킬 글리치 방지). 클라도 막지만 서버가 최종 판정
+        if (!basic && (p.State == MoveState.Jump || p.State == MoveState.Jump2)) { Fail(p, u, SkillFailReason.InAir); return; }
 
         var now = DateTime.UtcNow;
         var cooldown = basic ? p.Stats.AttackInterval : PassiveTreeRules.Cooldown(sk.Cooldown, p.PassiveBonus);   // 패시브 차크라 가속
@@ -174,7 +176,7 @@ public sealed partial class GameWorld
         var killed = new List<Monster>();
         foreach (var m in targets)
         {
-            var hit = CombatFormula.Roll(p.Stats.Atk, sk.Coef, sk.Flat, m.Def.Def, p.Level, m.Def.Level, p.Stats.CritRate, p.Stats.CritMul, _rng);
+            var hit = CombatFormula.Roll(ArmAtk(p, now), sk.Coef, sk.Flat, m.Def.Def, p.Level, m.Def.Level, ArmCrit(p, now), p.Stats.CritMul, _rng);   // 요괴병기 패시브 버프 (GameWorld.ArmPassive.cs)
             m.Hp = Math.Max(0, m.Hp - hit.Damage);
             m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
             batch.Hits.Add(new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp });
@@ -184,6 +186,7 @@ public sealed partial class GameWorld
         p.Room.Broadcast(batch);
         MissionOnHits(p, batch.Hits.Count, now);   // 미션 콤보 (GameWorld.Mission.cs)
         if (basic) PassiveOnBasicHit(p);   // 패시브 요력흡수 (GameWorld.PassiveTree.cs)
+        ArmPassiveOnAttack(p, targets, basic, now);   // 요괴병기 패시브 공격시 · 기본공격시 (GameWorld.ArmPassive.cs)
         foreach (var m in killed) KillMonster(m, p, now);
     }
 
@@ -265,7 +268,7 @@ public sealed partial class GameWorld
             float coef = sk.Coef / h.Split, flat = sk.Flat / h.Split;
             foreach (var m in targets)
             {
-                var hit = CombatFormula.Roll(p.Stats.Atk, coef, flat, m.Def.Def, p.Level, m.Def.Level, p.Stats.CritRate, p.Stats.CritMul, _rng);
+                var hit = CombatFormula.Roll(ArmAtk(p, now), coef, flat, m.Def.Def, p.Level, m.Def.Level, ArmCrit(p, now), p.Stats.CritMul, _rng);   // 요괴병기 패시브 버프 (GameWorld.ArmPassive.cs)
                 m.Hp = Math.Max(0, m.Hp - hit.Damage);
                 m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
                 var dh = new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp };
@@ -277,6 +280,7 @@ public sealed partial class GameWorld
             p.Room.Broadcast(batch);
             MissionOnHits(p, batch.Hits.Count, now);   // 미션 콤보 (GameWorld.Mission.cs)
             if (h.Basic) PassiveOnBasicHit(p);   // 패시브 요력흡수 (GameWorld.PassiveTree.cs)
+            ArmPassiveOnAttack(p, targets, h.Basic, now);   // 요괴병기 패시브 공격시 · 기본공격시 (GameWorld.ArmPassive.cs)
             foreach (var m in killed) KillMonster(m, p, now);
         }
     }
@@ -622,12 +626,14 @@ public sealed partial class GameWorld
             var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, _rng);
             // 방어율 (원작 스탯 인 · 옵션 14 — 28 문서 §5-2, 단위 · 상한 char_stats.csv 결정 필요): 데미지 × (1 − 방어율)
             if (p.Stats.DefRate > 0f) hit = new HitResult(Math.Max(1, (int)Math.Round(hit.Damage * (1.0 - p.Stats.DefRate), MidpointRounding.AwayFromZero)), hit.Crit);
+            if (ArmPassiveBlock(p, m, now)) hit = new HitResult(0, false);   // 요괴병기 패시브 호신강기 · 반탄강기 · 금강벽 (GameWorld.ArmPassive.cs)
             p.Hp = Math.Max(0, p.Hp - hit.Damage);
             p.LastCombatAt = now;
             batch.Hits.Add(new DamageHit { TargetId = p.CharId, Damage = hit.Damage, Crit = hit.Crit, Hp = p.Hp, MaxHp = p.MaxHp });
             if (p.Hp == 0) died.Add(p);
         }
         if (batch.Hits.Count > 0) m.Room.Broadcast(batch);
+        foreach (var p in targets) if (!p.Dead && p.Hp > 0) ArmPassiveOnHurt(p, now);   // 요괴병기 패시브 열혈 · 치유의빛 (피해 패킷 뒤에 회복)
         foreach (var p in died) KillPlayer(p, m.EntityId);
     }
 

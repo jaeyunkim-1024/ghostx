@@ -277,24 +277,35 @@ public sealed partial class GameWorld
         if (chk != NpcFnCode.Ok) { R(chk); return; }
         if (!_data.JewelRecipes.TryGetValue(m.JewelId, out var recipe)) { R(NpcFnCode.BadRequest); return; }
         if (m.CatalystItemId != 0 && NpcFnRules.CatalystGrade(m.CatalystItemId) == 0) { R(NpcFnCode.BadRequest); return; }
-        int resultItem = NpcFnRules.JewelResult(recipe, m.CatalystItemId);
+        // 등급 = data/tuning.csv jewel.grade_pct 굴림, 촉매 = 그 등급 이상 (원작 촉매 설명) · 실패 없음 · 비용 jewel.cost (2026-11-28 PROPOSE 추천안 — 원작 숫자 없음)
+        int grade = NpcFnRules.JewelRollGrade(_data.Tuning, m.CatalystItemId, _rng);
+        int resultItem = recipe.Id + grade - 1;
+        long cost = _data.Tuning.JewelCost;
         var req = recipe.Req.ToList();
         if (m.CatalystItemId != 0) req.Add((m.CatalystItemId, 1));
         if (!ItemsReady(req.Select(r => r.ItemId).Append(resultItem), $"증폭옥 {recipe.Id}")) { R(NpcFnCode.NotReady); return; }
         var takes = PlanTake(p, req);
         if (takes == null) { R(S2C_NpcExchangeResult.NoItem); return; }
+        if (p.Gold < cost) { R(S2C_EnchantResult.NoGold); return; }
         var adds = BagPlanner.PlanAdd(BagAfterTake(p, takes), _data.Items[resultItem], 1);
         if (adds == null) { R(S2C_NpcExchangeResult.BagFull); return; }
         var charId = p.CharId; long rid = recipe.Id;
+        p.Gold -= cost;
+        long gold = p.Gold;
         p.InvBusy = true;
-        RunDb(p, "jewel_make", async (c, tx) => await ApplyItems(c, tx, charId, takes, adds, LogJewel, rid),
+        RunDb(p, "jewel_make", async (c, tx) =>
+            {
+                if (cost > 0) await c.ExecuteAsync("UPDATE `character` SET gold = @gold WHERE char_id = @charId", new { gold, charId }, tx);
+                return await ApplyItems(c, tx, charId, takes, adds, LogJewel, rid);
+            },
             (ok, result) =>
             {
                 p.InvBusy = false;
-                if (!ok) { _log.LogError("증폭옥 생성 DB 실패: 캐릭터 {Char} 증폭옥 {Jewel}", charId, rid); R(NpcFnCode.DbError); return; }
+                if (!ok) { p.Gold += cost; _log.LogError("증폭옥 생성 DB 실패: 캐릭터 {Char} 증폭옥 {Jewel} — 돈 되돌림", charId, rid); R(NpcFnCode.DbError); return; }
+                if (cost > 0) p.Session.Send(new S2C_GoldDelta { Delta = -cost, Gold = p.Gold });
                 ApplyItemChange(p, (ItemChange)result!);
                 R(NpcFnCode.Ok, resultItem);
-                _log.LogInformation("증폭옥 생성: 캐릭터 {Char} {Jewel} 촉매 {Cat} → {Result}", charId, rid, m.CatalystItemId, resultItem);
+                _log.LogInformation("증폭옥 생성: 캐릭터 {Char} {Jewel} 촉매 {Cat} → {Result} (등급 {Grade}) · 비용 {Cost}원", charId, rid, m.CatalystItemId, resultItem, grade, cost);
             });
     }
 
@@ -310,13 +321,15 @@ public sealed partial class GameWorld
         public int V2 { get; set; }
         public int T3 { get; set; }
         public int V3 { get; set; }
+        /// <summary>리매 강화를 시도한 횟수 (내구력 사용량, migration 020)</summary>
+        public int Used { get; set; }
         public (byte T, short V) Line(int i) => i == 0 ? ((byte)T1, (short)V1) : i == 1 ? ((byte)T2, (short)V2) : ((byte)T3, (short)V3);
     }
 
     static Task<OptionRow?> ReadOptions(MySqlConnection c, MySqlTransaction? tx, long uid, long charId) =>
         c.QueryFirstOrDefaultAsync<OptionRow?>(
             "SELECT CAST(grade AS SIGNED) AS Grade, CAST(opt1_type AS SIGNED) AS T1, CAST(opt1_value AS SIGNED) AS V1, CAST(opt2_type AS SIGNED) AS T2, CAST(opt2_value AS SIGNED) AS V2, " +
-            "CAST(opt3_type AS SIGNED) AS T3, CAST(opt3_value AS SIGNED) AS V3 FROM character_item_option WHERE item_uid = @uid AND char_id = @charId",
+            "CAST(opt3_type AS SIGNED) AS T3, CAST(opt3_value AS SIGNED) AS V3, CAST(enchant_used AS SIGNED) AS Used FROM character_item_option WHERE item_uid = @uid AND char_id = @charId",
             new { uid, charId }, tx);
 
     void OnItemOptionQuery(Player p, C2S_ItemOptionQuery m)
@@ -349,6 +362,9 @@ public sealed partial class GameWorld
         long cost = NpcFnRules.EnchantCost(level);
         if (p.Gold < cost) { R(S2C_EnchantResult.NoGold); return; }   // 원작 −10 s_01362
         var charId = p.CharId; long tUid = target.Uid, rUid = rimae.Uid; int line = m.Line; byte mode = m.Mode;
+        var tune = _data.Tuning;
+        int roll = _rng.Next(100);   // 강화 성공 굴림 (난수는 로직 스레드에서 — 성공률은 DB 의 내구력 사용량을 읽은 뒤 비교)
+        var rimaeTake = new List<(InvItem It, int Take)> { (rimae, 1) };
         p.Gold -= cost;
         long gold = p.Gold;
         p.InvBusy = true;
@@ -359,10 +375,10 @@ public sealed partial class GameWorld
             if (mode == 0)
             {
                 // 추출: 일반 등급 불가(s_00250) · 고른 줄이 비면 불가(s_00251) · 쓰지 않은 리매만(s_00259)
-                if (to == null || to.Grade < 2) return S2C_EnchantResult.BadType;
+                if (to == null || to.Grade < 2) return new EnchantOutcome(S2C_EnchantResult.BadType);
                 var (t, v) = to.Line(line);
-                if (t == 0) return S2C_EnchantResult.BadLine;
-                if (ro != null && ro.T1 != 0) return S2C_EnchantResult.BadType;
+                if (t == 0) return new EnchantOutcome(S2C_EnchantResult.BadLine);
+                if (ro != null && ro.T1 != 0) return new EnchantOutcome(S2C_EnchantResult.BadType);
                 await c.ExecuteAsync("UPDATE `character` SET gold = @gold WHERE char_id = @charId", new { gold, charId }, tx);
                 // 리매에 옵션을 담고(등급 = 원래 장비 등급), 원래 장비의 그 줄은 비움 (원작 숫자 없음 — 중국판 번역 s_00248 "원래 능력치는 사라진다" 근거, 추정)
                 await c.ExecuteAsync("INSERT INTO character_item_option (item_uid, char_id, grade, opt1_type, opt1_value) VALUES (@rUid, @charId, @g, @t, @v) " +
@@ -370,33 +386,49 @@ public sealed partial class GameWorld
                     new { rUid, charId, g = to.Grade, t, v }, tx);
                 await c.ExecuteAsync($"UPDATE character_item_option SET opt{line + 1}_type = 0, opt{line + 1}_value = 0 WHERE item_uid = @tUid AND char_id = @charId", new { tUid, charId }, tx);
                 await InsertLog(c, tx, charId, rUid, NpcFnRules.Rimae, 0, LogEnchant, tUid);
-                return (object)NpcFnCode.Ok;
+                return new EnchantOutcome(NpcFnCode.Ok);
             }
             // 강화: 추출된 리매(s_00261) · (−) 리매 불가(s_00262) · 같은 종류 줄(s_00256) · (−) 장비 줄 불가(s_00263)
-            if (ro == null || ro.T1 == 0 || ro.V1 < 0) return S2C_EnchantResult.BadType;
-            if (to == null) return S2C_EnchantResult.BadLine;
+            if (ro == null || ro.T1 == 0 || ro.V1 < 0) return new EnchantOutcome(S2C_EnchantResult.BadType);
+            if (to == null || to.Grade < 2) return new EnchantOutcome(S2C_EnchantResult.BadLine);
             var (lt, lv) = to.Line(line);
-            if (lt != ro.T1 || lv < 0) return S2C_EnchantResult.BadLine;
-            // 성공 확률·상승량·실패 하락량·내구력 = 원작 숫자 없음 (서버 값) → 사용자 결정 뒤 구현. 돈은 빼지 않음 (트랜잭션 안에서 아무것도 안 바꿈)
-            return NpcFnCode.Decision;
+            if (lt != ro.T1 || lv < 0) return new EnchantOutcome(S2C_EnchantResult.BadLine);
+            // 내구력 = 등급별 시도 횟수 (원작 −30 s_02084 — 원작 숫자 없음 → data/tuning.csv enchant.durability, 2026-11-28 PROPOSE). 돈은 빼지 않음
+            if (to.Used >= NpcFnRules.EnchantDurability(tune, to.Grade)) return new EnchantOutcome(S2C_EnchantResult.NoDurability);
+            // 성공률 = n 번째 시도 표 · 성공 + 리매 값 × up% / 실패 − 리매 값 × down% (원작 1 "강화에 실패하여 능력치가 하락하였습니다." s_02077) · 파괴 없음 · 리매는 성공·실패 모두 소모
+            bool success = roll < NpcFnRules.EnchantRate(tune, to.Used);
+            short nv = NpcFnRules.EnchantApply(tune, lv, ro.V1, success);
+            await c.ExecuteAsync("UPDATE `character` SET gold = @gold WHERE char_id = @charId", new { gold, charId }, tx);
+            await c.ExecuteAsync($"UPDATE character_item_option SET opt{line + 1}_value = @nv, enchant_used = enchant_used + 1 WHERE item_uid = @tUid AND char_id = @charId", new { nv, tUid, charId }, tx);
+            await c.ExecuteAsync("DELETE FROM character_item_option WHERE item_uid = @rUid AND char_id = @charId", new { rUid, charId }, tx);
+            var change = await ApplyItems(c, tx, charId, rimaeTake, null, LogEnchant, tUid);
+            return new EnchantOutcome(success ? NpcFnCode.Ok : S2C_EnchantResult.Fail, change, lv, nv, to.Used + 1, NpcFnRules.EnchantDurability(tune, to.Grade));
         },
         (ok, result) =>
         {
             p.InvBusy = false;
-            var code = ok ? (sbyte)result! : NpcFnCode.DbError;
-            if (code != NpcFnCode.Ok) p.Gold += cost;   // 실패·거절이면 돈 되돌림 (트랜잭션은 성공 때만 돈을 씀)
+            var o = ok ? (EnchantOutcome)result! : new EnchantOutcome(NpcFnCode.DbError);
+            var code = o.Code;
+            bool spent = code == NpcFnCode.Ok || (mode == 1 && code == S2C_EnchantResult.Fail);
+            if (!spent) p.Gold += cost;   // 거절이면 돈 되돌림 (트랜잭션은 추출 · 강화 성공 · 강화 실패 때만 돈을 씀)
             if (!ok) _log.LogError("아이템 강화 DB 실패: 캐릭터 {Char} 장비 {Item} 리매 {Rimae} — 돈 되돌림", charId, tUid, rUid);
-            else if (code == NpcFnCode.Decision)
-                _log.LogError("아이템 강화(리매 강화)는 원작 숫자 없음(성공 확률·상승량·하락량·내구력) — 사용자 결정 전이라 거절 (캐릭터 {Char} 장비 {Item})", charId, tUid);
-            else if (code == NpcFnCode.Ok)
+            else if (spent)
             {
                 if (cost > 0) p.Session.Send(new S2C_GoldDelta { Delta = -cost, Gold = p.Gold });
-                OnItemOptionsChanged(p, tUid, rUid);   // 노란 옵션 캐시 · 능력치 (GameWorld.Equip.cs)
-                _log.LogInformation("아이템 강화 추출: 캐릭터 {Char} 장비 {Item} 줄 {Line} → 리매 {Rimae} · 비용 {Cost}원", charId, tUid, line + 1, rUid, cost);
+                if (o.Change != null) ApplyItemChange(p, o.Change);   // 강화 = 리매 1개 소모
+                OnItemOptionsChanged(p, mode == 0 ? new[] { tUid, rUid } : new[] { tUid });   // 노란 옵션 캐시 · 능력치 (GameWorld.Equip.cs)
+                if (mode == 0) _log.LogInformation("아이템 강화 추출: 캐릭터 {Char} 장비 {Item} 줄 {Line} → 리매 {Rimae} · 비용 {Cost}원", charId, tUid, line + 1, rUid, cost);
+                else _log.LogInformation("아이템 강화 {Result}: 캐릭터 {Char} 장비 {Item} 줄 {Line} {Old} → {New} · 내구력 {Used}/{Max} · 비용 {Cost}원",
+                    code == NpcFnCode.Ok ? "성공" : "실패(하락)", charId, tUid, line + 1, o.Old, o.New, o.Used, o.Max, cost);
             }
+            else if (code == S2C_EnchantResult.NoDurability)
+                _log.LogInformation("아이템 강화 거절(내구력 소진): 캐릭터 {Char} 장비 {Item}", charId, tUid);
             R(code);
         });
     }
+
+    /// <summary>아이템 강화 DB 작업 결과 (코드 · 리매 소모 · 강화 전후 값 · 내구력)</summary>
+    sealed record EnchantOutcome(sbyte Code, ItemChange? Change = null, int Old = 0, int New = 0, int Used = 0, int Max = 0);
 
     // ------------------------------------------------------------------ 치유 ([치유] 기능 0xd → 0x17d7)
 

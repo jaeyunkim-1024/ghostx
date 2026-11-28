@@ -149,9 +149,126 @@ namespace GhostX.Client.UI.Hud
                 _equip.Root.Add(cell);
                 _cells.Add(cell);
             }
+            BuildWeaponCell();   // 리메이크 요괴병기 칸 (사용자 결정 B5)
 
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             Relayout();
+        }
+
+        // ------------------------------------------------------------------ 요괴병기 칸 (리메이크 — 사용자 결정 2026-11-28 B5)
+        // 원작 장비 창엔 요괴병기 칸이 없음(exe 0x6ebd11 칸 0 = null). 활성 요괴병기(container 1 · 칸 0)를 보여 주고 끌어 놓기 장착 · 두 번 클릭/오른쪽 클릭 벗기
+        // (예전 가방 "무기" 칸으로 하던 활성 요괴병기 벗기 복구). 자리 = 원작 xml 이 신발 칸 오른쪽에 둔 SOMAOVER 칸 자리(312,470 · 58×53 — 같은 칸 격자)를
+        // 창 오른쪽 탭으로 씀, 칸 그림은 원작 장비 칸 바탕(BGCAP · BGEQ1) · 덮개(CAPOVER) 그대로. 아이콘 = InventoryPanel.ItemIcon(요괴병기 초상)
+        // 칸 3개 = 데리고 다니는 요괴병기 (원작 userbar PETSELECT 활성 + PETWAIT1 · 2 대기 — 11 문서): 위 활성(서버 칸 0) · 가운데 대기1(칸 3) · 아래 대기2(칸 4).
+        // 가방에서 끌어 놓기 = 그 칸에 넣기(활성 C2S_EquipTo · 대기 C2S_SetWaitWeapon), 대기 칸을 활성 칸에 끌기(또는 활성을 대기 칸에) = 교체
+        // (Space 와 같은 C2S_SwapWeapon — 합체 중엔 안 됨, 원작 exe 0x431360), 두 번 클릭 · 오른쪽 클릭 = 벗기
+        const float WeaponCellX = 312f, WeaponCellW = 58f, WeaponCellH = 53f;
+        static readonly (int Slot, float Y, string Label)[] WeaponCells =
+        {
+            (BagPlanner.EquipWeapon, 415f, "요괴병기"), (BagPlanner.WeaponWait1, 470f, "대기 1"), (BagPlanner.WeaponWait2, 525f, "대기 2"),
+        };
+        readonly VisualElement[] _weaponCells = new VisualElement[3];
+        int _weaponDragFrom = -1;
+
+        /// <summary>대기 칸에 넣기 (가방 uid, 대기 1·2) · 교체 (대기 1·2) — TownController 가 원작 규칙(합체 중 막힘)으로 보냄</summary>
+        public Action<long, byte> OnSetWait;
+        public Action<byte> OnSwapWeapon;
+
+        void BuildWeaponCell()
+        {
+            for (int i = 0; i < WeaponCells.Length; i++) BuildWeaponCell(i);
+        }
+
+        void BuildWeaponCell(int index)
+        {
+            var (wslot, wy, wlabel) = WeaponCells[index];
+            var cell = new VisualElement { pickingMode = PickingMode.Position };
+            cell.style.position = Position.Absolute;
+            cell.style.left = WeaponCellX; cell.style.top = wy; cell.style.width = WeaponCellW; cell.style.height = WeaponCellH;
+            VisualElement Layer(string fromId, string name = null)
+            {
+                var e = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+                e.style.position = Position.Absolute; e.style.left = 0; e.style.top = 0; e.style.width = WeaponCellW; e.style.height = WeaponCellH;
+                var src = _equip.Get(fromId);
+                if (src == null) Debug.LogError($"[GhostX] 요괴병기 칸 그림 원본 없음: {fromId}");
+                else { e.style.backgroundImage = src.style.backgroundImage; e.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100)); }
+                cell.Add(e);
+                return e;
+            }
+            Layer("ID_PHONEINFOEQUIP_SPR_BGCAP");
+            Layer("ID_PHONEINFOEQUIP_SPR_BGEQ1");
+            var icon = new VisualElement { name = "icon", pickingMode = PickingMode.Ignore };
+            icon.style.position = Position.Absolute;
+            icon.style.left = (WeaponCellW - IconSize) * 0.5f; icon.style.top = (WeaponCellH - IconSize) * 0.5f;
+            icon.style.width = IconSize; icon.style.height = IconSize;
+            icon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            cell.Add(icon);
+            var name = new Label { name = "name", pickingMode = PickingMode.Ignore };
+            name.style.position = Position.Absolute; name.style.left = 0; name.style.right = 0; name.style.top = 0; name.style.bottom = 0;
+            name.style.unityTextAlign = TextAnchor.MiddleCenter; name.style.fontSize = 11; name.style.color = Color.white; name.style.whiteSpace = WhiteSpace.Normal;
+            cell.Add(name);
+            var over = Layer("ID_PHONEINFOEQUIP_SPR_CAPOVER");
+            over.style.display = DisplayStyle.None;
+            cell.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                over.style.display = DisplayStyle.Flex;
+                var it = ItemOf(wslot);
+                if (it != null) ShowTip(it, cell);
+                else _tip.ShowText(wlabel, wslot == BagPlanner.EquipWeapon ? "가방의 요괴병기를 끌어 놓으면 데리고 다닙니다." : "대기 요괴병기 — Space 로 활성 요괴병기와 바꿉니다.", cell.worldBound);
+            });
+            cell.RegisterCallback<PointerLeaveEvent>(_ => { over.style.display = DisplayStyle.None; _tip.Hide(); });
+            cell.RegisterCallback<PointerDownEvent>(e =>
+            {
+                e.StopPropagation();
+                var it = ItemOf(wslot);
+                if (it == null) return;
+                if (e.button == 1 || (e.button == 0 && e.clickCount >= 2)) { _weaponDragFrom = -1; GxAudio.Play("ui_btn_01"); _tip.Hide(); OnUnequip?.Invoke((byte)wslot); return; }
+                if (e.button == 0) _weaponDragFrom = index;   // 다른 요괴병기 칸에서 떼면 교체
+            });
+            cell.RegisterCallback<PointerUpEvent>(e =>
+            {
+                int from = _weaponDragFrom;
+                _weaponDragFrom = -1;
+                if (e.button != 0 || from < 0 || from == index) return;
+                e.StopPropagation();
+                int a = WeaponCells[from].Slot, b = wslot;
+                // 교체 = 활성 ↔ 대기 하나 (원작 Space 교체와 같은 C2S_SwapWeapon, 대기끼리는 원작에 없음)
+                int wait = a == BagPlanner.EquipWeapon ? b : b == BagPlanner.EquipWeapon ? a : -1;
+                if (wait < 0) { OnNotice?.Invoke("대기 요괴병기끼리는 바꿀 수 없습니다. 활성 칸과 바꾸세요."); return; }
+                OnSwapWeapon?.Invoke((byte)(wait == BagPlanner.WeaponWait1 ? 1 : 2));
+            });
+            _equip.Root.Add(cell);
+            _weaponCells[index] = cell;
+        }
+
+        void RefreshWeaponCell()
+        {
+            for (int i = 0; i < WeaponCells.Length; i++)
+            {
+                var cell = _weaponCells[i];
+                if (cell == null) continue;
+                var it = ItemOf(WeaponCells[i].Slot);
+                var sp = it != null ? GhostX.Client.Town.InventoryPanel.ItemIcon(it.ItemId) : null;
+                cell.Q("icon").style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+                cell.Q<Label>("name").text = it == null ? WeaponCells[i].Label : sp == null && ClientData.Data.Items.TryGetValue(it.ItemId, out var d) ? d.Name : "";
+            }
+        }
+
+        /// <summary>요괴병기 칸에 놓기: 활성 칸 = C2S_EquipTo(칸 0 = 종류로 → 요괴병기 칸 0), 대기 칸 = C2S_SetWaitWeapon</summary>
+        bool TryDropWeapon(ItemSlotInfo item, Vector2 pos)
+        {
+            int index = Array.FindIndex(_weaponCells, c => c != null && c.worldBound.Contains(pos));
+            if (index < 0) return false;
+            if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var def) || def.Type != ItemType.Weapon)
+            {
+                OnNotice?.Invoke(EquipRules.Text(EquipCode.BadSlot));
+                return true;
+            }
+            GxAudio.Play("ui_btn_01");
+            int slot = WeaponCells[index].Slot;
+            if (slot == BagPlanner.EquipWeapon) OnEquip?.Invoke(item.ItemUid, 0);
+            else OnSetWait?.Invoke(item.ItemUid, (byte)(slot == BagPlanner.WeaponWait1 ? 1 : 2));
+            return true;
         }
 
         ItemSlotInfo ItemOf(int serverSlot) => serverSlot >= 0 ? _s?.Equipped(serverSlot) : null;
@@ -170,7 +287,8 @@ namespace GhostX.Client.UI.Hud
             float s = MapUiKit.HudScale(h);
             // 원작 자리 = 휴대폰 슬롯 0 (오른쪽 아래 기준 −1020,−764 → 1024×768 에선 왼쪽 위 (4,4), 가방(586,232)과 안 겹침).
             // 넓은 화면에서 기준점만 따르면 가방 창과 겹쳐 → 가로는 가방 창 왼쪽에 붙임 (가방 = 가운데 +74, 이 창 폭 약 320). 세로는 원작 그대로
-            float x = (w * 0.5f + (74f - 330f) * s - w) / s;
+            // (2026-11-28 B5: 오른쪽 요괴병기 칸 탭 312~370 이 가방 창에 안 닿게 330 → 382)
+            float x = (w * 0.5f + (74f - 382f) * s - w) / s;
             _info.OverridePt(new Vector2(x, -764f));
             _equip.OverridePt(new Vector2(x + 2f, -762f));   // 두 xml 의 원점 차이 (원작 −1020,−764 / −1018,−762)
             _info.Layout(w, h, s);
@@ -191,6 +309,7 @@ namespace GhostX.Client.UI.Hud
         public bool TryDrop(ItemSlotInfo item, Vector2 pos)
         {
             if (!Visible || item == null) return false;
+            if (TryDropWeapon(item, pos)) return true;   // 리메이크 요괴병기 칸 (B5)
             int slot = -1;
             for (int i = 0; i < _cells.Count; i++) if (_cells[i] != null && _cells[i].worldBound.Contains(pos)) { slot = Slots[i].ServerSlot; break; }
             if (slot < 0)
@@ -243,7 +362,7 @@ namespace GhostX.Client.UI.Hud
             _info.SetText("ID_PHONEINFO_TXT_NUM13", have ? sh.MagDef.ToString() : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM14", have ? $"{sh.CritPermille / 10}%" : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM15", have ? $"{sh.DefRatePermille / 10}%" : "");
-            _info.SetText("ID_PHONEINFO_TXT_SPOINT", have ? $"{sh.Points} stat point" : "");
+            _info.SetText("ID_PHONEINFO_TXT_SPOINT", have ? $"스탯 포인트 {sh.Points}" : "");   // 원작 "%d stat point" → 한국어 (사용자 결정 P5 취지)
             bool reset = have && sh.ResetCount > 0;   // 원작: 0회면 단추 숨김
             _info.Show("ID_PHONEINFO_BTN_RESET_STAT", reset);
             _info.Show("ID_PHONEINFO_TXT_RESET_STAT", reset);
@@ -256,7 +375,7 @@ namespace GhostX.Client.UI.Hud
             var sh = _s?.Sheet;
             if (sh == null || sh.Base == null || _confirm == null) return;
             bool all10 = true;
-            foreach (var b in sh.Base) if (b != ClientData.Data.CharStats.StartStat) { all10 = false; break; }
+            foreach (var b in sh.Base) if (b != sh.StartStat) { all10 = false; break; }   // 시작값 = 서버 운영값 (stat.start_stat)
             if (all10) { _confirm.Ask("현재 능력치 초기화 상태입니다.\n능력치 초기화를 할 수 없습니다.", null, okOnly: true); return; }   // 원작 s_00799
             _confirm.Ask("능력치 초기화를 하면,\n모든 능력치가 10으로 초기화됩니다.\n정말로 하시겠습니까?", () => OnStatReset?.Invoke());   // 원작 s_00800
         }
@@ -275,10 +394,11 @@ namespace GhostX.Client.UI.Hud
             _info.SetText("ID_PHONEINFO_TXT_NUM2", $"{s.Hp} / {s.MaxHp}");
             _info.SetText("ID_PHONEINFO_TXT_NUM3", Math.Max(0, s.Need - s.Exp).ToString());
             _info.SetText("ID_PHONEINFO_TXT_NUM4", $"{s.Mp} / {s.MaxMp}");
-            // PTREE: 남은 캐릭터 패시브 포인트 — 형식 = 원작 xml 견본 "100 skill point" (오른쪽 정렬, 한국어 문자열 없음 · 추정)
+            // PTREE: 남은 캐릭터 패시브 포인트 — 원작 xml 견본은 "100 skill point"(한국어 문자열 없음), 사용자 결정 P5(2026-11-28) = 한국어 "스킬 포인트 N"
             var passivePoints = SkillPoints?.Invoke();
-            _info.SetText("ID_PHONEINFO_TXT_SKILLPOINT", passivePoints.HasValue ? $"{passivePoints.Value} skill point" : "");
+            _info.SetText("ID_PHONEINFO_TXT_SKILLPOINT", passivePoints.HasValue ? $"스킬 포인트 {passivePoints.Value}" : "");
             RefreshStats(sh);
+            RefreshWeaponCell();   // 요괴병기 칸 (B5)
 
             for (int i = 0; i < Slots.Length; i++)
             {

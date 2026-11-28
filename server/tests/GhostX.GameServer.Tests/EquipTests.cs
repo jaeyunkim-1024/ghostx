@@ -117,17 +117,17 @@ public class EquipTests
     public async Task Stat_points_up_and_reset_are_saved()
     {
         var cs = Data.CharStats;
-        var j = await _f.JoinAsync(beforeJoin: Seed(3, "UPDATE `character` SET stat_reset_count = 1 WHERE char_id = @ch"));
+        var j = await _f.JoinAsync(beforeJoin: Seed(3));
         await using var c = j.Client;
         var s0 = await c.ReceiveUntilAsync<S2C_CharSheet>();
         int total = EquipRules.PointsTotal(cs, 3);   // 사용자 결정: 5 + 5 × 2 = 15
-        Assert.Equal((15, 1), (total, s0.ResetCount));
+        Assert.Equal((15, 1), (total, s0.ResetCount));   // 사용자 결정 S2: 처음 1회 (Lv3 은 구간 추가 없음)
         Assert.Equal(total, s0.Points);
 
         // 힘 +1 → 공격력 + str_atk, DB stat_str 11
         await c.SendAsync(new C2S_StatUp { Stat = 0 });
-        var s1 = await c.ReceiveUntilAsync<S2C_CharSheet>();
-        Assert.Equal((short)11, s1.Base[0]);
+        // (다른 테스트의 운영값 다시 읽기가 정보창을 한 번 더 보낼 수 있어 조건으로 기다림)
+        var s1 = await c.ReceiveUntilAsync<S2C_CharSheet>(x => x.Base[0] == 11);
         Assert.Equal(total - 1, s1.Points);
         Assert.Equal(s0.PhysAtk + (int)cs.StrAtk, s1.PhysAtk);
         Assert.Equal((byte)EquipCode.Ok, (await c.ReceiveUntilAsync<S2C_EquipResult>(r => r.Op == (byte)EquipOp.StatUp)).Code);
@@ -135,14 +135,44 @@ public class EquipTests
 
         // 초기화 → 모두 10, 횟수 0 → 다시 하면 막힘
         await c.SendAsync(new C2S_StatReset());
-        var s2 = await c.ReceiveUntilAsync<S2C_CharSheet>();
-        Assert.Equal((short)10, s2.Base[0]);
+        var s2 = await c.ReceiveUntilAsync<S2C_CharSheet>(x => x.Base[0] == 10);
         Assert.Equal((total, 0), (s2.Points, s2.ResetCount));   // 쓴 포인트 전부 돌아옴
         await c.SendAsync(new C2S_StatUp { Stat = 4 });
         await c.ReceiveUntilAsync<S2C_CharSheet>(x => x.Base[4] == 11);
         await c.SendAsync(new C2S_StatReset());
         Assert.Equal((byte)EquipCode.NoResetCount, (await c.ReceiveUntilAsync<S2C_EquipResult>(r => r.Op == (byte)EquipOp.StatReset && r.Code != 0)).Code);
-        Assert.Equal(0L, await DbUntil("SELECT stat_reset_count FROM `character` WHERE char_id = @ch", new { ch = j.CharId }, 0L));
+        Assert.Equal(1L, await DbUntil("SELECT stat_reset_used FROM `character` WHERE char_id = @ch", new { ch = j.CharId }, 1L));
+    }
+
+    [DbFact]
+    public async Task Reset_count_grows_every_10_levels_and_live_override_applies_without_restart()
+    {
+        // Lv9 = 처음 1회 → Lv10 이 되면 +1 (사용자 결정 S2, reset_every_levels 10)
+        var j = await _f.JoinAsync(beforeJoin: Seed(9));
+        await using var c = j.Client;
+        var s0 = await c.ReceiveUntilAsync<S2C_CharSheet>();
+        Assert.Equal(1, s0.ResetCount);
+        await World.InvokeAsync(() => { World.DebugAddExp(j.CharId, Data.ExpToNext(9)); return 0; });
+        var s1 = await c.ReceiveUntilAsync<S2C_CharSheet>(x => x.ResetCount != 1);
+        Assert.Equal(2, s1.ResetCount);
+
+        // 운영값 stat.reset_every_levels = 5 · stat.str_atk = 4 (관리자 대시보드 → live_override + SETTINGS_RELOAD) → 재시작 없이 정보창이 바뀜
+        await using (var db = new MySqlConnection(GameServerFixture.TestDb))
+        {
+            await db.ExecuteAsync("INSERT INTO live_override (setting_key, value) VALUES ('stat.reset_every_levels', 5), ('stat.str_atk', 4) ON DUPLICATE KEY UPDATE value = VALUES(value)");
+            await db.ExecuteAsync("INSERT INTO server_command (type) VALUES ('SETTINGS_RELOAD')");
+        }
+        try
+        {
+            var s2 = await c.ReceiveUntilAsync<S2C_CharSheet>(x => x.ResetCount == 3, 15000);   // 1 + ⌊10 ÷ 5⌋
+            Assert.Equal(3, s2.ResetCount);
+        }
+        finally
+        {
+            await using var db = new MySqlConnection(GameServerFixture.TestDb);
+            await db.ExecuteAsync("DELETE FROM live_override WHERE setting_key LIKE 'stat.%'");
+            await db.ExecuteAsync("INSERT INTO server_command (type) VALUES ('SETTINGS_RELOAD')");
+        }
     }
 
     [DbFact]

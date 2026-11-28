@@ -15,7 +15,7 @@ namespace GhostX.Client.UI.Hud
     ///   progress: 왼쪽부터 채우는 막대. textout: 글자 (원작 크기·색, 글꼴은 프로젝트 Pretendard — 사용자 결정).
     ///   button: 세로 상태 4칸(보통·올림·누름·못 씀, 한 칸 높이 = target 높이). edit: 입력칸. history: 스크롤 글 목록.
     /// </summary>
-    public sealed class OriginalPanel
+    public sealed partial class OriginalPanel   // 창 마우스 끌기 = OriginalPanel.WinDrag.cs (WINDRAG, 사용자 결정 B4)
     {
         public readonly VisualElement Root;
         public readonly string Name;
@@ -58,8 +58,10 @@ namespace GhostX.Client.UI.Hud
                 _els[id] = e;
                 if (hide != null && hide.Contains(id)) e.style.display = DisplayStyle.None;
                 Root.Add(e);
+                WinDragNote(n, id, e, hidden);   // 창 끌기: 위쪽 영역 후보 (WINDRAG)
             }
             Loaded = true;
+            WinDragInit(parent);   // 창 위쪽을 끌어 옮기기 (사용자 결정 B4)
         }
 
         /// <summary>"ID_USERBAR_TXT_HP : 4011" → "ID_USERBAR_TXT_HP"</summary>
@@ -219,9 +221,7 @@ namespace GhostX.Client.UI.Hud
             float ax = _pos % 3 == 0 ? 0f : _pos % 3 == 1 ? 0.5f : 1f;
             float ay = _pos / 3 == 0 ? 0f : _pos / 3 == 1 ? 0.5f : 1f;
             var pt = _ptOverride ?? _pt;
-            Root.style.left = ax * w + pt.x * s;
-            Root.style.top = ay * h + pt.y * s;
-            Root.style.scale = new Scale(new Vector3(s, s, 1f));
+            LayoutAt(ax * w + pt.x * s, ay * h + pt.y * s, s, w, h);   // 원작 자리 + 사용자가 끌어 옮긴 양 (OriginalPanel.WinDrag.cs)
         }
 
         // ------------------------------------------------------------------ 값

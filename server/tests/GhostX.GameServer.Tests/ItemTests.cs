@@ -188,11 +188,11 @@ public class ItemTests
     [DbFact]
     public async Task Full_bag_refuses_pickup()
     {
-        // 가방 1~29 칸을 재료 99개(가득 찬 묶음)로 채움 → 0 번 물약까지 30칸
+        // 가방 1~89 칸을 재료 99개(가득 찬 묶음)로 채움 → 0 번 물약까지 90칸 (BagPlanner.BagSlots)
         var j = await EnterDungeonAsync(async ch =>
         {
             await using var conn = new MySqlConnection(GameServerFixture.TestDb);
-            for (int s = 1; s < 30; s++)
+            for (int s = 1; s < GhostX.Shared.Rules.BagPlanner.BagSlots; s++)
                 await conn.ExecuteAsync("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, 2901, 0, @s, 99)", new { ch, s });
         });
         await using var c = j.Client;

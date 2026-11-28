@@ -93,7 +93,10 @@ public class MissionTests
         Assert.Equal(0, res.Deaths);
         Assert.True(res.MaxCombo >= 1);
         Assert.Equal(100, res.QuestPercent);
-        Assert.Equal(0, res.Score);                // 원작 점수 공식 없음
+        Assert.True(res.Score > 0);                // 사용자 결정 M1 점수식 (P 없음 → 랭킹용 22,000 기준)
+        var data = _f.Host.Services.GetRequiredService<GhostX.Shared.Data.GameData>();
+        Assert.Equal(MissionRules.Exp(data, data.Missions[1001], 2), res.Exp);   // M2: 권장 레벨 필요 경험치(경험치 표) × 퍼펙트 %
+        Assert.True(res.Exp > 0);
         Assert.True(res.FirstClear);
 
         // 클리어 뒤 나가기 → 원작 list_mission okmap = 122 루나의 방 (30 문서 §귀환). 122 는 2026-11-28 MAPUI 에서 조립됨 → 122 로
@@ -215,6 +218,116 @@ public class MissionTests
         Assert.True(res.Kind >= 1);
         Assert.Equal(100, res.QuestPercent);
         Assert.True((await World.InvokeAsync(() => World.DebugQuest(j.CharId, 802))).Done);   // 802 = 클리어 퀘스트(ok_quest) 자동 완료
+    }
+
+    async Task EnterSoloAsync(TestClient c)
+    {
+        await c.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await c.ReceiveUntilAsync<S2C_MissionEnter>();
+        await c.SendAsync(new C2S_MapReady { MapId = 10010004 });
+    }
+
+    /// <summary>사용자 결정 M3: 결과 창 처치 수 = 파티 합 (막타는 각자 쳤어도 두 사람 결과가 같음)</summary>
+    [DbFact]
+    public async Task Party_result_counts_kills_of_whole_party()
+    {
+        var a = await _f.JoinAsync();
+        var b = await _f.JoinAsync();
+        await using var ca = a.Client; await using var cb = b.Client;
+        await ca.SendAsync(new C2S_PartyInvite { TargetId = b.CharId });
+        await cb.ReceiveUntilAsync<S2C_PartyInvited>();
+        await cb.SendAsync(new C2S_PartyAnswer { InviterId = a.CharId, Accept = true });
+        await ca.ReceiveUntilAsync<S2C_PartyState>(s => s.Members.Count == 2);
+        await ca.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+        await ca.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await cb.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await ca.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await cb.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await ca.SendAsync(new C2S_SetArmed { Armed = true });
+        await cb.SendAsync(new C2S_SetArmed { Armed = true });
+        await World.InvokeAsync(() => { World.DebugClearMonsters(a.CharId); return 0; });
+
+        var mob = await World.InvokeAsync(() => World.DebugSpawn(a.CharId, 1001, 0, 1.5f, 1));
+        await AttackUntilDeadAsync(ca, mob);                       // a 막타 1
+        var boss = await World.InvokeAsync(() => World.DebugSpawn(b.CharId, 1004, 0, 1.5f, 1));
+        var got = await AttackUntilDeadAsync(cb, boss);            // b 막타 보스 1
+        var rb = got.OfType<S2C_MissionResult>().FirstOrDefault() ?? await cb.ReceiveUntilAsync<S2C_MissionResult>();
+        var ra = await ca.ReceiveUntilAsync<S2C_MissionResult>();
+        Assert.Equal((2, 1), ((int)ra.MonsterKills, (int)ra.BossKills));
+        Assert.Equal((2, 1), ((int)rb.MonsterKills, (int)rb.BossKills));
+    }
+
+    /// <summary>사용자 결정 M6: 파티 전원 사망 = 실패 결과 (기록은 안 바뀜)</summary>
+    [DbFact]
+    public async Task All_dead_sends_fail_result()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await EnterSoloAsync(c);
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); World.DebugKillPlayer(j.CharId); return 0; });
+        var r = await c.ReceiveUntilAsync<S2C_MissionResult>();
+        Assert.Equal((1001, (byte)0, (short)1), (r.MissionId, r.Kind, r.Deaths));
+        await using var db = new MySqlConnection(GameServerFixture.TestDb);
+        Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM character_mission WHERE char_id = @c", new { c = j.CharId }));
+        // 실패 뒤 후송해도 실패 결과를 두 번 보내지 않음
+        await c.SendAsync(new C2S_Revive { UseItem = false });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
+        await c.SendAsync(new C2S_Ping { ClientTime = 1 });
+        await c.ReceiveUntilAsync<S2C_Pong>();
+        Assert.Equal(0, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));
+    }
+
+    /// <summary>사용자 결정 M6: 클리어 전에 나가면 포기 = 그 사람에게 실패 결과</summary>
+    [DbFact]
+    public async Task Leaving_before_clear_sends_fail_result()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await EnterSoloAsync(c);
+        await c.SendAsync(new C2S_DungeonLeave());
+        Assert.Equal((byte)0, (await c.ReceiveUntilAsync<S2C_MissionResult>()).Kind);
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
+    }
+
+    /// <summary>
+    /// 사용자 결정 M5: PERFECT CLEAR 보상 = 원작 표 아이템 실제 지급. 미션 3 「200000009 3 7 360」 = 소마의 인 Lv 9 · 등급 3 · 노란 옵션 7 +360.
+    /// 가방이 가득하면 원작 문구로 보류(받을 자격 0x40 만 남음), 미션 창 기록을 읽을 때 다시 시도 · 한 번만
+    /// </summary>
+    [DbFact]
+    public async Task Perfect_reward_item_is_given_once_with_original_options_and_waits_when_bag_full()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await using (var db0 = new MySqlConnection(GameServerFixture.TestDb))
+            await db0.ExecuteAsync("INSERT INTO character_mission (char_id, mission_id, cleared, reward_got) VALUES (@c, 3, 1, 64)", new { c = j.CharId });
+
+        // 가방 가득 (메모리만 — 계획 단계에서 막힘)
+        await World.InvokeAsync(() => { for (short s = 1; s < BagPlanner.BagSlots; s++) World.DebugAddBagItem(j.CharId, 990000 + s, 70010035, s, 1); return 0; });
+        await c.SendAsync(new C2S_MissionRecordsReq());
+        await c.ReceiveUntilAsync<S2C_MissionRecords>();
+        await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text == "인벤토리 공간이 부족합니다.");
+        await using var db = new MySqlConnection(GameServerFixture.TestDb);
+        Assert.Equal(64, await db.ExecuteScalarAsync<int>("SELECT reward_got FROM character_mission WHERE char_id = @c AND mission_id = 3", new { c = j.CharId }));
+
+        // 가방 비우고 다시 → 지급
+        await World.InvokeAsync(() => { World.DebugRemoveBagItems(j.CharId, 990001, 990000 + BagPlanner.BagSlots); return 0; });
+        await c.SendAsync(new C2S_MissionRecordsReq());
+        var delta = await c.ReceiveUntilAsync<S2C_InventoryDelta>(d => d.Reason == InventoryReason.Mission);
+        var it = Assert.Single(delta.Changed);
+        Assert.Equal((200000009, 1), (it.ItemId, it.Count));
+        var opt = await db.QuerySingleAsync<(int G, int T1, int V1)>(
+            "SELECT CAST(grade AS SIGNED), CAST(opt1_type AS SIGNED), CAST(opt1_value AS SIGNED) FROM character_item_option WHERE item_uid = @u", new { u = it.ItemUid });
+        Assert.Equal((3, 7, 360), opt);
+        Assert.Equal(65, await db.ExecuteScalarAsync<int>("SELECT reward_got FROM character_mission WHERE char_id = @c AND mission_id = 3", new { c = j.CharId }));
+
+        // 또 열어도 다시 주지 않음
+        await c.SendAsync(new C2S_MissionRecordsReq());
+        var recs = await c.ReceiveUntilAsync<S2C_MissionRecords>();
+        Assert.Equal(65, recs.Records.Single(r => r.MissionId == 3).RewardGot);
+        await c.SendAsync(new C2S_Ping { ClientTime = 2 });
+        await c.ReceiveUntilAsync<S2C_Pong>();
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM character_item WHERE char_id = @c AND item_id = 200000009", new { c = j.CharId }));
     }
 
     [DbFact]

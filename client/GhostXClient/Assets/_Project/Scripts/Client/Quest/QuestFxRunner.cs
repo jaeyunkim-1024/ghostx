@@ -164,11 +164,10 @@ namespace GhostX.Client.Quest
             // 장면
             if (s_scene != null)
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                // 원작엔 건너뛰기 없음 (추정) — 개발 확인용으로 에디터·개발 빌드에서만 Esc
+                // 건너뛰기 = Esc, 빌드 종류 상관없이 항상 (사용자 결정 U3 2026-11-28 — 원작엔 없음(추정)). 장면 끝과 같은 정리(Finish):
+                // 배우·이펙트·자막 지움 · 진짜 캐릭터 다시 보임 · 카메라는 DriveCamera 가 false → 따라가는 카메라 복귀 · Busy 풀림(입력 잠금 해제) · 다음 장면 차례
                 var kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame) { Debug.Log($"[GhostX] 이벤트 장면 es{s_scene.SceneId} 건너뜀 (개발용 Esc — 원작엔 없음)"); s_scene.Finish(); }
-#endif
+                if (kb != null && kb.escapeKey.wasPressedThisFrame && !s_scene.Done) { Debug.Log($"[GhostX] 이벤트 장면 es{s_scene.SceneId} 건너뜀 (Esc — 사용자 결정 U3)"); s_scene.Finish(); }
                 s_scene.Tick(dt);
                 if (s_scene.Done) s_scene = null;
             }

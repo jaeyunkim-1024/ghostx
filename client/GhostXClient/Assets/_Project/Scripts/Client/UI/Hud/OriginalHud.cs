@@ -84,7 +84,7 @@ namespace GhostX.Client.UI.Hud
         {
             "ID_PHONEMINIMAP_SPR_MINE", "ID_PHONEMINIMAP_SPR_NPC", "ID_PHONEMINIMAP_SPR_PARTY", "ID_PHONEMINIMAP_SPR_RANGE",
             "ID_PHONEMINIMAP_SPR_EVENT", "ID_PHONEMINIMAP_TXT_NAME", "ID_PHONEMINIMAP_SPR_BOSS", "ID_PHONEMINIMAP_SPR_QST",
-            "ID_PHONEMINIMAP_SPR_TRIGGER", "ID_PHONEMINIMAP_SPR_NOMAP", "ID_PHONEMINIMAP_SPR_PVP",
+            "ID_PHONEMINIMAP_SPR_TRIGGER", "ID_PHONEMINIMAP_SPR_PVP",   // NOMAP 은 MapUiMinimap 이 씀 (lock=1 맵, MAPUI)
         };
 
         /// <summary>
@@ -188,17 +188,8 @@ namespace GhostX.Client.UI.Hud
             Minimap.OverridePt(MinimapPt);
             Minimap.OnClick("ID_PHONEMINIMAP_BTN_CLOSE", () => SetMinimapVisible(false));
             Minimap.Get("ID_PHONEMINIMAP_TXT_TITLE")?.style.Apply(st => st.unityTextAlign = TextAnchor.MiddleCenter);
-            var map = Minimap.Get("ID_PHONEMINIMAP_SPR_MAP");
-            if (map != null)
-            {
-                map.style.overflow = Overflow.Hidden;
-                _dot = new VisualElement { pickingMode = PickingMode.Ignore };
-                _dot.style.position = Position.Absolute;
-                _dot.style.width = 7; _dot.style.height = 7;
-                _dot.style.backgroundColor = new Color(1f, 0.85f, 0.1f);
-                _dot.style.borderTopLeftRadius = 4; _dot.style.borderTopRightRadius = 4; _dot.style.borderBottomLeftRadius = 4; _dot.style.borderBottomRightRadius = 4;
-                map.Add(_dot);
-            }
+            // 미니맵 내용(원작 그림 · 좌표식 · 내 위치 화살표 · NPC · 파티원 · 출구 · NOMAP) = MapUiMinimap (MAPUI 2026-11-28, 23 문서 §3-1·§3-4)
+            MinimapView = new MapUiMinimap(Minimap);
 
             // ---- 메뉴 단추 줄: 원작 순서 정보·퀘스트·미니맵·휴대폰·요괴병기 정보·옵션
             Menu.OnClick("ID_PHONEMENU_BTN_QUEST", () => SetQuestVisible(!_questOn));
@@ -369,32 +360,17 @@ namespace GhostX.Client.UI.Hud
 
         public void SetChannelLabel(bool party) => Chat.SetText("ID_CHAT_TXT_OPTION", party ? "[파티채팅]" : "[전체채팅]");
 
-        /// <summary>매 프레임: 맵이 바뀌면 미니맵 그림·이름, 내 위치 점</summary>
+        /// <summary>미니맵 내용 (MAPUI — TownController.MapUi 가 Self · Party 를 연결)</summary>
+        public MapUiMinimap MinimapView { get; private set; }
+
+        /// <summary>M 키 = 미니맵 켜고 끄기 (원작 keyinfo M · exe 0x474b32 슬롯 6 토글)</summary>
+        public void ToggleMinimap() => SetMinimapVisible(!_minimapOn);
+
+        /// <summary>매 프레임: 미니맵 (맵이 바뀌면 원작 그림 · bbox 다시, 내 위치 · 파티원)</summary>
         public void Tick(Vector3? selfPos)
         {
             if (!Loaded) return;
-            var area = MapWalkArea.Current;
-            int mapId = area != null ? area.MapId : 0;
-            if (mapId != _mapId)
-            {
-                _mapId = mapId;
-                var pic = HudArt.MinimapPic(mapId, out var name);
-                Minimap.SetSprite("ID_PHONEMINIMAP_SPR_MAP", pic);
-                if (name == null && ClientData.Data.Maps.TryGetValue(mapId, out var md)) name = md.Name;
-                Minimap.SetText("ID_PHONEMINIMAP_TXT_TITLE", name ?? "");
-                _mapBounds = Bounds(area);
-            }
-            if (_dot == null) return;
-            if (selfPos == null || _mapBounds.width <= 0 || _mapBounds.height <= 0) { _dot.style.display = DisplayStyle.None; return; }
-            _dot.style.display = DisplayStyle.Flex;
-            // 원작 그림 = 원작 좌표(x 오른쪽, z 위)로 본 평면도 (추정). 게임 좌표 = 원작 (−x, −z) → u = (−gx − minX)/w, v = 1 − (−gz − minZ)/h
-            var p = selfPos.Value;
-            float ox = -p.x, oz = -p.z;
-            float u = Mathf.Clamp01((ox - _mapBounds.xMin) / _mapBounds.width);
-            float v = 1f - Mathf.Clamp01((oz - _mapBounds.yMin) / _mapBounds.height);
-            const float W = 250f, H = 120f, M = 6f;
-            _dot.style.left = M + u * (W - 2 * M) - 3.5f;
-            _dot.style.top = M + v * (H - 2 * M) - 3.5f;
+            MinimapView?.Tick(MapWalkArea.Current, selfPos);
         }
 
         /// <summary>원작 좌표로 걷는 곳 전체 범위 (게임 좌표 −x·−z)</summary>
