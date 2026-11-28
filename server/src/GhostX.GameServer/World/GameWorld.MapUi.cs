@@ -20,7 +20,7 @@ public sealed partial class GameWorld
     /// <summary>마을이고 시티맵 출구(4000+) 가까이인지 (원작: 시티맵은 출구 route tomap 0 "시티맵" 에서 열림 — exe 0x491490)</summary>
     bool AtCityExit(Player p)
     {
-        if (p.Dead || !p.Ready || p.Room.IsInstance || p.Room.Map.Kind != MapKind.Town) return false;
+        if (p.Dead || !p.Ready || p.Room.IsInstance || !IsSharedMap(p.Room.Map.Kind)) return false;   // 마을 · 필드의 시티맵 출구 (C7)
         if (!_walk.TryGetValue(p.Room.MapId, out var area)) return false;
         var exit = area.ExitNear(p.X, p.Z, CityExitSlack);
         return exit != null && exit.Code >= 4000;
@@ -32,7 +32,7 @@ public sealed partial class GameWorld
         if (!AtCityExit(p)) { MapUiNotice(p, "시티맵 출구에서 너무 멀리 있습니다."); return; }
         if (mapId == p.Room.MapId) return;
         int zone = CityZones.ZoneOf(p.Room.MapId);
-        if (!CityZones.IsFieldOf(zone, mapId) || !_rooms.TryGetValue(mapId, out var target) || target.Map.Kind != MapKind.Town)
+        if (!CityZones.IsFieldOf(zone, mapId) || !_rooms.TryGetValue(mapId, out var target) || !IsSharedMap(target.Map.Kind))
         {
             _log.LogInformation("시티맵 이동 거절: {Name} (캐릭터 {Char}) 맵 {From} → {To} (조립 안 된 맵이거나 이 지역 필드가 아님)", p.Name, p.CharId, p.Room.MapId, mapId);
             MapUiNotice(p, "아직 갈 수 없는 곳입니다.");
@@ -50,7 +50,7 @@ public sealed partial class GameWorld
         if (region < CityZones.WorldSeoul || region > CityZones.WorldIsland) return;
         if (region == CityZones.WorldOf(p.Room.MapId)) return;   // 지금 지역 = 원작도 확인 창을 띄우지 않음
         int to = CityZones.WorldArrival(region);
-        if (!_rooms.TryGetValue(to, out var target) || target.Map.Kind != MapKind.Town)
+        if (!_rooms.TryGetValue(to, out var target) || !IsSharedMap(target.Map.Kind))
         {
             _log.LogInformation("월드맵 이동 거절: {Name} (캐릭터 {Char}) 지역 {Region} 도착 맵 {To} 조립 안 됨", p.Name, p.CharId, region, to);
             MapUiNotice(p, "아직 갈 수 없는 곳입니다.");

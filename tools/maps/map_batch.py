@@ -81,6 +81,17 @@ def xml_ids(raw_dir):
     return {int(m.group(1)) for f in os.listdir(raw_dir) if (m := re.match(r"map_(\d+)\.xml$", f))}
 
 
+def mission_map_ids(n):
+    """data/mission_maps.csv 의 미션 n 맵 번호 (자기 xml 이 없는 미션 맵 포함)"""
+    out = set()
+    with open(os.path.join(REPO, "data", "mission_maps.csv"), encoding="utf-8") as f:
+        for line in f:
+            c = line.split(",")
+            if not line.startswith("#") and len(c) > 2 and c[0].isdigit() and int(c[0]) == n and c[2].isdigit():
+                out.add(int(c[2]))
+    return out
+
+
 def read_master(master):
     """map_xml.csv → {id: row}, map_minimap.csv → {id: 이름}"""
     meta = {}
@@ -134,6 +145,7 @@ def run_map(mid, steps, write, D):
                 return res
             cn_xml = os.path.dirname(xp) == D["raw"][1]
             res["xml"] = "중국판" if cn_xml else "한국판"
+            res["xml_id"] = int(re.search(r"map_(\d+)\.xml$", xp).group(1))   # 미션 맵 = 자기 xml 없으면 id % 1000 (C5)
 
             # 1. 원작 파일
             objs = zl.parse_map(xp)
@@ -238,14 +250,16 @@ def check_exits(res, codes, routes_kr, routes_cn, cn_only, phase):
             detail.append(f"{tag} 코드 목적지 {to_code}")
         if to == 0:
             continue
-        if to not in codes:
+        # 대상 맵 출구 = 그 맵 xml, 자기 xml 이 없는 미션 맵이면 map_<id % 1000>.xml 의 출구 (원작 exe 0x553290 — C5 2026-11-29)
+        to_codes = codes.get(to) if to in codes else (codes.get(to % 1000) if to >= 1000 and to % 1000 else None)
+        if to_codes is None:
             no_target += 1
             detail.append(f"{tag} 대상 맵 없음")
             continue
         if phase == "1차" and to in cn_only:
             to_cn += 1
             detail.append(f"{tag} 2차 맵")
-        if not any(target(to, c) == mid for c in codes[to]):
+        if not any(target(to, c) == mid for c in to_codes):
             no_back += 1
             detail.append(f"{tag} 돌아오는 출구 없음")
     evs = {c % 1000 for c, _, _ in res.get("exits", [])}
@@ -277,7 +291,8 @@ def parse_args(argv, D, meta):
             continue
         if a == "--mission":
             n = int(argv[i + 1])
-            ids += sorted(m for m in every if m >= 10000 and m // 10000 == n)
+            # 자기 xml 이 없는 미션 맵(map_<id % 1000>.xml 을 씀)도 포함 — data/mission_maps.csv 의 그 미션 맵 (C5 2026-11-29)
+            ids += sorted({m for m in every if m >= 10000 and m // 10000 == n} | mission_map_ids(n))
             i += 2
             continue
         if a in ("--steps", "--jobs", "--csv"):
@@ -347,7 +362,8 @@ def main(argv):
     rows = []
     for mid in ids:
         r = results[mid]
-        row = meta.get(mid)
+        # 자기 xml 이 없어 map_<id % 1000>.xml 을 쓴 미션 맵은 그 xml 의 master 행 (원작 exe 0x553290 — C5 2026-11-29)
+        row = meta.get(mid) or (meta.get(r["xml_id"]) if r.get("xml_id") else None)
         ph = phase_of(row)
         if row is None:
             r["warn"].append("master 표에 없음")

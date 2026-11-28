@@ -130,7 +130,8 @@ public sealed partial class GameWorld
             // 미궁 방 출구에 원작 route 가 없음 = 원작은 방 조각을 그때그때 이어 붙임(05 문서 §2, 재현 못 함) → seq 다음 방으로 (추정, MAPUI 2026-11-28 — 10010002 문 2001 → 10010003)
             to = run.Def.Maps.Where(x => x.Seq > here.Seq).OrderBy(x => x.Seq).Select(x => x.MapId).FirstOrDefault();
         }
-        if (here == null || to == 0 || to / 10000 != run.Def.Id || !_data.MissionMapAssembled(to))
+        // 목적지가 같은 미션의 맵인지는 미션 맵 표로 (4자리 보스 맵 1007 등 포함 — C2 2026-11-29)
+        if (here == null || to == 0 || run.Def.MapOf(to) == null || !_data.MissionMapAssembled(to))
         {
             _log.LogInformation("미션 {Mission} 맵 {Map} 출구 {Code}: 목적지 없음 또는 미조립 ({To})", run.Def.Id, p.Room.MapId, code, here != null && here.Exits.TryGetValue(code % 1000, out var t) ? t : 0);
             Notice("아직 갈 수 없는 곳입니다.");

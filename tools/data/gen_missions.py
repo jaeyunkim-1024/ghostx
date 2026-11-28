@@ -156,9 +156,10 @@ def missions():
 
 
 def mission_maps(rows):
-    names, xml = {}, {}
+    names, xml, mname = {}, {}, {}
     for r in read_csv(os.path.join(MASTER, 'map_minimap.csv')):
         names[int(r['id'])] = r['ko_name']
+        mname[int(r['id'])] = (r.get('mission_name') or '').strip()
     for r in read_csv(os.path.join(MASTER, 'map_xml.csv')):
         xml[int(r['map_id'])] = r['model_available']
     routes = {}
@@ -177,6 +178,20 @@ def mission_maps(rows):
         for _, to in lst:
             if owner(to):
                 members[owner(to)].add(to)
+    # 4자리 미션 보스 맵 (C2 2026-11-29): 원작 미션 출구가 번호 규칙 밖 맵으로 이어짐 — 40143#142 → 1007 야외공연장(뮈르) · 51103#107 → 1002(험비) ·
+    # 60103#109 → 1011 · 60110#111 → 1003 · 20137#157 → 1009 · 30174#175 → 1010 · 80104/80109 → 1004/1014 … (원작 배치표 list_mapmoblist 에 보스가 그 맵에 있음).
+    # 그 미션 맵의 출구 목적지이고 master map_minimap mission_name 이 "MISSION N" 인 4자리 맵 = 미션 N 의 맵 (출구로 닿지 않는 1106 중국판 창고 등은 뺌)
+    for frm, lst in routes.items():
+        k = owner(frm)
+        for _, to in lst:
+            if k and to < 10000 and mname.get(to, '').replace(' ', '') == f'MISSION{k}':
+                members[k].add(to)
+    seen = {}
+    for k, ms in members.items():
+        for mid in ms:
+            if mid in seen and seen[mid] != k:
+                fail(f'맵 {mid} 이 미션 {seen[mid]} · {k} 두 곳에 속함')
+            seen[mid] = k
 
     out = []
     for r in rows:
@@ -200,7 +215,7 @@ def mission_maps(rows):
                         q.append(to)
 
         walk(start, '시작')
-        for mid in sorted(ms):
+        for mid in sorted(ms, key=lambda x: (x < 10000, x)):   # 4자리 보스 맵은 뒤로 — 그 앞 방(출구가 있는 방)에서 따라가 닿게
             if mid not in link:
                 walk(mid, '연결 없음')   # 원작 표지로 앞 방과 이어지지 않는 방 (미궁 조립 구간 등) — 거기서부터 다시 따라감
         for i, mid in enumerate(order, 1):
@@ -228,6 +243,7 @@ def main():
     write('mission_maps.csv', [
         '미션 안 맵(방) 순서. tools/data/gen_missions.py 로 만듦 — 손으로 고치지 말 것. 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md §2',
         '미션 안 맵 = 번호 ≥ 10000 이고 번호 // 10000 = 미션 번호 (master/map_minimap.csv + 출구 목적지). seq 1 = 원작 시작 맵, 다음은 출구 표지(data/map_routes.csv)를 따라 닿는 순서',
+        '+ 4자리 미션 보스 맵 = 그 미션 맵의 출구 목적지이고 master mission_name "MISSION N" (1007 야외공연장 = 미션 4 등 — 원작 보스가 있는 맵). 서버 · 클라는 이 표로 맵 → 미션을 찾음 (GameData.MissionOfMap)',
         'link = 이 맵에 들어오는 출구 "맵#event" (시작 = 원작 시작 맵, 연결 없음 = 원작 표지로 닿지 않음 — 미궁은 방을 이어 붙이는 구조라 표지가 끊김, 05 문서 §2)',
         'exits = 이 맵의 출구 "event:목적지 맵;…" (event = 출구 코드 % 1000) · xml = 원작 맵 xml·모델 있음(Y/부분/N, master/map_xml.csv). 게임에서 들어갈 수 있는지는 data/maps.csv(조립된 맵)가 정함',
     ], ['mission_id', 'seq', 'map_id', 'name', 'xml', 'link', 'exits'], maps)

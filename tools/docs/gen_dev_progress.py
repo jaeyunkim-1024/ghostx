@@ -105,6 +105,9 @@ with open(os.path.join(DATA, "monsters.csv"), encoding="utf-8-sig") as f:
     for l in f:
         if l.startswith("#"):
             done_mobs |= {int(x) for x in re.findall(r"\b(1\d{7})\b", l)}
+# 2026-11-29 C3: 조립된 맵에 원작 배치(spawns.csv)로 서 있는 몬스터도 완료 (리메이크 id → monsters.csv orig_id)
+_mob_orig = {ival(r["id"]): ival(r["orig_id"]) for r in load_data("monsters.csv")}
+done_mobs |= {_mob_orig.get(ival(r["monster_id"]), 0) for r in load_data("spawns.csv") if ival(r["map_id"]) in done_maps}
 arm_assets = load_data("arm_assets.csv")
 item_ids = {ival(r["id"]) for r in load_data("items.csv")}
 mapsrc = {ival(m["id"]): m for m in mmap}
@@ -439,6 +442,9 @@ COMMON = [
   T("NPC · 상점 변환기", "doing", "제노바 때 만든 대화 생성기를 전체로."),
   T("아이템 · 드롭표 변환기", "done", "tools/data/gen_items.py · gen_drops.py — 아이템 3,321행(원작 1차 1,364 · 2차 1,863), 드롭 713몬스터 (24 문서). 리메이크 물약 2001·2002 아이콘 = 원작 삼각김밥 · 소다수(RM_LOOK, 바닥 모델과 같은 대응)."),
   T("게임 맵 추가 조립 (122 루나의 방 · 미궁 1001 입구/방)", "done", "MAPUI(11-28): 122 루나의 방(퀘스트 800) · 10010001~0003 + 보스 방 10010004, 미궁은 원작 배치표에 맞는 중국판 맵 판(data/maps/xml_source.csv) — 몬스터 106/106 · 미션 NPC 전원 칸 안, z-fighting 0 · 바닥 0. 홍염 등 다음 미궁도 xml_source 에 추가 필요. Unity 조립 · Play 미확인."),
+  T("필드 맵 시스템 MapKind.Field (C7 2026-11-29)", "done", "maps.csv kind = field → 서버 상시 공유 룸(마을처럼) + spawns.csv 몬스터 + 리스폰(monsters.csv 원작 최빈값) · 드롭 · 경험치 · BP · 사망(후송 = 기본 마을) = 던전 코드 재사용. 출구 마을↔필드 · 필드↔필드(원작 route), 시티맵 · 월드맵도 필드 목적지, 위치 저장. 클라 씬 Field_<id>(NetPump.FieldSceneFor) · 마을↔필드 페이드 · 출구/시티맵 CanGo. 근거 C7-필드맵_섬_기타맵.md §1(원작 list_mapmoblist 필드 리스폰 20초 확인 · 공유 = 추정). 테스트 FieldMapTests 통과 · GameServer 19/19 · Shared 94/94, 클라 · 에디터 컴파일 오류 0, Play 미확인. 프로토콜 · 마이그레이션 변경 없음."),
+  T("클라 씬 목록 = data/maps.csv (C3 2026-11-29)", "done", "씬 만들기 · 실내 마을 조립 · 미션/던전 방 조립 메뉴가 하드코딩 목록 대신 maps.csv 행을 읽음(Editor/MapSceneList.cs): town → Town_<id> · dungeon → Dungeon_<id> · field → Field_<id>(C7 필드, 마을과 같은 구성), 120 · 10010004 는 기본 Town · Dungeon. 조립 프리팹 없는 맵은 Error 목록. NetPump.*SceneFor 와 같은 이름 규칙. 클라 · 에디터 컴파일 오류 0, Unity 메뉴 실행 미확인."),
+  T("미션 맵 xml 대체 규칙 map_<id%1000>.xml (C5 2026-11-29)", "done", "원작 exe 0x553290: 자기 xml 이 없는 맵(미션 맵 대부분, 예 160220 · 10110923)은 원래 맵 xml 을 씀. tools/maps/map_source.find_map_xml(판 예외 xml_source.csv → 각 판에서 자기 xml → id%1000) 하나를 zfight_lint.asset_path(→ floor_check · map_batch) · export_map_walk · Unity MapAssembler.FindSource 가 같이 씀, map_batch --mission · Unity 일괄 조립 mN 은 data/mission_maps.csv 미션 맵 포함 · master 행은 그 xml 행. walk json · 프리팹 이름 = 게임 맵 id. 기존 게임 맵 walk json 결과 같음 확인, 에디터 컴파일 오류 0, Unity 메뉴 실행 미확인."),
  ]},
  {"title": "공통 통합 확인 (Unity Play — 공통 1~6 끝난 뒤 한 번에)", "tasks": [
   T("통합 빌드 · 서버 재시작 · 전체 테스트", "done", "11-28 메인: 프로토콜 21, Shared --no-incremental · 서버 빌드 오류 0, 전체 테스트 Shared 90 · GameServer 134 · Api 13 통과, 커밋 6f7edea · 태그 v0.1-common-2026-11-28, gx-game 재빌드(protocol 21). 원작 이벤트 장면 모델 리포 제외."),
@@ -450,8 +456,13 @@ COMMON = [
   T("1차/2차 콘텐츠 단계 content.phase", "done", "운영값 content.phase(기본 1, 관리 화면 운영값에서 1·2) — 단계 1 이면 중국판 전용 퀘스트(전화 · NPC 목록 · 수락 · 휴대폰 창) · 미션(입장 · 시티맵) · 드롭(2차 아이템 줄 굴림 제외) · 도감 명예칭호가 안 열림, 이미 받은 퀘스트는 진행 유지 (Play 미확인)."),
   T("경험치 배수 k = 15 (사용자 결정)", "done", "원작 레벨 표 · 몬스터 EXP 는 서버 값이라 없음 → 지금 표 × 15 · 몬스터 처치 EXP × 15(tuning.csv exp.k), 기존 캐릭터 레벨 유지(migration 022), 요괴병기 경험치 속도는 그대로(처치 몫 = 캐릭터 ÷ k). 테스트 경험치 기대값은 표(exp.csv · monsters.csv · exp.k)에서 계산하게 고침 — GameServer 전체 통과. Play 미검증. 주의: 몬스터 능력치 추정식이 atk_per_lv 0 이라 생성기 재실행 시 고레벨 HP 가 안 늘어남 — 재생성 전 식 수정 필요."),
   T("Play 피드백 11-29 ⑤ 착지 직후 A 딜레이 · 2단 점프 백덤블링", "done", "착지 직후 A 딜레이 = 공중 마지막 타 대기 시간이 착지 뒤에도 남던 것 → 착지 후 첫 A 는 바로 (메인 완료, 클라). 2단 점프 백덤블링: 원작 동작이 계열마다 다름 — 세검 · 이도 · 너클(남녀) CA_JUMP2 = 앞뒤 한 바퀴 뒤집힘, 대검 c10003/c20003 = 뒤집히지 않고 가로 313° 회전, 탑승 합체 _4 = 회전 없음. 시험 캐릭터의 활성 요괴병기가 30021 대검이라 원작대로 가로 회전이 나온 것(코드 버그 아님, 33 문서 §6-1) — 세검 · 이도 · 너클로 바꿔 Play 확인 필요."),
+  T("D 안내 판이 이름표 · HP 막대보다 뒤에 그려짐", "done", "메인 11-29: 원작 HUD 층(orig-hud)은 이름표 층 아래라 안내 판도 묻혔음 → 안내 판(guide)만 맨 위 별도 층 orig-guide 로 (OriginalHud, 클라만 · 컴파일 오류 0, Play 미확인)."),
+  T("인게임 팝업 창 가독성 개편 (사용자 2026-11-29)", "done", "UIBIG: 원작 xml 창 공용(OriginalPanel)에서 창 ×1.25 · 글자 +2 · 도현체 · 외곽선/그림자 · 칸 넘침 자동 축소 · 같은 줄 단추 앞까지. 원작 그림에 박혀 업스케일로 뭉개진 검은 알약 단추 글자 104개는 도현체로 다시 씀. 가방 원 · BP 는 원작도 숫자만(그림 확인) → 숫자 앞 '원' · 'BP' 표시 + 쉼표, 거래 창 상대 금액 'N만 N원'. 넘침 검사(메뉴 GhostX/UI/팝업 창 글자 넘침 검사 = tools/ui/check_uibig_text_fit.py): 넘침 0 · 겹침 0 · 단추 침범 0. 값 = UibigSettings 에셋. HUD 는 그대로. 클라만 · 컴파일 오류 0, Play 미확인."),
   T("11-27 작업 Play 확인", "done", "사용자 Play 확인 완료 (2026-11-29). 파천의 칼날 30069 · 요괴병기 최고 레벨 59 · 부품 부착 위치(ATTACH2: 켈베로스 날개 등 뒤 · 칼 양손 · 탑승 점프)."),
-  T("공통 신규 기능 Play 확인", "todo", "스킬 트리 · NPC 기능 · 거래 · 친구 · UI 창 · 퀘스트 · 미션 등 이번에 들어간 것 전부 — 확인 순서는 HANDOFF 통합 절."),
+  T("합체 전 2단 점프 = 세검 동작 (사용자 결정 2026-11-29)", "done", "합체 안 한 상태(요괴병기가 옆에 떠 있음)의 2단 점프 · 낙하 · 착지는 장착 계열과 상관없이 세검(계열 1) 세트 = 백덤블링. 대검 가로 회전 2단은 합체 중일 때만(대검이 무거워 못 뒤집는 고증). CharacterView.Picks — 클라만 · 컴파일 오류 0, Play 미확인."),
+  T("메인스토리 · 일반 미션 구분 (사용자 결정)", "doing", "STORY(11-29, 재시작으로 멈춤): 판정 규칙 · 문서 10(01.Rebuild/00.설계/10-메인스토리_미션_구분.md, 작성 중) · gen_quests.py story 열 + quests.csv 재생성(1차 405 · 2차 188) 까지. 남은 것: 『n/N』 (미션퀘) 갈래 보정 · Shared QuestDef.Story · 클라 [메인스토리] 표시 · 빌드 · Shared --no-incremental."),
+  T("미션 4자리 보스 맵 규칙 (1007 · 1002 · 1011 · 1003 …)", "done", "C2(11-29): 원작 미션 출구가 번호 규칙 밖 4자리 맵(보스 맵)으로 이어짐 → gen_missions.py 가 출구 목적지 + master mission_name 'MISSION N' 인 4자리 맵을 그 미션 맵으로(mission_maps.csv +18줄), GameData.MissionOfMap = 미션 맵 표, ValidateMissions · OnMissionExit · 클라 MissionNextRoom · 진행창 미션 필터 같은 판정. Shared 94 · Mission/Exit 15 통과, 클라 컴파일 · Play 미확인. 1차 콘텐츠 Lv10~15(C2)는 '2단계 진행' 대기."),
+  T("공통 신규 기능 Play 확인", "done", "사용자 Play 확인 완료 (2026-11-29, 로컬 개발이라 파티 · 거래 등 여러 계정 항목은 배포 뒤 확인).스킬 트리 · NPC 기능 · 거래 · 친구 · UI 창 · 퀘스트 · 미션 등 이번에 들어간 것 전부 — 확인 순서는 HANDOFF 통합 절."),
  ]},
 ]
 
@@ -531,19 +542,66 @@ def build_section(sec):
         a = region_area(sec, key) if kind == "region" else mission_area(key, sec)
         if kind == "region" and lv < 999:
             a["title"] += f" · 퀘스트 Lv{lv}~"
+        apply_area_status(kind, key, a)
         if a["tasks"]:
             areas.append(a)
     if (sec, "기타 맵 (용도 확인)") in region_maps:
         a = region_area(sec, "기타 맵 (용도 확인)")
+        if sec == "p1" and "etc" in C7:
+            a["tasks"].insert(0, C7["etc"])
         areas.append(a)
     return areas
 
+# 1차 2단계 콘텐츠 작업자 영역 상태 (2026-11-29 C3 추가, 누구나 자기 영역 줄만 추가):
+#   (종류 "region"/"mission", 지역 이름/미션 번호) → {"top": 영역 맨 위 현황 줄, "tasks": {작업 제목 앞부분: (상태, 덧붙일 설명)}}
+#   맵 줄은 maps.csv(조립) · 몬스터 줄은 monsters.csv 로 자동 — 여기선 퀘스트 · 미션 진행 · 시나리오처럼 자동이 아닌 줄만.
+AREA_STATUS = {
+    # C3 (Lv17~24): 고스트 코퍼레이션 · 미션 7 · 8 · 9 · 10 · 11 · 12 · 던전 1004 · 1005
+    ("region", "고스트 코퍼레이션"): {"top": T("C3 현황", "todo", "C3(11-29): 대기 — 사용자 '2단계 진행' 지시 뒤 시작. 미션 · 던전 먼저(메인 지시), 필드 맵은 walk json · map_batch · spawns · maps.csv(kind=field) 준비만(필드 시스템 C7). 분석만 함: 맵 목록 · 미션 맵 대부분 자기 xml 없음(원작 map_(id%1000) 규칙 — C5 가 도구에 넣음).")},
+    ("mission", 7): {"top": T("C3 현황", "todo", "C3(11-29): 대기 — 콘텐츠 작업 시작 전(데이터 변경 없음).")},
+    # C4 (Lv25~30): GX 크루져 · 던전 1009 · 미션 13 · 극장 · 던전 1006 · 미션 14 · 15 · 던전 1010 · 빼마사원 · 던전 1007 · 1008
+    ("region", "GX 크루져"): {"top": T("C4 현황", "todo", "C4(11-29): 대기 — 사용자 '2단계 진행' 지시 때 시작. 조사만 끝(원작 배치 · xml 유무 · map_batch 35맵). 필드 맵은 준비만, 필드 시스템은 C7.")},
+    ("mission", 1009): {"top": T("C4 현황", "todo", "C4(11-29): 대기 — 사용자 '2단계 진행' 지시 때 시작. 미션 맵 xml = map_<id%1000>.xml 대체 규칙(C5) 필요. 그 전에 공통 인프라 2건(바닥 판정 규칙 · 다중 보스 미션 클리어 판정) 담당 — 분석만 끝, 재시작으로 멈춤(HANDOFF C4 절).")},
+    ("mission", 13): {"top": T("C4 현황", "todo", "C4(11-29): 던전 1009 다음 차례.")},
+    ("region", "극장"): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기 (필드 = 준비만).")},
+    ("mission", 1006): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("mission", 14): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("mission", 15): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("mission", 1010): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("region", "빼마사원"): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기 (마을 맵 210~213 · 236 + 필드 214~219 준비).")},
+    ("mission", 1007): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("mission", 1008): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+}
+
+def apply_area_status(kind, key, a):
+    st = AREA_STATUS.get((kind, key))
+    if not st:
+        return
+    for t in a["tasks"]:
+        for pre, (s, note) in st.get("tasks", {}).items():
+            if t["t"].startswith(pre):
+                t["s"] = s
+                if note:
+                    t["d"] = f"<b>{E(note)}</b> " + t["d"]
+    if "top" in st:
+        a["tasks"].insert(0, st["top"])
+
+# C7(2026-11-29 1차 2단계 콘텐츠 작업자 C7): 기타 맵 · 섬 · 필드 몬스터 · 요괴병기 한국판 — 영역 맨 위 현황 줄
+C7 = {
+    "etc": T("C7 현황 · 기타 맵 용도 확인", "todo", "C7(11-29): 대기 — 사용자 '2단계 진행' 지시 뒤 시작. 아직 손대지 않음."),
+    "field": T("C7 현황 · 필드 몬스터", "todo", "C7(11-29): 대기 — 2단계 진행 지시 뒤. 필드 맵 시스템(공통)은 끝 — 원작 list_mapmoblist 필드 배치 · 리스폰 20초 확인함(C7 문서 §1)."),
+    "arm": T("C7 현황 · 요괴병기 한국판 37종", "todo", "C7(11-29): 대기 — 2단계 진행 지시 뒤. 조사만: 37종 items 행 값(원작 list_arm 이름 · 공격 가운데 · 방어) 계산, 시험 실행(scratch)에서 gen_weapon_skills 가 원작 동작 표(ANIM)에 없는 스킬(110030019 등)에서 멈춤 → 중국판 exe 0x424c49 로 동작 찾기가 먼저. 리포 데이터는 안 바꿈."),
+}
+
 p1 = build_section("p1")
+for _a in p1:   # C1 11-29: 사용자 최우선 지시 — 쇼핑타운 권역 맨 앞에
+    if _a["title"].startswith("쇼핑타운 권역"):
+        _a["tasks"].insert(0, T("튜토리얼 · 시작 스토리 (사용자 지시 — 2단계 최우선)", "doing", "C1 11-29: 원작 조사 중 끊김(재시작) — 문서 01.Rebuild/00.설계/11-튜토리얼_시작_스토리.md 아직 안 씀, 구현은 사용자 '2단계 진행' 뒤. 찾은 근거: 튜토리얼 맵 11 돌연변이 1관 · 12 돌연변이 2관 · 13 옥상 · 14 통제구역(X파크, 원작 xml · 출구 route · guide.xml 안내 화살표 condition 1/2), 튜토리얼 안내 문구 s_02116~s_02128(얼티 텍스트), 첫 퀘스트 1 「요괴보다 무서운『1/9』」(미션 1 · 10122 루나 10011 · limit 없음). 다음: exe 에서 s_02116~02128 참조 코드(push \"s_021xx\" + call [0x8383d8]) · openscene.xml 사용처(0x44ae58) 확인 → 문서. HANDOFF C1 절."))
 p1.append({"title": "섬 · 요괴왕의 탑 (사용자 결정 2026-11-28: 1차)", "tasks": [
-    T("월드맵 섬(WORLD3) 이동 · 도착 맵", "todo", "원작 월드맵 worldzone 의 세 번째 지역(23 문서). 도착 맵 · 섬 지역 맵 목록 원작 확인 필요(요계섬 700~704 와 같은지)."),
-    T("요괴왕의 탑", "todo", "원작 시티맵 패킷 0x5ef(23 문서, 용도 미확인). 층 구성 · 입장 조건 · 티켓(타워키퍼 다이나미스 '티켓 상점') 원작 분석부터.")]})
-p1.append({"title": "필드 몬스터 (공통 + 한국판, 미션 밖)", "tasks": field_mob_area("p1")})
-p1.append({"title": "요괴병기 한국판 (공통 + 한국판)", "tasks": weapon_area("KR")})
+    T("월드맵 섬(WORLD3) 이동 · 도착 맵", "todo", "C7 차례(11-29). 원작 월드맵 worldzone 의 세 번째 지역(23 문서). 도착 맵 · 섬 지역 맵 목록 원작 확인 필요(요계섬 700~704 와 같은지)."),
+    T("요괴왕의 탑", "todo", "C7 차례(11-29). 원작 시티맵 패킷 0x5ef(23 문서, 용도 미확인). 층 구성 · 입장 조건 · 티켓(타워키퍼 다이나미스 '티켓 상점') 원작 분석부터.")]})
+p1.append({"title": "필드 몬스터 (공통 + 한국판, 미션 밖)", "tasks": [C7["field"]] + field_mob_area("p1")})
+p1.append({"title": "요괴병기 한국판 (공통 + 한국판)", "tasks": [C7["arm"]] + weapon_area("KR")})
 p1.append({"title": "1차 통합 검증", "tasks": [
     T("여러 명 동시 플레이", "todo", "빌드 exe 2~4개로 파티 · 미션 · 드롭 분배 · 채팅 · 재접속."),
     T("Lv1 → 49 통으로 플레이", "todo", "새 캐릭터로 미션 1 ~ 29 막힘 없이 (퀘스트 연결 · 레벨 곡선 · 보상)."),

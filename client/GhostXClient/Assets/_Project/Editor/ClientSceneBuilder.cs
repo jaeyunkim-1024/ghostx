@@ -58,8 +58,7 @@ namespace GhostX.EditorTools
             BuildBoot(panel);
             BuildTown(panel, shader);
             BuildDungeon(panel, shader);
-            var indoor = BuildIndoorTowns(panel, shader);
-            indoor.AddRange(BuildMissionRooms(panel, shader));   // 미궁 방 Dungeon_<id> (MAPUI 2026-11-28)
+            var indoor = BuildMapScenes(panel, shader);   // data/maps.csv 의 town · dungeon · field 행마다 씬 (2026-11-29 C3)
 
             var list = new System.Collections.Generic.List<EditorBuildSettingsScene>
             {
@@ -166,34 +165,29 @@ namespace GhostX.EditorTools
 
         static void BuildTown(PanelSettings panel, Shader shader) => BuildField(panel, shader, dungeon: false);
 
-        /// <summary>실내 마을 씬 Town_&lt;id&gt; (메뉴 '실내 마을 조립' 결과 프리팹이 있는 맵만). NetPump.TownSceneFor 가 고름</summary>
-        static System.Collections.Generic.List<string> BuildIndoorTowns(PanelSettings panel, Shader shader)
+        /// <summary>
+        /// 게임 맵 씬 = data/maps.csv 행마다 하나 (2026-11-29 C3 — 예전 하드코딩 실내 마을 · 미궁 방 목록 대신, MapSceneList):
+        /// town → Town_&lt;id&gt; · dungeon → Dungeon_&lt;id&gt; · field → Field_&lt;id&gt; (C7 필드 맵 — 마을과 같은 구성, dungeon:false).
+        /// 120 · 10010004 는 기본 Town · Dungeon 씬(BuildTown · BuildDungeon)이라 뺌. 조립된 프리팹이 있는 맵만 — 이름 규칙은 NetPump.*SceneFor 와 같음
+        /// </summary>
+        static System.Collections.Generic.List<string> BuildMapScenes(PanelSettings panel, Shader shader)
         {
             var made = new System.Collections.Generic.List<string>();
-            foreach (var id in MapAssembler.IndoorTownMapIds)
+            var missing = new System.Collections.Generic.List<string>();
+            foreach (var r in MapSceneList.Rows())
             {
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(id));
-                if (prefab == null) continue;
-                var path = $"{Root}/Scenes/Town_{id}.unity";
-                BuildField(panel, shader, dungeon: false, mapId: id, savePath: path);
+                if (r.Id == MapSceneList.MainTownMapId || r.Id == MapSceneList.MainDungeonMapId) continue;
+                var name = MapSceneList.SceneName(r.Id, r.Kind);
+                if (name == null) { Debug.LogError($"[GhostX] data/maps.csv 맵 {r.Id} {r.Name}: 모르는 종류 '{r.Kind}' → 씬을 만들지 않음 (town · dungeon · field 만)"); continue; }
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(r.Id));
+                if (prefab == null) { missing.Add($"{r.Id} {r.Name}({r.Kind})"); continue; }
+                var path = $"{Root}/Scenes/{name}.unity";
+                BuildField(panel, shader, dungeon: r.Kind == "dungeon", mapId: r.Id, savePath: path);
                 made.Add(path);
             }
-            if (made.Count == 0) Debug.Log("[GhostX] 실내 마을 프리팹 없음 → 메뉴 GhostX/Map/실내 마을 조립 후 다시 (기지·보석상점·의류점 출구 이동용)");
-            return made;
-        }
-
-        /// <summary>미궁 방 씬 Dungeon_&lt;id&gt; (메뉴 '미궁 방 조립' 결과 프리팹이 있는 맵만). NetPump.DungeonSceneFor 가 고름 (MAPUI 2026-11-28)</summary>
-        static System.Collections.Generic.List<string> BuildMissionRooms(PanelSettings panel, Shader shader)
-        {
-            var made = new System.Collections.Generic.List<string>();
-            foreach (var id in DungeonMapMenu.MissionRoomMapIds)
-            {
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(id));
-                if (prefab == null) { Debug.LogError($"[GhostX] 미궁 방 {id} 프리팹 없음 → 메뉴 GhostX/Map/미궁 방 조립 후 씬 만들기 다시 (없으면 그 방에 들어갈 때 보스 방 지형으로 보임)"); continue; }
-                var path = $"{Root}/Scenes/Dungeon_{id}.unity";
-                BuildField(panel, shader, dungeon: true, mapId: id, savePath: path);
-                made.Add(path);
-            }
+            if (missing.Count > 0)
+                Debug.LogError($"[GhostX] 씬 만들기: 조립된 프리팹이 없는 게임 맵 {missing.Count}개 → 씬을 안 만듦 (그 맵에 들어가면 기본 Town/Dungeon 지형으로 보임). 메뉴 GhostX/Map/맵 일괄 조립 (여러 맵)… 에서 game 조립 후 씬 만들기 다시: {string.Join(", ", missing)}");
+            Debug.Log($"[GhostX] 씬 만들기: data/maps.csv 기준 맵 씬 {made.Count}개");
             return made;
         }
 
@@ -252,7 +246,7 @@ namespace GhostX.EditorTools
                 if (dungeonPrefab != null)
                 {
                     var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(dungeonPrefab);
-                    mapGo.name = $"Map {dungeonId} (원작 악마의 발톱{(dungeonId == DungeonMapMenu.DungeonMapId ? " 보스 방" : "")})";
+                    mapGo.name = $"Map {dungeonId} (원작 던전{(dungeonId == DungeonMapMenu.DungeonMapId ? " · 악마의 발톱 보스 방" : "")})";
                 }
                 else BuildFlatGround(shader, dungeon: true);
             }

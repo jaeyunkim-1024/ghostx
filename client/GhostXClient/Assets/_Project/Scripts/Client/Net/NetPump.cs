@@ -33,6 +33,18 @@ namespace GhostX.Client.Net
             return DungeonScene;
         }
 
+        /// <summary>
+        /// 필드 맵(maps.csv kind = field, 원작 지역 필드 · 몬스터 상시 공유 룸 — C7 2026-11-29) → 씬 "Field_&lt;id&gt;" (메뉴 GhostX/Client/씬 만들기가 maps.csv field 행으로 만듦).
+        /// 씬이 없으면 Error 로그 + Town 씬(지형 다름) — 몰래 바꾸지 않고 Console 에 남김
+        /// </summary>
+        public static string FieldSceneFor(int mapId)
+        {
+            var name = $"Field_{mapId}";
+            if (Application.CanStreamedLevelBeLoaded(name)) return name;
+            Debug.LogError($"[GhostX] 필드 맵 {mapId} 씬({name})이 없음 → 메뉴 GhostX/Map/맵 일괄 조립 (game) → GhostX/Client/씬 만들기. 지금은 Town 씬으로 대신 — 지형이 다름");
+            return TownScene;
+        }
+
         public static string TownSceneFor(int mapId)
         {
             if (mapId == 120) return TownScene;
@@ -204,7 +216,7 @@ namespace GhostX.Client.Net
                     // 페이드는 마을↔마을(던전 · 몬스터 맵이 아닌 맵 사이) 이동에만 (사용자 지정 2026-11-28).
                     // 첫 입장 · 던전 입장/귀환은 원작처럼 바로 씬 전환.
                     bool fade = State != null && State.MapId != 0 && State.MapId != e.MapId
-                                && State.MapKind == GhostX.Shared.Data.MapKind.Town && kind == GhostX.Shared.Data.MapKind.Town;
+                                && State.MapKind != GhostX.Shared.Data.MapKind.Dungeon && kind != GhostX.Shared.Data.MapKind.Dungeon;   // 마을 · 필드 사이 (C7 필드 맵 = 마을↔마을 이동처럼)
                     if (State != null)
                     {
                         State.MapId = e.MapId;
@@ -212,7 +224,8 @@ namespace GhostX.Client.Net
                         State.Dead = false;
                         if (e.Self.MaxHp > 0) { State.MaxHp = e.Self.MaxHp; State.Hp = e.Self.Hp; }
                     }
-                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonSceneFor(e.MapId) : TownSceneFor(e.MapId);
+                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonSceneFor(e.MapId)
+                              : kind == GhostX.Shared.Data.MapKind.Field ? FieldSceneFor(e.MapId) : TownSceneFor(e.MapId);
                     Debug.Log($"[GhostX] 맵 {e.MapId} ({kind}) 입장 → {(fade ? "화면 페이드아웃 뒤 " : "")}씬 {scene} 불러오기");
                     void Load()
                     {

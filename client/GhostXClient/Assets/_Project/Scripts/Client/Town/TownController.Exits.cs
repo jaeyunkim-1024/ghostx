@@ -92,7 +92,7 @@ namespace GhostX.Client.Town
             if (code >= 4000) return true;
             int route = PortalMarkers.RouteTo(_mapId, code);
             int dest = route > 0 ? route : WalkArea.ExitTarget(code);
-            return ClientData.Data.Maps.TryGetValue(dest, out var m) && m.Kind == MapKind.Town;
+            return ClientData.Data.Maps.TryGetValue(dest, out var m) && m.Kind != MapKind.Dungeon;   // 마을 · 필드 (C7 필드 맵)
         }
 
         /// <summary>
@@ -110,7 +110,7 @@ namespace GhostX.Client.Town
                 to = 0;
                 foreach (var x in m.Maps) if (x.Seq > here.Seq && (to == 0 || x.Seq < m.MapOf(to).Seq)) to = x.MapId;
             }
-            return to != 0 && to / 10000 == m.Id && d.MissionMapAssembled(to) ? to : 0;
+            return to != 0 && m.MapOf(to) != null && d.MissionMapAssembled(to) ? to : 0;   // 4자리 보스 맵 포함 (서버와 같은 판정, C2 2026-11-29)
         }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>

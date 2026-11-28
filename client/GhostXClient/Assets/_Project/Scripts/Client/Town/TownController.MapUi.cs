@@ -33,7 +33,7 @@ namespace GhostX.Client.Town
 
         /// <summary>월드맵으로 그 지역에 갈 수 있는지 = 서버와 같은 도착 맵(CityZones.WorldArrival)이 조립된 마을</summary>
         static bool CanFlyTo(int region) =>
-            ClientData.Data.Maps.TryGetValue(CityZones.WorldArrival(region), out var m) && m.Kind == MapKind.Town;
+            ClientData.Data.Maps.TryGetValue(CityZones.WorldArrival(region), out var m) && m.Kind != MapKind.Dungeon;   // 마을 · 필드 (C7)
 
         MapUiBossInfo _bossInfo;
         MapUiHpWarn _hpWarn;
@@ -77,7 +77,7 @@ namespace GhostX.Client.Town
             var root = Hud.UiRoot;
             _cityMap = new CityMapWindow(root)
             {
-                CanGo = id => ClientData.Data.Maps.TryGetValue(id, out var m) && m.Kind == MapKind.Town,
+                CanGo = id => ClientData.Data.Maps.TryGetValue(id, out var m) && m.Kind != MapKind.Dungeon,   // 조립된 마을 · 필드 (C7)
                 // 비행장: 지금 지역이 아닌 곳 중 도착 맵이 조립된 지역이 있을 때만 보임 (지금은 빼마 210 · 섬 700 미조립 → 숨김)
                 CanFly = () => { for (int r = 1; r <= 3; r++) if (r != CityZones.WorldOf(_mapId) && CanFlyTo(r)) return true; return false; },
                 Cleared = id => _missionRecords.TryGetValue(id, out var r) && r.Cleared,

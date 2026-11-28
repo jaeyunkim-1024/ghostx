@@ -421,7 +421,7 @@ namespace GhostX.Client.Town
             var his = panel.Get<ScrollView>("ID_PROGRESSQUEST_HIS_QUEST");
             if (his == null) { Debug.LogError("[GhostX] 진행창 ID_PROGRESSQUEST_HIS_QUEST 가 없음"); return; }
             var d = ClientData.Data;
-            int mission = _mapId >= 10000 ? _mapId / 10000 : 0;   // 원작 규칙: 미션 맵 = 미션×10000 + 맵
+            int mission = d.MissionOfMap(_mapId)?.Id ?? (_mapId >= 10000 ? _mapId / 10000 : 0);   // 원작 규칙: 미션 맵 = 미션×10000 + 맵, 4자리 보스 맵(1007 등)은 미션 맵 표 (C2 2026-11-29)
             his.Clear();
             int shown = 0, ready = 0;
             var ids = new List<int>(log.Active.Keys);

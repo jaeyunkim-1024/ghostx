@@ -46,6 +46,65 @@ DLG_KINDS = [  # (xml 경로, csv kind) — 대화 종류 번호는 원작 클�
 ]
 OBJ_TYPES = {1, 2, 3, 4, 6, 11, 12, 15}   # 22-퀘스트_시스템.md §3-1 (12 · 15 = 중국판 전용)
 
+# ---- story 열 (리메이크 표시: 1 = 메인스토리, 0 = 일반 미션) — 사용자 결정 2026-11-29 (STORY), 판정표 01.Rebuild/00.설계/10-메인스토리_미션_구분.md
+# 원작엔 "메인스토리" 표시가 없다 → 원작 열을 먼저 쓰고 시나리오 문서(02.Content/01.Senario/02-메인스토리_및_캐릭터_설정집.md 퀘스트 구성 메모)로 보정.
+#  ① 원작 미션 줄기: missioncode ≠ 0 → 1. 원작 missionmain(미션 메인 줄기, missioncode ≠ 0 일 때만 1 — 22 §2)이 1 인 KR 327 · CN 130 전부 +
+#     같은 미션 번호 안의 갈래 5개(27 · 49 · 377 · 1237 · 1239: missionmain 0 이지만 제목이 미션 차례『n/N』 안에 있음 — 추천으로 정함)
+#  ② 원작 미션 입장 퀘스트: list_mission limit(data/missions.csv limit_quest) → 1 (미션 소개 · 다리 퀘스트).
+#     빼는 것 STORY_LIMIT_SKIP: 11(미션 6 limit 이 Lv1 히든퀘 — 원작 값 이상), 14 · 99(2차 이벤트 미궁 1202~1209 입장 조건으로 다시 쓴 1부 퀘스트)
+#  ③ 시나리오 문서 장면 보정 STORY_DOC: 필드 퀘스트 중 문서가 메인 줄기 장면으로 번호 · 제목을 적은 것만 (문서가 "일반퀘"라 적은 16 · 34 · 36 · 37 · 53,
+#     대사만 빌린 1954 〔변경〕, 원작에서 못 찾은 「펜리의 배신」 · 번호 없는 「요계천랑 사전 퀘스트」는 뺌)
+STORY_LIMIT_SKIP = {11, 14, 99}
+STORY_DOC = {
+    # 1차 (한국판)
+    125: '1-3 M7 사전 퀘스트 「살금살금 두근두근」',
+    345: '1-7 「안녕, 루나」 (루나 출발)', 346: '1-7 「안녕, 루나」 (루나 출발)', 347: '1-7 「안녕, 루나」 (트위너 지휘)',
+    348: '1-7 「안녕, 루나」 (트위너 지휘)', 349: '1-7 「안녕, 루나」 (긴급 지원 요청)', 350: '1-7 「안녕, 루나」 (긴급 지원 요청)',
+    539: '1-8 비샤포 메시지 퀘스트', 570: '1-9 「지그리는 어디서 왔을까?」', 673: '1-9 「루나는 알고 있다!」',
+    **{i: '1부 종장 에마논 대기 구간 1211~1229' for i in range(1211, 1230)},
+    1246: '1부 종장 요계의 섬', 1247: '1부 종장 요계의 섬', 1248: '1부 종장 요계의 섬',
+    # 2차 (중국판)
+    **{i: '2부 서장 「요계의 문 전설 1~4」' for i in range(2000, 2004)},
+    **{i: '2-1 「마을의 과거」 묶음' for i in range(2018, 2022)},
+    **{i: '2-2 「소문 1~5」' for i in range(2031, 2036)},
+    **{i: '2-2 「출생의 비밀」' for i in range(2036, 2039)},
+    **{i: '2-3 「가일의 의문 1~3」' for i in range(2061, 2064)},
+    2064: '2-4 「선조의 유물」', 2212: '2-4 「도시의 예언」',
+    **{i: '2-3~2-6 「긴급 상황 1~4/4」' for i in range(2213, 2217)},
+    **{i: '2-3~2-4 「케이시의 참회 1~4/4」' for i in range(2217, 2221)},
+    **{i: '2-5 「옛이야기」' for i in range(2128, 2131)}, 2132: '2-5 「끈질긴 퀴샤크」',
+    2134: '2-5 「죄인」', 2135: '2-5 「죄인」',
+    2191: '2-6 「퀴샤크의 내력」', 2152: '2-6 「숨겨진 설계자」', 2155: '2-6 「광대 가문」', 2156: '2-6 「광대 가문」', 2161: '2-6 「수상한 독사 밴시」',
+    **{i: '2-7 「요계에서 온 장군 1~4」' for i in range(2177, 2181)}, 2202: '2-7 「요계의 장군」', 2183: '2-7 「끝나는 숙명」', 2184: '2-7 「요계의 문!」',
+    2174: '2-7 「꼬마 여우의 선물」', 2175: '2-7 「비샤포의 사진」', 2176: '2-7 「릴리스의 소원」', 2182: '2-7 「성주의 호위」',
+}
+
+
+def load_mission_limits():
+    """data/missions.csv (gen_missions.py 생성물) 의 limit_quest → {퀘스트: [미션 번호]}"""
+    with open(os.path.join(DATA, 'missions.csv'), encoding='utf-8') as f:
+        lines = [l for l in f if l.strip() and not l.lstrip().startswith('#')]
+    out = {}
+    for r in csv.DictReader(io.StringIO(''.join(lines))):
+        lq = int(r['limit_quest'] or 0)
+        if lq:
+            out.setdefault(lq, []).append(int(r['id']))
+    return out
+
+
+def story_why(q, limits):
+    """(story 0/1, 근거 글) — 위 ①②③ 순서"""
+    if q.mission:
+        return 1, (f'원작 미션 {q.mission} 메인 줄기 (missionmain 1)' if q.mission_main else
+                   f'원작 미션 {q.mission} 안 갈래 (missionmain 0, 제목 차례 안 — 추천으로 정함)')
+    if q.id in limits and q.id not in STORY_LIMIT_SKIP:
+        return 1, '원작 미션 ' + ' · '.join(map(str, limits[q.id])) + ' 입장 퀘스트 (list_mission limit)'
+    if q.id in STORY_DOC:
+        return 1, '시나리오 문서 ' + STORY_DOC[q.id]
+    if q.id in limits:
+        return 0, '원작 limit 이지만 뺌 (' + ('미션 6 limit 이 Lv1 히든퀘' if q.id == 11 else '2차 이벤트 미궁 입장 조건으로 다시 쓴 1부 퀘스트') + ')'
+    return 0, ''
+
 errors = []
 
 
@@ -291,6 +350,14 @@ def main():
     for q in quests:
         q.guide_listed = 1 if (q.orig_id in kr_field if q.origin == 'KR' else q.orig_id in cn_field) else 0
 
+    # 메인스토리 표시 (story 열, 위 STORY_* 주석)
+    limits = load_mission_limits()
+    for q in quests:
+        q.story, q.story_why = story_why(q, limits)
+    for k in STORY_DOC:
+        if k not in by_id:
+            err(f'STORY_DOC 퀘스트 {k} 가 퀘스트 표에 없음')
+
     # 조사 지점
     trig = []
     root = ET.parse(CN_TRIG).getroot()
@@ -334,6 +401,7 @@ def main():
     kr = [q for q in quests if q.origin == 'KR']
     cn = [q for q in quests if q.origin == 'CN']
     print(f'퀘스트 {len(quests)} (1차 KR {len(kr)} · 2차 CN {len(cn)}) · 건너뜀 {", ".join(skipped)}')
+    print(f'메인스토리 story 1: 1차 {sum(q.story for q in kr)} · 2차 {sum(q.story for q in cn)}')
     print(f'목표 {sum(len(q.objs) for q in quests)} · 보상 칸 {sum(len(q.rewards) for q in quests)} · 대사 쪽 {sum(len(q.dlgs) for q in quests)}')
     print(f'조사 지점 {sum(1 for t in trig if t["has_pos"])} · 위치 없음 {len(no_pos)}: ' + ' / '.join(no_pos))
     if orphan:
@@ -369,13 +437,14 @@ def main():
         'link_quest 다음 퀘스트 · auto_next = autoQstFlg · repeatable 반복 · special 1 = 진행창 빨간 제목 · finish_npc 완료 NPC (finish_phone 1 = 휴대폰 보고, finish_auto 1 = 달성 즉시 완료)',
         'time_limit 초 (0 = 없음) · exp · money(원) · mb_money(중국판 전용, 안 씀) · sel_count 선택 보상 개수 (0 = 전부) · finish_msg 달성 순간 내 말풍선',
         'guide_listed 1 = fieldquest.xml 에 있음 (진행창 "받을 수 있는 퀘스트" 안내) · 목표 = quest_objectives.csv · 보상 아이템 = quest_rewards.csv · 대사 = quest_dialogs.csv',
+        'story 1 = 메인스토리 (리메이크 표시 — 원작 미션 줄기 · 미션 입장 퀘스트 · 시나리오 문서 장면, gen_quests.py STORY_* · 01.Rebuild/00.설계/10-메인스토리_미션_구분.md), 0 = 일반 미션',
     ], ['id', 'origin', 'orig_id', 'phase', 'title', 'mission', 'field_mission', 'mission_main', 'req_level', 'end_level', 'rec_level',
         'req_quest', 'pro_quest', 'activate_map', 'accept_npc', 'accept_phone', 'delay', 'link_quest', 'auto_next', 'repeatable', 'special',
-        'finish_npc', 'finish_phone', 'finish_auto', 'time_limit', 'exp', 'money', 'mb_money', 'sel_count', 'finish_msg', 'guide_listed'],
+        'finish_npc', 'finish_phone', 'finish_auto', 'time_limit', 'exp', 'money', 'mb_money', 'sel_count', 'finish_msg', 'guide_listed', 'story'],
         [[q.id, q.origin, q.orig_id, 1 if q.origin == 'KR' else 2, q.title, q.mission, q.field_mission, q.mission_main, q.req_level, q.end_level,
           q.rec_level, q.req_quest, q.pro_quest, q.activate_map, q.accept_npc, q.accept_phone, q.delay, q.link_quest, q.auto_next,
           q.repeatable, q.special, q.finish_npc, q.finish_phone, q.finish_auto, q.time_limit, q.exp, q.money, q.mb_money, q.sel_count,
-          q.finish_msg, q.guide_listed] for q in sorted(quests, key=lambda x: x.id)])
+          q.finish_msg, q.guide_listed, q.story] for q in sorted(quests, key=lambda x: x.id)])
     write('quest_objectives.csv', [
         f'퀘스트 목표 칸 (원작 objective/obj_1~3, 빈 칸(type 0) 뺌). {src}',
         'type: 1·11 몬스터 처치(code = 몬스터) · 2 몬스터 드롭 수집(code = 몬스터, prob = 만분율 10000 = 100%, name = 모을 것 이름 — 가방 아이템 아님, 퀘스트 기록 수)',

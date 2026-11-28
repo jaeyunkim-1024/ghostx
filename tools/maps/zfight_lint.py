@@ -142,7 +142,7 @@ def safe_inv(m):
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from map_source import cn_xml_maps   # data/maps/xml_source.csv — 중국판 xml 먼저 쓰는 맵 (MAPUI 2026-11-28)
+from map_source import cn_xml_maps, find_map_xml   # data/maps/xml_source.csv — 중국판 xml 먼저 쓰는 맵 (MAPUI 2026-11-28) · 자기 xml 없으면 id % 1000 (C5)
 
 
 def asset_path(dirs, file):
@@ -150,8 +150,8 @@ def asset_path(dirs, file):
     MapAssembler.FindSource 와 같은 순서. 예외: map_<id>.xml 이 data/maps/xml_source.csv 의 CN 맵이면 뒤(중국판) 폴더 먼저. 없으면 None"""
     order = (dirs,) if isinstance(dirs, str) else tuple(dirs)
     m = re.match(r"map_(\d+)\.xml$", file)
-    if m and len(order) > 1 and int(m.group(1)) in cn_xml_maps():
-        order = tuple(reversed(order))
+    if m:   # 맵 xml: 판 예외 → 각 판에서 자기 xml → id % 1000 (원작 exe 0x553290, map_source.find_map_xml — C5 2026-11-29)
+        return find_map_xml(int(m.group(1)), order)
     for d in order:
         p = os.path.join(d, file)
         if os.path.exists(p):

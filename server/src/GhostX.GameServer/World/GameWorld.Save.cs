@@ -29,7 +29,7 @@ public sealed partial class GameWorld
         var now = DateTime.UtcNow;
         var played = (int)Math.Floor((now - p.PlayAccountedAt).TotalSeconds);
         if (played > 0) p.PlayAccountedAt = p.PlayAccountedAt.AddSeconds(played);   // 남은 소수점은 다음 번에
-        var snap = p.Snapshot(p.Room.Map.Kind == MapKind.Town);
+        var snap = p.Snapshot(IsSharedMap(p.Room.Map.Kind));   // 마을 · 필드 = 위치 저장 (C7)
         _save.Enqueue(new SaveWorker.CharacterSave(p.CharId, snap.HasPosition, snap.MapId, snap.X, snap.Z, snap.Dir,
             Math.Max(0, played), snap.Level, snap.Exp, snap.Hp, snap.Mp, snap.Gold, snap.Bp));
         p.LastSaved = snap;
@@ -43,7 +43,7 @@ public sealed partial class GameWorld
         foreach (var p in _players.Values)
         {
             if (now - p.LastSavedAt < interval) continue;
-            if (p.Snapshot(p.Room.Map.Kind == MapKind.Town) == p.LastSaved) { p.LastSavedAt = now; continue; }
+            if (p.Snapshot(IsSharedMap(p.Room.Map.Kind)) == p.LastSaved) { p.LastSavedAt = now; continue; }
             SaveCharacter(p);
         }
     }

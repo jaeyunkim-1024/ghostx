@@ -69,9 +69,14 @@ namespace GhostX.Shared.Data
     {
         public Dictionary<int, MissionDef> Missions { get; } = new Dictionary<int, MissionDef>();
 
-        /// <summary>미션 안 맵이면 그 미션 (원작 규칙: 맵 번호 ≥ 10000 이고 맵 // 10000 = 미션 번호, 22 문서 §3-3)</summary>
-        public MissionDef? MissionOfMap(int mapId) =>
-            mapId >= 10000 && Missions.TryGetValue(mapId / 10000, out var m) && m.MapOf(mapId) != null ? m : null;
+        /// <summary>미션 맵 → 미션 (mission_maps.csv 그대로 — LoadMissions 가 채움)</summary>
+        readonly Dictionary<int, MissionDef> _missionByMap = new Dictionary<int, MissionDef>();
+
+        /// <summary>
+        /// 미션 안 맵이면 그 미션 = mission_maps.csv 에 그 맵이 있는 미션. 원작 규칙은 맵 번호 ≥ 10000 이고 맵 // 10000 = 미션 번호(22 문서 §3-3)지만,
+        /// 미션 보스 맵은 4자리 번호(1007 야외공연장 = 미션 4 등, 원작 출구 목적지 — gen_missions.py)라 번호 계산이 아니라 표로 찾음 (C2 2026-11-29)
+        /// </summary>
+        public MissionDef? MissionOfMap(int mapId) => _missionByMap.TryGetValue(mapId, out var m) ? m : null;
 
         /// <summary>게임에서 들어갈 수 있게 조립된 미션 맵인지 (data/maps.csv 의 dungeon 맵)</summary>
         public bool MissionMapAssembled(int mapId) => Maps.TryGetValue(mapId, out var m) && m.Kind == MapKind.Dungeon;
@@ -117,7 +122,9 @@ namespace GhostX.Shared.Data
                 }
                 if (!d.Missions.TryGetValue(mm.MissionId, out var m)) { d.LoadIssues.Add($"{r.Where}: 미션 {mm.MissionId} 가 missions.csv 에 없음"); continue; }
                 if (m.Maps.Any(x => x.MapId == mm.MapId)) { d.LoadIssues.Add($"{r.Where}: 미션 {mm.MissionId} 맵 {mm.MapId} 중복"); continue; }
+                if (d._missionByMap.TryGetValue(mm.MapId, out var other)) { d.LoadIssues.Add($"{r.Where}: 맵 {mm.MapId} 이 미션 {other.Id} 에도 있음 (맵 하나는 미션 하나)"); continue; }
                 m.Maps.Add(mm);
+                d._missionByMap[mm.MapId] = m;
             }
             foreach (var m in d.Missions.Values) m.Maps.Sort((a, b) => a.Seq.CompareTo(b.Seq));
         }
@@ -138,7 +145,8 @@ namespace GhostX.Shared.Data
                 if (m.Title.Length == 0) e.Add($"{w}: 제목 없음");
             }
             foreach (var mm in d.Missions.Values.SelectMany(x => x.Maps))
-                if (mm.MapId / 10000 != mm.MissionId) e.Add($"mission_maps.csv 미션 {mm.MissionId} 맵 {mm.MapId}: 미션 번호 규칙에 안 맞음");
+                if (mm.MapId / 10000 != mm.MissionId && !(mm.MapId >= 1000 && mm.MapId < 10000))   // 4자리 = 미션 보스 맵 (gen_missions.py, C2 2026-11-29)
+                    e.Add($"mission_maps.csv 미션 {mm.MissionId} 맵 {mm.MapId}: 미션 번호 규칙(맵 // 10000 = 미션, 또는 4자리 보스 맵)에 안 맞음");
             // 조립된 미션 맵(maps.csv dungeon)은 미션 표에 있어야 함 — 없으면 결과·귀환 규칙이 없음
             foreach (var map in d.Maps.Values.Where(x => x.Kind == MapKind.Dungeon))
                 if (d.MissionOfMap(map.Id) == null) e.Add($"maps.csv 던전 맵 {map.Id}: mission_maps.csv 에 없는 맵 (미션 규칙 없음)");

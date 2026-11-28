@@ -78,6 +78,7 @@ public sealed partial class GameWorld : IHostedService
     {
         _data = data; _chat = chat; _save = save; _walk = walk; _db = db; _opt = opt.Value; _log = log;
         foreach (var m in data.Maps.Values.Where(m => m.Kind == MapKind.Town)) _rooms[m.Id] = new Room(m);
+        InitFieldRooms();   // 필드 맵 상시 룸 + 몬스터 (GameWorld.Field.cs, C7)
     }
 
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
@@ -101,6 +102,7 @@ public sealed partial class GameWorld : IHostedService
         await LoadOverridesAtStartAsync();
         await _chat.StartAsync(c => _inputs.Writer.TryWrite(new ChatInput(c)));
         _log.LogInformation("월드 시작 · {Hz}Hz · 마을 룸 {Rooms} · 채팅 {Bus}", TickHz, _rooms.Count, _chat.Name);
+        LogFieldRooms();   // GameWorld.Field.cs (C7)
         _thread = new Thread(Loop) { Name = "GhostX.World", IsBackground = true };
         _thread.Start();
     }
@@ -160,6 +162,7 @@ public sealed partial class GameWorld : IHostedService
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
         foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
+        UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         UpdateArmPassives(now);   // 요괴병기 패시브 중독 · 초열 지속 피해 (GameWorld.ArmPassive.cs)
         if (_tick % TickHz == 0) Regen(now);
@@ -198,6 +201,7 @@ public sealed partial class GameWorld : IHostedService
         }
 
         var room = _rooms.TryGetValue(c.MapId, out var r) ? r : DefaultTown();
+        if (c.Hp <= 0 && room.Map.Kind == MapKind.Field) room = DefaultTown();   // 필드에서 쓰러진 채 끝났으면 후송과 같게 마을로 (C7)
         if (room.MapId != c.MapId)
         {
             // 던전 안에서 끊겼거나 맵이 없어짐 → 마을 입장 위치로 (설계 §2-2: 던전 안에서 끊기면 마을로)
@@ -225,7 +229,7 @@ public sealed partial class GameWorld : IHostedService
 
         _players[p.CharId] = p;
         room.Add(p);
-        p.LastSaved = p.Snapshot(room.Map.Kind == MapKind.Town);
+        p.LastSaved = p.Snapshot(IsSharedMap(room.Map.Kind));   // 마을 · 필드 = 위치 저장 (C7)
         SendEnterMap(p);
         QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
 
@@ -247,7 +251,7 @@ public sealed partial class GameWorld : IHostedService
         Entities = p.Room.VisibleFor(p),
     });
 
-    Room DefaultTown() => _rooms.Values.OrderBy(r => r.MapId).First();
+    Room DefaultTown() => _rooms.Values.Where(r => r.Map.Kind == MapKind.Town).OrderBy(r => r.MapId).First();   // 필드 룸(번호가 더 작을 수 있음)은 빼고 (C7)
 
     void OnLeave(GameSession s)
     {
@@ -314,13 +318,13 @@ public sealed partial class GameWorld : IHostedService
     {
         void Notice(string text) => p.Session.Send(new S2C_SystemNotice { Text = text });
         if (p.Room.IsInstance) { OnMissionExit(p, code); return; }   // 미션 안 방 이동 (GameWorld.Mission.cs)
-        if (p.Dead || !p.Ready || p.Room.Map.Kind != MapKind.Town) return;
+        if (p.Dead || !p.Ready || !IsSharedMap(p.Room.Map.Kind)) return;   // 마을 · 필드 출구 (C7)
         if (!_walk.TryGetValue(p.Room.MapId, out var area)) return;
         var exit = area.ExitNear(p.X, p.Z, ExitSlack);
         if (exit == null || exit.Code != code) { Notice("출구에서 너무 멀리 있습니다."); return; }
         // 목적지 = 원작 표지 route tomap (없으면 코드) — 원작 우선 (MAPUI 2026-11-28, 04-포털_맵_표지.md). 시티맵(4000)은 클라가 시티맵 창을 띄움 (C2S_CityMapMove)
         int to = WalkArea.Destination(exit);
-        if (code >= 4000 || !_rooms.TryGetValue(to, out var target) || target.Map.Kind != MapKind.Town)
+        if (code >= 4000 || !_rooms.TryGetValue(to, out var target) || !IsSharedMap(target.Map.Kind))   // 마을 ↔ 필드 · 필드 ↔ 필드 (C7)
         {
             Notice("아직 갈 수 없는 곳입니다.");
             return;

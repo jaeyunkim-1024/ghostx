@@ -67,13 +67,14 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
     path = None
     dirs = (raw_dir,) if isinstance(raw_dir, str) else tuple(raw_dir)
     sys.path.insert(0, HERE)
-    from map_source import cn_xml_maps   # 판 예외 data/maps/xml_source.csv (중국판 xml 먼저 쓰는 맵) — 단독 실행에서도 같은 판 (MAPUI 2026-11-28)
+    from map_source import cn_xml_maps, find_map_xml   # 판 예외 data/maps/xml_source.csv (중국판 xml 먼저 쓰는 맵) — 단독 실행에서도 같은 판 (MAPUI 2026-11-28)
     if map_id in cn_xml_maps():
         cn = tuple(d.replace("00.원본모델", "02.중국판원본모델") for d in dirs if "00.원본모델" in d)
         dirs = cn + tuple(d for d in dirs if d not in cn)
+    # 각 판 폴더에서 자기 xml → 없으면 map_<id % 1000>.xml (원작 exe 0x553290 — 미션 맵, C5 2026-11-29). json 이름 · mapId 는 게임 맵 id 그대로
     for d in dirs:
-        if os.path.isfile(os.path.join(d, f"map_{map_id}.xml")):
-            path = os.path.join(d, f"map_{map_id}.xml")
+        path = find_map_xml(map_id, d)
+        if path:
             break
     if path is None:
         print(f"  map_{map_id}.xml 없음 — 건너뜀")
@@ -118,7 +119,7 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
     zs = [r["z0"] for r in walk] + [r["z1"] for r in walk]
     out = {
         "mapId": map_id,
-        "source": ("중국판 " if "02.중국판원본모델" in path else "") + f"raw/Map/map_{map_id}.xml",
+        "source": ("중국판 " if "02.중국판원본모델" in path else "") + f"raw/Map/{os.path.basename(path)}",
         "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
         "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
         "bounds": {"x0": min(xs), "x1": max(xs), "z0": min(zs), "z1": max(zs)} if walk else None,

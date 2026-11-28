@@ -44,7 +44,8 @@ namespace GhostX.Shared.Data
         public string Png { get; set; } = "";
     }
     public enum SkillUser { Player, Monster }
-    public enum MapKind { Town, Dungeon }
+    /// <summary>Town = 마을 상시 룸 · Dungeon = 미션 파티 인스턴스 · Field = 원작 지역 필드(마을처럼 상시 공유 룸 + spawns.csv 몬스터 리스폰, C7 2026-11-29 — 01.Rebuild/03.원작_동작_분석/C7-필드맵_섬_기타맵.md)</summary>
+    public enum MapKind { Town, Dungeon, Field }
 
     public sealed class ItemStack
     {

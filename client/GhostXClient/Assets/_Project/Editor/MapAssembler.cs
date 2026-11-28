@@ -48,9 +48,23 @@ namespace GhostX.EditorTools
             fromCn = false;
             var kr = Path.Combine(work, model ? GlbMapRel : RawMapRel, file);
             var cn = Path.Combine(work, model ? CnGlbMapRel : CnRawMapRel, file);
-            // 판 예외: data/maps/xml_source.csv 의 CN 맵 xml 은 중국판 먼저 (원작 배치표와 맞는 판 — tools/maps/map_source.py 와 같은 표, MAPUI 2026-11-28)
             var m = System.Text.RegularExpressions.Regex.Match(file, @"^map_(\d+)\.xml$");
-            if (!model && m.Success && CnXmlMaps().Contains(int.Parse(m.Groups[1].Value)) && File.Exists(cn)) { fromCn = true; return cn; }
+            if (!model && m.Success)
+            {
+                // 맵 xml: 판 예외(data/maps/xml_source.csv 의 CN 맵은 중국판 먼저 — 원작 배치표와 맞는 판, MAPUI 2026-11-28) →
+                // 각 판 폴더에서 자기 xml → 없으면 map_<id % 1000>.xml (원작 exe 0x553290 — 미션 맵 대부분은 원래 맵 xml 을 같이 씀, C5 2026-11-29).
+                // tools/maps/map_source.find_map_xml 과 같은 규칙. 프리팹 이름은 게임 맵 id 그대로 (PrefabPath(mapId))
+                int id = int.Parse(m.Groups[1].Value);
+                var ids = id >= 1000 && id % 1000 != 0 ? new[] { id, id % 1000 } : new[] { id };
+                var dirs = CnXmlMaps().Contains(id) ? new[] { (CnRawMapRel, true), (RawMapRel, false) } : new[] { (RawMapRel, false), (CnRawMapRel, true) };
+                foreach (var (rel, isCn) in dirs)
+                    foreach (var x in ids)
+                    {
+                        var p = Path.Combine(work, rel, $"map_{x}.xml");
+                        if (File.Exists(p)) { fromCn = isCn; return p; }
+                    }
+                return null;
+            }
             if (File.Exists(kr)) return kr;
             if (!File.Exists(cn)) return null;
             fromCn = true;
@@ -105,14 +119,16 @@ namespace GhostX.EditorTools
         /// <summary>쇼핑타운 문으로 들어가는 실내 마을 맵 (원작 출구 2121·2128·2129). 서버 data/maps.csv 의 town 행과 같은 목록</summary>
         /// 124 루나 연구소 = 기지(121) 출구 2124 로 들어감 (2026-11-26, NPC 제노바 — 15-NPC_제노바.md)
         /// 122 루나의 방 = 기지(121) 출구 2122 로 들어감 (2026-11-28 MAPUI — 퀘스트 800 수락 NPC 루나, 미션 1001 입장 조건)
-        public static readonly int[] IndoorTownMapIds = { 121, 122, 124, 128, 129 };
+        /// 2026-11-29 C3: 하드코딩 { 121, 122, 124, 128, 129 } 대신 data/maps.csv 의 town 행 중 120 밖 전부 (MapSceneList)
+        public static int[] IndoorTownMapIds => System.Array.FindAll(MapSceneList.Ids("town"), id => id != TownMapId);
 
-        [MenuItem("GhostX/Map/실내 마을 조립 (기지 121 · 루나의 방 122 · 루나 연구소 124 · 보석상점 128 · 의류점 129)", priority = 2)]
+        [MenuItem("GhostX/Map/실내 마을 조립 (data/maps.csv town 행 — 120 밖 전부)", priority = 2)]
         public static void AssembleIndoorTowns()
         {
             int ok = 0;
-            foreach (var id in IndoorTownMapIds) if (Assemble(id, interactive: false)) ok++;
-            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"실내 마을 {ok}/{IndoorTownMapIds.Length}개 조립. 다음: GhostX/Client/씬 만들기", "확인");
+            var ids = IndoorTownMapIds;
+            foreach (var id in ids) if (Assemble(id, interactive: false)) ok++;
+            GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"실내 마을 {ok}/{ids.Length}개 조립. 다음: GhostX/Client/씬 만들기", "확인");
         }
 
         // ------------------------------------------------------------------ xml

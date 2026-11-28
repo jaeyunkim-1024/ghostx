@@ -125,7 +125,7 @@ public sealed partial class GameWorld
         var cid = CharIdOf(cmd);
         var pl = Payload(cmd);
         var mapId = (int?)Num(pl, "mapId") ?? throw Bad("payload 에 mapId 가 없습니다.");
-        if (!_rooms.TryGetValue(mapId, out var room)) throw Bad($"맵 {mapId} 는 마을이 아닙니다 (마을로만 이동 가능).");
+        if (!_rooms.TryGetValue(mapId, out var room)) throw Bad($"맵 {mapId} 는 마을 · 필드가 아닙니다 (마을 · 필드로만 이동 가능).");
         var x = Num(pl, "x"); var z = Num(pl, "z");
         float tx = room.Map.SpawnX, tz = room.Map.SpawnZ;
         if (x.HasValue && z.HasValue)

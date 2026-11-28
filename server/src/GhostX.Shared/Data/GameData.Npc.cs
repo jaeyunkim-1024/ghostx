@@ -31,7 +31,7 @@ namespace GhostX.Shared.Data
                 if (d.Maps.TryGetValue(n.MapId, out var nm))
                 {
                     // 지금 게임에 나타나는 NPC
-                    if (nm.Kind != MapKind.Town) e.Add($"{w}: 맵 {n.MapId} 은 마을이 아님");
+                    if (nm.Kind == MapKind.Dungeon) e.Add($"{w}: 맵 {n.MapId} 은 마을 · 필드가 아님");   // 필드(원작 지역 맵)에도 원작 list_mapnpclist NPC 가 섬 (C7)
                     if (n.Model.Length == 0) e.Add($"{w}: 맵 {n.MapId} 에 나타나는데 model 비어 있음");
                     if (!n.Dialogs.Any(x => x.Code == 0)) e.Add($"npc_dialogs.csv NPC {n.Id}: 맵 {n.MapId} 에 나타나는데 인사말(code 0) 없음");
                 }

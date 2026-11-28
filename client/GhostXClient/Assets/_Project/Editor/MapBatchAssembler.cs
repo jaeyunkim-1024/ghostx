@@ -124,6 +124,19 @@ namespace GhostX.EditorTools
             return s;
         }
 
+        /// <summary>data/mission_maps.csv 의 미션 n 맵 번호 (자기 xml 이 없는 미션 맵 포함 — C5 2026-11-29)</summary>
+        static IEnumerable<int> MissionMapIds(int n)
+        {
+            var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../data/mission_maps.csv"));
+            if (!File.Exists(path)) { Debug.LogError($"[GhostX] 맵 일괄 조립: data/mission_maps.csv 가 없음 {path}"); yield break; }
+            foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                if (line.StartsWith("#")) continue;
+                var c = line.Split(',');
+                if (c.Length > 2 && int.TryParse(c[0], out var k) && k == n && int.TryParse(c[2], out var id)) yield return id;
+            }
+        }
+
         static List<int> GameMapIds()
         {
             var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../data/maps.csv"));
@@ -157,7 +170,8 @@ namespace GhostX.EditorTools
                 else if ((m = Regex.Match(t, @"^m(\d+)$")).Success)
                 {
                     int n = int.Parse(m.Groups[1].Value);
-                    ids.AddRange(Every().Where(x => x >= 10000 && x / 10000 == n).OrderBy(x => x));
+                    // 자기 xml 이 없는 미션 맵도 포함 (data/mission_maps.csv — C5 2026-11-29)
+                    ids.AddRange(Every().Where(x => x >= 10000 && x / 10000 == n).Union(MissionMapIds(n)).Distinct().OrderBy(x => x));
                 }
                 else if ((m = Regex.Match(t, @"^(\d+)-(\d+)$")).Success)
                 {
@@ -196,7 +210,8 @@ namespace GhostX.EditorTools
                     }
                     var row = new Row { MapId = id };
                     rows.Add(row);
-                    if (meta.TryGetValue(id, out var mt))
+                    // 자기 xml 이 없는 미션 맵(map_<id % 1000>.xml 을 씀, 원작 exe 0x553290 — C5 2026-11-29)은 그 xml 의 master 행
+                    if (meta.TryGetValue(id, out var mt) || (id >= 1000 && id % 1000 != 0 && meta.TryGetValue(id % 1000, out mt)))
                     {
                         row.Phase = mt.Source == "중국판" ? "2차" : "1차";
                         if (mt.ModelAvailable == "N")
