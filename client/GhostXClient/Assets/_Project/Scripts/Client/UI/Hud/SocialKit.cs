@@ -100,6 +100,8 @@ namespace GhostX.Client.UI.Hud
         public static VisualElement Row(ScrollView list, string text, Color color, Action click, Action dbl = null, float size = 13)
         {
             var row = new Label(text) { enableRichText = false };
+            var ub = UibigSettings.S;   // UIBIG: 휴대폰 · 크루 · 마켓 목록 줄도 원작 글자 + FontDelta (줄 높이도 같이 — 목록은 스크롤)
+            if (ub.Enabled) size += ub.FontDelta;
             row.style.fontSize = size; row.style.color = color; row.style.height = size + 7;
             row.style.unityTextAlign = TextAnchor.MiddleLeft; row.style.whiteSpace = WhiteSpace.NoWrap; row.style.overflow = Overflow.Hidden;
             row.style.paddingLeft = 3; row.style.marginLeft = 0; row.style.marginTop = 0; row.style.marginBottom = 0;

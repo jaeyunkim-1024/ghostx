@@ -288,7 +288,8 @@ namespace GhostX.Client.UI.Hud
             // 원작 자리 = 휴대폰 슬롯 0 (오른쪽 아래 기준 −1020,−764 → 1024×768 에선 왼쪽 위 (4,4), 가방(586,232)과 안 겹침).
             // 넓은 화면에서 기준점만 따르면 가방 창과 겹쳐 → 가로는 가방 창 왼쪽에 붙임 (가방 = 가운데 +74, 이 창 폭 약 320). 세로는 원작 그대로
             // (2026-11-28 B5: 오른쪽 요괴병기 칸 탭 312~370 이 가방 창에 안 닿게 330 → 382)
-            float x = (w * 0.5f + (74f - 382f) * s - w) / s;
+            float sk = _info.EffectiveScale(s, h);   // UIBIG: 팝업 창 배율(가방과 같은 값) — 가방 왼쪽에 붙는 계산도 그 배율로
+            float x = (w * 0.5f + (74f - 382f) * sk - w) / sk;
             _info.OverridePt(new Vector2(x, -764f));
             _equip.OverridePt(new Vector2(x + 2f, -762f));   // 두 xml 의 원점 차이 (원작 −1020,−764 / −1018,−762)
             _info.Layout(w, h, s);
@@ -335,7 +336,7 @@ namespace GhostX.Client.UI.Hud
         bool InsideFrame(Vector2 pos)
         {
             var b = _info.Root.worldBound;   // Root 는 크기가 0 → 틀 범위를 배율로 계산
-            float s = MapUiKit.HudScale(_root.layout.height);
+            float s = _info.EffectiveScale(MapUiKit.HudScale(_root.layout.height), _root.layout.height);   // UIBIG 창 배율 포함
             return new Rect(b.x - 1f * s, b.y + 30f * s, 320f * s, 564f * s).Contains(pos);
         }
 

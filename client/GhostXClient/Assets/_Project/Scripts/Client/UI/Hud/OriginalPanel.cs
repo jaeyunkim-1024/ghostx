@@ -12,7 +12,7 @@ namespace GhostX.Client.UI.Hud
     ///   + ptterm(원작 px). 자식 target rect 는 partition 원점 기준 원작 px (확인: quick.xml 370,706 = 아래가운데(512,767) + (−141,−61)).
     /// - 크기: 원작은 화면 해상도와 무관하게 픽셀 고정 (확인: 1080p 녹화 영상에서 userbar 461px 그대로). 여기서는 화면 높이 1080 기준 배율 s 를 곱함.
     /// - sprite: 텍스처 조각 (원본보다 크면 늘림). texture 가 없는 sprite 는 빈 칸(아이콘 자리).
-    ///   progress: 왼쪽부터 채우는 막대. textout: 글자 (원작 크기·색, 글꼴은 프로젝트 Pretendard — 사용자 결정).
+    ///   progress: 왼쪽부터 채우는 막대. textout: 글자 (원작 크기·색, 글꼴은 게임 공통 도현체 — 사용자 결정. 팝업 창은 +크기 · 외곽선 · 자동 축소 = OriginalPanel.Uibig.cs).
     ///   button: 세로 상태 4칸(보통·올림·누름·못 씀, 한 칸 높이 = target 높이). edit: 입력칸. history: 스크롤 글 목록.
     /// </summary>
     public sealed partial class OriginalPanel   // 창 마우스 끌기 = OriginalPanel.WinDrag.cs (WINDRAG, 사용자 결정 B4)
@@ -46,6 +46,7 @@ namespace GhostX.Client.UI.Hud
             if (part == null) return;
             int.TryParse(Child(part, "posoption"), out _pos);
             _pt = Vec(Child(part, "ptterm"));
+            UibigInit(parent);   // 팝업 창 가독성 (UIBIG 2026-11-29): 대상 창 · 공통 글꼴 — OriginalPanel.Uibig.cs
             foreach (XmlNode n in part.ChildNodes)
             {
                 if (n.NodeType != XmlNodeType.Element) continue;
@@ -59,7 +60,9 @@ namespace GhostX.Client.UI.Hud
                 if (hide != null && hide.Contains(id)) e.style.display = DisplayStyle.None;
                 Root.Add(e);
                 WinDragNote(n, id, e, hidden);   // 창 끌기: 위쪽 영역 후보 (WINDRAG)
+                UibigNote(n, id, e, hidden);     // 글자 · 단추 글자 (UIBIG)
             }
+            UibigFinish();   // 글자 크기 · 외곽선 · 칸 넘침 자동 축소 (UIBIG)
             Loaded = true;
             WinDragInit(parent);   // 창 위쪽을 끌어 옮기기 (사용자 결정 B4)
         }
@@ -221,6 +224,7 @@ namespace GhostX.Client.UI.Hud
             float ax = _pos % 3 == 0 ? 0f : _pos % 3 == 1 ? 0.5f : 1f;
             float ay = _pos / 3 == 0 ? 0f : _pos / 3 == 1 ? 0.5f : 1f;
             var pt = _ptOverride ?? _pt;
+            s = UibigEff(s, h);   // 팝업 창은 WindowScale 배 (UIBIG — 기준점 둘레로 커짐, HUD · 전체 화면 창은 그대로)
             LayoutAt(ax * w + pt.x * s, ay * h + pt.y * s, s, w, h);   // 원작 자리 + 사용자가 끌어 옮긴 양 (OriginalPanel.WinDrag.cs)
         }
 
@@ -237,7 +241,7 @@ namespace GhostX.Client.UI.Hud
 
         public void SetText(string id, string text)
         {
-            if (Get(id) is Label l) l.text = text ?? "";
+            if (Get(id) is Label l) { l.text = text ?? ""; UibigOnText(l); }
         }
 
         /// <summary>막대 채움 0~1 (왼쪽부터)</summary>

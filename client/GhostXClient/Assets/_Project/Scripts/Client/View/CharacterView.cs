@@ -349,9 +349,21 @@ namespace GhostX.Client.View
         List<string> Picks(AnimKind k)
         {
             k = Eff(k);
+            // 사용자 결정 2026-11-29: 합체 안 한(요괴병기가 옆에 떠 있는) 상태의 2단 점프는 장착 계열과 상관없이 세검(계열 1) 동작 —
+            // 원작은 장착 계열(+0x1f0c)로 고르므로 대검이면 맨몸에서도 가로 회전이었지만, 사용자: "합체 안 했는데 요괴병기를 따라가는 건 말이 안 됨"
+            // (대검의 가로 회전 2단은 합체 중일 때만 — 대검이 무거워 백덤블링 못 하는 고증). 2단 뒤 낙하 · 착지(FALL2 · LANDING2)도 같은 세트로 자세를 이음
+            if (Kind == EntityKind.Player && !Armed && (k == AnimKind.JumpUp2 || k == AnimKind.Fall2 || k == AnimKind.Land2))
+            {
+                if (!_picksUnarmedJump.TryGetValue(k, out var u)) { u = AnimClipPicker.PickFor(_anim, k, UnarmedJumpFamily); _picksUnarmedJump[k] = u; }
+                return u;
+            }
             if (!_picks.TryGetValue(k, out var l)) { l = AnimClipPicker.PickFor(_anim, k, Mathf.Max(0, WeaponFamily)); _picks[k] = l; }
             return l;
         }
+
+        /// <summary>합체 안 한 상태 2단 점프 동작 세트 = 세검(계열 1) — 사용자 결정 2026-11-29</summary>
+        const int UnarmedJumpFamily = 1;
+        readonly Dictionary<AnimKind, List<string>> _picksUnarmedJump = new Dictionary<AnimKind, List<string>>();
 
         /// <summary>요괴병기를 든 상태면 대기·달리기를 무기 든 자세로</summary>
         AnimKind Eff(AnimKind k)
@@ -1062,6 +1074,7 @@ namespace GhostX.Client.View
             if (familyChanged)
             {
                 _picks.Clear();   // 동작 세트가 계열을 따라 바뀜 (c1000<계열>)
+                _picksUnarmedJump.Clear();
                 _comboLen = -1; _comboStep = 0;
                 if (!_dead && !IsJumping && _oneShotLeft <= 0f) PlayK(_loopKind);
             }

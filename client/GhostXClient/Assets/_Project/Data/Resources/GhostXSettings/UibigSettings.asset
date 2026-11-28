@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ccdeea0c4f544fcb0a57e17844c5257, type: 3}
+  m_Name: UibigSettings
+  m_EditorClassIdentifier:
+  Enabled: 1
+  WindowScale: 1.25
+  FontDelta: 2
+  MinFontPx: 9
+  MinFontRatio: 0.8
+  OutlinePx: 1
+  OutlineColor: {r: 0, g: 0, b: 0, a: 0.9}
+  ShadowOffsetY: 1
+  ShadowColor: {r: 0, g: 0, b: 0, a: 0.6}
+  DarkTextLuma: 0.35
+  ButtonCaptions: 1
+  CaptionHeightRatio: 0.5
+  CaptionMinPx: 10
+  CaptionMaxPx: 22
+  PlateColor: {r: 0.025, g: 0.025, b: 0.035, a: 1}
+  PlateGloss: 0.1
+  PlateInset: 0.16
+  HoverBrighten: 0.35
+  MoneyLabels: 1
+  WonLabelColor: {r: 1, g: 0.86, b: 0.35, a: 1}
+  BpLabelColor: {r: 0.49, g: 1, b: 0.54, a: 1}

@@ -171,6 +171,14 @@ namespace GhostX.Client.Town
             _bp = _p.Get<Label>("ID_INVENTORY_TXT_BP") ?? new Label();
             HoverTip(_money, "소지금 (원)");
             HoverTip(_bp, "BP");
+            // UIBIG (사용자 2026-11-29): 원작 가방은 원 · BP 를 숫자만 두 줄(단위 · 그림 없음 — inven.xml TXT_MONEY · TXT_BP, inven_01 BOTTOM 그림도 빈 판,
+            // 한국판 · 중국판 같음, 31 문서 §1) → 어느 쪽이 원인지 구분이 안 됨 → 숫자 앞에 "원" · "BP" 표시 (리메이크 개편, 숫자는 원작 견본 "222,222" 처럼 쉼표)
+            var ub = UibigSettings.S;
+            if (ub.Enabled && ub.MoneyLabels && _p.Loaded)
+            {
+                MoneyChip(_money, "원", ub.WonLabelColor);
+                MoneyChip(_bp, "BP", ub.BpLabelColor);
+            }
 
             // ---- 칸 30개 (5열 × 6줄 = 한 쪽). 칸 i 의 가방 칸 번호 = 지금 쪽 × 30 + i ----
             for (int i = 0; i < PageSlots; i++)
@@ -323,6 +331,27 @@ namespace GhostX.Client.Town
             if (_s != null) Refresh(_s);
         }
 
+        /// <summary>UIBIG: 숫자 칸 앞 30px 에 단위 글자 (원 · BP) — 숫자 칸은 그만큼 오른쪽으로 (칸 폭 160 → 130, "999,999,999" 도 들어감)</summary>
+        void MoneyChip(Label num, string text, Color color)
+        {
+            const float ChipW = 30f;
+            if (num == null || num.parent == null) { Debug.LogError($"[GhostX] 가방 {text} 숫자 칸이 없어 단위 표시를 못 붙임"); return; }
+            var chip = new Label(text) { name = "uibig-money-" + text, pickingMode = PickingMode.Ignore, enableRichText = false };
+            chip.style.position = Position.Absolute;
+            chip.style.left = num.style.left; chip.style.top = num.style.top;
+            chip.style.width = ChipW; chip.style.height = num.style.height;
+            chip.style.fontSize = num.style.fontSize;
+            chip.style.color = color;
+            chip.style.unityTextAlign = TextAnchor.MiddleLeft;
+            chip.style.whiteSpace = WhiteSpace.NoWrap;
+            chip.style.marginLeft = 0; chip.style.marginRight = 0; chip.style.marginTop = 0; chip.style.marginBottom = 0;
+            chip.style.paddingLeft = 0; chip.style.paddingRight = 0; chip.style.paddingTop = 0; chip.style.paddingBottom = 0;
+            OriginalPanel.UibigOutline(chip);
+            num.parent.Add(chip);
+            num.style.left = num.style.left.value.value + ChipW;
+            num.style.width = Mathf.Max(20f, num.style.width.value.value - ChipW);
+        }
+
         void HoverTip(Label l, string text)
         {
             l.pickingMode = PickingMode.Position;
@@ -339,7 +368,7 @@ namespace GhostX.Client.Town
             if (_div.Loaded) _div.Layout(w, h, s);
         }
 
-        float Scale => MapUiKit.HudScale(_root.layout.height > 0 ? _root.layout.height : 1080f);
+        float Scale => _p.EffectiveScale(MapUiKit.HudScale(_root.layout.height > 0 ? _root.layout.height : 1080f), _root.layout.height > 0 ? _root.layout.height : 1080f);   // UIBIG 창 배율 포함 (끄는 아이콘 = 칸 아이콘 크기)
 
         // ------------------------------------------------------------------ 표시
 
@@ -870,6 +899,14 @@ namespace GhostX.Client.Town
             _info = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
             _info.style.fontSize = 12; _info.style.color = Color.white; _info.style.whiteSpace = WhiteSpace.Normal;
             _box.Add(_info);
+            // UIBIG: 글자 · 배율이 커져 아래 칸 설명창이 화면 밑으로 나가지 않게 위로 올림
+            _box.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float h = _root.layout.height;
+                var wb = _box.worldBound;
+                if (float.IsNaN(h) || h <= 0 || float.IsNaN(wb.height) || wb.yMax <= h - 4f) return;
+                _box.style.top = Mathf.Max(4f, h - 4f - wb.height);
+            });
         }
 
         /// <summary>제목·설명을 anchor(패널 좌표 사각형) 오른쪽 위에 — 화면 밖이면 왼쪽으로</summary>
@@ -879,6 +916,10 @@ namespace GhostX.Client.Town
             _info.text = body ?? "";
             _info.style.display = string.IsNullOrEmpty(body) ? DisplayStyle.None : DisplayStyle.Flex;
             float s = MapUiKit.HudScale(_root.layout.height > 0 ? _root.layout.height : 1080f);
+            var ub = UibigSettings.S;   // UIBIG: 설명창도 팝업 창과 같은 배율 · 글자 + FontDelta (이름 14 · 설명 12 원작)
+            if (ub.Enabled) s *= Mathf.Max(1f, ub.WindowScale);
+            _name.style.fontSize = 14f + (ub.Enabled ? ub.FontDelta : 0f);
+            _info.style.fontSize = 12f + (ub.Enabled ? ub.FontDelta : 0f);
             _box.style.scale = new Scale(new Vector3(s, s, 1f));
             float w = _root.layout.width;
             float x = anchor.xMax + 6f;

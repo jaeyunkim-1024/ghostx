@@ -110,7 +110,13 @@ namespace GhostX.Client.UI.Hud
             Skill = new OriginalPanel(layer, "pet_skill.xml", SkillHide);
             Userbar = new OriginalPanel(layer, "userbar.xml", UserbarHide);
             // 출구·조사·대화 안내 (원작 guide.xml + info.png, 화면 가운데 (−99,−42), 200×85). 다른 창보다 위
-            Guide = new OriginalPanel(layer, "guide.xml");
+            // 사용자 피드백 2026-11-29: 안내 판이 머리 위 이름표 · HP 막대보다 뒤에 그려짐 (orig-hud 층이 이름표 층 아래라서) →
+            // 안내 판만 맨 위 별도 층(root 끝에 추가)에 둠. 다른 원작 HUD 는 지금처럼 이름표 아래
+            var guideLayer = new VisualElement { name = "orig-guide", pickingMode = PickingMode.Ignore };
+            guideLayer.style.position = Position.Absolute;
+            guideLayer.style.left = 0; guideLayer.style.top = 0; guideLayer.style.right = 0; guideLayer.style.bottom = 0;
+            root.Add(guideLayer);
+            Guide = new OriginalPanel(guideLayer, "guide.xml");
             Guide.Root.style.display = DisplayStyle.None;
             if (!Loaded) return;
 

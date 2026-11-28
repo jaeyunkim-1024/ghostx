@@ -114,7 +114,7 @@ namespace GhostX.Client.UI.Hud
                 _p.SetText($"ID_USERDEAL_TXT_MINE{i + 1}", m != null ? $"{SocialKit.ItemName(m.ItemId)}{(m.Count > 1 ? $" {m.Count}개" : "")}" : "");
                 _p.SetText($"ID_USERDEAL_TXT_OTHER{i + 1}", o != null ? $"{SocialKit.ItemName(o.ItemId)}{(o.Count > 1 ? $" {o.Count}개" : "")}" : "");
             }
-            _p.SetText("ID_USERDEAL_TXT_MONEYOTHER", _st.Other.Gold.ToString("N0"));
+            _p.SetText("ID_USERDEAL_TXT_MONEYOTHER", SocialKit.Won(_st.Other.Gold));   // 원작 견본 "333만 3333원" — 단위까지 (UIBIG: 숫자만이면 원인지 구분 안 됨)
             var money = _p.Get<TextField>("ID_USERDEAL_EDT_MONEY");
             if (money != null && money.panel?.focusController?.focusedElement != money) money.SetValueWithoutNotify(_st.Mine.Gold.ToString());
             _p.SetText("ID_USERDEAL_TXT_MSGMINE", _st.Mine.Confirmed ? "거래 확인 완료!!" : _st.Mine.Ready ? "거래 대기중!!" : "");
