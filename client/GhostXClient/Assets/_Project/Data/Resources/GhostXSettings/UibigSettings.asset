@@ -22,10 +22,15 @@ MonoBehaviour:
   ShadowOffsetY: 1
   ShadowColor: {r: 0, g: 0, b: 0, a: 0.6}
   DarkTextLuma: 0.35
+  ValueBold: 1
+  ValueBoldWeight: 0.75
+  ValueBoldSpacing: 2
   ButtonCaptions: 1
   CaptionHeightRatio: 0.5
   CaptionMinPx: 10
   CaptionMaxPx: 22
+  CaptionPadX: 0.11
+  CaptionPadY: 0.2
   PlateColor: {r: 0.025, g: 0.025, b: 0.035, a: 1}
   PlateGloss: 0.1
   PlateInset: 0.16

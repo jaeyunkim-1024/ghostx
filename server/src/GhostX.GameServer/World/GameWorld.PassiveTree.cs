@@ -19,9 +19,11 @@ public sealed partial class GameWorld
     /// <summary>item_log.reason 16 = 캐릭터 스킬 트리 초기화 (스킬의 재계약 −1, migration 011 주석)</summary>
     const int PassiveResetLogReason = 16;
 
-    /// <summary>접속 때 (OnJoin, 스탯 계산 전): character_skill 의 효과 번호 → 패시브 레벨 → 낮은 레벨 번호도 Skills 에, 효과 합</summary>
-    void InitPassives(Player p)
+    /// <summary>접속 때 (OnJoin, 스탯 계산 전): character_skill 의 효과 번호 → 패시브 레벨 → 낮은 레벨 번호도 Skills 에, 효과 합 · 스킬트리 초기화 쓴 횟수</summary>
+    void InitPassives(Player p, S2C_AuthResult auth, Player? old)
     {
+        // 중복 접속으로 이어받으면 메모리 값 (DB 와 같거나 더 최신)
+        p.PassiveResetUsed = old?.PassiveResetUsed ?? auth.Equip?.PassiveResetUsed ?? 0;
         p.Passives.Clear();
         foreach (var kv in PassiveTreeRules.LevelsFromSkills(_data, p.Skills, msg => _log.LogError("캐릭터 패시브 읽기 {Name}: {Msg}", p.Name, msg)))
             p.Passives[kv.Key] = kv.Value;
@@ -35,7 +37,11 @@ public sealed partial class GameWorld
         Used = (short)PassiveTreeRules.Spent(_data, p.Passives),
         MapIds = PassiveTreeRules.CurrentMapIds(_data, p.Passives),
         Reason = (byte)reason,
+        ResetsLeft = (short)PassiveResetsLeft(p),
     });
+
+    /// <summary>정보 창 [스킬트리초기화] 남은 횟수 (운영값 stat.passive_reset_* — CS 는 운영값 덮어쓴 char_stats)</summary>
+    int PassiveResetsLeft(Player p) => PassiveTreeRules.ResetsLeft(CS, p.Level, p.PassiveResetUsed);
 
     static void PassiveResultTo(Player p, PassiveResult r, int mapId = 0) =>
         p.Session.Send(new S2C_PassiveResult { Result = (sbyte)r, MapId = mapId });
@@ -109,7 +115,20 @@ public sealed partial class GameWorld
     {
         if (p.Dead) { PassiveResultTo(p, PassiveResult.Dead); return; }
         if (p.InvBusy) { PassiveResultTo(p, PassiveResult.Busy); return; }
-        if (!p.Items.TryGetValue(m.ItemUid, out var ticket) || ticket.Container != 0 || ticket.ItemId != PassiveTreeRules.ResetItemId)
+        InvItem? ticket = null;
+        if (m.ByCount)
+        {
+            // 정보 창 [스킬트리초기화] (사용자 요청 2026-11-29 — 능력치 초기화와 같은 조건: 남은 횟수 · 이미 초기화 상태면 거절)
+            int resets = PassiveResetsLeft(p);
+            var why = resets <= 0 ? PassiveResult.NoResetCount : p.Passives.Values.All(v => v <= 0) ? PassiveResult.AlreadyReset : PassiveResult.Ok;
+            if (why != PassiveResult.Ok)
+            {
+                _log.LogInformation("스킬트리 초기화(횟수) 거절: {Name} → {Why} (남은 횟수 {N})", p.Name, PassiveReason(why), resets);
+                PassiveResultTo(p, why);
+                return;
+            }
+        }
+        else if (!p.Items.TryGetValue(m.ItemUid, out ticket) || ticket.Container != 0 || ticket.ItemId != PassiveTreeRules.ResetItemId)
         { PassiveResultTo(p, PassiveResult.NoResetItem); return; }
 
         // 가진 요괴병기 전부 (가방·장비·창고): 마스터리가 필요한 스킬은 이전 단계로 (원작 s_01410)
@@ -122,14 +141,25 @@ public sealed partial class GameWorld
         }
         var ids = PassiveTreeRules.MapIdsUpTo(_data, p.Passives).ToList();
         var stored = PassiveTreeRules.CurrentMapIds(_data, p.Passives);
-        long tUid = ticket.Uid, charId = p.CharId;
-        int left = ticket.Count - 1, ticketId = ticket.ItemId;
+        bool byCount = ticket == null;
+        long tUid = ticket?.Uid ?? 0, charId = p.CharId;
+        int left = (ticket?.Count ?? 0) - 1, ticketId = ticket?.ItemId ?? 0, used = p.PassiveResetUsed;
         p.InvBusy = true;
-        RunDb(p, "캐릭터 패시브 초기화", async (c, tx) =>
+        RunDb(p, byCount ? "스킬트리 초기화(횟수)" : "캐릭터 패시브 초기화", async (c, tx) =>
         {
-            if (left <= 0) await c.ExecuteAsync("DELETE FROM character_item WHERE item_uid = @tUid AND char_id = @charId", new { tUid, charId }, tx);
-            else await c.ExecuteAsync("UPDATE character_item SET count = @left WHERE item_uid = @tUid AND char_id = @charId", new { left, tUid, charId }, tx);
-            await InsertLog(c, tx, charId, tUid, ticketId, -1, PassiveResetLogReason, null);
+            if (byCount)
+            {
+                // 쓴 횟수 +1 (받은 횟수는 레벨에서 계산 — 능력치 초기화와 같은 방식). 메모리 값과 다르면 거절
+                int n = await c.ExecuteAsync("UPDATE `character` SET passive_reset_used = passive_reset_used + 1 WHERE char_id = @charId AND passive_reset_used = @used",
+                    new { charId, used }, tx);
+                if (n != 1) throw new InvalidOperationException($"passive_reset_used 가 메모리 값 {used} 과 다름");
+            }
+            else
+            {
+                if (left <= 0) await c.ExecuteAsync("DELETE FROM character_item WHERE item_uid = @tUid AND char_id = @charId", new { tUid, charId }, tx);
+                else await c.ExecuteAsync("UPDATE character_item SET count = @left WHERE item_uid = @tUid AND char_id = @charId", new { left, tUid, charId }, tx);
+                await InsertLog(c, tx, charId, tUid, ticketId, -1, PassiveResetLogReason, null);
+            }
             if (stored.Length > 0)
                 await c.ExecuteAsync("DELETE FROM character_skill WHERE char_id = @charId AND skill_id IN @stored", new { charId, stored }, tx);
             foreach (var w in weapons)
@@ -141,7 +171,8 @@ public sealed partial class GameWorld
             p.InvBusy = false;
             if (!ok) { PassiveResultTo(p, PassiveResult.DbError); return; }
             var delta = new S2C_InventoryDelta { Reason = InventoryReason.Use };
-            if (left <= 0) { p.Items.Remove(tUid); delta.Removed.Add(tUid); }
+            if (byCount) p.PassiveResetUsed = used + 1;
+            else if (left <= 0) { p.Items.Remove(tUid); delta.Removed.Add(tUid); }
             else if (p.Items.TryGetValue(tUid, out var t)) { t.Count = left; delta.Changed.Add(t.ToInfo()); }
             foreach (var w in weapons)
             {
@@ -149,10 +180,11 @@ public sealed partial class GameWorld
                 item.ArmSkills = w.Skills;
                 delta.Changed.Add(item.ToInfo());
             }
-            p.Session.Send(delta);
+            if (delta.Removed.Count > 0 || delta.Changed.Count > 0) p.Session.Send(delta);
             foreach (var id in ids) p.Skills.Remove(id);
             p.Passives.Clear();
-            _log.LogInformation("캐릭터 패시브 초기화: {Name} (지운 효과 {Count}개, 되돌린 요괴병기 {Weapons}개)", p.Name, stored.Length, weapons.Count);
+            _log.LogInformation("캐릭터 패시브 초기화{How}: {Name} (지운 효과 {Count}개, 되돌린 요괴병기 {Weapons}개, 남은 초기화 횟수 {Left})",
+                byCount ? "(정보 창 횟수)" : "(스킬의 재계약)", p.Name, stored.Length, weapons.Count, PassiveResetsLeft(p));
             RefreshPassiveBonus(p);
             SendPassiveInfo(p, PassiveInfoReason.Reset);
         });
@@ -174,6 +206,8 @@ public sealed partial class GameWorld
         PassiveResult.NoResetItem => "초기화 아이템 없음",
         PassiveResult.Dead => "사망 중",
         PassiveResult.NotOpen => "2차(중국판 추가) 패시브 — 아직 안 엶",
+        PassiveResult.NoResetCount => "스킬트리 초기화 횟수 없음",
+        PassiveResult.AlreadyReset => "이미 초기화 상태",
         _ => "성공",
     };
 }

@@ -20,6 +20,8 @@ namespace GhostX.Client.UI.Hud
         public static long CharId { get; private set; }
         public static int Remaining { get; private set; }
         public static int Used { get; private set; }
+        /// <summary>정보 창 [스킬트리초기화] 남은 횟수 (사용자 요청 2026-11-29)</summary>
+        public static int ResetsLeft { get; private set; }
         /// <summary>패시브 INDEX → 지금 레벨</summary>
         public static readonly Dictionary<int, int> Levels = new Dictionary<int, int>();
         /// <summary>바뀔 때마다 +1 (창이 다시 그릴지 판단)</summary>
@@ -30,6 +32,7 @@ namespace GhostX.Client.UI.Hud
             CharId = charId;
             Remaining = m.Remaining;
             Used = m.Used;
+            ResetsLeft = m.ResetsLeft;
             Levels.Clear();
             var lv = PassiveTreeRules.LevelsFromSkills(d, m.MapIds ?? Array.Empty<int>(),
                 msg => Debug.LogError($"[GhostX] 캐릭터 패시브 목록 이상: {msg}"));
@@ -45,6 +48,93 @@ namespace GhostX.Client.UI.Hud
         /// <summary>캐릭터 스킬(효과 번호) 보유 — 요괴병기 스킬 트리 3Lv 의 REQPASSKILL(80X170001) 판정. 그 효과의 레벨 이상이면 가짐</summary>
         public static bool HasSkill(GameData d, int mapId) =>
             d.PassiveEffects.TryGetValue(mapId, out var e) && LevelOf(e.Passive) >= e.Level;
+    }
+
+    /// <summary>
+    /// 캐릭터 정보 창(phone_info) [스킬트리초기화] 단추 + "남은 횟수N회" (사용자 요청 2026-11-29 — 원작에 없는 리메이크 단추, [능력치초기화]와 같은 조건 · 표시).
+    ///  - 자리: [스킬트리](12,338~93,365) 오른쪽 95,338 · 75×27. 그림 = 원작 [능력치초기화] 단추 phone.png 10,19 (세로 상태 4칸 — 보통 · 올림 · 누름 · 못 씀)
+    ///  - 글자 = UIBIG 단추 글자 규칙(OriginalPanel.AddButtonCaption — 여백 · 외곽선 · 자동 축소 · 상태 색), 색 = [능력치초기화]와 같은 노랑
+    ///  - "남은 횟수N회" = 원작 TXT_RESET_STAT 형식 · 크기 14 · 흰색 (단추 오른쪽, 칸이 좁아 넘치면 줄임). 남은 횟수 0 이면 단추 · 글자 숨김 (능력치초기화와 같음)
+    ///  - 이 줄에 자리를 내려고 "스킬 포인트 N"(TXT_SKILLPOINT, 원작 199~299 오른쪽 정렬) 칸 왼쪽 끝을 234 로 좁힘 (UIBIG 자동 축소가 맞춤)
+    /// </summary>
+    public sealed class PassiveResetButton
+    {
+        const float X = 95, Y = 338, W = 75, H = 27, CountX = X + W + 2, CountW = 59, PointX = CountX + CountW + 3;
+        readonly VisualElement _btn;
+        readonly Label _count;
+        float _countNominal = 14f + 2f;   // 원작 14 + UIBIG FontDelta 기본 (아래에서 설정값으로)
+        public Action OnClick;
+
+        public PassiveResetButton(OriginalPanel info)
+        {
+            _btn = new VisualElement { name = "ptree-reset", focusable = false, pickingMode = PickingMode.Position };
+            _btn.style.position = Position.Absolute;
+            _btn.style.left = X; _btn.style.top = Y; _btn.style.width = W; _btn.style.height = H;
+            var states = new UnityEngine.Sprite[4];
+            for (int i = 0; i < 4; i++) states[i] = HudArt.Crop("phone", 10, 19 + i * (int)H, 85, 19 + (i + 1) * (int)H);
+            if (states[0] == null) Debug.LogError("[GhostX] [스킬트리초기화] 단추 그림(phone.png 10,19) 없음 → python -I tools/ui/import_hud_assets.py");
+            bool over = false, down = false;
+            void Paint()
+            {
+                var s = states[down && over ? 2 : over ? 1 : 0] ?? states[0];
+                _btn.style.backgroundImage = s != null ? new StyleBackground(s) : new StyleBackground(StyleKeyword.None);
+                _btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            }
+            _btn.RegisterCallback<PointerEnterEvent>(_ => { over = true; Paint(); });
+            _btn.RegisterCallback<PointerLeaveEvent>(_ => { over = false; down = false; Paint(); });
+            _btn.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; down = true; Paint(); e.StopPropagation(); });
+            _btn.RegisterCallback<PointerUpEvent>(e =>
+            {
+                bool click = down && over;
+                down = false; Paint();
+                e.StopPropagation();
+                if (click) { GhostX.Client.Audio.GxAudio.Play("ui_btn_01"); OnClick?.Invoke(); }
+            });
+            Paint();
+            info.Root.Add(_btn);
+            info.AddButtonCaption(_btn, W, H, "스킬트리초기화", new Color(1f, 1f, 0f));
+
+            _count = new Label { name = "ptree-reset-count", pickingMode = PickingMode.Ignore, enableRichText = false };
+            _count.style.position = Position.Absolute;
+            _count.style.left = CountX; _count.style.top = 346; _count.style.width = CountW; _count.style.height = 20;   // 원작 TXT_RESET_STAT 와 같은 높이 차 (단추 위 +8)
+            _count.style.color = Color.white;
+            _count.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _count.style.whiteSpace = WhiteSpace.NoWrap;
+            _count.style.marginLeft = _count.style.marginRight = _count.style.marginTop = _count.style.marginBottom = 0;
+            _count.style.paddingLeft = _count.style.paddingRight = _count.style.paddingTop = _count.style.paddingBottom = 0;
+            _countNominal = 14f + (UibigSettings.S.Enabled ? UibigSettings.S.FontDelta : 0f);   // 글꼴은 창 Root(UIBIG 도현체)를 상속
+            _count.style.fontSize = _countNominal;
+            _count.RegisterCallback<GeometryChangedEvent>(_ => FitCount());
+            info.Root.Add(_count);
+
+            var sp = info.Get("ID_PHONEINFO_TXT_SKILLPOINT");
+            if (sp != null) { sp.style.left = PointX; sp.style.width = 299 - PointX; }
+            else Debug.LogError("[GhostX] 정보 창 TXT_SKILLPOINT 없음 (스킬 포인트 칸을 못 좁힘)");
+            Set(null);
+        }
+
+        /// <summary>남은 횟수 (null = 아직 모름). 0 이하면 숨김</summary>
+        public void Set(int? left)
+        {
+            bool show = left.HasValue && left.Value > 0;
+            _btn.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            _count.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            var t = show ? $"남은 횟수{left.Value}회" : "";   // 원작 TXT_RESET_STAT 형식 (s_00798)
+            if (_count.text != t) { _count.text = t; _count.style.fontSize = _countNominal; FitCount(); }
+        }
+
+        /// <summary>칸 폭에 안 들어가면 줄임 (하한 = 원작 14 × 0.8 — UIBIG 와 같은 비율)</summary>
+        void FitCount()
+        {
+            if (_count.panel == null || string.IsNullOrEmpty(_count.text)) return;
+            float cur = _count.resolvedStyle.fontSize;
+            if (float.IsNaN(cur) || cur <= 0f) return;
+            var m = _count.MeasureTextSize(_count.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+            if (m.x <= 0f || float.IsNaN(m.x)) return;
+            float wNom = m.x * _countNominal / cur;
+            float size = wNom > CountW - 2f ? Mathf.Max(14f * 0.8f, Mathf.Floor(_countNominal * (CountW - 2f) / wNom * 2f) / 2f) : _countNominal;
+            if (Mathf.Abs(_count.style.fontSize.value.value - size) > 0.01f) _count.style.fontSize = size;
+        }
     }
 
     /// <summary>
@@ -290,6 +380,8 @@ namespace GhostX.Client.UI.Hud
             PassiveResult.NeedPrereq => "선행스킬이 필요합니다.",
             PassiveResult.NeedUsedPoints => "선행 포인트가 부족합니다.",
             PassiveResult.OneUltimate => "궁극 스킬은 하나만 선택하실 수 있습니다.",
+            PassiveResult.NoResetCount => "스킬트리 초기화 횟수가 없습니다.",   // 리메이크 (능력치 초기화 문구와 같은 꼴)
+            PassiveResult.AlreadyReset => "이미 초기화 상태입니다.",            // 원작 s_01872
             _ => $"케릭터 스킬 에러!\n코드 {(int)r}",   // s_02091 (리메이크 서버 사정 1~6 도 원작처럼 코드로)
         };
     }

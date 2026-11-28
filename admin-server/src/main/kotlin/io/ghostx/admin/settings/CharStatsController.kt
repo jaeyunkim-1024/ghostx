@@ -121,6 +121,8 @@ class CharStatsController(
 			Spec("def_rate_max", 0.0, 0.95, false, "방어율 상한"),
 			Spec("reset_first", 0.0, 100.0, true, "능력치 초기화 처음 횟수 (사용자 결정 1)"),
 			Spec("reset_every_levels", 0.0, 100.0, true, "능력치 초기화 +1 레벨 구간 (사용자 결정 10, 0 = 늘지 않음)"),
+			Spec("passive_reset_first", 0.0, 100.0, true, "스킬트리 초기화 처음 횟수 (정보 창 [스킬트리초기화], 능력치 초기화와 같은 1 로 시작)"),
+			Spec("passive_reset_every_levels", 0.0, 100.0, true, "스킬트리 초기화 +1 레벨 구간 (능력치 초기화와 같은 10 으로 시작, 0 = 늘지 않음)"),
 			Spec("title_max", 1.0, 100.0, true, "명예칭호 목록 최대"),
 			Spec("title_standby", 0.0, 10.0, true, "대기 명예칭호 칸"),
 		)

@@ -109,8 +109,9 @@ public sealed class CharacterStore
     /// <summary>스탯 5 · 초기화 횟수 · 장착 칭호 · 가진 칭호 · 요괴병기 도감 수 (migration 010, 28-장비_능력치_평판_도감.md)</summary>
     static async Task<CharEquipInfo> LoadEquipAsync(MySqlConnector.MySqlConnection c, long charId)
     {
-        var s = await c.QuerySingleAsync<(int Str, int Spr, int Vit, int Dex, int Pat, int Reset, int Title, int ResetUsed)>(
-            "SELECT CAST(stat_str AS SIGNED), CAST(stat_spr AS SIGNED), CAST(stat_vit AS SIGNED), CAST(stat_dex AS SIGNED), CAST(stat_pat AS SIGNED), stat_reset_count, title_id, stat_reset_used FROM `character` WHERE char_id = @charId",
+        var s = await c.QuerySingleAsync<(int Str, int Spr, int Vit, int Dex, int Pat, int Reset, int Title, int ResetUsed, int PassiveResetUsed)>(
+            "SELECT CAST(stat_str AS SIGNED), CAST(stat_spr AS SIGNED), CAST(stat_vit AS SIGNED), CAST(stat_dex AS SIGNED), CAST(stat_pat AS SIGNED), stat_reset_count, title_id, stat_reset_used, " +
+            "passive_reset_used FROM `character` WHERE char_id = @charId",   // passive_reset_used = PTREE 스킬트리 초기화 쓴 횟수 (migration 023)
             new { charId });
         var titles = (await c.QueryAsync<(int TitleId, int Standby, DateTime? ExpiresAt)>(
             "SELECT title_id, CAST(standby AS SIGNED), expires_at FROM character_title WHERE char_id = @charId ORDER BY created_at, title_id", new { charId })).ToList();
@@ -127,6 +128,7 @@ public sealed class CharacterStore
             Somas = somas, ItemOptions = opts,
             Stats = new[] { (short)s.Str, (short)s.Spr, (short)s.Vit, (short)s.Dex, (short)s.Pat },
             ResetCount = s.Reset, ResetUsed = s.ResetUsed, TitleId = s.Title, DogamCount = (int)dogam,
+            PassiveResetUsed = s.PassiveResetUsed,   // PTREE
             Titles = titles.Select(t => new TitleInfo
             {
                 TitleId = t.TitleId, Standby = t.Standby != 0,

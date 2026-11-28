@@ -31,6 +31,14 @@ namespace GhostX.Client.Town
             {
                 _charInfo.OnSkillTree = () => _passiveTree.SetVisible(true);   // 정보 창 [스킬트리] — 레벨 검사 없음 (원작 0x6edb42)
                 _charInfo.SkillPoints = () => PassiveTreeState.Received ? PassiveTreeState.Remaining : (int?)null;
+                // [스킬트리초기화] (사용자 요청 2026-11-29 — 능력치 초기화와 같은 조건, 횟수 1 사용)
+                _charInfo.PassiveResetsLeft = () => PassiveTreeState.Received ? PassiveTreeState.ResetsLeft : (int?)null;
+                _charInfo.PassiveAnyLearned = () => System.Linq.Enumerable.Any(PassiveTreeState.Levels.Values, v => v > 0);
+                _charInfo.OnPassiveReset = () =>
+                {
+                    Debug.Log($"[GhostX] 스킬트리 초기화 요청 (정보 창 횟수, 남은 {PassiveTreeState.ResetsLeft}회)");
+                    _pump.Send(new C2S_PassiveReset { ByCount = true });
+                };
             }
             else Debug.LogError("[GhostX] 캐릭터 정보 창이 없어 [스킬트리] 단추를 못 붙임 (InitBag 이 먼저여야 함)");
             if (_inv != null) _inv.OnPassiveReset = uid =>

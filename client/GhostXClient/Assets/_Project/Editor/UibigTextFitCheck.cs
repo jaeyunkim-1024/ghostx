@@ -105,9 +105,10 @@ namespace GhostX.EditorTools
                         { intrude++; rows.AppendLine($"  단추 침범  {name}/{x.Id} \"{x.T}\" → {bid}"); }
                     if (!caps.TryGetValue(bid, out var ct)) continue;
                     capTotal++;
-                    float inset = Mathf.Max(2f, br.height * st.PlateInset);
-                    float availC = br.width - 2 * inset - 4 - 2 * ol;
+                    float padX = br.width * st.CaptionPadX, padY = br.height * st.CaptionPadY;
+                    float availC = br.width - 2 * padX - 2 * ol;   // 좌우 여백 안 (OriginalPanel.AddButtonCaption 과 같은 규칙)
                     float nominal = Mathf.Clamp(Mathf.Round(br.height * st.CaptionHeightRatio * 2f) / 2f, st.CaptionMinPx, st.CaptionMaxPx);
+                    nominal = Mathf.Max(st.CaptionMinPx, Mathf.Min(nominal, Mathf.Floor((br.height - 2f * padY) / 0.78f * 2f) / 2f));
                     float floorC = Mathf.Min(nominal, st.CaptionMinPx), sc = nominal;
                     if (W(font, ct, sc) > availC + 0.5f)
                     {
@@ -135,7 +136,8 @@ namespace GhostX.EditorTools
             float w = 0f;
             foreach (var ch in t)
                 if (f.GetCharacterInfo(ch, out var ci, px, FontStyle.Normal)) w += ci.advance;
-            return w / 4f;
+            var st = UibigSettings.S;
+            return w / 4f + (st.ValueBold ? t.Length * size * st.ValueBoldSpacing / 100f : 0f);   // 굵게 글자 사이 추가 간격 (TextCore boldStyleSpacing)
         }
 
         static float WrappedH(Font f, string t, float size, float avail)

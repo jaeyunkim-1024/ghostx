@@ -122,16 +122,53 @@ namespace GhostX.Client.UI.Hud
             if (_uibigFits.Count > 0) Root.schedule.Execute(UibigTick).Every(100);   // 코드가 label.text 를 바로 바꾸는 창도 있어 주기적으로 확인 (글이 그대로면 아무 일 없음)
         }
 
-        /// <summary>글자 외곽선 + 아래 그림자 (어두운 글자색은 넣지 않음) — 창 코드가 붙이는 글자도 같은 모양으로 쓸 수 있게 공개</summary>
+        /// <summary>
+        /// 팝업 창 글자 모양 하나로 (값 글씨 · 단추 글자 · 가방 원/BP): 원작 창 틀 그림에 박힌 라벨("이름 :" · "레벨" · "HP :" · "힘" · "물리공격 :")이
+        /// 굵은 흰 글자 + 어두운 테두리라, 값 글씨도 같은 계열로 — 도현체 굵게(SDF 굵기, 2026-11-29 사용자: "라벨과 수치 글씨가 너무 다르다") + 외곽선 + 아래 그림자
+        /// (어두운 글자색은 외곽선 · 그림자 빼고 굵기만). 창 코드가 붙이는 글자도 같은 모양으로 쓸 수 있게 공개
+        /// </summary>
         public static void UibigOutline(Label l)
         {
             var st = UibigSettings.S;
             if (l == null || !st.Enabled) return;
+            if (st.ValueBold)
+            {
+                var fa = UibigValueFont();
+                if (fa != null) { l.style.unityFontDefinition = FontDefinition.FromSDFFont(fa); l.style.unityFontStyleAndWeight = FontStyle.Bold; }
+            }
             var c = l.style.color.keyword == StyleKeyword.Undefined && l.style.color.value.a > 0f ? l.style.color.value : Color.white;   // 색을 안 정한 글자 = 상속(흰색 계열)
             float luma = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
             if (luma < st.DarkTextLuma) return;
             if (st.OutlinePx > 0f) { l.style.unityTextOutlineWidth = st.OutlinePx; l.style.unityTextOutlineColor = st.OutlineColor; }
             if (st.ShadowOffsetY > 0f) l.style.textShadow = new TextShadow { offset = new Vector2(0f, st.ShadowOffsetY), blurRadius = 0f, color = st.ShadowColor };
+        }
+
+        static UnityEngine.TextCore.Text.FontAsset s_uibigFont;
+        static bool s_uibigFontMissing;
+
+        /// <summary>
+        /// 팝업 값 글씨 전용 도현체 SDF (이름표와 같은 고품질 샘플링). 도현체는 굵기가 하나라 굵게 = SDF 굵기(ValueBoldWeight),
+        /// 굵게일 때 글자 사이 추가 간격(TextCore 기본 0.07em)은 ValueBoldSpacing 으로 줄여 칸 폭을 덜 먹게. 없는 글자는 공통 UI 글꼴로 대체
+        /// </summary>
+        static UnityEngine.TextCore.Text.FontAsset UibigValueFont()
+        {
+            if (s_uibigFont != null && s_uibigFont.material != null) return s_uibigFont;   // Play 를 끝내면 런타임 FontAsset 이 파괴됨 → 다시 만듦 (NamePlate 와 같은 이유)
+            if (s_uibigFontMissing) return null;
+            var font = Resources.Load<Font>(UiKit.MainFont);
+            if (font == null) { s_uibigFontMissing = true; Debug.LogError($"[GhostX] 팝업 창 가독성: 값 글씨 글꼴 파일 없음 (Resources/{UiKit.MainFont}) → 상속 글꼴로 그림"); return null; }
+            try
+            {
+                var st = UibigSettings.S;
+                s_uibigFont = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font, 96, 12, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
+                if (s_uibigFont == null) { s_uibigFontMissing = true; Debug.LogError("[GhostX] 팝업 창 가독성: 값 글씨 FontAsset 만들기 실패"); return null; }
+                s_uibigFont.name = "Uibig_" + font.name;
+                s_uibigFont.boldStyleWeight = st.ValueBoldWeight;
+                s_uibigFont.boldStyleSpacing = st.ValueBoldSpacing;
+                var ui = UiKit.KoreanFontAsset();
+                if (ui != null) s_uibigFont.fallbackFontAssetTable = new List<UnityEngine.TextCore.Text.FontAsset> { ui };
+            }
+            catch (Exception e) { s_uibigFontMissing = true; s_uibigFont = null; Debug.LogError("[GhostX] 팝업 창 가독성: 값 글씨 FontAsset 만들기 실패 — " + e); }
+            return s_uibigFont;
         }
 
         /// <summary>창 코드가 쓰는 실제 배율: Layout 에 넘긴 화면 배율 s → 이 창이 그려지는 배율 (s × WindowScale, 대상 아니면 s)</summary>
@@ -284,11 +321,26 @@ namespace GhostX.Client.UI.Hud
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void UibigResetSession() => s_uibigCaptions = null;   // Domain Reload 끈 Play 에서 표를 다시 읽음
+        static void UibigResetSession() { s_uibigCaptions = null; s_uibigFontMissing = false; }   // Domain Reload 끈 Play 에서 표 · 글꼴을 다시 읽음
 
-        /// <summary>단추 위에 안쪽 판(원작 글자 덮개) + 도현체 글자. 누름 · 마우스 올림 처리는 원작 단추 그대로(자식은 누름을 받지 않음)</summary>
-        void UibigAddCaption(string id, VisualElement b, RectInt r, UibigCaption cap)
+        void UibigAddCaption(string id, VisualElement b, RectInt r, UibigCaption cap) => AddButtonCaption(b, r.width, r.height, cap.Text, cap.Color, id);
+
+        /// <summary>
+        /// 단추 위에 안쪽 판(원작 글자 덮개) + 도현체 글자 — 원작 xml 단추는 표(uibig_button_captions.csv)로 자동, 창 코드가 직접 만든 원작 그림 단추도
+        /// 이걸 부르면 같은 규칙(여백 · 굵기 · 외곽선 · 자동 축소 · 올림/누름/막힘 색)이 걸림. b = 단추 요소(이 창 Root 안, 원작 px 크기 w × h),
+        /// dimId = SetDim 으로 막힘 표시를 받을 원작 id (없으면 null). 누름 처리는 단추 그대로(자식은 누름을 받지 않음)
+        /// </summary>
+        public void AddButtonCaption(VisualElement b, float w, float h, string text, Color color, string dimId = null)
         {
+            if (b == null) { Debug.LogError($"[GhostX] 팝업 창 가독성: {Name} 단추 글자 \"{text}\" — 단추 요소가 없음"); return; }
+            if (_uibigFits == null)
+            {
+                _uibigFits = new List<UibigFit>();
+                Root.schedule.Execute(UibigTick).Every(100);
+            }
+            var r = new RectInt(0, 0, Mathf.RoundToInt(w), Mathf.RoundToInt(h));
+            var cap = new UibigCaption { Text = text ?? "", Color = color };
+            string id = dimId ?? "";
             var st = UibigSettings.S;
             float inset = Mathf.Max(2f, r.height * st.PlateInset);
             float innerH = Mathf.Max(4f, r.height - 2f * inset);
@@ -310,20 +362,23 @@ namespace GhostX.Client.UI.Hud
                 gloss.style.borderBottomLeftRadius = radius * 0.4f; gloss.style.borderBottomRightRadius = radius * 0.4f;
                 plate.Add(gloss);
             }
+            // 글자 칸 = 단추에서 좌우 CaptionPadX · 위아래 CaptionPadY 만큼 안쪽 (2026-11-29 사용자: 글자가 여백 없이 꽉 참) — 안 들어가면 자동 축소
+            float padX = r.width * st.CaptionPadX, padY = r.height * st.CaptionPadY;
             var l = new Label(cap.Text) { name = "uibig-caption", pickingMode = PickingMode.Ignore, enableRichText = false };
             l.style.position = Position.Absolute;
-            l.style.left = 0; l.style.right = 0; l.style.top = 0; l.style.bottom = 0;
+            l.style.left = padX; l.style.right = padX; l.style.top = padY; l.style.bottom = padY;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             l.style.whiteSpace = WhiteSpace.NoWrap;
             l.style.marginLeft = 0; l.style.marginRight = 0; l.style.marginTop = 0; l.style.marginBottom = 0;
-            l.style.paddingLeft = 2; l.style.paddingRight = 2; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+            l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
             float nominal = Mathf.Clamp(Mathf.Round(r.height * st.CaptionHeightRatio * 2f) / 2f, st.CaptionMinPx, st.CaptionMaxPx);
+            nominal = Mathf.Max(st.CaptionMinPx, Mathf.Min(nominal, Mathf.Floor((r.height - 2f * padY) / 0.78f * 2f) / 2f));   // 획 높이(크기 × 0.78)가 위아래 여백 안
             l.style.fontSize = nominal;
             l.style.color = cap.Color;
             UibigOutline(l);
-            plate.Add(l);
             b.Add(plate);
-            var f = new UibigFit { L = l, Nominal = nominal, Floor = Mathf.Min(nominal, st.CaptionMinPx), BoxH = innerH };
+            b.Add(l);
+            var f = new UibigFit { L = l, Nominal = nominal, Floor = Mathf.Min(nominal, st.CaptionMinPx), BoxH = Mathf.Max(1f, r.height - 2f * padY) };
             _uibigFits.Add(f);
             UibigWatch(f);
 
@@ -339,7 +394,7 @@ namespace GhostX.Client.UI.Hud
             b.RegisterCallback<PointerLeaveEvent>(_ => { over = false; down = false; Paint(); });
             b.RegisterCallback<PointerDownEvent>(_ => { down = true; Paint(); });
             b.RegisterCallback<PointerUpEvent>(_ => { down = false; Paint(); });
-            if (_refresh.TryGetValue(id, out var old)) _refresh[id] = () => { old(); Paint(); };
+            if (id.Length > 0 && _refresh.TryGetValue(id, out var old)) _refresh[id] = () => { old(); Paint(); };
         }
     }
 }

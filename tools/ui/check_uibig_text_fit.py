@@ -25,7 +25,8 @@ HUD = {'userbar', 'quick', 'chat', 'phone_minimap', 'progressquest', 'phone_menu
 
 def settings():
     v = {'FontDelta': 2.0, 'MinFontPx': 9.0, 'MinFontRatio': 0.8, 'OutlinePx': 1.0,
-         'CaptionHeightRatio': 0.5, 'CaptionMinPx': 10.0, 'CaptionMaxPx': 22.0, 'PlateInset': 0.16}
+         'CaptionHeightRatio': 0.5, 'CaptionMinPx': 10.0, 'CaptionMaxPx': 22.0, 'PlateInset': 0.16,
+         'ValueBold': 1.0, 'ValueBoldSpacing': 2.0, 'CaptionPadX': 0.11, 'CaptionPadY': 0.2}
     if os.path.exists(SETTINGS):
         for line in open(SETTINGS, encoding='utf-8'):
             m = re.match(r'\s*(\w+):\s*([-0-9.]+)\s*$', line)
@@ -113,7 +114,9 @@ def main():
     def width(t, size):
         k = round(size * 4) / 4
         if k not in fonts: fonts[k] = ImageFont.truetype(FONT, size=max(1, int(round(k * 4))))   # 4배로 재고 나눔 (소수 크기)
-        return fonts[k].getlength(t) / 4.0
+        w = fonts[k].getlength(t) / 4.0
+        if st['ValueBold']: w += len(t) * size * st['ValueBoldSpacing'] / 100.0   # 굵게 글자 사이 추가 간격 (TextCore boldStyleSpacing)
+        return w
     def wrapped_h(t, size, avail):
         """글자 단위 줄바꿈(한글)으로 칸 폭에 넣었을 때 높이 = 줄 수 × 줄 높이(도현체 ascent + descent)"""
         lines = 0
@@ -195,9 +198,10 @@ def main():
             cap_total += 1
             bx1, by1, bx2, by2 = bt['r']
             bw, bh = bx2 - bx1, by2 - by1
-            inset = max(2.0, bh * st['PlateInset'])
-            avail = bw - 2 * inset - 4 - 2 * ol        # 판 안쪽 − 글자 칸 여백 2px × 2 − 외곽선
+            padx, pady = bw * st['CaptionPadX'], bh * st['CaptionPadY']
+            avail = bw - 2 * padx - 2 * ol             # 좌우 여백(단추 폭 × CaptionPadX) 안 − 외곽선
             nominal = min(max(round(bh * st['CaptionHeightRatio'] * 2) / 2, st['CaptionMinPx']), st['CaptionMaxPx'])
+            nominal = max(st['CaptionMinPx'], min(nominal, int((bh - 2 * pady) / 0.78 * 2) / 2.0))   # 획 높이가 위아래 여백 안
             floor = min(nominal, st['CaptionMinPx'])
             t = caps[bt['id']]
             s = nominal

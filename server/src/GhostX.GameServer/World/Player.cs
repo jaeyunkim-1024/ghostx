@@ -40,6 +40,8 @@ public sealed class Player
     /// <summary>캐릭터 패시브 레벨 (패시브 INDEX → 레벨) · 효과 합 — GameWorld.PassiveTree.cs (29 문서)</summary>
     public Dictionary<int, int> Passives { get; } = new();
     public PassiveBonus PassiveBonus { get; set; } = PassiveBonus.Empty;
+    /// <summary>정보 창 [스킬트리초기화] 쓴 횟수 (character.passive_reset_used — migration 023, GameWorld.PassiveTree.cs)</summary>
+    public int PassiveResetUsed { get; set; }
     /// <summary>스탯 분배 · 초기화 횟수 · 명예칭호 (GameWorld.Equip.cs — 28 문서, migration 010)</summary>
     public EquipState Equip { get; set; } = new();
     /// <summary>스킬별 다음 사용 가능 시각</summary>

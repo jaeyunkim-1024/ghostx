@@ -12,5 +12,7 @@
 #   opt_rate_unit 0.001 = 옵션 13 크리티컬 · 14 방어율 값 1 = 0.1% (칭호 값 13:150 · 14:240 이 있어 % 그대로일 수 없음)
 #   def_rate_max 0.75 = 방어율 상한 (추정) · title_max 10 · title_standby 1 (S3 제안값 그대로)
 # 남은 포인트 · 남은 초기화 횟수는 저장하지 않고 계산 (EquipRules.PointsLeft · ResetsLeft) — 이 값을 바꾸면 모든 캐릭터에 바로 따라감
-start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_first,reset_every_levels,title_max,title_standby
-10,5,5,3,3,7,0.001,0.001,0.001,0.75,1,10,10,1
+# PTREE (사용자 요청 2026-11-29): 정보 창 [스킬트리초기화] 횟수 = passive_reset_first + ⌊L ÷ passive_reset_every_levels⌋ — 능력치 초기화와 같은 값으로 시작, 운영값 키는 따로
+#   (쓴 횟수 = character.passive_reset_used, migration 023. 「스킬의 재계약」 240000002 아이템 초기화는 횟수를 안 씀 — 29-캐릭터_패시브_트리.md)
+start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_first,reset_every_levels,title_max,title_standby,passive_reset_first,passive_reset_every_levels
+10,5,5,3,3,7,0.001,0.001,0.001,0.75,1,10,10,1,1,10

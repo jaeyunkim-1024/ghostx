@@ -211,7 +211,7 @@ public sealed partial class GameWorld : IHostedService
         var p = new Player(s, c);
         foreach (var it in auth.Items) p.Items[it.ItemUid] = InvItem.From(it);
         foreach (var sk in auth.Skills) p.Skills.Add(sk.SkillId);
-        InitPassives(p);   // 캐릭터 패시브 (GameWorld.PassiveTree.cs) — 스탯 계산 전
+        InitPassives(p, auth, old);   // 캐릭터 패시브 · 스킬트리 초기화 횟수 (GameWorld.PassiveTree.cs) — 스탯 계산 전
         InitEquip(p, auth, old);   // 스탯 분배 · 명예칭호 (GameWorld.Equip.cs) — 스탯 계산 전
         RefreshEquipment(p);
         // 저장된 위치가 이 맵의 걷는 곳이 아니면(예전 임시 마을 좌표 등) 입장 위치로

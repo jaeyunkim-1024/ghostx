@@ -38,6 +38,10 @@ namespace GhostX.Shared.Rules
         Dead = 5,
         /// <summary>리메이크: 2차(중국판 추가) 패시브 — 아직 열지 않음</summary>
         NotOpen = 6,
+        /// <summary>리메이크: 정보 창 [스킬트리초기화] 남은 횟수 없음 (능력치 초기화 "능력치 초기화 횟수가 없습니다." 와 같은 규칙)</summary>
+        NoResetCount = 7,
+        /// <summary>리메이크: 배운 패시브가 없어 초기화할 것 없음 (능력치 초기화와 같은 원작 s_01872 "이미 초기화 상태입니다.")</summary>
+        AlreadyReset = 8,
     }
 
     /// <summary>패시브 효과 종류 (원작 passiveskillmap 셋째 열, 29 문서 §5)</summary>
@@ -93,6 +97,16 @@ namespace GhostX.Shared.Rules
         public const int LevelsPerPoint = 2;
 
         public static int PointsTotal(int charLevel) => Math.Max(0, charLevel) / LevelsPerPoint;
+
+        /// <summary>
+        /// 정보 창 [스킬트리초기화] 받은 횟수 = passive_reset_first + ⌊L ÷ passive_reset_every_levels⌋ (사용자 요청 2026-11-29: 능력치 초기화와 같은 조건 —
+        /// EquipRules.ResetsGranted 와 같은 식, 운영값 키만 따로). 원작에 없는 리메이크 기능
+        /// </summary>
+        public static int ResetsGranted(CharStatsDef c, int level) =>
+            c.PassiveResetFirst + (c.PassiveResetEveryLevels > 0 ? Math.Max(0, level) / c.PassiveResetEveryLevels : 0);
+
+        /// <summary>남은 횟수 = 받은 − 쓴 (character.passive_reset_used, migration 023)</summary>
+        public static int ResetsLeft(CharStatsDef c, int level, int used) => Math.Max(0, ResetsGranted(c, level) - used);
 
         public static int Spent(GameData d, IReadOnlyDictionary<int, int> levels)
         {

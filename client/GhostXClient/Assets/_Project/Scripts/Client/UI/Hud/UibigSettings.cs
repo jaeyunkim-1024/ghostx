@@ -38,6 +38,14 @@ namespace GhostX.Client.UI.Hud
         [Tooltip("이 밝기보다 어두운 글자색(검정 글자 등)은 외곽선 · 그림자를 넣지 않음")]
         [Range(0f, 1f)] public float DarkTextLuma = 0.35f;
 
+        [Header("글자 모양 — 값 글씨를 원작 그림 라벨에 맞춤 (2026-11-29 사용자)")]
+        [Tooltip("값 글씨 · 단추 글자 · 원/BP 를 굵게. 원작 창 틀 그림에 박힌 라벨(이름 : · 레벨 · HP : · 힘 · 물리공격 :)이 굵은 흰 글자 + 어두운 테두리라 같은 계열로")]
+        public bool ValueBold = true;
+        [Tooltip("굵기 (도현체는 굵기가 하나라 SDF 로 획을 두껍게 — TextCore 기본 0.75, 이름표 1.0)")]
+        [Range(0f, 1.5f)] public float ValueBoldWeight = 0.75f;
+        [Tooltip("굵게일 때 글자 사이 추가 간격 (글자 크기의 1/100 단위, TextCore 기본 7) — 작게 해 칸 폭을 덜 먹게")]
+        [Range(0f, 10f)] public float ValueBoldSpacing = 2f;
+
         [Header("단추 글자 (원작 그림에 박힌 글자 → 도현체로 다시 씀)")]
         [Tooltip("검은 알약 단추의 글자를 다시 씀 (원작 업스케일 그림은 글자가 뭉개짐). 목록: Resources/GhostXSettings/uibig_button_captions.csv")]
         public bool ButtonCaptions = true;
@@ -45,6 +53,10 @@ namespace GhostX.Client.UI.Hud
         [Range(0.3f, 0.8f)] public float CaptionHeightRatio = 0.5f;
         public float CaptionMinPx = 10f;
         public float CaptionMaxPx = 22f;
+        [Tooltip("단추 글자 좌우 여백 (단추 폭 대비, 한쪽) — 글자가 이 안에 들어가게 줄임")]
+        [Range(0f, 0.25f)] public float CaptionPadX = 0.11f;
+        [Tooltip("단추 글자 위아래 여백 (단추 높이 대비, 한쪽)")]
+        [Range(0f, 0.35f)] public float CaptionPadY = 0.2f;
         [Tooltip("원작 글자를 덮는 안쪽 판 색 (원작 단추 몸통 검정)")]
         public Color PlateColor = new Color(0.025f, 0.025f, 0.035f, 1f);
         [Tooltip("안쪽 판 위쪽 광택 (흰색 알파)")]

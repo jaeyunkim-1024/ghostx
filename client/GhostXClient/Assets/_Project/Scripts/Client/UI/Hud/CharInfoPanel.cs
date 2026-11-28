@@ -71,6 +71,11 @@ namespace GhostX.Client.UI.Hud
         public Action OnSkillTree;
         /// <summary>TXT_SKILLPOINT 에 쓸 남은 패시브 포인트 (null = 아직 모름)</summary>
         public Func<int?> SkillPoints;
+        /// <summary>PTREE [스킬트리초기화] 남은 횟수 (null = 아직 모름, 0 이면 단추 숨김) · 배운 패시브가 있는지 · 확인 뒤 요청 (사용자 요청 2026-11-29)</summary>
+        public Func<int?> PassiveResetsLeft;
+        public Func<bool> PassiveAnyLearned;
+        public Action OnPassiveReset;
+        PassiveResetButton _passiveReset;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
 
@@ -107,6 +112,7 @@ namespace GhostX.Client.UI.Hud
                 if (OnSkillTree != null) OnSkillTree();
                 else Debug.LogError("[GhostX] 정보 창 [스킬트리]: 캐릭터 패시브 트리 창 연결 없음 (TownController.PassiveTree)");
             });
+            _passiveReset = new PassiveResetButton(_info) { OnClick = AskPassiveReset };   // PTREE [스킬트리초기화] (PassiveTreePanel.cs)
 
             // 원작 xml 의 아이콘 자리 그림은 아이콘 시트 전체(icon_item_01 0 0 512 512) — 실행 중 바꿔 끼우는 자리표시라 비움
             foreach (var sl in Slots)
@@ -381,6 +387,14 @@ namespace GhostX.Client.UI.Hud
             _confirm.Ask("능력치 초기화를 하면,\n모든 능력치가 10으로 초기화됩니다.\n정말로 하시겠습니까?", () => OnStatReset?.Invoke());   // 원작 s_00800
         }
 
+        /// <summary>PTREE [스킬트리초기화]: 배운 패시브가 없으면 원작 s_01872, 있으면 재계약 아이템과 같은 확인 s_01410 → 서버 (횟수 −1)</summary>
+        void AskPassiveReset()
+        {
+            if (_confirm == null) return;
+            if (PassiveAnyLearned != null && !PassiveAnyLearned()) { _confirm.Ask("이미 초기화 상태입니다.", null, okOnly: true); return; }
+            _confirm.Ask("캐릭터 스킬트리를 초기화하시겠습니까?\n\n보유 요괴병기의 현재 스킬 중 캐릭터\n 선행스킬이 필요한 경우 이전 단계의\n스킬로 초기화됩니다.", () => OnPassiveReset?.Invoke());
+        }
+
         /// <summary>정보 줄·장비 칸 다시 그림 (가방이 바뀌거나 HP·레벨이 바뀌면)</summary>
         public void Refresh(SessionState s)
         {
@@ -398,6 +412,7 @@ namespace GhostX.Client.UI.Hud
             // PTREE: 남은 캐릭터 패시브 포인트 — 원작 xml 견본은 "100 skill point"(한국어 문자열 없음), 사용자 결정 P5(2026-11-28) = 한국어 "스킬 포인트 N"
             var passivePoints = SkillPoints?.Invoke();
             _info.SetText("ID_PHONEINFO_TXT_SKILLPOINT", passivePoints.HasValue ? $"스킬 포인트 {passivePoints.Value}" : "");
+            _passiveReset?.Set(PassiveResetsLeft?.Invoke());   // PTREE [스킬트리초기화] 남은 횟수
             RefreshStats(sh);
             RefreshWeaponCell();   // 요괴병기 칸 (B5)
 

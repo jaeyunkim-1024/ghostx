@@ -80,7 +80,7 @@ export default function CharStatsPage() {
       <Message notice={notice} />
       <p className="muted">
         char_stats.csv 가 기본값이고, 여기서 저장한 값이 덮어씁니다. 레벨 L 총 스탯 포인트 = start_points + points_per_level × (L − 1), 능력치 초기화 횟수 =
-        reset_first + ⌊L ÷ reset_every_levels⌋. 저장하면 게임 서버가 재시작 없이 다시 읽습니다 (명령 기록에서 SETTINGS_RELOAD 확인).
+        reset_first + ⌊L ÷ reset_every_levels⌋, 스킬트리 초기화 횟수 = passive_reset_first + ⌊L ÷ passive_reset_every_levels⌋. 저장하면 게임 서버가 재시작 없이 다시 읽습니다 (명령 기록에서 SETTINGS_RELOAD 확인).
       </p>
       <table>
         <thead>

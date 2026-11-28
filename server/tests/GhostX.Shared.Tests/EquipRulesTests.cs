@@ -132,7 +132,7 @@ public class EquipRulesTests
     {
         // 사용자 결정 S1: char_stats.csv 값 전부를 운영값 stat.{열} 로 — 열 이름 = Spec 키, csv 값은 모두 범위 안 (검증기)
         var c = D.CharStats.Clone();
-        Assert.Equal(14, CharStatsDef.Spec.Length);
+        Assert.Equal(16, CharStatsDef.Spec.Length);   // + PTREE passive_reset_first · passive_reset_every_levels (2026-11-29)
         Assert.True(c.TrySet("str_atk", 4));
         Assert.Equal(4f, c.StrAtk);
         Assert.True(c.TrySet("reset_every_levels", 5));

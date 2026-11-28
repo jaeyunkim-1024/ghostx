@@ -47,6 +47,9 @@ namespace GhostX.Shared.Net
         /// <summary>서버 안에서만: 아이템 uid → 노란 옵션 3줄 [종류1, 값1, 종류2, 값2, 종류3, 값3] (character_item_option)</summary>
         [MemoryPackIgnore]
         public Dictionary<long, int[]> ItemOptions { get; set; } = new Dictionary<long, int[]>();
+        /// <summary>서버 안에서만 (PTREE): 스킬트리 초기화 쓴 횟수 (character.passive_reset_used — migration 023). 클라는 S2C_PassiveInfo.ResetsLeft 로 받음</summary>
+        [MemoryPackIgnore]
+        public int PassiveResetUsed { get; set; }
     }
 
     [MemoryPackable]

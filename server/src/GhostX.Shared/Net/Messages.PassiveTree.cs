@@ -24,11 +24,15 @@ namespace GhostX.Shared.Net
         public int MapId { get; set; }
     }
 
-    /// <summary>초기화 — 원작 아이템 「스킬의 재계약」(240000002) 사용 (확인 s_01410). ItemUid = 가방의 그 아이템</summary>
+    /// <summary>
+    /// 초기화 — 원작 아이템 「스킬의 재계약」(240000002) 사용 (확인 s_01410). ItemUid = 가방의 그 아이템.
+    /// ByCount = 캐릭터 정보 창 [스킬트리초기화] (사용자 요청 2026-11-29 — 아이템 대신 횟수 1 사용, ItemUid 무시)
+    /// </summary>
     [MemoryPackable]
     public partial class C2S_PassiveReset
     {
         public long ItemUid { get; set; }
+        public bool ByCount { get; set; }
     }
 
     /// <summary>
@@ -44,6 +48,8 @@ namespace GhostX.Shared.Net
         public int[] MapIds { get; set; } = System.Array.Empty<int>();
         /// <summary>Rules.PassiveInfoReason</summary>
         public byte Reason { get; set; }
+        /// <summary>남은 스킬트리 초기화 횟수 (정보 창 [스킬트리초기화] — 받은(레벨) − 쓴, PassiveTreeRules.ResetsLeft)</summary>
+        public short ResetsLeft { get; set; }
     }
 
     /// <summary>찍기·초기화 실패 (원작 0xd4c: sbyte 결과 — Rules.PassiveResult)</summary>

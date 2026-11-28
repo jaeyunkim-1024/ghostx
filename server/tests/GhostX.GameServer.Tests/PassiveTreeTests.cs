@@ -88,6 +88,22 @@ public class PassiveTreeTests
     }
 
     [DbFact]
+    public async Task Info_window_reset_uses_count_and_returns_points()
+    {
+        // 정보 창 [스킬트리초기화] (사용자 요청 2026-11-29): Lv12 = 받은 1 + ⌊12 ÷ 10⌋ = 2회, 근육단련 Lv2 (2포인트) → 초기화 → 포인트 6 · 횟수 1
+        var j = await _f.JoinAsync(beforeJoin: Sql("UPDATE `character` SET level = 12 WHERE char_id = @ch; INSERT INTO character_skill (char_id, skill_id, level) VALUES (@ch, 800020002, 2)"));
+        await using var c = j.Client;
+        var load = await c.ReceiveUntilAsync<S2C_PassiveInfo>();
+        Assert.Equal(((short)4, (short)2, (short)2), (load.Remaining, load.Used, load.ResetsLeft));
+        await c.SendAsync(new C2S_PassiveReset { ByCount = true });
+        var r = await c.ReceiveUntilAsync<S2C_PassiveInfo>(x => x.Reason == (byte)PassiveInfoReason.Reset);
+        Assert.Equal(((short)6, (short)0, (short)1, 0), (r.Remaining, r.Used, r.ResetsLeft, r.MapIds.Length));
+        Assert.Equal("", await DbPassivesAsync(j.CharId, ""));
+        await using var db = new MySqlConnection(GameServerFixture.TestDb);
+        Assert.Equal(1, await db.QuerySingleAsync<int>("SELECT passive_reset_used FROM `character` WHERE char_id = @ch", new { ch = j.CharId }));
+    }
+
+    [DbFact]
     public async Task Reset_item_clears_passives_and_steps_back_mastery_weapon_skills()
     {
         // 「스킬의 재계약」 240000002 × 1 (가방 칸 1), 로렐라이 칸 1 = 탄검음 3Lv (소드마스터 필요)

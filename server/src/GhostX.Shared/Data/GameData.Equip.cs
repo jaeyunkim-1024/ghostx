@@ -70,6 +70,9 @@ namespace GhostX.Shared.Data
         public int ResetFirst { get; set; }
         /// <summary>능력치 초기화가 1회 늘어나는 레벨 구간 (사용자 결정: 레벨 구간마다 1회 — 기본 10, 0 = 늘지 않음)</summary>
         public int ResetEveryLevels { get; set; }
+        /// <summary>PTREE: 캐릭터 정보 창 [스킬트리초기화] 처음 횟수 · +1 레벨 구간 (사용자 요청 2026-11-29 — 능력치 초기화와 같은 규칙, 운영값 키는 따로)</summary>
+        public int PassiveResetFirst { get; set; }
+        public int PassiveResetEveryLevels { get; set; }
         public int TitleMax { get; set; }
         public int TitleStandby { get; set; }
 
@@ -91,6 +94,8 @@ namespace GhostX.Shared.Data
             ("def_rate_max", 0, 0.95, false, "방어율 상한"),
             ("reset_first", 0, 100, true, "능력치 초기화 처음 횟수"),
             ("reset_every_levels", 0, 100, true, "능력치 초기화 +1 레벨 구간 (0 = 늘지 않음)"),
+            ("passive_reset_first", 0, 100, true, "스킬트리 초기화 처음 횟수"),                          // PTREE
+            ("passive_reset_every_levels", 0, 100, true, "스킬트리 초기화 +1 레벨 구간 (0 = 늘지 않음)"),   // PTREE
             ("title_max", 1, 100, true, "명예칭호 목록 최대"),
             ("title_standby", 0, 10, true, "대기 명예칭호 칸"),
         };
@@ -119,6 +124,8 @@ namespace GhostX.Shared.Data
                 case "def_rate_max": DefRateMax = f; break;
                 case "reset_first": ResetFirst = i; break;
                 case "reset_every_levels": ResetEveryLevels = i; break;
+                case "passive_reset_first": PassiveResetFirst = i; break;              // PTREE
+                case "passive_reset_every_levels": PassiveResetEveryLevels = i; break;  // PTREE
                 case "title_max": TitleMax = i; break;
                 case "title_standby": TitleStandby = i; break;
                 default: return false;
@@ -133,6 +140,7 @@ namespace GhostX.Shared.Data
             "start_stat" => StartStat, "start_points" => StartPoints, "points_per_level" => PointsPerLevel,
             "str_atk" => StrAtk, "spr_matk" => SprMatk, "vit_hp" => VitHp, "dex_crit" => DexCrit, "pat_rate" => PatRate,
             "opt_rate_unit" => OptRateUnit, "def_rate_max" => DefRateMax, "reset_first" => ResetFirst, "reset_every_levels" => ResetEveryLevels,
+            "passive_reset_first" => PassiveResetFirst, "passive_reset_every_levels" => PassiveResetEveryLevels,   // PTREE
             "title_max" => TitleMax, "title_standby" => TitleStandby,
             _ => double.NaN,
         };
@@ -210,6 +218,7 @@ namespace GhostX.Shared.Data
                 StrAtk = c.Float("str_atk"), SprMatk = c.Float("spr_matk"), VitHp = c.Float("vit_hp"), DexCrit = c.Float("dex_crit"), PatRate = c.Float("pat_rate"),
                 OptRateUnit = c.Float("opt_rate_unit"), DefRateMax = c.Float("def_rate_max"),
                 ResetFirst = c.Int("reset_first"), ResetEveryLevels = c.Int("reset_every_levels"),
+                PassiveResetFirst = c.Int("passive_reset_first"), PassiveResetEveryLevels = c.Int("passive_reset_every_levels"),   // PTREE 스킬트리 초기화
                 TitleMax = c.Int("title_max"), TitleStandby = c.Int("title_standby"),
             };
         }
