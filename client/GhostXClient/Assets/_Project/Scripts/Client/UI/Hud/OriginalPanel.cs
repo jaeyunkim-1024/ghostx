@@ -157,9 +157,13 @@ namespace GhostX.Client.UI.Hud
                     bool over = false, down = false;
                     void Refresh()
                     {
-                        var s = states[down && over ? 2 : over ? 1 : 0] ?? states[0];
+                        // 막힘 표시(SetDim): 원작 4번째 칸이 빈 그림인 단추가 많아(base_02 등) 보통 칸을 어둡게 칠함. 눌림 처리는 그대로 (막힌 단추를 눌러 안내 문구)
+                        bool dim = _dim.Contains(id);
+                        var s = dim ? states[0] : states[down && over ? 2 : over ? 1 : 0] ?? states[0];
                         Image(b, s);
+                        b.style.unityBackgroundImageTintColor = dim ? new Color(0.42f, 0.42f, 0.42f, 0.85f) : Color.white;
                     }
+                    _refresh[id] = Refresh;
                     b.RegisterCallback<PointerEnterEvent>(_ => { over = true; Refresh(); });
                     b.RegisterCallback<PointerLeaveEvent>(_ => { over = false; down = false; Refresh(); });
                     b.RegisterCallback<PointerDownEvent>(e => { down = true; Refresh(); e.StopPropagation(); });
@@ -268,6 +272,15 @@ namespace GhostX.Client.UI.Hud
         }
 
         readonly HashSet<VisualElement> _buttons = new HashSet<VisualElement>();
+        readonly HashSet<string> _dim = new HashSet<string>();
+        readonly Dictionary<string, Action> _refresh = new Dictionary<string, Action>();
+
+        /// <summary>단추를 막힘 표시(어둡게)로 — 누름은 그대로 받음 (MAPUI: 아직 갈 수 없는 시티맵·월드맵 단추)</summary>
+        public void SetDim(string id, bool dim)
+        {
+            if (dim) _dim.Add(id); else _dim.Remove(id);
+            if (_refresh.TryGetValue(id, out var r)) r();
+        }
         bool IsButton(VisualElement e) => _buttons.Contains(e);
     }
 }

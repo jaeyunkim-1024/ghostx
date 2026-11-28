@@ -176,21 +176,32 @@ public class PartyDungeonTests
     }
 
     [DbFact]
-    public async Task Far_from_portal_is_refused_for_leader_and_members()
+    public async Task Dungeon_shortcut_is_accepted_anywhere_in_town()
     {
+        // 원작엔 없는 테스트용 '던전 바로가기' (사용자 지정 2026-11-28, MAPUI): 시티맵 출구에서 멀어도 마을이면 입장.
+        // 예전 테스트(Far_from_portal_is_refused_for_leader_and_members)는 출구 반경 밖을 거절했음
+        var before = _f.DungeonInstances;
         var far = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _f1 = far.Client;
         await far.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
-        await far.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.FarFromPortal);
+        await far.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.Ok);
+        Assert.Equal(10010004, (await far.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        await far.Client.SendAsync(new C2S_DungeonLeave());
+        await far.Client.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
 
+        // 파티원도 같은 마을이면 위치와 상관없이 함께 들어감
         var leader = await _f.JoinAsync();
         var farMember = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
         await using var _l = leader.Client; await using var _m = farMember.Client;
         await FormPartyAsync(leader, farMember);
         await leader.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
-        var r = await leader.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>();
-        Assert.Equal(DungeonResultCode.MemberNotReady, r.Code);
-        Assert.Contains(farMember.Name, r.Message);
+        await leader.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.Ok);
+        Assert.Equal(10010004, (await farMember.Client.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        await leader.Client.SendAsync(new C2S_DungeonLeave());
+        await farMember.Client.SendAsync(new C2S_DungeonLeave());
+        await leader.Client.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
+        await farMember.Client.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
+        await WaitAsync(() => _f.DungeonInstances == before);
     }
 
     [DbFact]

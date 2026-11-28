@@ -9,9 +9,10 @@
 | `families.csv` | 요괴병기 계열 5종(세검·이도·대검·탑승·너클): 공격·HP·방어·치명·이동 배율, 기본 공격 간격·사거리 |
 | `exp.csv` | 레벨 → 다음 레벨 필요 EXP |
 | `skills.csv` | 스킬 계수·고정값·MP·쿨타임·시전·범위 (플레이어·몬스터) |
-| `items.csv` | 소비·장비·재료 |
-| `monsters.csv` | 몬스터 스탯·보상(경험치·골드·**BP** `bp_min`~`bp_max`)·리스폰·패턴 스킬·임시 외형 |
-| `drops.csv` | 몬스터별 드롭 그룹 (그룹 확률 1회 → 가중치로 1개) |
+| `items.csv` | 원작 아이템 전부(1차·2차) + 유지 행(물약·요괴병기·큐브·요혼…) — `tools/data/gen_items.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/24-몬스터_아이템_드롭_데이터.md`). 원작 종류·가격·레벨·출처·아이콘·attr 열 |
+| `monsters.csv` | 원작 몬스터 전부(1차·2차) + 유지 1001~1004 — `tools/data/gen_monsters.py` 로 생성. 스탯·보상(경험치·골드·**BP** `bp_min`~`bp_max`)·리스폰·크기·출처 (원작에 없는 스탯은 FIX-5 기준 추정, note 열) |
+| `drops.csv` | 몬스터별 드롭 그룹 (그룹 확률 1회 → 가중치로 1개, 개수 count~count_max) — `tools/data/gen_drops.py` 로 생성 (한국판 서버 드롭 · 중국판 세트 + 규칙 · 획득 루트 결정) |
+| `monster_attacks.csv` | 몬스터 모델별 공격 동작 (원작 sap) — `tools/data/gen_monster_attacks.py` 로 생성 |
 | `maps.csv` | 마을·던전, 입장·부활 위치 |
 | `spawns.csv` | 맵별 몬스터 배치 구역 |
 | `map_routes.csv` | 원작 맵 출구 표지(이름·위치) — `tools/maps/export_map_routes.py` 로 생성, 클라 표시 전용 (dataVersion 해시 밖, 서버 안 읽음) |
@@ -24,6 +25,9 @@
 | `arm_create.csv` | 요괴병기 생성 (원작 list_arm level·item·itemcnt·comment, GX-Seed) — `tools/data/gen_arm_menu.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/18-요괴병기_메뉴.md`) |
 | `arm_combine.csv` | 요괴병기 합성 조합 (도감 확정 조합표, 같은 재료 결과가 여럿이면 무기 90 : 탑승 10) — 같은 스크립트 |
 | `arm_items.csv` | 생성 재료·GX-Seed 아이템 (이름·묶음·아이콘 = master item.csv) — 같은 스크립트. items.csv 와 같은 아이템 표로 합쳐 읽음 |
+| `skill_trees.csv` | 요괴병기 스킬 트리 칸 (원작 petskilltree.xml: 스킬·선행 스킬·요괴병기 레벨·소모 포인트·선행 캐릭터 스킬) — `tools/data/gen_skill_tree.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/21-요괴병기_스킬트리.md`) |
+| `weapon_skill_trees.csv` | 요괴병기 스킬 칸 1~8 → 트리 (원작 petskillslot.xml, visible) — 같은 스크립트 |
+| `skills_tree.csv` | 스킬 트리로만 얻는 2Lv·3Lv·갈래 스킬 (skills.csv 와 같은 열, 함께 읽음) — 같은 스크립트 |
 | `render_profile.json` | 렌더 프로파일 (L1 룩뎁, 별도) |
 
 - 현재 값은 **MVP 수치 초안** (설계 06 §6). 원작 XML → CSV 변환은 나중(★).

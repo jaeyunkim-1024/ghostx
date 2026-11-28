@@ -18,6 +18,11 @@ namespace GhostX.Shared.Data
             public float Z1 { get; set; }
             /// <summary>0 = 걷는 곳, 그 외 = 출구 (4000+맵 시티맵 · 2000+맵 문 · 1000+맵 걸어 나감)</summary>
             public int Code { get; set; }
+            /// <summary>
+            /// 원작 출구 표지 route 의 목적지 (list_minimap_cfg.xml tomap → walk json exits[].route.toMap). −1 = route 없음.
+            /// 원작은 코드 끝자리가 아니라 route tomap 으로 감 (04-포털_맵_표지.md: 코드와 다른 출구 59건, 예 103 의 1102 → 101)
+            /// </summary>
+            public int RouteToMap { get; set; } = -1;
 
             public bool Contains(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
         }
@@ -76,6 +81,16 @@ namespace GhostX.Shared.Data
         /// <summary>출구 코드 → 가는 맵 (원작: 4000+맵 시티맵 · 2000+맵 문 · 1000+맵 걸어 나감, 그 밖은 맵 번호 그대로). 시티맵(4000)은 0</summary>
         public static int ExitTarget(int code) =>
             code >= 4000 ? code - 4000 : code >= 2000 ? code - 2000 : code >= 1000 ? code - 1000 : code;
+
+        /// <summary>출구가 실제로 가는 맵: 원작 route tomap 이 있으면 그것(원작 우선), 없으면 코드로 미룬 값 (route 없는 출구 = 원작 자료에 표지가 없음). 시티맵 출구는 0</summary>
+        public static int Destination(Rect r) => r.RouteToMap >= 0 ? r.RouteToMap : ExitTarget(r.Code);
+
+        /// <summary>이 맵에서 그 출구 코드의 목적지 (코드가 이 맵에 없으면 코드로 미룬 값)</summary>
+        public int DestinationOf(int code)
+        {
+            foreach (var r in Rects) if (r.Code == code) return Destination(r);
+            return ExitTarget(code);
+        }
 
         /// <summary>출구 종류: 'city' 시티맵 · 'door' 문으로 들어감 · 'walk' 걸어 나감</summary>
         public static string ExitKind(int code) => code >= 4000 ? "city" : code >= 2000 ? "door" : "walk";

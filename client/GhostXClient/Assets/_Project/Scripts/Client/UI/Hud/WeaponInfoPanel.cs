@@ -15,15 +15,21 @@ namespace GhostX.Client.UI.Hud
     ///  - 스킬 8칸: 아이콘 · 이름 · 개방 레벨 "LV n" (스킬 습득 레벨 ≤ 요괴병기 레벨이면 쓸 수 있음 — exe 0x5aba43)
     ///  - 힘 기 체 속 인 = stat + (LV − 1) × statplus (exe 0x6fc12b, 중국판 list_arm — 리메이크엔 이 능력치가 전투에 없음, 표시만)
     ///  - 공격력 = 요괴병기 공격 × (14·LV + 86) / 100 (exe 0x6fbeb5, 반올림)
-    /// 리메이크에 없는 기능(도감·스킬트리 단추, 요괴병기 장비 3칸)은 숨김.
+    /// 스킬트리 단추 = 그 탭 요괴병기의 스킬 트리 창 (원작 pet_skill_tree.xml — 21-요괴병기_스킬트리.md, OnSkillTree).
+    /// 스킬 칸은 기본 스킬 + 트리로 배운 2Lv·3Lv (SkillTreeRules.Effective).
+    /// 리메이크에 없는 기능(도감 단추, 요괴병기 장비 3칸)은 숨김.
     /// </summary>
     public sealed class WeaponInfoPanel
     {
         static readonly string[] Hide =
         {
-            "ID_PHONEPETINFO_BTN_PETVIEW", "ID_PHONEPETINFO_BTN_PETSKILLTREE",
+            "ID_PHONEPETINFO_BTN_PETVIEW",
             "ID_PHONEPETINFO_SPR_PETEQUIP1", "ID_PHONEPETINFO_SPR_PETEQUIP2", "ID_PHONEPETINFO_SPR_PETEQUIP3",
         };
+        /// <summary>스킬트리 단추 → 지금 탭의 요괴병기 (없으면 null)</summary>
+        public Action<ItemSlotInfo> OnSkillTree;
+        /// <summary>지금 탭의 요괴병기 (트리 창이 같은 요괴병기를 따라가게)</summary>
+        public ItemSlotInfo Current => _equipped(SlotOf[_tab]);
         static readonly int[] SlotOf = { BagPlanner.EquipWeapon, BagPlanner.WeaponWait1, BagPlanner.WeaponWait2 };
 
         readonly OriginalPanel _p;
@@ -43,6 +49,7 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick("ID_PHONEPETINFO_BTN_TAB1", () => { _tab = 0; Refresh(); });
             _p.OnClick("ID_PHONEPETINFO_BTN_TAB2", () => { _tab = 1; Refresh(); });
             _p.OnClick("ID_PHONEPETINFO_BTN_TAB3", () => { _tab = 2; Refresh(); });
+            _p.OnClick("ID_PHONEPETINFO_BTN_PETSKILLTREE", () => OnSkillTree?.Invoke(Current));
             _p.SetText("ID_PHONEPETINFO_TXT_EXTRATYPE", "타입:");
         }
 
@@ -93,10 +100,10 @@ namespace GhostX.Client.UI.Hud
                 int v = WeaponExpRules.Stat(wl, i, lv);
                 _p.SetText($"ID_PHONEPETINFO_TXT_NUM{5 + i}", v >= 0 ? v.ToString() : "-");
             }
-            data.WeaponSkills.TryGetValue(it.ItemId, out var slots);
+            var slots = SkillTreeRules.Effective(data, it.ItemId, it.ArmSkills);   // 기본 + 스킬 트리로 배운 스킬
             for (int i = 1; i <= 8; i++)
             {
-                int sid = slots != null ? slots[i - 1] : 0;
+                int sid = slots[i - 1];
                 SkillRow(i, sid, lv);
             }
         }

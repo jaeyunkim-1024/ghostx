@@ -14,7 +14,8 @@ namespace GhostX.GameServer.Tests;
 
 /// <summary>
 /// 실제 게임 서버를 임의 포트로 띄우고 MySQL 테스트 DB(ghostx_test_game)를 쓴다.
-/// 연결 문자열은 GX_TEST_DB 에서 DB 이름만 바꿔 씀 (API 테스트와 테이블이 겹치지 않게). 없으면 건너뜀.
+/// 연결 문자열은 GX_TEST_DB 에서 DB 이름만 "{GX_TEST_DB 의 DB}_game" 으로 바꿔 씀 (API 테스트와 테이블이 겹치지 않게). 없으면 건너뜀.
+/// 기본 ghostx_test → ghostx_test_game. 여러 작업자가 동시에 돌릴 땐 GX_TEST_DB 의 DB 를 ghostx_test_a~f 로 바꿔 각자 따로 씀.
 /// </summary>
 public sealed class GameServerFixture : IAsyncLifetime
 {
@@ -24,7 +25,10 @@ public sealed class GameServerFixture : IAsyncLifetime
         get
         {
             var cs = Environment.GetEnvironmentVariable("GX_TEST_DB");
-            return cs == null ? null : new MySqlConnectionStringBuilder(cs) { Database = "ghostx_test_game" }.ConnectionString;
+            if (cs == null) return null;
+            var b = new MySqlConnectionStringBuilder(cs);
+            b.Database = (string.IsNullOrEmpty(b.Database) ? "ghostx_test" : b.Database) + "_game";
+            return b.ConnectionString;
         }
     }
 

@@ -1,0 +1,65 @@
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --sub:#5b6470; --line:#e2e5ea; --bar:#e8ebef;
+  --done:#1f8a4c; --done-bg:#e3f4ea; --doing:#9a6a00; --doing-bg:#fdf1d6;
+  --todo:#5b6470; --todo-bg:#eceef1; --accent:#0e7c86; --hover:#f1f3f6;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --card:#1a1e24; --ink:#e7eaee; --sub:#9aa3ae; --line:#2b313a; --bar:#2b313a;
+    --done:#5fd08f; --done-bg:#163325; --doing:#f0c35a; --doing-bg:#3a2e12;
+    --todo:#b3bcc7; --todo-bg:#272c34; --accent:#4fd1db; --hover:#20252c;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;line-height:1.55;font-size:14px}
+main{max-width:1000px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}
+.lead{margin:0 0 18px}
+.muted{color:var(--sub);font-size:12.5px}
+code{font-size:12.5px;background:var(--bar);padding:0 4px;border-radius:4px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+.sum .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.sum .k{font-size:13px;color:var(--sub)}
+.sum .v{font-size:22px;font-weight:700;margin:2px 0 6px}
+.sum .c.total{border:2px solid var(--accent)}
+.prog{height:8px;background:var(--bar);border-radius:4px;overflow:hidden;display:flex}
+.prog i{display:block;height:100%}
+.prog .pd{background:var(--done)} .prog .pg{background:var(--doing)}
+.cnt{font-size:12px;color:var(--sub);margin-top:6px}
+.legend{font-size:12px;color:var(--sub);margin:6px 0 0}
+.tools{display:flex;gap:10px;align-items:center;margin:14px 0 0;flex-wrap:wrap;font-size:12.5px}
+.tools button{font:inherit;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.sec{margin-top:40px}
+.sec>h2{font-size:20px;margin:0 0 4px;padding-left:10px;border-left:5px solid var(--accent)}
+.sec>.sd{color:var(--sub);margin:0 0 14px 15px;font-size:13px}
+details.area{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:0 0 8px;overflow:hidden}
+details.area>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;padding:11px 14px;flex-wrap:wrap}
+details.area>summary::-webkit-details-marker{display:none}
+details.area>summary:hover{background:var(--hover)}
+details.area[open]>summary{border-bottom:1px solid var(--line)}
+.at{flex:1;font-weight:700;font-size:15px;min-width:220px}
+.no{color:var(--accent);margin-right:6px;font-weight:700}
+.am{font-size:12px;color:var(--sub);white-space:nowrap}
+.mini{width:90px;height:6px;background:var(--bar);border-radius:3px;overflow:hidden;display:flex;flex:none}
+.mini i{display:block;height:100%}
+.ar{width:10px;color:var(--sub);transition:transform .15s;flex:none;font-size:11px}
+details[open]>summary>.ar{transform:rotate(90deg)}
+details.task{border-top:1px solid var(--line)}
+details.task:first-of-type{border-top:none}
+details.task>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 26px}
+details.task>summary::-webkit-details-marker{display:none}
+details.task>summary:hover{background:var(--hover)}
+.tt{flex:1}
+.b{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap;flex:none;min-width:58px;text-align:center}
+.s-done{color:var(--done);background:var(--done-bg)}
+.s-doing{color:var(--doing);background:var(--doing-bg)}
+.s-todo{color:var(--todo);background:var(--todo-bg)}
+.dd{padding:2px 14px 12px 62px;font-size:13.5px}
+.dd ul{margin:6px 0;padding-left:18px}
+.dd li{margin:2px 0}
+.out{background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:12px 14px;font-size:13px}
+.out ul{margin:4px 0 0;padding-left:18px}
+body.hide-done details.task.is-done{display:none}
+body.hide-done details.area.is-done{display:none}
+@media (max-width:600px){ .dd{padding-left:20px} details.task>summary{padding-left:14px} .am{white-space:normal} }

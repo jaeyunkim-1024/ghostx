@@ -1,0 +1,102 @@
+{
+ "mapId": 191,
+ "source": "raw/Map/map_191.xml",
+ "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+ "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+ "bounds": {
+  "x0": -38.0,
+  "x1": 0.0,
+  "z0": -21.0,
+  "z1": 1.0
+ },
+ "rects": [
+  {
+   "x0": -4.0,
+   "x1": 0.0,
+   "z0": -1.0,
+   "z1": 1.0,
+   "slope": 0.0,
+   "code": 1190
+  },
+  {
+   "x0": -38.0,
+   "x1": 0.0,
+   "z0": -19.0,
+   "z1": -1.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -8.0,
+   "x1": -4.0,
+   "z0": -1.0,
+   "z1": 1.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -24.0,
+   "x1": -13.0,
+   "z0": -21.0,
+   "z1": -19.0,
+   "slope": 0.0,
+   "code": 2192
+  }
+ ],
+ "exits": [
+  {
+   "code": 1190,
+   "kind": "walk",
+   "toMap": 190,
+   "x0": -4.0,
+   "x1": 0.0,
+   "z0": -1.0,
+   "z1": 1.0,
+   "center": [
+    -2.0,
+    0.0
+   ],
+   "route": {
+    "event": 190,
+    "toMap": 190,
+    "flag": 1,
+    "name": "극장복도",
+    "pos": [
+     -2.0,
+     1.2,
+     -0.5
+    ]
+   }
+  },
+  {
+   "code": 2192,
+   "kind": "door",
+   "toMap": 192,
+   "x0": -24.0,
+   "x1": -13.0,
+   "z0": -21.0,
+   "z1": -19.0,
+   "center": [
+    -18.5,
+    -20.0
+   ],
+   "route": {
+    "event": 192,
+    "toMap": 192,
+    "flag": 1,
+    "name": "블루오션",
+    "pos": [
+     -18.9,
+     1.2,
+     -20.0
+    ]
+   }
+  }
+ ],
+ "keepouts": [],
+ "camInfoRaw": [
+  "1 : 2.4 3.4 -5.0 2.0 -107374176.0 -107374176.0 -107374176.0 0",
+  "2 : 2.4 3.4 -5.0 2.0 -107374176.0 -107374176.0 -107374176.0 0"
+ ],
+ "bgColor": "#0B0702"
+}

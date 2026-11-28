@@ -48,6 +48,10 @@ namespace GhostX.Client.Town
         public Action<long, bool> OnInviteAnswer;
         public Action OnPartyLeave;
         public Action<long> OnPartyKick;
+        /// <summary>MISSION: 파티 창에서 그 파티원 칸을 누르면 바로 부활시킬 수 있는지 (원작 exe 0x6c38ce: HP 0 · 부활의 생령 (파티) ≥ 1) — TownController.Mission.cs</summary>
+        public Func<long, bool> PartyRevivable;
+        /// <summary>MISSION: 쓰러진 파티원 칸 누름 → 부활 요청 (원작 exe 0x6c3176 → 0xc89)</summary>
+        public Action<long> OnPartyRevive;
         public Action OnDungeonEnter;
         public Action OnDungeonLeave;
         /// <summary>사망 창 선택: true = 부활 아이템 사용, false = 후송</summary>
@@ -155,7 +159,16 @@ namespace GhostX.Client.Town
             }
         }
 
-        public bool IsTyping => _typing;
+        public bool IsTyping => _typing || OtherTyping();
+
+        /// <summary>다른 창의 입력칸(거래 돈 · 쪽지 · 마켓 검색 등 — TownController.Social.cs)이 입력 중인지. 입력 중이면 게임 키·이동·채팅 Enter 를 막음</summary>
+        public readonly List<Func<bool>> TypingSources = new List<Func<bool>>();
+
+        bool OtherTyping()
+        {
+            foreach (var f in TypingSources) if (f != null && f()) return true;
+            return false;
+        }
 
         /// <summary>다른 창(가방 등)을 붙일 UI 뿌리</summary>
         public VisualElement UiRoot { get { EnsureBuilt(); return _root; } }
@@ -206,7 +219,7 @@ namespace GhostX.Client.Town
         }
 
         // ---- 출구 안내 (원작: 출구 사각형 안에 서면 "[D] 들어간다 / 나간다", D 로 이동 — 영상 krgsaUzze2w 0:44, 0:57)
-        // 겉모습은 사용자 결정(2026-11-26)으로 새 디자인 KeyPrompt. 자리·문구 규칙은 원작 그대로
+        // 겉모습 = KeyPrompt (DKEY 2026-11-28: 원작 info.png 칸 — 흰 반투명 판 + 원작 입체 키캡 + 도현체). 자리·문구 규칙은 원작 그대로
         KeyPrompt _exitPrompt;
         Transform _exitAnchor;
 
@@ -405,7 +418,7 @@ namespace GhostX.Client.Town
         {
             void Block(EventBase e)
             {
-                if (_typing) return;
+                if (IsTyping) return;   // 다른 창 입력칸(TypingSources)에서도 방향키 · Enter 는 글자 편집용
                 e.StopImmediatePropagation();
                 _root.focusController?.IgnoreEvent(e);
                 var f = _root.focusController?.focusedElement as VisualElement;
@@ -576,12 +589,12 @@ namespace GhostX.Client.Town
             else OnDungeonEnter?.Invoke();
         }
 
-        /// <summary>마을이면 "던전 입장", 던전이면 "던전 나가기"</summary>
+        /// <summary>마을이면 "던전 바로가기"(원작엔 없는 테스트용 — 마을 어디서든 악마의 발톱으로, MAPUI 2026-11-28), 던전이면 "던전 나가기"</summary>
         public void SetDungeonMode(bool inDungeon)
         {
             EnsureBuilt();
             _inDungeon = inDungeon;
-            _dungeonBtn.text = inDungeon ? "던전 나가기" : "던전 입장";
+            _dungeonBtn.text = inDungeon ? "던전 나가기" : "던전 바로가기";
         }
 
         void BuildPopups()
@@ -622,7 +635,8 @@ namespace GhostX.Client.Town
             if (!string.IsNullOrEmpty(text))
             {
                 var ch = _channel;
-                if (text.StartsWith("/p ") || text.StartsWith("/P ")) { ch = ChatChannel.Party; text = text.Substring(3).Trim(); }
+                if (OnChatCommand != null && OnChatCommand(text)) text = "";   // /g · /[ · /] · /크루초대 (TownController.Social.cs)
+                else if (text.StartsWith("/p ") || text.StartsWith("/P ")) { ch = ChatChannel.Party; text = text.Substring(3).Trim(); }
                 else if (text.StartsWith("/a ") || text.StartsWith("/A ")) { ch = ChatChannel.World; text = text.Substring(3).Trim(); }
                 if (text.Length > 0) OnSendChat?.Invoke(ch, text);
             }
@@ -647,7 +661,7 @@ namespace GhostX.Client.Town
             if (_input == null) return;
             var kb = Keyboard.current;
             // Enter: 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
-            if (kb != null && !_typing && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1) BeginTyping();
+            if (kb != null && !IsTyping && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1) BeginTyping();
             if (kb != null && _typing && kb.escapeKey.wasPressedThisFrame) _input.Blur();
 
             if (_bannerLeft > 0f)
@@ -786,6 +800,15 @@ namespace GhostX.Client.Town
         }
 
         // ------------------------------------------------------------------ 이름표
+
+        /// <summary>그 캐릭터 이름표(이름 · 레벨 · HP 막대)의 화면 사각형 (패널 좌표). 없거나 아직 배치 전이면 Rect.zero</summary>
+        public Rect TagRect(CharacterView v)
+        {
+            if (v == null || !_tags.TryGetValue(v, out var t) || t.Plate == null) return Rect.zero;
+            if (t.Box.style.display == DisplayStyle.None) return Rect.zero;
+            var r = t.Plate.Root.worldBound;
+            return float.IsNaN(r.width) || r.width <= 0f ? Rect.zero : r;
+        }
 
         public void AddTag(CharacterView v, TagStyle style)
         {
@@ -962,7 +985,8 @@ namespace GhostX.Client.Town
         VisualElement _infoCol;
         readonly List<(Label l, float until)> _infoLines = new List<(Label, float)>();
 
-        public void AddCombatInfo(string text)
+        /// <param name="color">없으면 알림 색(노랑). 아이템 획득 "○○ 획득!!" 은 초록 (사용자 지정 2026-11-28 — 머리 위 말풍선 대신 여기)</param>
+        public void AddCombatInfo(string text, Color? color = null)
         {
             EnsureBuilt();
             if (_infoCol == null)
@@ -973,7 +997,7 @@ namespace GhostX.Client.Town
                 _root.Add(_infoCol);
             }
             var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = false };
-            l.style.color = UiKit.Notice;
+            l.style.color = color ?? UiKit.Notice;
             l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
             l.style.unityTextOutlineWidth = 1f;
             // 줄 사이를 붙임 (사용자: "줄 간격 거의 없이" — Label 기본 여백·안쪽 여백 0, 줄 사이 1px). 글자 크기는 그대로
@@ -1283,6 +1307,13 @@ namespace GhostX.Client.Town
                     kick.style.height = 20; kick.style.fontSize = 11; kick.style.marginLeft = 4;
                     row.Add(kick);
                 }
+                if (m.CharId != s.CharId && PartyRevivable != null && PartyRevivable(m.CharId))
+                {
+                    // MISSION: 쓰러진 파티원 칸 누름 = 바로 부활 요청 (원작 exe 0x6c30a4~0x6c31b4, 창 없이 0xc89)
+                    var rid = m.CharId;
+                    row.pickingMode = PickingMode.Position;
+                    row.RegisterCallback<ClickEvent>(_ => OnPartyRevive?.Invoke(rid));
+                }
                 _partyBox.Add(row);
             }
             var leave = new Button(() => OnPartyLeave?.Invoke()) { text = "파티 탈퇴" };
@@ -1325,13 +1356,35 @@ namespace GhostX.Client.Town
 
         public void SetInfo(string text) { EnsureBuilt(); _info.text = text; }
 
+        /// <summary>채팅 입력 명령 가로채기 (true = 처리함, 입력칸만 비움) — 원작 s_01450 /g · /[ · /] (TownController.Social.cs)</summary>
+        public Func<string, bool> OnChatCommand;
+        /// <summary>귓속말 · 크루 채팅 줄 글·색 (원작 s_01250 · s_01324 · s_01277 …, TownController.Social.cs). null 이면 기본 줄</summary>
+        public Func<S2C_ChatBroadcast, (string text, Color color)?> ChatFormat;
+
+        /// <summary>채팅 입력을 열고 앞 글을 채움 (대상 메뉴 [귓말보내기] → "/] ")</summary>
+        public void BeginChat(string prefill)
+        {
+            EnsureBuilt();
+            if (_input == null) return;
+            BeginTyping();
+            _input.SetValueWithoutNotify(prefill ?? "");
+            _input.schedule.Execute(() => _input.SelectRange(_input.value.Length, _input.value.Length));
+        }
+
+        /// <summary>채팅 창에 색 있는 시스템 줄 (귓속말 실패 · 친구 접속 등)</summary>
+        public void AddChatLine(string text, Color color) => AddLine(text, color);
+
         public void AddChat(S2C_ChatBroadcast c)
         {
+            var f = ChatFormat?.Invoke(c);
+            if (f != null) { AddLine(f.Value.text, f.Value.color); return; }
             if (c.Channel == ChatChannel.Party) AddLine($"[파티] {c.SenderName}: {c.Text}", PartyColor);
             else AddLine($"{c.SenderName}: {c.Text}", UiKit.Text);
         }
 
         public void AddNotice(string text) => AddLine(text, UiKit.Notice);
+        /// <summary>퀘스트 채팅 문장 (QUEST, 22 §7-7 — 원작 색: 흰색 · 하늘색 0xff00ffff · 포기 빨강)</summary>
+        public void AddQuestChat(string text, Color color) => AddLine(text, color);
 
         /// <summary>남이 보낸 &lt;태그&gt; 가 서식으로 먹히지 않게 서식 해석 끔</summary>
         void AddLine(string text, Color color)

@@ -98,6 +98,18 @@ namespace GhostX.Shared.Data
                 if (i.Type == ItemType.Cube && !d.Cubes.ContainsKey(i.Id)) e.Add($"{w}: 큐브인데 cubes.csv 에 없음");
                 if (i.Type == ItemType.Soul && !d.Souls.ContainsKey(i.Id)) e.Add($"{w}: 요혼인데 souls.csv 에 없음");
                 if (i.Type == ItemType.Cube && i.Stack != 1) e.Add($"{w}: 큐브는 stack 1 (원작 max=1, 칸마다 충전량이 다름)");
+                // 원작 정의 열 (2026-11-28 CONV, tools/data/gen_items.py). arm_items.csv 행은 origin 이 아이콘 표(ItemIcons)에 있어 여기선 빈 값
+                if (i.Origin.Length > 0)
+                {
+                    if (i.Origin != "KR" && i.Origin != "CN" && i.Origin != "RM") e.Add($"{w}: origin '{i.Origin}' 은 KR/CN/RM");
+                    else if (i.Origin == "RM" ? i.OrigId != 0 : i.OrigId <= 0) e.Add($"{w}: orig_id {i.OrigId} (원작 출신은 원작 번호, 리메이크 전용 RM 은 0)");
+                    if (i.Phase != 1 && i.Phase != 2) e.Add($"{w}: phase {i.Phase} 는 1(1차)/2(2차)");
+                    if (i.Origin == "CN" && i.Phase != 2 && i.Type != ItemType.Weapon) e.Add($"{w}: 중국판 출신인데 phase {i.Phase} (2차 = 중국판 전용)");
+                }
+                if (i.Kind < 0 || i.Price < 0 || i.Level < 0 || i.Gender < 0 || i.Gender > 2 || i.SetId < 0) e.Add($"{w}: kind·price·level·set ≥ 0, gender 0~2");
+                if ((i.Type == ItemType.Costume || i.Type == ItemType.Gear) && i.Stack != 1) e.Add($"{w}: 원작 의상·장비는 stack 1");
+                if ((i.Type == ItemType.Costume || i.Type == ItemType.Gear || i.Type == ItemType.Etc) && (i.Hp != 0 || i.Mp != 0 || i.Atk != 0 || i.Def != 0 || i.Crit != 0))
+                    e.Add($"{w}: {i.Type} 는 리메이크 효과 열이 0 이어야 함 (원작 능력치는 attr 원문 — 장비 체계가 생길 때 옮김)");
             }
 
             // 큐브·요혼 (원작 list_cube.xml / 요혼 아이템 — 14-큐브_요혼.md)
@@ -145,6 +157,14 @@ namespace GhostX.Shared.Data
                 if (m.GoldMin < 0 || m.GoldMax < m.GoldMin) e.Add($"{w}: gold_min ≤ gold_max, 0 이상");
                 if (m.BpMin < 0 || m.BpMax < m.BpMin) e.Add($"{w}: bp_min ≤ bp_max, 0 이상");
                 if (m.Respawn < 0) e.Add($"{w}: respawn < 0");
+                // 원작 정의 열 (2026-11-28 CONV, tools/data/gen_monsters.py)
+                if (m.Size <= 0) e.Add($"{w}: size ≤ 0");
+                if (m.Origin.Length > 0)
+                {
+                    if (m.Origin != "KR" && m.Origin != "CN") e.Add($"{w}: origin '{m.Origin}' 은 KR/CN");
+                    if (m.OrigId <= 0) e.Add($"{w}: orig_id {m.OrigId} (원작 번호)");
+                    if (m.Phase != (m.Origin == "CN" ? 2 : 1)) e.Add($"{w}: phase {m.Phase} — KR 출신 1(1차), CN 출신 2(2차)");
+                }
                 if (m.SkillId != 0)
                 {
                     if (!d.Skills.TryGetValue(m.SkillId, out var sk)) e.Add($"{w}: skill {m.SkillId} 없음");
@@ -162,6 +182,7 @@ namespace GhostX.Shared.Data
                         string ew = $"drops.csv:{en.Line}";
                         if (!d.Items.TryGetValue(en.ItemId, out var it)) e.Add($"{ew}: 아이템 {en.ItemId} 없음");
                         else if (en.Count < 1 || en.Count > it.Stack) e.Add($"{ew}: count {en.Count} (1~{it.Stack})");
+                        else if (en.CountMax < en.Count || en.CountMax > it.Stack) e.Add($"{ew}: count_max {en.CountMax} ({en.Count}~{it.Stack})");
                         if (en.Weight <= 0) e.Add($"{ew}: weight ≤ 0");
                     }
                 }
@@ -184,33 +205,16 @@ namespace GhostX.Shared.Data
                 if (s.Radius < 0) e.Add($"{w}: radius < 0");
             }
 
-            // NPC (npcs.csv · npc_dialogs.csv · npc_shops.csv)
-            foreach (var n in d.Npcs.Values)
-            {
-                string w = $"npcs.csv NPC {n.Id} {n.Name}";
-                if (!d.Maps.TryGetValue(n.MapId, out var nm)) e.Add($"{w}: 맵 {n.MapId} 가 maps.csv 에 없음");
-                else if (nm.Kind != MapKind.Town) e.Add($"{w}: 맵 {n.MapId} 은 마을이 아님");
-                if (n.TalkRange <= 0) e.Add($"{w}: talk_range ≤ 0");
-                if (string.IsNullOrEmpty(n.Model)) e.Add($"{w}: model 비어 있음");
-                if (n.Origin != "KR" && n.Origin != "CN") e.Add($"{w}: origin 은 KR/CN");
-                if (!n.Dialogs.Any(x => x.Code == 0)) e.Add($"npc_dialogs.csv NPC {n.Id}: 인사말(code 0) 없음");
-                foreach (var kv in n.Shops)
-                {
-                    string sw = $"npc_shops.csv NPC {n.Id} 상점 {kv.Key}";
-                    var dl = n.Dialogs.FirstOrDefault(x => x.Code == kv.Key);
-                    if (dl == null) e.Add($"{sw}: 그 번호 선택지가 npc_dialogs.csv 에 없음");
-                    foreach (var it in kv.Value)
-                    {
-                        if (!d.Items.ContainsKey(it.ItemId)) e.Add($"{sw}: 아이템 {it.ItemId} 이 items.csv 에 없음");
-                        if (it.Price <= 0) e.Add($"{sw}: 아이템 {it.ItemId} 값 ≤ 0");
-                        if (dl != null && (dl.Kind == "bpshop") != (it.Currency == ShopCurrency.Bp))
-                            e.Add($"{sw}: 아이템 {it.ItemId} 화폐 {it.Currency} 가 선택지 종류 {dl.Kind} 와 안 맞음 (BP상점 = bp, 상점 = gold)");
-                    }
-                }
-            }
+            // NPC (npcs.csv · npc_dialogs.csv · npc_shops.csv) + NPC 기능 표 — GameData.Npc.cs (25-NPC_기능.md)
+            GameData.ValidateNpcs(d, e);
 
             GameData.ValidateWeaponLevels(d, e);   // 요괴병기 레벨·경험치 (GameData.WeaponLevel.cs)
             GameData.ValidateArmMenu(d, e);        // 요괴병기 메뉴 생성·합성 (GameData.ArmMenu.cs)
+            GameData.ValidateSkillTrees(d, e);     // 요괴병기 스킬 트리 (GameData.SkillTree.cs)
+            GameData.ValidateQuests(d, e);         // 퀘스트 (GameData.Quest.cs)
+            GameData.ValidatePassiveTree(d, e);    // 캐릭터 패시브 트리 (GameData.PassiveTree.cs — 29-캐릭터_패시브_트리.md)
+            GameData.ValidateEquip(d, e);          // 장비 고정 옵션 · 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs — 28 문서)
+            GameData.ValidateMissions(d, e);       // 미션 (GameData.Mission.cs — 30-미션_진행.md)
             return e;
         }
     }

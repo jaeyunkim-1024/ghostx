@@ -49,6 +49,15 @@ public sealed class CharacterStore
         public long ArmExp { get; set; }
         /// <summary>요괴병기 이름 (migration 008)</summary>
         public string? ArmName { get; set; }
+        /// <summary>요괴병기 스킬 트리로 배운 스킬 8칸 (migration 009, NULL = 전부 기본)</summary>
+        public string? ArmSkills { get; set; }
+    }
+
+    static int[] ArmSkillsOf(ItemRow i)
+    {
+        var r = GhostX.Shared.Rules.SkillTreeRules.Decode(i.ArmSkills, out var err);
+        if (err != null) throw new InvalidOperationException($"아이템 {i.ItemUid} 의 {err} (character_item.arm_skills 확인 필요)");
+        return r;
     }
 
     /// <summary>계정 소유이고 삭제되지 않은 캐릭터 + 아이템·스킬. 없으면 null</summary>
@@ -66,12 +75,13 @@ public sealed class CharacterStore
         if (ch == null) return null;
 
         var items = (await c.QueryAsync<ItemRow>(
-            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance, soul AS Soul, arm_level AS ArmLevel, arm_exp AS ArmExp, arm_name AS ArmName FROM character_item WHERE char_id = @charId ORDER BY container, slot",
+            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance, soul AS Soul, arm_level AS ArmLevel, arm_exp AS ArmExp, arm_name AS ArmName, arm_skills AS ArmSkills FROM character_item WHERE char_id = @charId ORDER BY container, slot",
             new { charId })).ToList();
         var skills = (await c.QueryAsync<(int SkillId, int Level)>(
             "SELECT skill_id, level FROM character_skill WHERE char_id = @charId ORDER BY skill_id", new { charId })).ToList();
         var quick = (await c.QueryAsync<(int Slot, int Kind, long RefId)>(
             "SELECT slot, kind, ref_id FROM character_quickslot WHERE char_id = @charId ORDER BY slot", new { charId })).ToList();
+        var equip = await LoadEquipAsync(c, charId);   // 스탯 · 명예칭호 (migration 010 — GameWorld.Equip.cs)
 
         var weapon = items.FirstOrDefault(i => i.Container == 1 && i.Slot == 0);
         int family = weapon != null && _data.Items.TryGetValue(weapon.ItemId, out var w) ? w.Family : 0;
@@ -88,10 +98,41 @@ public sealed class CharacterStore
             {
                 ItemUid = i.ItemUid, ItemId = i.ItemId, Container = (byte)i.Container, Slot = (short)i.Slot, Count = i.Count, Enhance = (byte)i.Enhance,
                 Soul = i.Soul, ArmLevel = (short)i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "",
+                ArmSkills = ArmSkillsOf(i),
             }).ToList(),
             Skills = skills.Select(s => new SkillInfo { SkillId = s.SkillId, Level = (byte)s.Level }).ToList(),
             Quickslots = quick.Select(q => new QuickslotInfo { Slot = (byte)q.Slot, Kind = (QuickslotKind)q.Kind, RefId = q.RefId }).ToList(),
+            Equip = equip,
         });
+    }
+
+    /// <summary>스탯 5 · 초기화 횟수 · 장착 칭호 · 가진 칭호 · 요괴병기 도감 수 (migration 010, 28-장비_능력치_평판_도감.md)</summary>
+    static async Task<CharEquipInfo> LoadEquipAsync(MySqlConnector.MySqlConnection c, long charId)
+    {
+        var s = await c.QuerySingleAsync<(int Str, int Spr, int Vit, int Dex, int Pat, int Reset, int Title)>(
+            "SELECT CAST(stat_str AS SIGNED), CAST(stat_spr AS SIGNED), CAST(stat_vit AS SIGNED), CAST(stat_dex AS SIGNED), CAST(stat_pat AS SIGNED), stat_reset_count, title_id FROM `character` WHERE char_id = @charId",
+            new { charId });
+        var titles = (await c.QueryAsync<(int TitleId, int Standby, DateTime? ExpiresAt)>(
+            "SELECT title_id, CAST(standby AS SIGNED), expires_at FROM character_title WHERE char_id = @charId ORDER BY created_at, title_id", new { charId })).ToList();
+        var dogam = await c.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM character_arm_dogam WHERE char_id = @charId", new { charId });
+        // 결합된 소마 · 노란 옵션 (migration 013 — 장착하면 능력치에 들어감, GameWorld.Equip.cs)
+        var somas = (await c.QueryAsync<(long Uid, int Soma)>("SELECT item_uid, soma_item_id FROM character_item_soma WHERE char_id = @charId", new { charId }))
+            .ToDictionary(r => r.Uid, r => r.Soma);
+        var opts = (await c.QueryAsync<(long Uid, long T1, long V1, long T2, long V2, long T3, long V3)>(
+            "SELECT item_uid, CAST(opt1_type AS SIGNED), CAST(opt1_value AS SIGNED), CAST(opt2_type AS SIGNED), CAST(opt2_value AS SIGNED), CAST(opt3_type AS SIGNED), CAST(opt3_value AS SIGNED) " +
+            "FROM character_item_option WHERE char_id = @charId", new { charId }))
+            .ToDictionary(r => r.Uid, r => new[] { (int)r.T1, (int)r.V1, (int)r.T2, (int)r.V2, (int)r.T3, (int)r.V3 });
+        return new CharEquipInfo
+        {
+            Somas = somas, ItemOptions = opts,
+            Stats = new[] { (short)s.Str, (short)s.Spr, (short)s.Vit, (short)s.Dex, (short)s.Pat },
+            ResetCount = s.Reset, TitleId = s.Title, DogamCount = (int)dogam,
+            Titles = titles.Select(t => new TitleInfo
+            {
+                TitleId = t.TitleId, Standby = t.Standby != 0,
+                ExpiresAt = t.ExpiresAt.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(t.ExpiresAt.Value, DateTimeKind.Utc)).ToUnixTimeSeconds() : 0,
+            }).ToList(),
+        };
     }
 
     /// <summary>입장 기록 (API 가 접속 중 캐릭터 삭제를 거부하는 근거)</summary>

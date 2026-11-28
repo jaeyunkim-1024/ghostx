@@ -112,6 +112,16 @@ namespace GhostX.Client.Town
             if (_markers.Count > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route)");
         }
 
+        /// <summary>
+        /// 출구 목적지 = 원작 표지 route tomap (event = 코드 % 1000, 서버 GxData.ParseWalk 와 같은 규칙 — MAPUI 2026-11-28).
+        /// route 가 없으면 −1. tomap 0 = 시티맵
+        /// </summary>
+        public static int RouteTo(int mapId, int code)
+        {
+            foreach (var r in Routes()) if (r.Map == mapId && r.Event == code % 1000) return r.ToMap;
+            return -1;
+        }
+
         static List<Route> Routes()
         {
             if (s_routes != null) return s_routes;

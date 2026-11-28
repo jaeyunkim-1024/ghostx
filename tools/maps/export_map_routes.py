@@ -22,15 +22,17 @@ REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "data", "map_routes.csv")
 
 
-def find_cfg():
+def find_cfg(cn=False):
+    """cn=False: 한국판 00.원본모델, cn=True: 중국판 02.중국판원본모델 (이름이 l_xxxxx 문자열 키, UTF-8) — map_batch.py 가 2차 맵 출구 검사에 씀"""
+    model = "02.중국판원본모델" if cn else "00.원본모델"
     d = REPO
     while True:
-        cand = os.path.join(d, "02.Content", "00.Blender", "00.원본모델", "raw", "interface", "list_minimap_cfg.xml")
+        cand = os.path.join(d, "02.Content", "00.Blender", model, "raw", "interface", "list_minimap_cfg.xml")
         if os.path.isfile(cand):
             return cand
         parent = os.path.dirname(d)
         if parent == d:
-            raise SystemExit("raw/interface/list_minimap_cfg.xml 을 찾지 못함 (리포 위 폴더에서 찾음)")
+            raise SystemExit(f"{model}/raw/interface/list_minimap_cfg.xml 을 찾지 못함 (리포 위 폴더에서 찾음)")
         d = parent
 
 
@@ -40,15 +42,31 @@ def num(s):
     return f"{v:g}"
 
 
-def main():
-    src = find_cfg()
-    text = open(src, "rb").read().decode("euc-kr", "replace")
+def read_routes(src):
+    """→ [map, event, tomap, flag, name, x, y, z(게임 좌표 문자열)] 정렬된 목록. 한국판 euc-kr, 중국판은 xml 머리말이 UTF-8"""
+    raw = open(src, "rb").read()
+    enc = "utf-8" if b'encoding="UTF-8"' in raw[:200] else "euc-kr"
+    text = raw.decode(enc, "replace")
     rows = []
     for m in re.finditer(r"<route\s+([^>]*?)/>", text):
         a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
         x, y, z = (float(v) for v in a["pos"].split())
         rows.append([int(a["map"]), int(a["event"]), int(a["tomap"]), int(a["flag"]), a["name"].strip(), num(-x), num(y), num(-z)])
     rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    return rows
+
+
+def route_index(rows):
+    """(맵, event) → route dict (판정 json exits[].route 형식). 같은 키가 둘이면 처음 것 (정렬: tomap 작은 것)"""
+    idx = {}
+    for mp, ev, to, fl, name, x, y, z in rows:
+        idx.setdefault((mp, ev), {"event": ev, "toMap": to, "flag": fl, "name": name, "pos": [float(x), float(y), float(z)]})
+    return idx
+
+
+def main():
+    src = find_cfg()
+    rows = read_routes(src)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("# 원작 맵 출구 표지 (list_minimap_cfg.xml route). tools/maps/export_map_routes.py 로 생성 — 손으로 고치지 말 것\n")
         f.write("# event = 출구 코드 % 1000, x·y·z = 게임 좌표 (원작 −x, y, −z), flag 뜻은 모름 (0 = 창고·코어칩저장고 등)\n")

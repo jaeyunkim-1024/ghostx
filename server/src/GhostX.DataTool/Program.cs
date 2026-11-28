@@ -45,6 +45,7 @@ switch (cmd)
         Console.WriteLine($"data: {dir}");
         Console.WriteLine($"  만렙 {data.Player.MaxLevel} · 계열 {data.Families.Count} ({string.Join("·", data.Families.Values.OrderBy(f => f.Id).Select(f => f.Name))}) · 경험치 {data.ExpRows.Count}단계 · 스킬 {data.Skills.Count} · 아이템 {data.Items.Count}");
         Console.WriteLine($"  몬스터 {data.Monsters.Count} (드롭 그룹 {data.Monsters.Values.Sum(m => m.Drops.Count)}) · 맵 {data.Maps.Count} · 스폰 {data.Spawns.Count} ({data.Spawns.Sum(s => s.Count)}마리)");
+        { var qm = data.QuestMissingItems(); Console.WriteLine($"  퀘스트 {data.Quests.Count} (1차 {data.Quests.Values.Count(q => q.Phase == 1)} · 2차 {data.Quests.Values.Count(q => q.Phase == 2)}) · 보상 아이템이 items.csv 에 없는 칸 {qm.Count} (아이템 {qm.Select(x => x.ItemId).Distinct().Count()}종 — 그 퀘스트는 완료 거절)"); }
         Console.WriteLine($"  dataVersion {data.Version}");
         var errors = GameDataValidator.Validate(data);
         if (errors.Count == 0)

@@ -53,6 +53,14 @@ public static class GxData
                 Z0 = r.GetProperty("z0").GetSingle(), Z1 = r.GetProperty("z1").GetSingle(),
                 Code = r.GetProperty("code").GetInt32(),
             });
+        // 원작 출구 표지 route (exits[].route.toMap, tools/maps/export_map_walk.py) → 같은 코드의 출구 사각형 목적지 (원작 우선, 04-포털_맵_표지.md)
+        if (root.TryGetProperty("exits", out var exits) && exits.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var x in exits.EnumerateArray())
+            {
+                if (!x.TryGetProperty("route", out var route) || route.ValueKind != System.Text.Json.JsonValueKind.Object
+                    || !route.TryGetProperty("toMap", out var to) || !x.TryGetProperty("code", out var code)) continue;
+                foreach (var r in rects) if (r.Code == code.GetInt32()) r.RouteToMap = to.GetInt32();
+            }
         var boxes = new List<WalkArea.Box>();
         if (root.TryGetProperty("keepouts", out var ks))
             foreach (var k in ks.EnumerateArray())

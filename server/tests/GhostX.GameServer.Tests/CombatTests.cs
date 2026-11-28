@@ -53,6 +53,24 @@ public class CombatTests
         return got;
     }
 
+    /// <summary>
+    /// HP 1 로 만든 캐릭터가 몬스터에게 쓰러질 때까지 (MISSION 재개 2026-11-28 — 부활·후송 테스트가 가끔 실패하던 원인).
+    /// ① 테스트 서버 무응답 끊김은 3초(GameServerFixture IdleTimeoutSeconds) — 진짜 클라는 핑을 보내지만 이 테스트는 보낼 게 없어서,
+    ///    죽기까지 3초가 넘으면 세션이 끊겨 EntityDie 가 안 왔음 → 2초마다 핑.
+    /// ② 자연 회복(player.csv regen 2%/초 = Lv1 1220 기준 +25)이 미글 예비 동작(~1초) 동안 1~2번 끼면 HP 26~51 → 미글 한 대 29~35 로 한 번에 안 죽고
+    ///    다음 공격(예비+공격 2.2~2.3초 뒤)까지 감 → 그래서 3초를 넘기는 경우가 생겼음. 쓰러지는지 자체는 그대로 검사.
+    /// </summary>
+    static async Task WaitOwnDeathAsync(TestClient c, long charId, int rounds = 4)
+    {
+        var got = new List<object>();
+        for (int i = 0; i < rounds; i++)
+        {
+            await c.SendAsync(new C2S_Ping { ClientTime = i + 1 });
+            if (await CollectAsync(c, got, 2000, m => m is S2C_EntityDie d && d.EntityId == charId)) return;
+        }
+        Assert.Fail("몬스터에게 쓰러지지 않음");
+    }
+
     static async Task<bool> CollectAsync(TestClient c, List<object> into, int ms, Func<object, bool> stopWhen)
     {
         var end = DateTime.UtcNow.AddMilliseconds(ms);
@@ -171,9 +189,8 @@ public class CombatTests
 
         // HP 1 로 만들고 다음 공격에 사망
         await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, hp: 1); return 0; });
-        // 다음 공격까지 (공격 간격 1.6초 + 예비 동작 ~1초) 테스트 서버 무응답 끊김(3초)에 걸리지 않게 핑 한 번
-        await c.SendAsync(new C2S_Ping { ClientTime = 1 });
-        await c.ReceiveUntilAsync<S2C_EntityDie>(d => d.EntityId == j.CharId, timeoutMs: 5000);
+        // 다음 공격까지 (공격 간격 1.6초 + 예비 동작 ~1초) 테스트 서버 무응답 끊김(3초)에 걸리지 않게 핑 (WaitOwnDeathAsync)
+        await WaitOwnDeathAsync(c, j.CharId);
 
         // 죽은 동안 공격·이동 무시
         await c.SendAsync(new C2S_UseSkill { Seq = 5, SkillId = 3001, TargetId = 1 });
@@ -203,7 +220,7 @@ public class CombatTests
         await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
         await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, hp: 1); return 0; });
         await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1001, 0.8f, 0));
-        await c.ReceiveUntilAsync<S2C_EntityDie>(d => d.EntityId == j.CharId, timeoutMs: 5000);
+        await WaitOwnDeathAsync(c, j.CharId);
         await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
 
         await c.SendAsync(new C2S_Revive { UseItem = true });
@@ -245,7 +262,7 @@ public class CombatTests
         await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
         await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, hp: 1); return 0; });
         await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1001, 0.8f, 0));
-        await c.ReceiveUntilAsync<S2C_EntityDie>(d => d.EntityId == j.CharId, timeoutMs: 5000);
+        await WaitOwnDeathAsync(c, j.CharId);
         await c.SendAsync(new C2S_Revive { UseItem = false });   // 원작 후송
         var town = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == GameServerFixture.TownId);
         Assert.Equal(610, town.Self.Hp);              // Lv1 최대 1220 × 50%

@@ -21,6 +21,18 @@ namespace GhostX.Client.Net
         public const string DungeonScene = "Dungeon";
 
         /// <summary>마을 맵 → 씬. 쇼핑타운 120 = "Town", 그 밖(기지 121·보석상점 128·의류점 129) = "Town_&lt;id&gt;" (메뉴 GhostX/Client/씬 만들기)</summary>
+        /// <summary>
+        /// 던전 맵 → 씬. 악마의 발톱 보스 방 10010004 = "Dungeon", 그 밖 미션 방(입구 10010001 · 미궁 10010002·0003 등) = "Dungeon_&lt;id&gt;" (MAPUI 2026-11-28, 메뉴 GhostX/Client/씬 만들기)
+        /// </summary>
+        public static string DungeonSceneFor(int mapId)
+        {
+            if (mapId == 10010004) return DungeonScene;
+            var name = $"Dungeon_{mapId}";
+            if (Application.CanStreamedLevelBeLoaded(name)) return name;
+            Debug.LogError($"[GhostX] 던전 맵 {mapId} 씬({name})이 없음 → 메뉴 GhostX/Map/맵 일괄 조립 (game) → GhostX/Client/씬 만들기. 지금은 Dungeon 씬(보스 방 지형)으로 대신 — 지형이 다를 수 있음");
+            return DungeonScene;
+        }
+
         public static string TownSceneFor(int mapId)
         {
             if (mapId == 120) return TownScene;
@@ -113,6 +125,7 @@ namespace GhostX.Client.Net
         void GoToBoot(string reason)
         {
             LastNotice = reason;
+            GhostX.Client.UI.ScreenFade.Clear();   // 맵 이동 화면 전환 중에 끊겨도 로그인 화면이 검게 남지 않게
             _entering?.TrySetResult(reason);
             if (SceneManager.GetActiveScene().name != BootScene) SceneManager.LoadScene(BootScene);
         }
@@ -188,6 +201,10 @@ namespace GhostX.Client.Net
                     _loadingTown = true;
                     _entering?.TrySetResult(null);
                     var kind = ClientData.Data.Maps.TryGetValue(e.MapId, out var map) ? map.Kind : GhostX.Shared.Data.MapKind.Town;
+                    // 페이드는 마을↔마을(던전 · 몬스터 맵이 아닌 맵 사이) 이동에만 (사용자 지정 2026-11-28).
+                    // 첫 입장 · 던전 입장/귀환은 원작처럼 바로 씬 전환.
+                    bool fade = State != null && State.MapId != 0 && State.MapId != e.MapId
+                                && State.MapKind == GhostX.Shared.Data.MapKind.Town && kind == GhostX.Shared.Data.MapKind.Town;
                     if (State != null)
                     {
                         State.MapId = e.MapId;
@@ -195,11 +212,17 @@ namespace GhostX.Client.Net
                         State.Dead = false;
                         if (e.Self.MaxHp > 0) { State.MaxHp = e.Self.MaxHp; State.Hp = e.Self.Hp; }
                     }
-                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonScene : TownSceneFor(e.MapId);
-                    Debug.Log($"[GhostX] 맵 {e.MapId} ({kind}) 입장 → 씬 {scene} 불러오기");
-                    var op = SceneManager.LoadSceneAsync(scene);
-                    if (op == null) { Disconnect($"{scene} 씬을 불러올 수 없습니다 (메뉴 GhostX/Client/씬 만들기 → Build Settings 확인)."); return; }
-                    op.completed += _ => _loadingTown = false;
+                    var scene = kind == GhostX.Shared.Data.MapKind.Dungeon ? DungeonSceneFor(e.MapId) : TownSceneFor(e.MapId);
+                    Debug.Log($"[GhostX] 맵 {e.MapId} ({kind}) 입장 → {(fade ? "화면 페이드아웃 뒤 " : "")}씬 {scene} 불러오기");
+                    void Load()
+                    {
+                        var op = SceneManager.LoadSceneAsync(scene);
+                        if (op == null) { Disconnect($"{scene} 씬을 불러올 수 없습니다 (메뉴 GhostX/Client/씬 만들기 → Build Settings 확인)."); return; }
+                        op.completed += _ => _loadingTown = false;
+                    }
+                    // 마을↔마을: 페이드아웃 → 씬 로드 → TownController 진입 완료 때 ScreenFade.MapReady() → 페이드인
+                    if (fade) GhostX.Client.UI.ScreenFade.FadeOut(Load);
+                    else { GhostX.Client.UI.ScreenFade.Clear(); Load(); }
                     return;
             }
             Handler?.Invoke(msg);

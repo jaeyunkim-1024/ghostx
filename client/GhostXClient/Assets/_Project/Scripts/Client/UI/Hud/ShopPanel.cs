@@ -44,6 +44,8 @@ namespace GhostX.Client.UI.Hud
 
         /// <summary>(npc, 선택지 code, 아이템, 개수) → 서버 C2S_ShopBuy</summary>
         public Action<int, int, int, int> OnBuy;
+        /// <summary>팔 수 있는 품목이 하나도 없을 때 (npc, 아이템 표에 없어 뺀 품목 수) — 창을 열지 않음</summary>
+        public Action<NpcDef, int> OnEmpty;
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
         public NpcDef Npc => _npc;
 
@@ -137,9 +139,14 @@ namespace GhostX.Client.UI.Hud
         public void Open(NpcDef npc, NpcDialogDef dlg)
         {
             if (!_p.Loaded) { Debug.LogError("[GhostX] 상점 창을 열 수 없음 (shop.xml 반입 안 됨)"); return; }
-            if (!npc.Shops.TryGetValue(dlg.Code, out var list) || list.Count == 0)
+            // 아이템 표에 아직 없는 원작 번호 품목은 뺌 (아이템 변환기가 원작 번호로 넣으면 보임 — 25-NPC_기능.md §상점)
+            var list = npc.ShopItems(dlg.Code, ClientData.Data.Items, out var pending);
+            if (pending > 0)
+                Debug.LogWarning($"[GhostX] NPC {npc.Id} {npc.Name} 선택지 {dlg.Code} 상점: 원작 품목 {pending}종이 아이템 표(items.csv)에 아직 없어 빠짐 (아이템 변환기 대기)");
+            if (list.Count == 0)
             {
-                Debug.LogError($"[GhostX] NPC {npc.Id} {npc.Name} 선택지 {dlg.Code} 의 상점 품목이 npc_shops.csv 에 없음");
+                Debug.LogError($"[GhostX] NPC {npc.Id} {npc.Name} 선택지 {dlg.Code} 상점에 팔 수 있는 품목이 없음 (npc_shops.csv {(npc.Shops.ContainsKey(dlg.Code) ? "품목이 전부 아이템 표에 없음" : "에 원작 품목 자료 없음")})");
+                OnEmpty?.Invoke(npc, pending);
                 return;
             }
             _npc = npc; _code = dlg.Code; _items = list; _page = 0; _sel = -1;

@@ -1,0 +1,23 @@
+using MemoryPack;
+
+namespace GhostX.Shared.Net
+{
+    // 0x0370~0x037F 가방 창 (BAG 2026-11-28). 근거 01.Rebuild/03.원작_동작_분석/31-가방_창.md §4
+    // 원작 가방 도움말 s_01475 "개수 분리: Ctrl + 왼클릭으로 빈칸 위에 드래그 / 버리기: 아이템 창 밖으로 드래그" + 끌어 옮기기
+    // 원작 패킷 0x2397 {byte 보낸 칸, byte 개수, byte 받는 칸} (중국판 exe 0x712ae0 — 0x716010 에서 부름, 같은 묶음 합치기 0x712900)
+
+    /// <summary>
+    /// 가방 칸 끌어 옮기기 (원작 0x2397). 받는 칸이 비었으면 옮김(Count 가 묶음보다 적으면 나누기),
+    /// 같은 아이템이고 겹칠 수 있으면 합침(넘치는 만큼은 제자리), 다른 아이템이면 서로 바꿈(나누기는 빈 칸에만 — 원작 s_02061).
+    /// 결과 = S2C_InventoryDelta(Reason Move), 실패 = S2C_ItemResult
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_BagMove
+    {
+        public long ItemUid { get; set; }
+        /// <summary>받는 가방 칸 (0 ~ BagPlanner.BagSlots−1)</summary>
+        public short ToSlot { get; set; }
+        /// <summary>옮길 개수 (0 = 묶음 전부)</summary>
+        public int Count { get; set; }
+    }
+}

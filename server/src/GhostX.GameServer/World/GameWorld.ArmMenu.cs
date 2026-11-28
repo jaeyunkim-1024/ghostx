@@ -298,6 +298,7 @@ public sealed partial class GameWorld
             p.Items[nu] = made;
             p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Use, Removed = { ua, ub }, Changed = { made.ToInfo() } });
             ArmResult(p, A, ArmCode.Ok, nu, result);
+            QuestOnArmCombine(p, result);   // 중국판 퀘스트 type 15 요괴병기 합성 (GameWorld.Quest.cs)
             _log.LogInformation("요괴병기 합성: {Name} {A} + {B} → {Result}", p.Name, wa, wb, result);
         });
     }
@@ -462,6 +463,7 @@ public sealed partial class GameWorld
             else { seed.Count = left; delta.Changed.Add(seed.ToInfo()); }
             p.Session.Send(delta);
             if (_armInfo.TryGetValue(charId, out var info)) info.Dogam.Add(weapon);
+            OnDogamRegistered(p);   // 도감 등록 수 칭호 "N레벨에 요괴병기 M개 등록" (GameWorld.Equip.cs)
             p.Session.Send(new S2C_ArmResult { Action = A, Code = ArmCode.Ok, ItemUid = uid, WeaponItemId = weapon, Registered = weapon });
             _log.LogInformation("시드 도감 등록: {Name} 시드 {Seed} → 요괴병기 {Weapon}", p.Name, seedId, weapon);
         });

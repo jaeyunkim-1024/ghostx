@@ -1,0 +1,544 @@
+using System.Collections.Generic;
+using System.Text;
+using GhostX.Client.UI.Hud;
+using GhostX.Shared.Data;
+using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using QuestLog = GhostX.Client.Quest.QuestLog;
+using QuestNames = GhostX.Client.Quest.QuestNames;
+
+namespace GhostX.Client.Town
+{
+    /// <summary>
+    /// 퀘스트 클라 (원작 흐름 — 01.Rebuild/03.원작_동작_분석/22-퀘스트_시스템.md). 서버 = GameWorld.Quest.cs, 메시지 0x0900~0x090A.
+    /// - 기록: S2C_QuestList(접속 때 한 번) → QuestLog (씬이 바뀌어도 유지). 진행·수락·완료·포기 결과로 고침.
+    /// - NPC 대화창 선택지 `[퀘스트] 제목`(s_00173) · `[퀘스트완료] 제목`(s_00172) → 퀘스트 대화(QuestDialogPanel, dlg.xml). 받을 수 있는/보고할 퀘스트는 공용 규칙으로 계산.
+    /// - 진행창(progressquest.xml, OriginalHud.Quest): §7-1 규칙 — 제목 "(달성/보이는 수)", 제목 색 4종, 목표 줄 dlgOrder + (현재/목표) · (완료) · "임무완료! ○○에게 보고한다/연락한다" · 시간 초과, 미션 필터, 받을 수 있는 퀘스트 안내.
+    /// - 알림(§7-7): 수락 s_01609 + dlgAcceptSys · 달성 s_01554(하늘색, ui_eft_05) + finish/MSG 말풍선 · 완료 s_01610 + dlgFinishSys + 보상 s_01951~01954 · 포기 s_01611(빨강) · 시간 초과 s_01555.
+    ///   처치·수집마다의 "(현재/목표)" 채팅·머리 위 알림은 띄우지 않음 (사용자 규칙 — 진행창 숫자만).
+    /// - 휴대폰: 전화(S2C_QuestPhoneCall) → 수락 대화(NPC 0), 휴대폰 퀘스트 창(L) — 목표 · 보상 · 남은 시간 · 포기(실패만) · 연락(휴대폰 보고).
+    /// - 시간 제한 시계 quest_time.xml (395,126 · 20pt 굵게 HH:MM:SS) · NPC 머리 위 NPCRecog (2.5×2.5 빌보드, 중국판 exe 0x5370f2) · 조사 「D 조사한다」.
+    /// - 연출은 QuestFx (M2): OnAccepted · OnReady(조사 목표 퀘스트가 진행 중이 될 때) · OnSuccess(조사 성공, 지점 code) · OnFinished · OnQuestRemoved · SetGuide(미션 메인 안내 상태).
+    /// </summary>
+    public sealed partial class TownController
+    {
+        const string QuestSkyBlue = "#00FFFF";   // 원작 시스템 문장 하늘색 0xff00ffff
+        static readonly Color QuestSky = new Color(0f, 1f, 1f);
+        static readonly Color QuestRed = new Color(1f, 0.35f, 0.35f);
+        /// <summary>NPC 머리 위 표시 크기 (원작 0x5370f2: push 2.5 · 2.5)</summary>
+        const float RecogSize = 2.5f;
+
+        QuestDialogPanel _questDlg;
+        QuestPhonePanel _questPhone;
+        OriginalPanel _questTime;
+        int _questDrawn = -1, _questDrawnLevel = -1;
+        int _recogDrawn = -1, _recogLevel = -1;
+        readonly Dictionary<int, SpriteRenderer> _recog = new Dictionary<int, SpriteRenderer>();
+        readonly Queue<int> _phoneCalls = new Queue<int>();
+        /// <summary>미션 메인 퀘스트 완료 뒤 자동으로 열 다음 퀘스트 (원작 autoQstFlg, 0x4977aa · 0x4860a4)</summary>
+        int _autoNextQuest;
+        /// <summary>가까운 조사 지점 (없으면 null) · 조사 중이면 끝나는 시각</summary>
+        QuestTriggerPointDef _investPoint;
+        float _investUntil;
+        bool _invPrompt;
+
+        QuestLog QLog => QuestLog.Of(S);
+        bool QuestUiOpen => (_questDlg != null && _questDlg.Visible) || (_questPhone != null && _questPhone.Visible);
+
+        void InitQuest()
+        {
+            if (Hud == null || ClientData.Data == null) return;
+            _questDlg = new QuestDialogPanel(Hud.UiRoot)
+            {
+                OnAccept = (q, npc) =>
+                {
+                    Debug.Log($"[GhostX] 퀘스트 수락 요청: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npc})");
+                    _pump.Send(new C2S_QuestAccept { QuestId = q.Id, NpcId = npc });
+                },
+                OnComplete = (q, npc, picks) =>
+                {
+                    Debug.Log($"[GhostX] 퀘스트 완료 요청: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npc}) 선택 보상 [{string.Join(",", picks)}]");
+                    _pump.Send(new C2S_QuestComplete { QuestId = q.Id, NpcId = npc, Picks = picks });
+                },
+            };
+            _questPhone = new QuestPhonePanel(Hud.UiRoot, () => QLog, () => S != null ? S.Level : 1)
+            {
+                OnGiveUp = id => _pump.Send(new C2S_QuestGiveUp { QuestId = id }),
+                OnCall = q => { _questPhone.SetVisible(false); OpenQuestFinish(q, 0); },
+                OnNotice = t => CubeSystemMessage(t, Color.white),
+            };
+            // 시간 제한 시계 (원작 quest_time.xml — 화면 기준점 0, 395,126)
+            _questTime = new OriginalPanel(Hud.UiRoot, "quest_time.xml");
+            if (_questTime.Loaded) _questTime.Root.style.display = DisplayStyle.None;
+            Hud.UiRoot.RegisterCallback<GeometryChangedEvent>(_ => QuestTimeLayout());
+            QuestTimeLayout();
+            if (_dlg != null) _dlg.ExtraRows = QuestRows;   // NPC 대화창 선택지 (TownController.Npc.cs 의 _dlg)
+            else Debug.LogError("[GhostX] NPC 대화창이 없어 퀘스트 선택지를 붙이지 못함 (InitNpcs 가 먼저 돌아야 함)");
+            if (_me != null)
+            {
+                var prev = _me.InputBlocked;
+                _me.InputBlocked = () => (prev != null && prev()) || QuestUiOpen || Time.time < _investUntil;
+            }
+            // 미션 맵 NPC (원작 list_mapnpclist 의 미션 줄 → mission_npcs.csv): 그 미션 맵(던전 인스턴스)에 서고 대화 · 퀘스트 줄이 됨. 모델 = 마을 NPC 와 같은 도감 모델(NpcCatalog)
+            foreach (var n in ClientData.Data.MissionNpcs.Values)
+                if (n.MapId == _mapId) SpawnNpc(n);
+            foreach (var nv in _npcs) AddRecog(nv);
+            _questDrawn = -1; _recogDrawn = -1;
+        }
+
+        void QuestTimeLayout()
+        {
+            if (_questTime == null || !_questTime.Loaded) return;
+            float w = Hud.UiRoot.layout.width, h = Hud.UiRoot.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0) return;
+            _questTime.Layout(w, h, Mathf.Clamp(h / 1080f, 0.6f, 2f));
+        }
+
+        // ------------------------------------------------------------------ 매 프레임
+
+        void UpdateQuest()
+        {
+            if (_questDlg == null || S == null) return;
+            _questDlg.Tick();
+            _questPhone.Tick();
+            var log = QLog;
+            var kb = Keyboard.current;
+            bool typing = Hud != null && Hud.IsTyping;
+            if (kb != null && !typing && kb.lKey.wasPressedThisFrame && !_questDlg.Visible) _questPhone.Toggle();   // 원작 도움말 "퀘스트 L" (추정: 휴대폰 퀘스트 창)
+
+            // 진행창 · NPC 표시는 기록·레벨이 바뀔 때만 다시
+            if (log.Version != _questDrawn || S.Level != _questDrawnLevel) DrawQuestProgress(log);
+            if (log.Version != _recogDrawn || S.Level != _recogLevel) RefreshRecog(log);
+            BillboardRecog();
+
+            // 시간 제한 시계
+            if (_questTime != null && _questTime.Loaded)
+            {
+                int tq = log.TimedQuest();
+                int remain = tq != 0 ? log.Remain(tq) : -1;
+                _questTime.Root.style.display = remain >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                if (remain >= 0) _questTime.SetText("ID_QUESTTIME_TXT_TIMEBIG", QuestPhonePanel.Hms(remain));
+            }
+
+            // 휴대폰 전화: 다른 대화가 없을 때 수락 대화
+            if (_phoneCalls.Count > 0 && !QuestUiOpen && !NpcUiOpen)
+            {
+                int id = _phoneCalls.Dequeue();
+                if (ClientData.Data.Quests.TryGetValue(id, out var q) && log.State(id) == QuestState.None) _questDlg.OpenOffer(q, 0);
+            }
+            // 자동 다음 퀘스트: 그 NPC 대화창이 열리면 바로 수락 대화로 (원작 0x4860a4)
+            if (_autoNextQuest != 0 && _dlg != null && _dlg.Visible && _dlg.Npc != null &&
+                ClientData.Data.Quests.TryGetValue(_autoNextQuest, out var nq) && QuestRules.NpcMatches(nq.AcceptNpc, _dlg.Npc.Id, _mapId))
+            {
+                _autoNextQuest = 0;
+                if (QuestRules.CanAccept(ClientData.Data, nq, S.Level, log) == QuestAcceptResult.Ok) { _dlg.Close(); _questDlg.OpenOffer(nq, _dlg.Npc.Id); }
+            }
+
+            _investPoint = FindInvestPoint(log);
+        }
+
+        // ------------------------------------------------------------------ NPC 대화창 선택지
+
+        List<KeyValuePair<string, System.Action>> QuestRows(NpcDef npc)
+        {
+            var rows = new List<KeyValuePair<string, System.Action>>();
+            if (S == null) return rows;
+            var log = QLog;
+            if (!log.Loaded) { Debug.LogWarning("[GhostX] 퀘스트 기록을 아직 못 받아 NPC 퀘스트 선택지를 뺌"); return rows; }
+            foreach (var q in log.Reports(ClientData.Data, npc, _mapId))
+            {
+                var qq = q;
+                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트완료] {QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestFinish(qq, npc.Id); }));   // s_00172
+            }
+            foreach (var q in log.Offers(ClientData.Data, npc, _mapId, S.Level))
+            {
+                var qq = q;
+                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트] {QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestOffer(qq, npc.Id); }));   // s_00173
+            }
+            return rows;
+        }
+
+        void OpenQuestOffer(QuestDef q, int npcId)
+        {
+            Debug.Log($"[GhostX] 퀘스트 대화: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npcId})");
+            _questDlg.PlayerName = S.Name;
+            _questDlg.OpenOffer(q, npcId);
+        }
+
+        void OpenQuestFinish(QuestDef q, int npcId)
+        {
+            Debug.Log($"[GhostX] 퀘스트 보고 대화: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npcId})");
+            _questDlg.PlayerName = S.Name;
+            _questDlg.OpenFinish(q, npcId);
+        }
+
+        // ------------------------------------------------------------------ D 키 (TownController.Exits.TryUseExit 가 먼저 부름)
+
+        /// <summary>퀘스트 창이 열려 있으면 D 를 먹고, 말 걸 NPC 가 없고 조사 지점 앞이면 조사 요청 (원작 안내 칸 2 「D 조사한다」)</summary>
+        bool QuestTakesD()
+        {
+            if (QuestUiOpen) return true;
+            if (_talkNpc != null || _investPoint == null || Time.time < _investUntil) return false;
+            var t = _investPoint;
+            Debug.Log($"[GhostX] 조사 요청: 퀘스트 {t.Quest} 지점 {t.Code}");
+            _pump.Send(new C2S_QuestInvestigate { QuestId = t.Quest, Code = t.Code });
+            return true;
+        }
+
+        /// <summary>조사 안내를 띄울지 (UpdateExits 가 대화 안내 다음 순위로 씀)</summary>
+        bool QuestInvestPrompt => _investPoint != null && Time.time >= _investUntil && !QuestUiOpen;
+
+        QuestTriggerPointDef FindInvestPoint(QuestLog log)
+        {
+            if (_meView == null || S.Dead || !log.Loaded) return null;
+            var p = _meView.transform.position;
+            QuestTriggerPointDef best = null;
+            float bestD = QuestRules.InvestigateRange * QuestRules.InvestigateRange;
+            foreach (var kv in log.Active)
+            {
+                if (kv.Value.State != QuestState.Progress || !ClientData.Data.Quests.TryGetValue(kv.Key, out var q)) continue;
+                foreach (var t in q.TriggerPoints)
+                {
+                    if (!t.HasPos || t.MapId != _mapId) continue;
+                    var o = q.Objectives.Find(x => x.Type == 4 && x.Code == t.Code);
+                    if (o == null || log.Count(q.Id, o.Slot) >= o.Count) continue;
+                    float dx = p.x - t.X, dz = p.z - t.Z, d = dx * dx + dz * dz;
+                    if (d <= bestD) { bestD = d; best = t; }
+                }
+            }
+            return best;
+        }
+
+        // ------------------------------------------------------------------ 서버 메시지
+
+        bool HandleQuest(object msg)
+        {
+            var log = QLog;
+            var d = ClientData.Data;
+            switch (msg)
+            {
+                case S2C_QuestList l:
+                    log.Apply(l);
+                    Debug.Log($"[GhostX] 퀘스트 기록: 진행 중 {l.Active.Count} · 완료 비트 {l.DoneBits.Length}바이트");
+                    foreach (var e in l.Active) QuestReadyFx(e);
+                    return true;
+
+                case S2C_QuestAcceptResult a:
+                {
+                    d.Quests.TryGetValue(a.QuestId, out var q);
+                    if (a.Result != 0)
+                    {
+                        Debug.LogWarning($"[GhostX] 퀘스트 수락 거절 ({a.Result}): {a.QuestId}");
+                        CubeSystemMessage(AcceptText(a.Result), Color.white);
+                        if (_questDlg.Visible && _questDlg.Quest != null && _questDlg.Quest.Id == a.QuestId) _questDlg.Close();
+                        return true;
+                    }
+                    if (q == null) { Debug.LogError($"[GhostX] 수락한 퀘스트 {a.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
+                    log.Set(a.Progress);
+                    Debug.Log($"[GhostX] 퀘스트 수락: {q.Id} {QuestRules.Plain(q.Title)}");
+                    QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트를 수락하였습니다.", Color.white);   // s_01609
+                    foreach (var pg in q.Pages("accept_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
+                    _questDlg.PlayerName = S.Name;
+                    _questDlg.ShowAccepted(q);
+                    QuestFx.OnAccepted(q.Id);
+                    if (q.MissionMain) QuestFx.SetGuide(q.Id, 3);
+                    if (a.Progress != null)
+                    {
+                        QuestReadyFx(a.Progress);
+                        if (a.Progress.State == QuestState.Ready) QuestAchieved(q);   // type 3: 수락 즉시 달성 (원작 0x497453)
+                    }
+                    return true;
+                }
+
+                case S2C_QuestProgress pr:
+                {
+                    var e = pr.Progress;
+                    var before = log.State(e.QuestId);
+                    log.Set(e);
+                    if (!d.Quests.TryGetValue(e.QuestId, out var q)) { Debug.LogError($"[GhostX] 진행 퀘스트 {e.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
+                    if (e.State == QuestState.Ready && before != QuestState.Ready)
+                    {
+                        // 조사 목표로 달성했으면 그 성공 연출 (조사 결과 Done 에서 이미 부름 — 여기선 달성 알림만)
+                        QuestAchieved(q);
+                    }
+                    else if (e.State == QuestState.Failed && before != QuestState.Failed)
+                    {
+                        Debug.Log($"[GhostX] 시간 제한 퀘스트 실패: {q.Id} {QuestRules.Plain(q.Title)}");
+                        CubeSystemMessage("시간 제한 퀘스트를 실패하였습니다.", Color.white);   // s_01555
+                    }
+                    // 처치·수집 1회마다는 알림 없음 (진행창 숫자만 — 사용자 규칙)
+                    return true;
+                }
+
+                case S2C_QuestCompleteResult c:
+                {
+                    d.Quests.TryGetValue(c.QuestId, out var q);
+                    if (c.Result != 0)
+                    {
+                        Debug.LogWarning($"[GhostX] 퀘스트 완료 거절 ({c.Result}): {c.QuestId}");
+                        CubeSystemMessage(CompleteText(c.Result), Color.white);
+                        return true;
+                    }
+                    log.MarkDone(c.QuestId);
+                    if (q == null) { Debug.LogError($"[GhostX] 완료한 퀘스트 {c.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
+                    Debug.Log($"[GhostX] 퀘스트 완료: {q.Id} {QuestRules.Plain(q.Title)} · 경험치 {c.Exp} · {c.Money}원 · 아이템 {c.Items.Count}");
+                    GhostX.Client.Audio.GxAudio.Play("ui_eft_19");   // 원작 완료 소리 (22 §4-6)
+                    QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트를 완료하였습니다.", Color.white);   // s_01610
+                    foreach (var pg in q.Pages("finish_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
+                    if (c.Exp > 0) QuestChat($"{c.Exp} 의 경험치를 받았습니다.", Color.white);   // s_01951
+                    if (c.Money > 0) QuestChat($"{c.Money} 원을 받았습니다.", Color.white);       // s_01952
+                    foreach (var it in c.Items)
+                    {
+                        var name = d.Items.TryGetValue(it.ItemId, out var idef) ? idef.Name : $"아이템 {it.ItemId}";
+                        QuestChat($"{name}{Josa(name)} {it.Count}개 받았습니다.", Color.white);   // s_01953 을 / s_01954 를
+                    }
+                    QuestFx.OnFinished(q.Id);
+                    // 미션 메인: 다음 메인 퀘스트(reqQuest = 이것)가 있으면 안내 상태 2 + autoQstFlg 면 자동 대화 (원작 0x497721~0x4977b3), 아니면 5
+                    if (q.MissionMain)
+                    {
+                        if (c.NextQuest != 0 && d.Quests.TryGetValue(c.NextQuest, out var next) && next.ReqQuest == q.Id && next.MissionMain)
+                        {
+                            QuestFx.SetGuide(next.Id, 2);
+                            if (c.AutoNext) _autoNextQuest = next.Id;
+                        }
+                        else QuestFx.SetGuide(q.Id, 5);
+                    }
+                    return true;
+                }
+
+                case S2C_QuestGiveUpResult g:
+                {
+                    if (g.Result != 0) { CubeSystemMessage("퀘스트 포기가 불가능합니다.", Color.white); return true; }   // s_01959
+                    log.Remove(g.QuestId);
+                    var title = d.Quests.TryGetValue(g.QuestId, out var q) ? QuestRules.Plain(q.Title) : g.QuestId.ToString();
+                    QuestChat($"{title} 퀘스트를 포기하였습니다.", QuestRed);   // s_01611 (빨강)
+                    QuestFx.OnQuestRemoved(g.QuestId);
+                    return true;
+                }
+
+                case S2C_QuestInvestigateResult ir:
+                {
+                    if (ir.Result != 0)
+                    {
+                        Debug.LogWarning($"[GhostX] 조사 거절 ({(QuestInvestigateResult)ir.Result}): 퀘스트 {ir.QuestId} 지점 {ir.Code}");
+                        _investUntil = 0f;
+                        CubeSystemMessage("조사할 수 없는 물체입니다.", Color.white);   // s_01958
+                        return true;
+                    }
+                    if (!ir.Done)
+                    {
+                        // 조사 시작: 그 자리에서 Ms 동안 (서버가 위치를 확인). 그동안 이동 잠금 (원작 진행 게이지는 27 문서 — 그림 미반입)
+                        _investUntil = Time.time + ir.Ms / 1000f + 0.5f;
+                        Debug.Log($"[GhostX] 조사 시작: 퀘스트 {ir.QuestId} 지점 {ir.Code} · {ir.Ms}ms");
+                        return true;
+                    }
+                    _investUntil = 0f;
+                    if (d.Quests.TryGetValue(ir.QuestId, out var q))
+                    {
+                        var o = q.Objectives.Find(x => x.Type == 4 && x.Code == ir.Code);
+                        QuestChat($"{QuestRules.Plain(q.Title)} : {(o != null ? o.Name : "")}", Color.white);   // 원작 조사 성공 채팅 "제목 : 목표이름" (§7-7)
+                    }
+                    QuestFx.OnSuccess(ir.QuestId, ir.Code);   // 성공한 조사 지점 (조사 지점이 여럿인 퀘스트)
+                    return true;
+                }
+
+                case S2C_QuestPhoneCall pc:
+                    Debug.Log($"[GhostX] 휴대폰 퀘스트 전화: {pc.QuestId}");
+                    _phoneCalls.Enqueue(pc.QuestId);
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>조사(type 4) 목표가 있는 퀘스트가 진행 중이면 trigger_cfg ready (QuestFx — 맵이 바뀌면 QuestFx 가 다시 적용)</summary>
+        static void QuestReadyFx(QuestProgressInfo e)
+        {
+            if (e == null || e.State != QuestState.Progress || !ClientData.Data.Quests.TryGetValue(e.QuestId, out var q)) return;
+            if (q.Objectives.Exists(o => o.Type == 4)) QuestFx.OnReady(q.Id);
+        }
+
+        /// <summary>달성 (원작 0x487390~): ui_eft_05 → "%s 퀘스트 조건이 충족되었습니다."(하늘색) → finish/MSG 말풍선 → 미션 메인 안내 4</summary>
+        void QuestAchieved(QuestDef q)
+        {
+            Debug.Log($"[GhostX] 퀘스트 달성: {q.Id} {QuestRules.Plain(q.Title)}");
+            GhostX.Client.Audio.GxAudio.Play("ui_eft_05");
+            QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트 조건이 충족되었습니다.", QuestSky);   // s_01554
+            if (!string.IsNullOrEmpty(q.FinishMsg)) _loot?.ArmSay(QuestRules.Plain(QuestRules.Format(q.FinishMsg, S.Name)));   // 내 이름표 옆 말풍선 (LootFx 공용 칸)
+            if (q.MissionMain) QuestFx.SetGuide(q.Id, 4);
+        }
+
+        void QuestChat(string text, Color color)
+        {
+            if (Hud != null) Hud.AddQuestChat(text, color);
+            else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {text}");
+        }
+
+        /// <summary>을/를 (원작 s_01953 / s_01954 — 이름 마지막 글자 받침)</summary>
+        static string Josa(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "를";
+            char c = s[s.Length - 1];
+            return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 != 0 ? "을" : "를";
+        }
+
+        static string AcceptText(sbyte r) => (QuestAcceptResult)r switch
+        {
+            QuestAcceptResult.AlreadyDone => "이미 완료된 퀘스트 입니다.",                 // s_01941
+            QuestAcceptResult.InProgress => "지금 진행중인 퀘스트 입니다.",               // s_01942
+            QuestAcceptResult.ReqQuest => "선행 퀘스트가 수행이 되지 않았습니다.",         // s_01943
+            QuestAcceptResult.TimeLimitOne => "시간 제한 퀘스트는 1개만 수행할 수 있습니다.", // s_01937
+            QuestAcceptResult.Condition => "퀘스트를 받는 조건이 맞지 않습니다.",          // s_01939
+            QuestAcceptResult.Level => "퀘스트를 수행하는데 적합한 레벨이 아닙니다.",      // s_01940
+            QuestAcceptResult.ListFull => "퀘스트 목록이 꽉 찼습니다.",                   // s_01938
+            _ => $"#0x00000015 Error 코드 {r}",                                          // s_01944
+        };
+
+        static string CompleteText(sbyte r) => (QuestCompleteResult)r switch
+        {
+            QuestCompleteResult.NotDone => "퀘스트가 완료되지 않았습니다.",               // s_01946
+            QuestCompleteResult.NoSpace => "보상을 받기위한 공간이 부족 합니다.",          // s_01947
+            QuestCompleteResult.TimeOver => "시간내로 퀘스트를 완료하지 못했습니다.",       // s_01949
+            QuestCompleteResult.Trading => "거래중 일때는 퀘스트 완료를 할 수 없습니다.",   // s_01948
+            _ => $"#0x00000017 Error 코드 {r}",                                          // s_01950
+        };
+
+        // ------------------------------------------------------------------ 진행창 (progressquest.xml, 22 §7-1)
+
+        void DrawQuestProgress(QuestLog log)
+        {
+            _questDrawn = log.Version;
+            _questDrawnLevel = S.Level;
+            var panel = Hud != null ? Hud.Original?.Quest : null;
+            if (panel == null) return;
+            var his = panel.Get<ScrollView>("ID_PROGRESSQUEST_HIS_QUEST");
+            if (his == null) { Debug.LogError("[GhostX] 진행창 ID_PROGRESSQUEST_HIS_QUEST 가 없음"); return; }
+            var d = ClientData.Data;
+            int mission = _mapId >= 10000 ? _mapId / 10000 : 0;   // 원작 규칙: 미션 맵 = 미션×10000 + 맵
+            his.Clear();
+            int shown = 0, ready = 0;
+            var ids = new List<int>(log.Active.Keys);
+            ids.Sort();
+            foreach (var id in ids)
+            {
+                if (!d.Quests.TryGetValue(id, out var q)) continue;
+                bool visible = mission == 0 ? q.Mission == 0 : (q.Mission != 0 || q.FieldMission == mission || q.FieldMission == 9999);
+                if (!visible) continue;
+                shown++;
+                var e = log.Active[id];
+                if (e.State == QuestState.Ready) ready++;
+                AddProgressLine(his, QuestRules.Plain(q.Title), ColorOf(QuestRules.TitleColor(q, S.Level)));
+                var first = q.Objective(1);
+                if (e.State == QuestState.Ready && (first == null || first.Type != 3))
+                {
+                    var npc = QuestNames.Npc(q.FinishNpc);
+                    if (q.FinishNpc == 0 || string.IsNullOrEmpty(npc)) AddProgressLine(his, "- 완료NPC 미설정 운영자에게 문의!!", Color.white);   // s_00568
+                    else AddProgressLine(his, q.FinishPhone ? $"- 임무완료! {npc}에게 연락한다." : $"- 임무완료! {npc}에게 보고한다.", Color.white);   // s_00566 · s_00567
+                }
+                else if (e.State == QuestState.Failed)
+                    AddProgressLine(his, "- <color=#FF6A6A>퀘스트의 제한 시간을 초과하였습니다.</color>", Color.white, rich: true);   // s_00569
+                else
+                {
+                    foreach (var o in q.Objectives)
+                    {
+                        if (string.IsNullOrEmpty(o.OrderText)) continue;
+                        int cur = log.Count(q.Id, o.Slot);
+                        var sb = new StringBuilder(NpcDialogPanel.ToRich(QuestRules.Format(o.OrderText, S.Name)).Replace("\n", " "));
+                        if (o.Type != 4 && o.Count > 0) sb.Append($" ({cur}/{o.Count})");
+                        bool done = o.Type != 3 && cur >= o.Count;
+                        AddProgressLine(his, done ? $"- {sb} (완료)" : $"- {sb}", Color.white, rich: true);   // s_00570
+                    }
+                }
+                AddProgressLine(his, " ", Color.white);
+            }
+            if (mission == 0) AddGuideLines(his, log);
+            panel.SetText("ID_PROGRESSQUEST_TXT_TITLE", $"퀘스트 진행창 ({ready}/{shown})");   // s_00571
+        }
+
+        /// <summary>
+        /// 받을 수 있는 것 안내 (원작 0x70bad0, 미션 밖에서만). "퀘스트는 나의 힘"(s_00560) + fieldquest 퀘스트마다 맵의 NPC 에게 간다(s_00563) / 맵에서 전화를 기다린다(s_00562), 같은 (맵, NPC) 는 한 줄.
+        /// 미션 안내("미션! 강행돌파!" s_00559)는 미션 클리어 기록이 클라에 없어 아직 안 그림 (MISSION 작업 — 보고).
+        /// </summary>
+        void AddGuideLines(ScrollView his, QuestLog log)
+        {
+            var d = ClientData.Data;
+            var seen = new HashSet<long>();
+            var lines = new List<string>();
+            var list = new List<QuestDef>(d.Quests.Values);
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+            foreach (var q in list)
+            {
+                if (!q.GuideListed || q.Daily) continue;
+                if (QuestRules.CanAccept(d, q, S.Level, log) != QuestAcceptResult.Ok) continue;
+                long key = (long)q.ActivateMap * 100000000L + (q.AcceptPhone ? 0 : q.AcceptNpc);
+                if (!seen.Add(key)) continue;
+                var map = QuestNames.Map(q.ActivateMap);
+                lines.Add(q.AcceptPhone ? $"- <color=#6FC8FF>{map}</color>에서 <color=#6FC8FF>전화</color>를 기다린다."
+                                        : $"- <color=#6FC8FF>{map}</color>의 <color=#6FC8FF>{QuestNames.Npc(q.AcceptNpc)}</color>에게 간다.");
+            }
+            if (lines.Count == 0)
+            {
+                AddProgressLine(his, "더 이상 받을 수 있는 퀘스트가 없습니다.", Color.white);   // s_00564
+                AddProgressLine(his, "몬스터 사냥을 통해 레벨을 올리세요.", Color.white);        // s_00565
+                return;
+            }
+            AddProgressLine(his, "퀘스트는 나의 힘", new Color(0.29f, 0.8f, 0.04f));   // s_00560 (초록 머리말)
+            foreach (var l in lines) AddProgressLine(his, l, Color.white, rich: true);
+        }
+
+        static void AddProgressLine(ScrollView his, string text, Color color, bool rich = false)
+        {
+            var l = new Label(rich ? text : text.Replace("<", "&lt;")) { pickingMode = PickingMode.Ignore, enableRichText = true };
+            l.style.fontSize = 12;   // 원작 HIS_QUEST 12pt · 줄 간격 14
+            l.style.color = color;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+            l.style.minHeight = 14;
+            his.Add(l);
+        }
+
+        static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
+
+        // ------------------------------------------------------------------ NPC 머리 위 NPCRecog
+
+        void AddRecog(NpcView nv)
+        {
+            if (nv?.View == null || _recog.ContainsKey(nv.Def.Id)) return;
+            var go = new GameObject("퀘스트 표시 (NPCRecog)");
+            go.transform.SetParent(nv.View.transform, false);
+            go.transform.localPosition = new Vector3(0f, nv.View.BodyTop + 0.4f + RecogSize * 0.5f, 0f);   // 머리 위 이름표 위 (높이는 추정)
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.enabled = false;
+            _recog[nv.Def.Id] = sr;
+        }
+
+        void RefreshRecog(QuestLog log)
+        {
+            _recogDrawn = log.Version;
+            _recogLevel = S.Level;
+            foreach (var nv in _npcs)
+            {
+                if (!_recog.TryGetValue(nv.Def.Id, out var sr) || sr == null) continue;
+                int cell = log.RecogCell(ClientData.Data, nv.Def, _mapId, S.Level);
+                if (cell < 0) { sr.enabled = false; continue; }
+                int cx = cell == 1 ? 1 : 0, cy = cell == 2 ? 1 : 0;   // 0 왼위 노란 ! · 1 오른위 회색 ? · 2 왼아래 노란 ?
+                var sp = HudArt.Crop("npcrecog", cx * 128, cy * 128, cx * 128 + 128, cy * 128 + 128);
+                if (sp == null) { sr.enabled = false; continue; }   // HudArt 가 Error 를 남김
+                sr.sprite = sp;
+                float size = sp.bounds.size.x;
+                sr.transform.localScale = Vector3.one * (size > 0f ? RecogSize / size / Mathf.Max(0.0001f, sr.transform.parent.lossyScale.x) : 1f);
+                sr.enabled = true;
+            }
+        }
+
+        void BillboardRecog()
+        {
+            var cam = Hud != null ? Hud.Cam : null;
+            if (cam == null) return;
+            foreach (var sr in _recog.Values)
+                if (sr != null && sr.enabled) sr.transform.rotation = cam.transform.rotation;
+        }
+    }
+}

@@ -7,8 +7,11 @@ namespace GhostX.Shared.Net
 
     public enum EntityKind : byte { Player = 1, Monster = 2, Npc = 3 }
 
-    /// <summary>Jump = 원작 점프(키 S). 서버는 평면 x·z 만 보고 높이는 클라 연출</summary>
-    public enum MoveState : byte { Idle = 0, Run = 1, Jump = 2 }
+    /// <summary>
+    /// Jump = 원작 점프(키 S). 서버는 평면 x·z 만 보고 높이는 클라 연출.
+    /// Jump2 = 공중에서 S 한 번 더 = 원작 2단 점프 (중국판 exe 점프 패킷 0xbbd 의 점프 종류 1 — 남에게도 2단으로 보임, 01.Rebuild/03.원작_동작_분석/33-2단_점프.md)
+    /// </summary>
+    public enum MoveState : byte { Idle = 0, Run = 1, Jump = 2, Jump2 = 3 }
 
     /// <summary>룸에 보이는 개체 하나 (EnterMap 의 주변 목록, EntitySpawn)</summary>
     [MemoryPackable]
@@ -120,13 +123,16 @@ namespace GhostX.Shared.Net
     // ---- 0x05xx 채팅 ----
 
     /// <summary>World = 서버 전체, Party = 파티 (W8). DB 에 저장하지 않음</summary>
-    public enum ChatChannel : byte { World = 1, Party = 2 }
+    /// <summary>Whisper = 귓속말, Crew = 크루 채팅 (/g) — 2026-11-28 SOCIAL, 26-거래_친구_마켓_크루.md §3. 모두 Redis 버스 경유, 저장 없음</summary>
+    public enum ChatChannel : byte { World = 1, Party = 2, Whisper = 3, Crew = 4 }
 
     [MemoryPackable]
     public partial class C2S_Chat
     {
         public ChatChannel Channel { get; set; }
         public string Text { get; set; } = "";
+        /// <summary>귓속말 받는 캐릭터 이름 (Whisper 만)</summary>
+        public string Target { get; set; } = "";
     }
 
     [MemoryPackable]
@@ -138,6 +144,13 @@ namespace GhostX.Shared.Net
         public string Text { get; set; } = "";
         /// <summary>Unix ms</summary>
         public long Time { get; set; }
+        /// <summary>귓속말 받는 캐릭터 (Whisper 만 — 버스를 돈 뒤 보낸 사람·받는 사람에게만 전달)</summary>
+        public long TargetId { get; set; }
+        public string TargetName { get; set; } = "";
+        /// <summary>크루 채팅의 크루 (Crew 만)</summary>
+        public long CrewId { get; set; }
+        /// <summary>귓속말 머리말: 0 일반 (s_01250) · 1 [친구] (s_01324·s_01326) · 2 [길드] (s_01277·s_01279)</summary>
+        public byte WhisperKind { get; set; }
     }
 
     /// <summary>시스템 알림 (채팅 제한 안내 등)</summary>
@@ -145,5 +158,7 @@ namespace GhostX.Shared.Net
     public partial class S2C_SystemNotice
     {
         public string Text { get; set; } = "";
+        /// <summary>원작 sysmsg 글자색 ARGB (0 = 흰색 −1 과 같게 봄). 원작 예: 0xffffff00 노랑 · 0xffff0000 빨강(실패) — 23-원작_UI_창.md §1-3</summary>
+        public uint Color { get; set; }
     }
 }

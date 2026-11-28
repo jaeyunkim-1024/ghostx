@@ -43,9 +43,10 @@ namespace GhostX.Client.Town
                 _weaponHud = new WeaponExpHud(orig.Userbar) { OnEvolveClick = RequestEvolve };
                 // 요괴병기 속성 창: G (원작 keyinfo) · 휴대폰 메뉴 PETINFO
                 _weaponInfo = new WeaponInfoPanel(Hud.UiRoot, slot => S?.Equipped(slot));
-                orig.Menu.OnClick("ID_PHONEMENU_BTN_PETINFO", () => _weaponInfo.Toggle());
+                orig.OnPetInfo = () => _weaponInfo.Toggle();   // 단추 등록은 OriginalHud 한 곳 (예전엔 "아직 없습니다" 알림도 같이 떴음)
             }
             else if (Hud != null) Debug.LogError("[GhostX] 원작 HUD 가 없어 요괴병기 LV·경험치 고리·속성 창을 못 그림");
+            InitSkillTree();   // 요괴병기 스킬 트리 (TownController.SkillTree.cs) — 속성 창 [스킬트리] 단추
         }
 
         WeaponInfoPanel _weaponInfo;
@@ -130,6 +131,7 @@ namespace GhostX.Client.Town
         bool HandleWeaponExp(object msg)
         {
             if (msg is S2C_EvolveResult er) { OnEvolveResult(er); return true; }
+            if (HandleSkillTree(msg)) return true;   // 요괴병기 스킬 트리 (TownController.SkillTree.cs)
             if (!(msg is S2C_WeaponExp w)) return false;
             // 가방 자료는 서버 값으로 바로 (스킬 개방·정보창)
             if (S.Items.TryGetValue(w.ItemUid, out var it)) { it.ArmLevel = w.Level; it.ArmExp = w.Exp; }
@@ -214,6 +216,7 @@ namespace GhostX.Client.Town
         {
             _orbFx?.Tick(Time.deltaTime, _meView != null ? _meView.transform : null, FollowCam != null ? FollowCam.Cam : Camera.main);
             UpdateWeaponInfo();
+            UpdateSkillTree();   // TownController.SkillTree.cs
             _evolveScene?.Tick(Time.deltaTime);
             if (_weaponHud == null || S == null) return;
             // 진화 단추: 활성 요괴병기가 진화 레벨이면 (구슬이 아직 날아가는 중이면 화면 레벨 기준 — 원작은 레벨업 구슬이 닿을 때 켬)

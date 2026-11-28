@@ -21,6 +21,13 @@ namespace GhostX.Shared.Data
             "npcs.csv", "npc_dialogs.csv", "npc_shops.csv",
             "weapon_levels.csv", "weapon_exp.csv",   // 요괴병기 레벨·경험치 (GameData.WeaponLevel.cs)
             "arm_items.csv", "arm_create.csv", "arm_combine.csv",   // 요괴병기 메뉴 생성·합성 (GameData.ArmMenu.cs)
+            "skills_tree.csv", "skill_trees.csv", "weapon_skill_trees.csv",   // 요괴병기 스킬 트리 (GameData.SkillTree.cs)
+            "rejection_words.csv",   // 원작 금지어 list_rejection (GameData.Social.cs — 크루 이름)
+            "npc_exchanges.csv", "somas.csv", "jewels.csv",   // NPC 기능 교환·소마·증폭옥 (GameData.NpcFunction.cs — 25-NPC_기능.md)
+            "quests.csv", "quest_objectives.csv", "quest_rewards.csv", "quest_dialogs.csv", "quest_trigger_points.csv", "npc_names.csv", "mission_npcs.csv", "mission_npc_dialogs.csv",   // 퀘스트 + 원작 NPC 이름 · 미션 맵 NPC (GameData.Quest.cs — 22-퀘스트_시스템.md)
+            "missions.csv", "mission_maps.csv",   // 미션 (GameData.Mission.cs — 30-미션_진행.md)
+            "passive_skills.csv", "passive_effects.csv",   // 캐릭터 패시브 트리 (GameData.PassiveTree.cs — 29-캐릭터_패시브_트리.md)
+            "sets.csv", "titles.csv", "char_stats.csv",   // 장비 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs — 28-장비_능력치_평판_도감.md)
         };
 
         /// <summary>플레이어 공통 기본 스탯 (직업 없음)</summary>
@@ -117,7 +124,8 @@ namespace GhostX.Shared.Data
                 d.ExpRows.Add(new ExpRow { Level = r.Int("level"), Need = r.Int("need") });
             d.ExpRows.Sort((a, b) => a.Level.CompareTo(b.Level));
 
-            foreach (var r in Table(texts, "skills.csv").Rows)
+            // skills_tree.csv = 스킬 트리로만 얻는 2Lv·3Lv·갈래 스킬 (같은 열, gen_skill_tree.py — GameData.SkillTree.cs)
+            foreach (var r in Table(texts, "skills.csv").Rows.Concat(Table(texts, "skills_tree.csv").Rows))
             {
                 var s = new SkillDef
                 {
@@ -162,7 +170,21 @@ namespace GhostX.Shared.Data
                     Hp = r.Int("hp"), Mp = r.Int("mp"), Atk = r.Int("atk"), Def = r.Int("def"),
                     Crit = r.Float("crit"), Cooldown = r.Float("cooldown"),
                 };
+                // 원작 정의 열 (2026-11-28 CONV, tools/data/gen_items.py) — 없으면 기본값
+                if (r.HasColumn("kind")) i.Kind = r.Int("kind");
+                if (r.HasColumn("price")) i.Price = r.Int("price");
+                if (r.HasColumn("level")) i.Level = r.Int("level");
+                if (r.HasColumn("gender")) i.Gender = r.Int("gender");
+                if (r.HasColumn("set")) i.SetId = r.Int("set");
+                i.Origin = r.StrOr("origin", "");
+                if (r.HasColumn("orig_id")) i.OrigId = r.Int("orig_id");
+                if (r.HasColumn("phase")) i.Phase = r.Int("phase");
+                i.OrigAttr = r.StrOr("attr", "");
                 d.Put(d.Items, i.Id, i, r);
+                // 원작 아이콘 칸 (png "열 행") — 클라 CubeAssets.Icon 이 ItemIcons 로 찾음 (arm_items.csv 와 같은 표)
+                var png = r.StrOr("png", "");
+                //   리메이크 전용(RM) 아이템의 png 는 한국판 시트 칸 (예 신규 시드 160000247 = 다른 시드와 같은 10 18 — master id_remap 결정)
+                if (png.Length > 0) d.ItemIcons[i.Id] = new ItemIconDef { ItemId = i.Id, Origin = i.Origin == "RM" ? "KR" : i.Origin, OrigId = i.OrigId, Png = png };
             }
 
             foreach (var r in Table(texts, "monsters.csv").Rows)
@@ -178,6 +200,11 @@ namespace GhostX.Shared.Data
                     Respawn = r.Float("respawn"), Boss = r.Bool("boss"), SkillId = r.Int("skill"),
                     Model = r.StrOr("model", ""),
                 };
+                // 원작 정의 열 (2026-11-28 CONV, tools/data/gen_monsters.py) — 없으면 기본값
+                if (r.HasColumn("size")) m.Size = r.Float("size");
+                m.Origin = r.StrOr("origin", "");
+                if (r.HasColumn("orig_id")) m.OrigId = r.Int("orig_id");
+                if (r.HasColumn("phase")) m.Phase = r.Int("phase");
                 d.Put(d.Monsters, m.Id, m, r);
             }
 
@@ -192,6 +219,7 @@ namespace GhostX.Shared.Data
                 else if (Math.Abs(grp.Chance - chance) > 1e-6f)
                     d.LoadIssues.Add($"{r.Where}: 몬스터 {mid} 그룹 {g} 의 chance {chance} 가 앞 줄({grp.Chance})과 다름");
                 var e = new DropEntry { ItemId = r.Int("item_id"), Weight = r.Int("weight"), Count = r.Int("count"), Line = r.Line };
+                e.CountMax = r.StrOr("count_max", "").Length > 0 ? r.Int("count_max") : e.Count;   // 원작 수량 범위 (2026-11-28 CONV)
                 grp.Entries.Add(e);
                 grp.TotalWeight += e.Weight;
             }
@@ -271,6 +299,13 @@ namespace GhostX.Shared.Data
             LoadNpcs(d, texts);
             LoadWeaponLevels(d, texts);
             LoadArmMenu(d, texts);
+            LoadSkillTrees(d, texts);
+            LoadSocial(d, texts);   // 금지어 (GameData.Social.cs)
+            LoadNpcFunctions(d, texts);   // NPC 기능 교환·소마·증폭옥 (GameData.NpcFunction.cs)
+            LoadQuests(d, texts);   // 퀘스트 (GameData.Quest.cs)
+            LoadMissions(d, texts);   // 미션 (GameData.Mission.cs) — maps.csv 뒤
+            LoadPassiveTree(d, texts);   // 캐릭터 패시브 트리 (GameData.PassiveTree.cs)
+            LoadEquip(d, texts);   // 장비 고정 옵션 · 세트 · 명예칭호 · 스탯 포인트 (GameData.Equip.cs)
             return d;
         }
 
@@ -293,7 +328,7 @@ namespace GhostX.Shared.Data
                 {
                     Id = r.Int("id"), Name = r.Str("name"), MapId = r.Int("map"),
                     X = r.Float("x"), Y = r.Float("y"), Z = r.Float("z"), Dir = r.Float("dir"),
-                    Model = r.Str("model"), TalkRange = r.Float("talk_range"), Comment = r.StrOr("comment", ""),
+                    Model = r.StrOr("model", ""), ModelOrigin = r.StrOr("model_origin", ""), TalkRange = r.Float("talk_range"), Comment = r.StrOr("comment", ""),
                     Origin = r.Str("origin"), OrigId = r.Int("orig_id"),
                 };
                 d.Put(d.Npcs, n.Id, n, r);

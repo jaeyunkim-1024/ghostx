@@ -106,6 +106,21 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(ApiErrorCodes.CharacterOnline, (await Err(r)).Code);
     }
 
+    /// <summary>원작 s_01798 "크루에 소속된 캐릭터는 삭제할 수 없습니다." (26-거래_친구_마켓_크루.md §7)</summary>
+    [DbFact]
+    public async Task Crew_member_cannot_be_deleted()
+    {
+        var http = await _f.RegisteredClientAsync();
+        var ch = (await (await http.PostAsJsonAsync("/characters", new CreateCharacterRequest { Slot = 0, Name = "크루원" + Random.Shared.Next(1000, 9999) })).Content.ReadFromJsonAsync<CharacterSummary>())!;
+        _f.Sql("INSERT INTO crew (name) VALUES (@n)", new { n = "삭제" + ch.Id });
+        _f.Sql("INSERT INTO crew_member (char_id, crew_id, grade) SELECT @id, crew_id, 1 FROM crew WHERE name = @n", new { id = ch.Id, n = "삭제" + ch.Id });
+        var r = await http.DeleteAsync($"/characters/{ch.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal(ApiErrorCodes.CrewMember, (await Err(r)).Code);
+        _f.Sql("DELETE FROM crew_member WHERE char_id = @id", new { id = ch.Id });
+        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/characters/{ch.Id}")).StatusCode);
+    }
+
     [DbFact]
     public async Task Email_code_rules()
     {

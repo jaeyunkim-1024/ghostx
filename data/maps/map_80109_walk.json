@@ -1,0 +1,78 @@
+{
+ "mapId": 80109,
+ "source": "raw/Map/map_80109.xml",
+ "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+ "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+ "bounds": {
+  "x0": -174.0,
+  "x1": -141.0,
+  "z0": -3.5,
+  "z1": 4.0
+ },
+ "rects": [
+  {
+   "x0": -146.0,
+   "x1": -141.0,
+   "z0": -2.6,
+   "z1": 1.2,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -170.5,
+   "x1": -143.5,
+   "z0": -3.5,
+   "z1": 4.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -172.2,
+   "x1": -170.5,
+   "z0": -2.6,
+   "z1": 1.2,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -174.0,
+   "x1": -172.2,
+   "z0": -2.6,
+   "z1": 1.2,
+   "slope": 0.0,
+   "code": 2110
+  }
+ ],
+ "exits": [
+  {
+   "code": 2110,
+   "kind": "door",
+   "toMap": 110,
+   "x0": -174.0,
+   "x1": -172.2,
+   "z0": -2.6,
+   "z1": 1.2,
+   "center": [
+    -173.1,
+    -0.7
+   ],
+   "route": {
+    "event": 110,
+    "toMap": 1014,
+    "flag": 0,
+    "name": "지옥객실2",
+    "pos": [
+     -173.0,
+     1.2,
+     -0.5
+    ]
+   }
+  }
+ ],
+ "keepouts": [],
+ "camInfoRaw": [
+  "1 : 2.4 3.4 -8.0 2.0 -107374176.0 -107374176.0 -107374176.0 0",
+  "2 : 2.4 3.4 -8.0 2.0 -107374176.0 -107374176.0 -107374176.0 0"
+ ],
+ "bgColor": "#13140C"
+}

@@ -38,6 +38,56 @@ namespace GhostX.EditorTools
         const string RawMapRel = "02.Content/00.Blender/00.원본모델/raw/Map";
         const string GlbMapRel = "02.Content/00.Blender/00.원본모델/glb/Map";
         const string UpscaleRel = "02.Content/00.Blender/03.업스케일";
+        /// <summary>중국판(2차) 맵 원작 자료. 한국판에 없는 파일만 여기서 찾는다 (KR 우선 규칙 — FindSource). 2026-11-28 맵 일괄 조립</summary>
+        const string CnRawMapRel = "02.Content/00.Blender/02.중국판원본모델/raw/Map";
+        const string CnGlbMapRel = "02.Content/00.Blender/02.중국판원본모델/glb/Map";
+
+        /// <summary>원작 파일 찾기: 한국판 먼저, 없으면 중국판 (tools/maps/zfight_lint.asset_path 와 같은 순서). 둘 다 없으면 null</summary>
+        public static string FindSource(string work, string file, bool model, out bool fromCn)
+        {
+            fromCn = false;
+            var kr = Path.Combine(work, model ? GlbMapRel : RawMapRel, file);
+            var cn = Path.Combine(work, model ? CnGlbMapRel : CnRawMapRel, file);
+            // 판 예외: data/maps/xml_source.csv 의 CN 맵 xml 은 중국판 먼저 (원작 배치표와 맞는 판 — tools/maps/map_source.py 와 같은 표, MAPUI 2026-11-28)
+            var m = System.Text.RegularExpressions.Regex.Match(file, @"^map_(\d+)\.xml$");
+            if (!model && m.Success && CnXmlMaps().Contains(int.Parse(m.Groups[1].Value)) && File.Exists(cn)) { fromCn = true; return cn; }
+            if (File.Exists(kr)) return kr;
+            if (!File.Exists(cn)) return null;
+            fromCn = true;
+            return cn;
+        }
+
+        static HashSet<int> s_cnXml;
+
+        /// <summary>data/maps/xml_source.csv 의 source=CN 맵 번호</summary>
+        public static HashSet<int> CnXmlMaps()
+        {
+            if (s_cnXml != null) return s_cnXml;
+            s_cnXml = new HashSet<int>();
+            var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../data/maps/xml_source.csv"));
+            if (!File.Exists(path)) { Debug.LogError($"[GhostX] 맵 xml 판 예외 표 없음: {path} → 미궁 방 등이 한국판 xml 로 조립됨 (원작 배치와 어긋남)"); return s_cnXml; }
+            foreach (var line in File.ReadAllLines(path, System.Text.Encoding.UTF8))
+            {
+                if (line.StartsWith("#")) continue;
+                var c = line.Split(',');
+                if (c.Length >= 2 && int.TryParse(c[0], out var id) && c[1].Trim().ToUpperInvariant() == "CN") s_cnXml.Add(id);
+            }
+            return s_cnXml;
+        }
+
+        /// <summary>마지막 Assemble 결과 (맵 일괄 조립 MapBatchAssembler 가 읽음)</summary>
+        public sealed class AssembleReport
+        {
+            public int MapId;
+            public string Error;                                   // 조립 못 함 사유 (null = 조립함)
+            public bool XmlFromCn;
+            public int Placed, Skipped, Floors, Rects, Keepouts;
+            public List<string> Missing = new List<string>();      // 한국판·중국판 어디에도 없는 파일
+            public List<string> CnFilled = new List<string>();     // 한국판에 없어 중국판에서 가져온 파일
+            public int ZBefore, ZAfter, ZLeftGroups;               // z-fighting 분리 전 쌍 · 분리 후 쌍 · 다시 검사한 남은 개체쌍
+        }
+
+        public static AssembleReport LastReport { get; private set; }
 
         /// <summary>
         /// 바닥 조각 판정: 윗면이 이 높이 이하이고 넓은 조각, 또는 이름에 floor·badak·bottom.
@@ -54,9 +104,10 @@ namespace GhostX.EditorTools
 
         /// <summary>쇼핑타운 문으로 들어가는 실내 마을 맵 (원작 출구 2121·2128·2129). 서버 data/maps.csv 의 town 행과 같은 목록</summary>
         /// 124 루나 연구소 = 기지(121) 출구 2124 로 들어감 (2026-11-26, NPC 제노바 — 15-NPC_제노바.md)
-        public static readonly int[] IndoorTownMapIds = { 121, 124, 128, 129 };
+        /// 122 루나의 방 = 기지(121) 출구 2122 로 들어감 (2026-11-28 MAPUI — 퀘스트 800 수락 NPC 루나, 미션 1001 입장 조건)
+        public static readonly int[] IndoorTownMapIds = { 121, 122, 124, 128, 129 };
 
-        [MenuItem("GhostX/Map/실내 마을 조립 (기지 121 · 루나 연구소 124 · 보석상점 128 · 의류점 129)", priority = 2)]
+        [MenuItem("GhostX/Map/실내 마을 조립 (기지 121 · 루나의 방 122 · 루나 연구소 124 · 보석상점 128 · 의류점 129)", priority = 2)]
         public static void AssembleIndoorTowns()
         {
             int ok = 0;
@@ -186,33 +237,39 @@ namespace GhostX.EditorTools
 
         public static bool Assemble(int mapId, bool interactive)
         {
+            var rep = LastReport = new AssembleReport { MapId = mapId };
             if (EditorApplication.isPlaying)
             {
+                rep.Error = "플레이 모드 중";
                 if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "플레이 모드를 끄고 다시 실행하세요.", "확인");
                 return false;
             }
             var work = LookdevSampleImporter.FindWorkspaceRoot();
             if (work == null)
             {
+                rep.Error = "02.Content 폴더 없음";
                 if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "02.Content 폴더를 찾지 못했습니다.", "확인");
                 return false;
             }
-            var xmlPath = Path.Combine(work, RawMapRel, $"map_{mapId}.xml");
-            if (!File.Exists(xmlPath))
+            // 한국판 raw/Map 먼저, 없으면 중국판 (2차 맵). 한국판 맵(1차·지금 게임 맵)은 예전과 같은 파일
+            var xmlPath = FindSource(work, $"map_{mapId}.xml", false, out rep.XmlFromCn);
+            if (xmlPath == null)
             {
-                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"맵 xml 이 없습니다: {xmlPath}", "확인");
+                rep.Error = "xml 없음";
+                if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", $"맵 xml 이 없습니다: {Path.Combine(work, RawMapRel, $"map_{mapId}.xml")} (중국판에도 없음)", "확인");
                 return false;
             }
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(LookdevSceneBuilder.ShaderPath);
             var unlit = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null || unlit == null)
             {
+                rep.Error = "GX_Toon 또는 URP Unlit 셰이더 없음";
                 if (interactive) GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", "GX_Toon 또는 URP Unlit 셰이더를 찾지 못했습니다.", "확인");
                 return false;
             }
 
             var map = Parse(mapId, xmlPath);
-            var missing = new List<string>();
+            var missing = rep.Missing;
             try
             {
                 EditorUtility.DisplayProgressBar("GhostX 맵", $"map_{mapId} 파일 복사…", 0.1f);
@@ -223,16 +280,18 @@ namespace GhostX.EditorTools
                 {
                     foreach (var name in map.Objects.Where(o => !o.IsSprite).Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase))
                     {
-                        var glb = Path.Combine(work, GlbMapRel, name + ".glb");
-                        if (!File.Exists(glb)) { missing.Add(name + ".glb"); continue; }
+                        var glb = FindSource(work, name + ".glb", true, out bool glbCn);
+                        if (glb == null) { missing.Add(name + ".glb"); continue; }
+                        if (glbCn) rep.CnFilled.Add(name + ".glb");
                         LookdevSampleImporter.CopyIfChanged(glb, LookdevSampleImporter.ToFull($"{ModelDir}/{name}.glb"));
                         foreach (var img in LookdevSampleImporter.ReadGlbImageNames(glb))
                             CopyUpscale(Path.GetFileName(img), upIndex, copiedUp);
                     }
                     foreach (var name in map.Objects.Where(o => o.IsSprite).Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase))
                     {
-                        var png = Path.Combine(work, RawMapRel, name + ".png");
-                        if (!File.Exists(png)) { missing.Add(name + ".png"); continue; }
+                        var png = FindSource(work, name + ".png", false, out bool pngCn);
+                        if (png == null) { missing.Add(name + ".png"); continue; }
+                        if (pngCn) rep.CnFilled.Add(name + ".png");
                         LookdevSampleImporter.CopyIfChanged(png, LookdevSampleImporter.ToFull($"{SpriteDir}/{name}.png"));
                         CopyUpscale(name + ".png", upIndex, copiedUp);
                     }
@@ -254,10 +313,16 @@ namespace GhostX.EditorTools
                 Object.DestroyImmediate(root);
                 AssetDatabase.SaveAssets();
 
+                rep.Placed = placed; rep.Skipped = skipped; rep.Floors = floors; rep.Rects = map.Rects.Count; rep.Keepouts = map.Keepouts.Count;
+                rep.ZBefore = s_lastZ.Before; rep.ZAfter = s_lastZ.After; rep.ZLeftGroups = s_lastZLeft;
                 var msg = $"map_{mapId}: 배치 {placed}개 (투명도 0 이라 뺀 것 {skipped}) · 바닥 콜라이더 {floors}개 · 걷는 사각형 {map.Rects.Count} · keepout {map.Keepouts.Count}"
                           + (missing.Count > 0 ? $"\n빠진 파일: {string.Join(", ", missing)}" : "")
+                          + (rep.CnFilled.Count > 0 ? $"\n한국판에 없어 중국판에서 가져온 파일 {rep.CnFilled.Count}개{(rep.XmlFromCn ? " (중국판 맵)" : "")}" : "")
                           + $"\n→ {PrefabPath(mapId)}";
                 Debug.Log("[GhostX] 맵 조립: " + msg);
+                // 빠진 원작 파일은 몰래 넘어가지 않음 — 그 개체는 맵에 없다
+                if (missing.Count > 0)
+                    Debug.LogError($"[GhostX] 맵 조립 map_{mapId}: 원작 파일 {missing.Count}개가 한국판·중국판 어디에도 없어 그 개체를 놓지 못함 — {string.Join(", ", missing)}");
                 if (interactive)
                     GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 맵", msg + "\n\n이제 GhostX/Client/씬 만들기 를 다시 실행하면 Town 씬이 이 맵을 씁니다.", "확인");
                 return true;
@@ -294,8 +359,13 @@ namespace GhostX.EditorTools
             }
         }
 
+        // 마지막 Build 의 z-fighting 결과 (AssembleReport 로 옮김)
+        static MapZFight.FixStats s_lastZ;
+        static int s_lastZLeft;
+
         static GameObject Build(MapXml map, Shader toon, Shader unlit, Mesh quad, int groundLayer, out int placed, out int skipped, out int floors)
         {
+            s_lastZ = default; s_lastZLeft = 0;
             placed = 0; skipped = 0; floors = 0;
             var root = new GameObject($"map_{map.MapId}");
             root.AddComponent<GXRenderTarget>().category = RenderTargetCategory.Map;
@@ -314,51 +384,15 @@ namespace GhostX.EditorTools
             var spriteTex = LoadTextures(SpriteDir);
             var toonCache = new Dictionary<Material, Material>();
             var placedList = new List<(MapObject o, GameObject go, bool floor)>();
+            var hiddenObjs = new List<MapObject>();
 
             foreach (var o in map.Objects)
             {
-                if (o.Alpha <= 0.001f) { skipped++; continue; }   // 원작에서 투명도 0 = 안 보이는 개체 (출구 표시 등)
-                GameObject go;
-                if (o.IsSprite)
-                {
-                    if (!spriteTex.TryGetValue(o.Name + ".png", out var raw)) continue;
-                    upTex.TryGetValue(o.Name + ".png", out var up);
-                    go = new GameObject($"{o.Index:D3}_{o.Name}");
-                    go.transform.SetParent(sprites, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = quad;
-                    var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = SpriteMaterial(unlit, o.Name, up != null ? up : raw, o.Alpha);
-                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    go.transform.localScale = new Vector3(Mathf.Max(o.Size.x, 0.01f), Mathf.Max(o.Size.y, 0.01f), 1f);
-                }
-                else
-                {
-                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModelDir}/{o.Name}.glb");
-                    if (prefab == null) continue;
-                    go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, models);
-                    go.name = $"{o.Index:D3}_{o.Name}";
-                    go.transform.localScale = o.Scale;
-                    foreach (var r in go.GetComponentsInChildren<Renderer>(true))
-                    {
-                        var mats = r.sharedMaterials;
-                        for (int i = 0; i < mats.Length; i++)
-                        {
-                            if (mats[i] == null) continue;
-                            if (!toonCache.TryGetValue(mats[i], out var tm))
-                            {
-                                tm = LookdevSampleImporter.ToToon(toon, mats[i], "map_" + o.Name, out var baseTex, MatDir);
-                                if (tm != null && baseTex != null)
-                                {
-                                    var key = baseTex.name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? baseTex.name : baseTex.name + ".png";
-                                    if (upTex.TryGetValue(key, out var a)) tm.SetTexture("_BaseMap", a);   // 렌더 확정값 = 업스케일 A
-                                }
-                                toonCache[mats[i]] = tm;
-                            }
-                            mats[i] = tm;
-                        }
-                        r.sharedMaterials = mats;
-                    }
-                }
+                // 원작 투명도 0 = 안 보이는 개체 (출구 표시 등). 퀘스트 연출(trigger_cfg ready · 장면 MMOT)이 켜는 개체가 있어
+                // 아래에서 "Hidden" 에 따로 조립 → z-fighting 분리·검사에는 넣고(맨 뒤 순서) 끝에 끔. 바닥 판정·개수 집계 밖 (27-이벤트장면_트리거_연출.md §4)
+                if (o.Alpha <= 0.001f) { skipped++; hiddenObjs.Add(o); continue; }
+                var go = MakeObject(o, sprites, models, unlit, quad, toon, toonCache, upTex, spriteTex, o.Alpha);
+                if (go == null) continue;
                 go.transform.localPosition = ToGamePos(o.Location);
                 go.transform.localRotation = ToGameRot(o.RotationRaw);
                 if (!o.IsSprite) go.transform.localScale = o.Scale;
@@ -386,16 +420,88 @@ namespace GhostX.EditorTools
             }
             // 바닥 판 스프라이트·film 층 (2026-11-27 던전 발 잠김) — z-fighting 분리 전에 자리·재질을 정함
             var groundSprites = PrepareGroundSprites(map, walk, placedList, unlit);
+            // 원작 투명도 0 개체 = 꺼진 채로 (원작엔 개체가 있고 숨김 — 퀘스트 연출 QuestFx 가 켬, 27-이벤트장면_트리거_연출.md §4).
+            // 켜졌을 때도 깜빡이면 안 되므로 z-fighting 분리·검사에 넣음 (분리 동안은 켜 두고 끝에 끔). 분리 순서는 맨 뒤(late) →
+            // 보이는 개체 결과는 예전과 똑같고 꺼진 개체만 옮김 (대부분 보이는 개체의 같은 모델·같은 자리 사본 → 대각선 3~5mm). 바닥 판정·개수 집계 밖
+            var hiddenList = new List<GameObject>();
+            Transform hidden = null;
+            if (hiddenObjs.Count > 0)
+            {
+                hidden = new GameObject("Hidden").transform; hidden.SetParent(root.transform, false);
+                foreach (var o in hiddenObjs)
+                {
+                    var go = MakeObject(o, hidden, hidden, unlit, quad, toon, toonCache, upTex, spriteTex, 1f);   // 켜질 때는 불투명으로 보임
+                    if (go == null) continue;
+                    go.transform.localPosition = ToGamePos(o.Location);
+                    go.transform.localRotation = ToGameRot(o.RotationRaw);
+                    if (!o.IsSprite) go.transform.localScale = o.Scale;
+                    else go.GetComponent<MeshRenderer>().sortingOrder = o.Index;
+                    hiddenList.Add(go);
+                }
+            }
             // z-fighting 금지 (사용자 원칙, data/maps/README.md): 같은 평면에 겹친 면을 삼각형 단위로 찾아 분리하고, 남으면 Error 로 알림.
             // 이전 SeparateCoplanar(회전 없는 개체끼리·상자 범위만)는 등 맞댄 천장(map_120 s_chunjang_02/03)·회전 개체·같은 개체 안 겹침을 못 봤음
             var zdir = $"{MapRoot}/ZFix/map_{map.MapId}";
             if (AssetDatabase.IsValidFolder(zdir)) AssetDatabase.DeleteAsset(zdir);
-            var z = MapZFight.Fix(root, zdir);
-            Debug.Log($"[GhostX] map_{map.MapId}: z-fighting 겹친 삼각형쌍 {z.Before} → 개체 {z.ObjMoved}개 이동 · 삼각형 {z.TriMoved}개 이동 ({MapZFight.Step * 1000f:0}mm) → 남은 쌍 {z.After}");
-            MapZFight.Report(root, $"map_{map.MapId} (조립 직후)");
+            var z = MapZFight.Fix(root, zdir, go => hidden != null && go.transform.parent == hidden);
+            Debug.Log($"[GhostX] map_{map.MapId}: z-fighting 겹친 삼각형쌍 {z.Before} → 개체 {z.ObjMoved}개 이동 · 삼각형 {z.TriMoved}개 이동 ({MapZFight.Step * 1000f:0}mm) → 남은 쌍 {z.After} (꺼진 개체 {hiddenList.Count}개 포함)");
+            s_lastZ = z;
+            s_lastZLeft = MapZFight.Report(root, $"map_{map.MapId} (조립 직후, 꺼진 개체 포함)");
             // 바닥 판정은 z-fighting 분리가 끝난 최종 자리·메시로 (옮긴 만큼 서는 높이도 같이)
             if (groundLayer >= 0) floors += AddWalkGroundColliders(map, walk, placedList, groundSprites, groundLayer);
+            foreach (var go in hiddenList) go.SetActive(false);
+            if (hiddenObjs.Count > 0)
+                Debug.Log($"[GhostX] map_{map.MapId}: 원작 투명도 0 개체 {hiddenList.Count}/{hiddenObjs.Count}개를 꺼진 채로 조립 (Hidden — 퀘스트 연출이 켬, z-fighting 검사 포함)");
             return root;
+        }
+
+        /// <summary>원작 개체 하나 만들기 (판 스프라이트 = 사각 판 + 원작/업스케일 그림, 모델 = glb + 툰 + 업스케일). 파일이 없으면 null</summary>
+        static GameObject MakeObject(MapObject o, Transform sprites, Transform models, Shader unlit, Mesh quad, Shader toon,
+                                     Dictionary<Material, Material> toonCache, Dictionary<string, Texture2D> upTex,
+                                     Dictionary<string, Texture2D> spriteTex, float spriteAlpha)
+        {
+            GameObject go;
+            if (o.IsSprite)
+            {
+                if (!spriteTex.TryGetValue(o.Name + ".png", out var raw)) return null;
+                upTex.TryGetValue(o.Name + ".png", out var up);
+                go = new GameObject($"{o.Index:D3}_{o.Name}");
+                go.transform.SetParent(sprites, false);
+                go.AddComponent<MeshFilter>().sharedMesh = quad;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = SpriteMaterial(unlit, o.Name, up != null ? up : raw, spriteAlpha);
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                go.transform.localScale = new Vector3(Mathf.Max(o.Size.x, 0.01f), Mathf.Max(o.Size.y, 0.01f), 1f);
+            }
+            else
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModelDir}/{o.Name}.glb");
+                if (prefab == null) return null;
+                go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, models);
+                go.name = $"{o.Index:D3}_{o.Name}";
+                go.transform.localScale = o.Scale;
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        if (mats[i] == null) continue;
+                        if (!toonCache.TryGetValue(mats[i], out var tm))
+                        {
+                            tm = LookdevSampleImporter.ToToon(toon, mats[i], "map_" + o.Name, out var baseTex, MatDir);
+                            if (tm != null && baseTex != null)
+                            {
+                                var key = baseTex.name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? baseTex.name : baseTex.name + ".png";
+                                if (upTex.TryGetValue(key, out var a)) tm.SetTexture("_BaseMap", a);   // 렌더 확정값 = 업스케일 A
+                            }
+                            toonCache[mats[i]] = tm;
+                        }
+                        mats[i] = tm;
+                    }
+                    r.sharedMaterials = mats;
+                }
+            }
+            return go;
         }
 
         // ------------------------------------------------------------------ 바닥 판정 (2026-11-27 던전 발 잠김)

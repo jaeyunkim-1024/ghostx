@@ -116,6 +116,7 @@ public static class CharacterEndpoints
 
         // 캐릭터 고유 스킬만 1레벨 (공용 3001~3003). 원작 요괴병기 스킬(weapon_skills.csv)은 장착 무기에 따라 서버가 판단 — 캐릭터에 저장 안 함
         var weaponSkillIds = new HashSet<int>(data.WeaponSkills.Values.SelectMany(a => a));
+        weaponSkillIds.UnionWith(data.SkillTrees.Values.SelectMany(t => t).Select(n => n.SkillId));   // 요괴병기 스킬 트리 스킬(2Lv·3Lv 등, skills_tree.csv)도 요괴병기 쪽
         foreach (var sk in data.Skills.Values.Where(s => s.User == SkillUser.Player && !weaponSkillIds.Contains(s.Id)).OrderBy(s => s.Id))
             await c.ExecuteAsync("INSERT INTO character_skill (char_id, skill_id, level) VALUES (@id, @sid, 1)", new { id, sid = sk.Id }, tx);
 
@@ -139,6 +140,9 @@ public static class CharacterEndpoints
             "SELECT COUNT(*) FROM `character` WHERE char_id = @id AND account_id = @acc AND deleted_at IS NULL", new { id, acc });
         if (exists == 0) return Error(404, ApiErrorCodes.NotFound, "캐릭터를 찾을 수 없습니다.");
         if (online == id) return Error(409, ApiErrorCodes.CharacterOnline, "접속 중인 캐릭터는 삭제할 수 없습니다.");
+        // 원작 로그인 서버 1224: s_01798 (중국판 exe 0x582e10) — 26-거래_친구_마켓_크루.md §7
+        if (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM crew_member WHERE char_id = @id", new { id }) > 0)
+            return Error(409, ApiErrorCodes.CrewMember, "크루에 소속된 캐릭터는 삭제할 수 없습니다.");
 
         await c.ExecuteAsync(
             "UPDATE `character` SET deleted_at = NOW(), slot = NULL WHERE char_id = @id AND account_id = @acc AND deleted_at IS NULL",

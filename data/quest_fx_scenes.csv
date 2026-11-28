@@ -1,0 +1,44 @@
+# 퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 입장(key = 미션 번호) · trigger = 조사 성공. 근거 01.Rebuild/03.원작_동작_분석/27-이벤트장면_트리거_연출.md · tools/data/gen_quest_fx.py 로 만듦 — 손으로 고치지 말 것. 클라 표시 전용 (서버가 안 읽음, dataVersion 밖)
+when,key,scene,source
+accept,67,11,CN exe 0x497226~0x497305
+accept,94,23,CN exe 0x497226~0x497305
+accept,191,39,CN exe 0x497226~0x497305
+accept,192,40,CN exe 0x497226~0x497305
+accept,279,59,CN exe 0x497226~0x497305
+accept,295,64,CN exe 0x497226~0x497305
+accept,413,83,CN exe 0x497226~0x497305
+accept,2048,310,CN exe 0x497226~0x497305
+finish,1240,141,CN exe 0x497907~0x49793c
+finish,2046,309,CN exe 0x497907~0x49793c
+mission,1,9,CN exe 0x49b0e0 (표 0x49b469)
+mission,2,16,CN exe 0x49b0e0 (표 0x49b469)
+mission,3,21,CN exe 0x49b0e0 (표 0x49b469)
+mission,4,14,CN exe 0x49b0e0 (표 0x49b469)
+mission,5,25,CN exe 0x49b0e0 (표 0x49b469)
+mission,6,29,CN exe 0x49b0e0 (표 0x49b469)
+mission,7,36,CN exe 0x49b0e0 (표 0x49b469)
+mission,8,18,CN exe 0x49b0e0 (표 0x49b469)
+mission,9,41,CN exe 0x49b0e0 (표 0x49b469)
+mission,10,43,CN exe 0x49b0e0 (표 0x49b469)
+mission,11,52,CN exe 0x49b0e0 (표 0x49b469)
+mission,12,57,CN exe 0x49b0e0 (표 0x49b469)
+mission,13,62,CN exe 0x49b0e0 (표 0x49b469)
+mission,14,68,CN exe 0x49b0e0 (표 0x49b469)
+mission,15,75,CN exe 0x49b0e0 (표 0x49b469)
+mission,16,81,CN exe 0x49b0e0 (표 0x49b469)
+mission,17,86,CN exe 0x49b0e0 (표 0x49b469)
+mission,18,90,CN exe 0x49b0e0 (표 0x49b469)
+mission,19,94,CN exe 0x49b0e0 (표 0x49b469)
+mission,20,98,CN exe 0x49b0e0 (표 0x49b469)
+mission,21,108,CN exe 0x49b0e0 (표 0x49b469)
+mission,22,104,CN exe 0x49b0e0 (표 0x49b469)
+mission,26,123,CN exe 0x49b0e0 (표 0x49b469)
+mission,27,127,CN exe 0x49b0e0 (표 0x49b469)
+mission,28,140,CN exe 0x49b0e0 (표 0x49b469)
+mission,29,150,CN exe 0x49b0e0 (표 0x49b469)
+mission,30,303,CN exe 0x49b0e0 (표 0x49b469)
+mission,31,307,CN exe 0x49b0e0 (표 0x49b469)
+mission,32,324,CN exe 0x49b0e0 (표 0x49b469)
+mission,35,317,CN exe 0x49b0e0 (표 0x49b469)
+trigger,70,12,trigger_cfg KR success/escene
+trigger,248,50,trigger_cfg KR success/escene

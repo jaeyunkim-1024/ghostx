@@ -8,7 +8,7 @@ namespace GhostX.Client.Town
     /// 맵 출구 (원작 그대로 — 영상 krgsaUzze2w 0:44 기지 E02 → 쇼핑타운, 0:57 쇼핑타운 → 보석상점).
     /// - 출구 사각형(원작 rangelist 코드) 안에 서면 캐릭터 머리 옆에 "[D] 들어간다"(2000+맵 문) / "[D] 나간다"(1000+맵 걸어 나감)
     /// - D 를 누르면 확인 창 없이 바로 그 맵으로 (서버 C2S_UseExit → S2C_EnterMap). 도착하면 위 가운데에 맵 이름 상자 + "○○(으)로 이동하였습니다."
-    /// - 시티맵 출구(4000)는 원작 지역 선택 화면 — 아직 없어서 던전 입장 요청으로 대신함 (차이)
+    /// - 시티맵 출구(4000)는 원작 지역 선택 화면 (CityMapWindow — TownController.MapUi.cs)
     /// - 갈 맵이 아직 없는 출구(창고 1008, 로비 2001, 기지 안 방들)는 안내를 띄우지 않음 (차이)
     /// 근거: 01.Rebuild/03.원작_동작_분석/04-포털_맵_표지.md
     /// </summary>
@@ -56,7 +56,8 @@ namespace GhostX.Client.Town
             if (Hud == null) return;
             int code = 0;
             var area = MapWalkArea.Current;
-            if (!InDungeon && !S.Dead && _meView != null && area != null && area.MapId == _mapId)
+            // 던전은 미션 방(미궁 방 → 다음 방)만 출구 사용 (MAPUI 2026-11-28 — 서버 GameWorld.Mission.OnMissionExit)
+            if ((!InDungeon || ClientData.Data.MissionOfMap(_mapId) != null) && !S.Dead && _meView != null && area != null && area.MapId == _mapId)
             {
                 var p = _meView.transform.position;
                 var r = area.Shared.ExitNear(p.x, p.z, ExitPromptSlack);
@@ -70,18 +71,47 @@ namespace GhostX.Client.Town
             }
             // 출구가 아니고 말 걸 NPC 가 있으면 원작 안내 칸 4 「D 대화한다」 (TownController.Npc.cs, 창이 열려 있으면 숨김)
             bool talk = code == 0 && _talkNpc != null && !NpcUiOpen;
-            if (code == _exitCode && talk == _talkPrompt) return;
+            bool inv = code == 0 && !talk && QuestInvestPrompt;   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)
+            if (code == _exitCode && talk == _talkPrompt && inv == _invPrompt) return;
             _exitCode = code;
             _talkPrompt = talk;
+            _invPrompt = inv;
             // 원작 안내 칸 (info.png): 문 = 들어간다, 걸어 나감 = 나간다, 시티맵(4000+) = 맵선택 (칸 글자 확인, 어느 출구에 어느 칸인지는 추정)
             var kind = code == 0 ? null : WalkArea.ExitKind(code);
             _exitVerb = kind == null ? null : kind == "door" ? "들어간다" : kind == "city" ? "맵선택" : "나간다";
-            Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : null));
+            Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : inv ? "조사한다" : null));
         }
 
-        /// <summary>갈 수 있는 출구: 시티맵(던전 입장으로 대신) 또는 데이터에 있는 마을 맵</summary>
-        static bool Usable(int code) =>
-            code >= 4000 || (ClientData.Data.Maps.TryGetValue(WalkArea.ExitTarget(code), out var m) && m.Kind == MapKind.Town);
+        /// <summary>
+        /// 갈 수 있는 출구: 시티맵(원작 지역 선택 화면) 또는 목적지가 데이터에 있는 마을 맵.
+        /// 목적지 = 원작 표지 route tomap 우선, 없으면 코드 끝자리 (서버 WalkArea.Destination 과 같음 — MAPUI 2026-11-28)
+        /// </summary>
+        bool Usable(int code)
+        {
+            if (InDungeon) return MissionNextRoom(code) != 0;
+            if (code >= 4000) return true;
+            int route = PortalMarkers.RouteTo(_mapId, code);
+            int dest = route > 0 ? route : WalkArea.ExitTarget(code);
+            return ClientData.Data.Maps.TryGetValue(dest, out var m) && m.Kind == MapKind.Town;
+        }
+
+        /// <summary>
+        /// 미션 방 출구의 다음 방 (서버 GameWorld.Mission.OnMissionExit 와 같은 판정): mission_maps exits(원작 route) →
+        /// 없으면 미궁은 seq 다음 방(원작은 방 조각을 이어 붙임 — 추정). 조립 안 된 방이면 0
+        /// </summary>
+        int MissionNextRoom(int code)
+        {
+            var d = ClientData.Data;
+            var m = d.MissionOfMap(_mapId);
+            var here = m?.MapOf(_mapId);
+            if (here == null) return 0;
+            if (!here.Exits.TryGetValue(code % 1000, out var to) && m.IsDungeon)
+            {
+                to = 0;
+                foreach (var x in m.Maps) if (x.Seq > here.Seq && (to == 0 || x.Seq < m.MapOf(to).Seq)) to = x.MapId;
+            }
+            return to != 0 && to / 10000 == m.Id && d.MissionMapAssembled(to) ? to : 0;
+        }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>
         void LogCityExit(MapWalkArea area, Vector3 p, int code)
@@ -95,7 +125,7 @@ namespace GhostX.Client.Town
                 float d = Mathf.Sqrt(dx * dx + dz * dz);
                 if (d > 5f) continue;
                 _cityLogged = true;
-                Debug.Log($"[GhostX] 시티맵 출구 판정: 내 위치 ({p.x:0.0}, {p.z:0.0}) · 사각형 x {r.X0:0.0}~{r.X1:0.0}, z {r.Z0:0.0}~{r.Z1:0.0} · 거리 {d:0.0}m · {(code >= 4000 ? "안 (D = 던전 입장)" : "밖")}");
+                Debug.Log($"[GhostX] 시티맵 출구 판정: 내 위치 ({p.x:0.0}, {p.z:0.0}) · 사각형 x {r.X0:0.0}~{r.X1:0.0}, z {r.Z0:0.0}~{r.Z1:0.0} · 거리 {d:0.0}m · {(code >= 4000 ? "안 (D = 시티맵)" : "밖")}");
                 return;
             }
         }
@@ -103,6 +133,7 @@ namespace GhostX.Client.Town
         /// <summary>D 키: 출구 안이면 이동하고 true (줍기보다 먼저)</summary>
         bool TryUseExit()
         {
+            if (_exitCode == 0 && QuestTakesD()) return true;   // 퀘스트 창이 열려 있으면 먹음 · NPC 없고 조사 지점 앞이면 조사 (TownController.Quest.cs)
             if (_exitCode == 0 && TryTalkNpc()) return true;   // 출구 밖: 말 걸 NPC 가 있으면 대화 (원작 D = 실행)
             if (_exitCode == 0)
             {
@@ -116,7 +147,8 @@ namespace GhostX.Client.Town
                 }
                 return false;
             }
-            if (_exitCode >= 4000) { RequestDungeon(); return true; }
+            // 시티맵 출구 = 원작 지역 선택 화면 (05-던전_입장_흐름.md §1). 예전의 "곧바로 던전 입장" 대체 동작은 없앰 (사용자 지적 2026-11-28)
+            if (_exitCode >= 4000) { OpenCityMap(); return true; }
             _pump.Send(new C2S_UseExit { Code = _exitCode });
             return true;
         }

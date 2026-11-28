@@ -8,8 +8,7 @@ public class WeaponExpRulesTests
 {
     static GameData Repo()
     {
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d != null && !File.Exists(Path.Combine(d.FullName, "data", "player.csv"))) d = d.Parent;
+        var d = TestRepo.Root();
         if (d == null) throw new DirectoryNotFoundException("리포 data/ 폴더를 찾지 못함");
         return GameData.LoadAndValidate(n => { var p = Path.Combine(d.FullName, "data", n); return File.Exists(p) ? File.ReadAllText(p) : null; });
     }

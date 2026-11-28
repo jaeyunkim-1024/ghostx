@@ -12,7 +12,8 @@ namespace GhostX.Shared.Rules
     public static class BagPlanner
     {
         public const int BagSlots = 30;
-        public const int EquipWeapon = 0, EquipArmor = 1, EquipAccessory = 2;
+        /// <summary>장비 칸: 0 활성 요괴병기 · 리메이크 방어구 = 상의 칸 12 · 장신구 = 악세서리 칸 16 (2026-11-28 EQUIP — 원작 10칸은 EquipRules, migration 010 이 옛 1·2 를 옮김)</summary>
+        public const int EquipWeapon = 0, EquipArmor = EquipRules.SlotJacket, EquipAccessory = EquipRules.SlotAccessory;
         /// <summary>데리고 다니는 대기 요괴병기 칸 (장비 container 1 안의 칸 번호). 스탯·스킬에는 안 들어감 — 활성(EquipWeapon) 하나만</summary>
         public const int WeaponWait1 = 3, WeaponWait2 = 4;
         public static bool IsWaitSlot(int slot) => slot == WeaponWait1 || slot == WeaponWait2;

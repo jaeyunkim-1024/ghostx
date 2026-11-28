@@ -19,6 +19,25 @@ namespace GhostX.Shared.Rules
         public float AttackRange { get; set; }
         /// <summary>장착 무기 계열 (0 = 무기 없음)</summary>
         public int FamilyId { get; set; }
+
+        // ---- 2026-11-28 EQUIP (28 문서 §5): 스탯 · 옵션이 있을 때만 채움 (CharStatInput 없이 계산하면 0)
+        /// <summary>최종 힘 · 기 · 체 · 속 · 인 (분배 + 요괴병기 + 옵션)</summary>
+        public int[] Stat { get; set; } = new int[EquipRules.StatCount];
+        /// <summary>방어율 0~def_rate_max — 몬스터에게 맞는 데미지 × (1 − 방어율)</summary>
+        public float DefRate { get; set; }
+        /// <summary>요력공격 · 요력방어 (표시만, 전투 미반영 — 결정 필요)</summary>
+        public float MagAtk { get; set; }
+        public float MagDef { get; set; }
+    }
+
+    /// <summary>스탯 포인트 · 장비 옵션 · 칭호 몫 (StatCalc.Compute 의 추가 입력 — EquipRules)</summary>
+    public sealed class CharStatInput
+    {
+        /// <summary>분배한 힘 · 기 · 체 · 속 · 인 (시작 10)</summary>
+        public short[] Stats { get; set; } = { 10, 10, 10, 10, 10 };
+        /// <summary>활성 요괴병기 힘기체속인 (WeaponExpRules.Stat, 없으면 null)</summary>
+        public int[]? WeaponStats { get; set; }
+        public EquipRules.Bonus Bonus { get; set; } = EquipRules.Bonus.Empty;
     }
 
     /// <summary>
@@ -36,7 +55,19 @@ namespace GhostX.Shared.Rules
         public const int BasicAttackSkillId = 3001;
 
         /// <param name="weaponLevel">장착 요괴병기 레벨 — 무기 ATK × 원작 (14L+86)/100 (WeaponExpRules.AtkMul, 1 = 배율 없음)</param>
-        public static PlayerStats Compute(GameData data, int level, IEnumerable<int> equippedItemIds, int weaponLevel = 1)
+        public static PlayerStats Compute(GameData data, int level, IEnumerable<int> equippedItemIds, int weaponLevel = 1) =>
+            Compute(data, level, equippedItemIds, weaponLevel, null);
+
+        /// <summary>
+        /// 스탯 포인트 · 장비 옵션 · 세트 · 칭호까지 (2026-11-28 EQUIP, 28 문서 §5-2 — 계수는 char_stats.csv, 원작 숫자 없음 → 결정 필요):
+        ///   스탯 = 분배 + 요괴병기 stat + 옵션 1~5 + 옵션 6
+        ///   ATK = (기본 + (힘−10)×str_atk + 옵션9 + 장비 ATK) × 계열 atk_mul · DEF = 기본 + 장비 + 계열 + 옵션11 + 반지·소마 물방
+        ///   최대 HP = 기본×hp_mul + 장비 + (체−10)×vit_hp + 옵션7 · GP = 기본 + 장비 + 옵션8
+        ///   치명 = 기본 + 장비 + 계열 + ((속−10) + 옵션13)×단위 · 방어율 = ((인−10) + 옵션14)×단위 (상한 def_rate_max)
+        ///   요력공격 = 기본 + (기−10)×spr_matk + 옵션10 + 요괴병기 공격 · 요력방어 = 옵션12 + 목걸이·소마 요방 (표시만)
+        /// input 이 null 이면 예전 공식 그대로.
+        /// </summary>
+        public static PlayerStats Compute(GameData data, int level, IEnumerable<int> equippedItemIds, int weaponLevel, CharStatInput? input)
         {
             var p = data.Player;
             float atkEq = 0, defEq = 0, hpEq = 0, mpEq = 0, critEq = 0;
@@ -51,6 +82,34 @@ namespace GhostX.Shared.Rules
 
             data.Families.TryGetValue(family, out var fam);
             data.Skills.TryGetValue(BasicAttackSkillId, out var basic);
+
+            if (input != null)
+            {
+                var c = data.CharStats;
+                var b = input.Bonus ?? EquipRules.Bonus.Empty;
+                var st = EquipRules.Totals(input.Stats, input.WeaponStats, b);
+                float weaponAtk = 0;
+                foreach (var id in equippedItemIds)
+                    if (data.Items.TryGetValue(id, out var wi) && wi.Type == ItemType.Weapon) weaponAtk += wi.Atk * WeaponExpRules.AtkMul(weaponLevel);
+                int s0 = c.StartStat;
+                return new PlayerStats
+                {
+                    FamilyId = fam != null ? family : 0,
+                    Atk = (p.Atk(level) + (st[0] - s0) * c.StrAtk + b[EquipOpt.PhysAtk] + atkEq) * (fam?.AtkMul ?? 1f),
+                    Def = p.Def(level) + defEq + (fam?.DefAdd ?? 0f) + b[EquipOpt.PhysDef] + b.BasePhysDef,
+                    MaxHp = (int)Math.Round(p.Hp(level) * (fam?.HpMul ?? 1f) + hpEq + (st[2] - s0) * c.VitHp + b[EquipOpt.Hp], MidpointRounding.AwayFromZero),
+                    MaxMp = (int)Math.Round(p.Mp(level) + mpEq + b[EquipOpt.Gp], MidpointRounding.AwayFromZero),
+                    CritRate = Math.Max(0f, Math.Min(1f, p.CritRate + critEq + (fam?.CritAdd ?? 0f) + ((st[3] - s0) * c.DexCrit + b[EquipOpt.Crit] * c.OptRateUnit))),
+                    CritMul = p.CritMul,
+                    MoveSpeed = p.MoveSpeed * (fam?.MoveMul ?? 1f),
+                    AttackInterval = fam?.AttackInterval ?? basic?.Cooldown ?? 0.8f,
+                    AttackRange = fam?.AttackRange ?? basic?.Range ?? 2f,
+                    Stat = st,
+                    DefRate = Math.Max(0f, Math.Min(c.DefRateMax, (st[4] - s0) * c.PatRate + b[EquipOpt.DefRate] * c.OptRateUnit)),
+                    MagAtk = p.AtkBase + (st[1] - s0) * c.SprMatk + b[EquipOpt.MagAtk] + weaponAtk,
+                    MagDef = b[EquipOpt.MagDef] + b.BaseMagDef,
+                };
+            }
 
             return new PlayerStats
             {

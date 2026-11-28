@@ -8,7 +8,7 @@ namespace GhostX.Shared.Net
     /// 메시지 타입 ↔ msgId (설계 06 §3-4 대역). 새 메시지는 여기 한 줄 추가.
     /// 정적 목록이라 Unity IL2CPP 에서도 리플렉션 없이 동작.
     /// </summary>
-    public static class MessageRegistry
+    public static partial class MessageRegistry
     {
         // 0x00xx 시스템
         public const ushort Hello = 0x0001;
@@ -83,6 +83,12 @@ namespace GhostX.Shared.Net
         public const ushort ArmBankExpand = 0x0349;
         public const ushort SeedRegister = 0x034A;
         public const ushort ArmResult = 0x034B;
+        // 0x035x 요괴병기 스킬 트리 (Messages.SkillTree.cs)
+        public const ushort ArmSkillLearn = 0x0350;
+        public const ushort ArmSkillReset = 0x0351;
+        public const ushort ArmSkillResult = 0x0352;
+        // 0x037x 가방 창 끌어 옮기기 (Messages.Bag.cs — 31-가방_창.md)
+        public const ushort BagMove = 0x0370;
 
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
@@ -107,6 +113,28 @@ namespace GhostX.Shared.Net
         // 0x07xx NPC (원작 상점 shop.xml — 프로토콜 16)
         public const ushort ShopBuy = 0x0701;
         public const ushort ShopResult = 0x0702;
+        // 0x0710~0x073F NPC 기능 교환·소마·증폭옥·강화·치유·창고 (Messages.NpcFn.cs · Messages.Storage.cs — 25-NPC_기능.md)
+        public const ushort NpcExchange = 0x0710;
+        public const ushort NpcExchangeResult = 0x0711;
+        public const ushort SomaQuery = 0x0712;
+        public const ushort SomaInfo = 0x0713;
+        public const ushort SomaDetach = 0x0714;
+        public const ushort SomaAttach = 0x0715;
+        public const ushort SomaResult = 0x0716;
+        public const ushort JewelMake = 0x0717;
+        public const ushort JewelResult = 0x0718;
+        public const ushort Enchant = 0x0719;
+        public const ushort EnchantResult = 0x071A;
+        public const ushort ItemOptionQuery = 0x071B;
+        public const ushort ItemOptions = 0x071C;
+        public const ushort NpcHeal = 0x071D;
+        public const ushort NpcHealResult = 0x071E;
+        public const ushort StorageOpen = 0x0720;
+        public const ushort StorageInfo = 0x0721;
+        public const ushort StorageContract = 0x0722;
+        public const ushort StorageMove = 0x0723;
+        public const ushort NpcExpand = 0x0724;
+        public const ushort StorageResult = 0x0725;
 
         // 0x7Fxx 운영 알림
         public const ushort ServerNotice = 0x7F01;
@@ -172,11 +200,15 @@ namespace GhostX.Shared.Net
             Add<C2S_ArmBankExpand>(ArmBankExpand);
             Add<C2S_SeedRegister>(SeedRegister);
             Add<S2C_ArmResult>(ArmResult);
+            Add<C2S_ArmSkillLearn>(ArmSkillLearn);
+            Add<C2S_ArmSkillReset>(ArmSkillReset);
+            Add<S2C_ArmSkillResult>(ArmSkillResult);
             Add<C2S_UseItem>(UseItem);
             Add<S2C_GoldDelta>(GoldDelta);
             Add<S2C_BpDelta>(BpDelta);
             Add<S2C_ItemResult>(ItemResult);
             Add<C2S_DiscardItem>(DiscardItem);
+            Add<C2S_BagMove>(BagMove);
             Add<C2S_SetQuickslot>(SetQuickslot);
             Add<S2C_EquipChanged>(EquipChanged);
             Add<C2S_SetArmed>(SetArmed);
@@ -204,6 +236,34 @@ namespace GhostX.Shared.Net
 
             Add<C2S_ShopBuy>(ShopBuy);
             Add<S2C_ShopResult>(ShopResult);
+            Add<C2S_NpcExchange>(NpcExchange);
+            Add<S2C_NpcExchangeResult>(NpcExchangeResult);
+            Add<C2S_SomaQuery>(SomaQuery);
+            Add<S2C_SomaInfo>(SomaInfo);
+            Add<C2S_SomaDetach>(SomaDetach);
+            Add<C2S_SomaAttach>(SomaAttach);
+            Add<S2C_SomaResult>(SomaResult);
+            Add<C2S_JewelMake>(JewelMake);
+            Add<S2C_JewelResult>(JewelResult);
+            Add<C2S_Enchant>(Enchant);
+            Add<S2C_EnchantResult>(EnchantResult);
+            Add<C2S_ItemOptionQuery>(ItemOptionQuery);
+            Add<S2C_ItemOptions>(ItemOptions);
+            Add<C2S_NpcHeal>(NpcHeal);
+            Add<S2C_NpcHealResult>(NpcHealResult);
+            Add<C2S_StorageOpen>(StorageOpen);
+            Add<S2C_StorageInfo>(StorageInfo);
+            Add<C2S_StorageContract>(StorageContract);
+            Add<C2S_StorageMove>(StorageMove);
+            Add<C2S_NpcExpand>(NpcExpand);
+            Add<S2C_StorageResult>(StorageResult);
+
+            AddSocial();   // 0x0510~ 귓속말 · 0x08xx 거래·친구·쪽지·마켓·크루 (Messages.Social.cs)
+            AddMission();   // 0x0610~0x063F 미션 · 파티원 부활 (Messages.Mission.cs)
+            AddQuest();    // 0x0900~ 퀘스트 (Messages.Quest.cs)
+            AddPassiveTree();   // 0x0220~ 캐릭터 패시브 트리 (Messages.PassiveTree.cs)
+            AddMapUi();    // 0x0110~ 시티맵·월드맵 이동 (Messages.MapUi.cs)
+            AddEquip();    // 0x0360~ 장비 10칸 · 스탯 포인트 · 명예칭호 (Messages.Equip.cs)
         }
 
         static void Add<T>(ushort id)

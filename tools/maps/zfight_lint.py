@@ -43,13 +43,17 @@ try:
 except Exception:
     pass
 
-GAME_MAPS = [120, 121, 124, 128, 129, 10010004, 1]
+GAME_MAPS = [120, 121, 122, 124, 128, 129, 10010001, 10010002, 10010003, 10010004, 1]   # 122 루나의 방 · 미궁 방 10010001~3 (2026-11-28 MAPUI)
 
 TOL = 0.001            # 같은 평면으로 보는 거리 (m)
 STEP = 0.002           # 분리 간격 (m)
 COS_PAR = math.cos(math.radians(0.5))
 MIN_AREA = 1e-4        # 겹친 면적 하한 (m², 1cm²)
-MAX_OBJ_SHIFT = 0.03   # 개체 통째로 옮기는 한도. 넘으면 삼각형 단위로
+HIDDEN_STEPS = (1.5, 2.5, 3.5, 5, 7, 9, 12, 15)   # 꺼진 개체 대각선 이동 후보 (축마다 STEP × k = 3~30mm). 보이는 판이 2mm 간격으로 쌓인 곳은 그 위·아래로 나가야 함
+DETAIL = False
+HIDDEN_DIRS = [(sx, sy, sz) for sy in (1, -1) for sx in (1, -1) for sz in (1, -1)]
+INCLUDE_HIDDEN = True  # 원작 투명도 0 개체(MapAssembler "Hidden", 퀘스트 연출이 켬)도 검사·분리 — --no-hidden 이면 예전처럼 뺌 (2026-11-28 QFX)
+MAX_OBJ_SHIFT = 0.03   #개체 통째로 옮기는 한도. 넘으면 삼각형 단위로
 
 
 # ------------------------------------------------------------------ 경로
@@ -128,6 +132,33 @@ def walk_rects(path):
     return rects, keeps
 
 
+def safe_inv(m):
+    """역행렬. 크기 한 축이 0 인 개체(원작 map_132 의 scale z 0 — 납작한 판으로 그려짐)는 유사역행렬 —
+    법선은 보이는 쪽 부호만 쓰고, 넓이가 0 이 된 삼각형은 build_scene 에서 빠짐"""
+    try:
+        return np.linalg.inv(m)
+    except np.linalg.LinAlgError:
+        return np.linalg.pinv(m)
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from map_source import cn_xml_maps   # data/maps/xml_source.csv — 중국판 xml 먼저 쓰는 맵 (MAPUI 2026-11-28)
+
+
+def asset_path(dirs, file):
+    """dirs = 폴더 하나(str) 또는 앞에서부터 찾을 폴더 목록 (맵 일괄 검사: 한국판 먼저 → 없으면 중국판, KR 우선 규칙).
+    MapAssembler.FindSource 와 같은 순서. 예외: map_<id>.xml 이 data/maps/xml_source.csv 의 CN 맵이면 뒤(중국판) 폴더 먼저. 없으면 None"""
+    order = (dirs,) if isinstance(dirs, str) else tuple(dirs)
+    m = re.match(r"map_(\d+)\.xml$", file)
+    if m and len(order) > 1 and int(m.group(1)) in cn_xml_maps():
+        order = tuple(reversed(order))
+    for d in order:
+        p = os.path.join(d, file)
+        if os.path.exists(p):
+            return p
+    return None
+
+
 _png_cache = {}
 
 
@@ -139,7 +170,7 @@ def png_opaque(raw_dir, name):
     except ImportError:
         print("오류: PIL(Pillow) 이 없어 판 그림 불투명 판정을 못 함 — pip install pillow")
         raise SystemExit(2)
-    im = Image.open(os.path.join(raw_dir, name + ".png")).convert("RGBA")
+    im = Image.open(asset_path(raw_dir, name + ".png")).convert("RGBA")
     v = im.getchannel("A").getextrema()[0] >= 250
     _png_cache[name] = v
     return v
@@ -150,8 +181,8 @@ def obj_bounds(o, glb_dir):
     if o["sprite"]:
         pts = np.array([[0.5, 0, 0], [-0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]])
     else:
-        gp = os.path.join(glb_dir, o["name"] + ".glb")
-        if not os.path.exists(gp):
+        gp = asset_path(glb_dir, o["name"] + ".glb")
+        if gp is None:
             return None
         pts = np.concatenate([p[0].reshape(-1, 3) for p in load_glb(gp)])
     w = pts @ m[:3, :3].T + m[:3, 3]
@@ -173,6 +204,11 @@ def sprite_up(o):
 def prepare(objs, xml_path, raw_dir, glb_dir):
     """MapAssembler.PrepareGroundSprites 와 같은 처리: o["ground"] (바닥 판 = 불투명·깊이 씀), o["floor"] (IsFloor), film 층 내림"""
     rects, _ = walk_rects(xml_path)
+    for o in objs:
+        # 그림 파일이 없는 판은 MapAssembler 가 놓지 않음 (Build: spriteTex 에 없으면 건너뜀) → 투명도 0 개체처럼 뺌
+        if o["sprite"] and o["alpha"] > 0.001 and asset_path(raw_dir, o["name"] + ".png") is None:
+            o["alpha"] = 0.0
+            o["missing_png"] = True
     for o in objs:
         o["floor"] = (not o["sprite"]) and o["alpha"] > 0.001 and is_floor_mesh(o, glb_dir)
         o["ground"] = False
@@ -326,27 +362,30 @@ def load_glb(path):
 # ------------------------------------------------------------------ 장면 삼각형
 
 class Tri:
-    __slots__ = ("obj", "prim", "ti", "v", "n", "uv", "two", "sprite", "aabb")
+    __slots__ = ("obj", "prim", "ti", "v", "n", "uv", "two", "sprite", "aabb", "hidden")
 
 
 def build_scene(objs, glb_dir):
     tris = []
     missing = []
     for o in objs:
-        if o["alpha"] <= 0.001:
-            continue   # MapAssembler 도 투명도 0 개체는 안 놓음
+        # 원작 투명도 0 개체 = MapAssembler 가 "Hidden" 아래 꺼진 채로 놓음 (퀘스트 연출 QuestFx 가 켬 — 27 문서 §4) → 켜졌을 때도 깜빡이면 안 되므로 같이 검사.
+        # 판 그림 파일이 없는 판(missing_png)은 MapAssembler 도 못 만듦 → 뺌
+        o["hidden"] = o["alpha"] <= 0.001
+        if o["hidden"] and (not INCLUDE_HIDDEN or o.get("missing_png")):
+            continue
         m = obj_matrix(o)
         if o["sprite"]:
             prims = [(np.array([[[0.5, 0, 0], [0.5, 1, 0], [-0.5, 0, 0]], [[-0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]]]),
                       np.array([[0, 0, 1.0], [0, 0, 1.0]]), None, True, 0)]
         else:
-            gp = os.path.join(glb_dir, o["name"] + ".glb")
-            if not os.path.exists(gp):
+            gp = asset_path(glb_dir, o["name"] + ".glb")
+            if gp is None:
                 missing.append(o["name"])
                 continue
             prims = load_glb(gp)
         r = m[:3, :3]
-        rinv_t = np.linalg.inv(r).T
+        rinv_t = safe_inv(r).T
         for (pt, pn, puv, two, pid) in prims:
             wv = pt @ r.T + m[:3, 3]
             wn = pn @ rinv_t.T
@@ -369,6 +408,7 @@ def build_scene(objs, glb_dir):
                 t.uv = None if puv is None else puv[i]
                 t.two = two
                 t.sprite = o["sprite"] and not o.get("ground")   # 바닥 판 스프라이트는 불투명(깊이 씀) 재질 = 불투명 면
+                t.hidden = o["hidden"]
                 t.aabb = (t.v.min(axis=0), t.v.max(axis=0))
                 tris.append(t)
     return tris, missing
@@ -537,8 +577,13 @@ def apply_fix(tris, objs):
     by_obj = {}
     for i, t in enumerate(tris):
         by_obj.setdefault(t.obj, []).append(i)
-    solids = sorted(o for o in by_obj if not tris[by_obj[o][0]].sprite)
-    sprites = sorted(o for o in by_obj if tris[by_obj[o][0]].sprite)
+    # 꺼진 개체(원작 투명도 0, Hidden)는 맨 뒤에 — 보이는 개체 결과는 그대로 두고 꺼진 개체만 맞춤 (MapZFight.Fix late 와 같음)
+    def hid(o):
+        return getattr(tris[by_obj[o][0]], "hidden", False)
+    order = []
+    for h in (False, True):
+        order += sorted(o for o in by_obj if not tris[by_obj[o][0]].sprite and hid(o) == h)
+        order += sorted(o for o in by_obj if tris[by_obj[o][0]].sprite and hid(o) == h)
     done = set()
     moved_obj, moved_tri = set(), set()
 
@@ -565,11 +610,32 @@ def apply_fix(tris, objs):
                 out.append((late, early, tris[late].n))
                 continue
             mj, other = (ga, gb) if a.obj == j else (gb, ga)
-            n = tris[other].n if tris[mj].sprite else tris[mj].n
+            # 판은 늘 불투명 면 앞: 판을 맞출 땐 상대 면 쪽으로 앞, 불투명(꺼진 개체 — 판보다 뒤에 맞춤)이 판과 겹치면 자기 면을 판 뒤로
+            n = tris[other].n if tris[mj].sprite else (-tris[mj].n if tris[other].sprite else tris[mj].n)
             out.append((mj, other, n))
         return out
 
-    for j in solids + sprites:
+    def hidden_diag_shift(j, ff):
+        for k in HIDDEN_STEPS:
+            for sx, sy, sz in HIDDEN_DIRS:
+                d = np.array([sx, sy, sz], dtype=float) * (STEP * k)
+                for i in by_obj[j]:
+                    _move(tris[i], d)
+                if not ff(j):
+                    return d
+                for i in by_obj[j]:
+                    _move(tris[i], -d)
+        return None
+
+    for j in order:
+        # 꺼진 개체(대부분 보이는 개체와 같은 모델·같은 자리의 사본 — 문 · 바닥 판 · 통로)는 상자 면이 ±x·±z 로 맞서 개체 이동이 안 되고,
+        # 큰 바닥 판은 삼각형 이동도 잘 안 됨 → 먼저 개체 통째로 대각선 몇 mm~3cm 옮겨 겹침 0 인 첫 후보 (모양·배치는 원작 그대로)
+        if hid(j) and fights_for(j) and (hsh := hidden_diag_shift(j, fights_for)) is not None:
+            if DETAIL:
+                print(f"    꺼진 개체 {j:03d}_{objs[j]['name']} 대각선 이동 ({hsh[0] * 1000:+.0f}, {hsh[1] * 1000:+.0f}, {hsh[2] * 1000:+.0f})mm")
+            moved_obj.add(j)
+            done.add(j)
+            continue
         for attempt in range(6):
             fs = fights_for(j)
             if not fs:
@@ -605,8 +671,8 @@ def apply_fix(tris, objs):
 # ------------------------------------------------------------------ 실행
 
 def lint_map(mid, raw_dir, glb_dir, fixed, detail):
-    xp = os.path.join(raw_dir, f"map_{mid}.xml")
-    if not os.path.exists(xp):
+    xp = asset_path(raw_dir, f"map_{mid}.xml")
+    if xp is None:
         print(f"map_{mid}: xml 없음")
         return None
     objs = parse_map(xp)
@@ -616,7 +682,8 @@ def lint_map(mid, raw_dir, glb_dir, fixed, detail):
     before = find_pairs(tris)
     fights = [p for p in before if p[2] == "fight"]
     sorts = [p for p in before if p[2] == "sort"]
-    res = {"map": mid, "tris": len(tris), "before": len(fights), "sort": len(sorts), "missing": missing}
+    res = {"map": mid, "tris": len(tris), "before": len(fights), "sort": len(sorts), "missing": missing,
+           "hidden": len({t.obj for t in tris if getattr(t, "hidden", False)})}
     if fixed:
         mo, mt = apply_fix(tris, objs)
         after = [p for p in find_pairs(tris) if p[2] == "fight"]
@@ -643,6 +710,9 @@ def lint_map(mid, raw_dir, glb_dir, fixed, detail):
 
 
 def main(argv):
+    global INCLUDE_HIDDEN, DETAIL
+    INCLUDE_HIDDEN = "--no-hidden" not in argv
+    DETAIL = "--detail" in argv
     raw_dir, glb_dir = find_dirs()
     fixed = "--fixed" in argv
     detail = "--detail" in argv
@@ -663,6 +733,8 @@ def main(argv):
             bad += r["after"] > 0
         else:
             bad += r["before"] > 0
+        if r["hidden"]:
+            line += f" · 꺼진 개체(Hidden) {r['hidden']}개 포함"
         if r["sort"]:
             line += f" · 투명 판끼리 겹침 {r['sort']}쌍 (정렬 고정, 깜빡임 아님)"
         if r["missing"]:

@@ -1,0 +1,13 @@
+# 캐릭터 스탯 포인트 · 능력치 계수 (2026-11-28 EQUIP). 근거 01.Rebuild/03.원작_동작_분석/28-장비_능력치_평판_도감.md §5 · §6
+# 원작 확인: 스탯 = 힘(STR 기본 공격력) · 기(SPR 요력 공격력) · 체(VIT HP) · 속(DEX 크리티컬 확률) · 인(PAT 방어율) (char_stat.xml · u_00043),
+#   초기화 = 다섯 스탯 모두 10 (s_00800), + 단추는 1포인트씩, 정보창 숫자는 서버 값 그대로 (중국판 exe 0x6ee731).
+# **사용자 결정 2026-11-28 (확정)**: 첫 생성 = 다섯 스탯 모두 10 + 스탯 포인트 5 (start_points), 레벨업마다 +5 (points_per_level)
+#   → 레벨 L 의 총 포인트 = 5 + 5 × (L − 1). 능력치 초기화 = 다섯 스탯 10 · 쓴 포인트 전부 돌려받음.
+# **원작 숫자 없음 — 아래 나머지는 결정 필요(제안값)** (원작 클라에 계수 · 단위 · 처음 초기화 횟수가 없음, 서버 값):
+#   start_stat 10 = 원작 초기화 값 (확인) · str_atk 3 = 예전 자동 성장 atk_per_lv 3 과 같은 비율 (레벨당 1포인트를 힘에 넣으면 예전 공격력)
+#   spr_matk 3 = 힘과 같은 비율(요력공격은 표시만) · vit_hp 7 = HP 레벨 직선 35 ÷ 5 · dex_crit · pat_rate 0.001 = 1포인트 0.1%
+#   opt_rate_unit 0.001 = 옵션 13 크리티컬 · 14 방어율 값 1 = 0.1% (칭호 값 13:150 · 14:240 이 있어 % 그대로일 수 없음)
+#   def_rate_max 0.75 = 방어율 상한 (추정) · reset_count_start 0 = 원작은 아이템으로만 횟수를 늘림(s_00688) · title_max 10 · title_standby 1 (창 목록 높이 추정)
+# 남은 포인트는 저장하지 않음 = start_points + points_per_level × (레벨 − 1) − Σ(스탯 − start_stat) (GameServer GameWorld.Equip.cs · Shared EquipRules)
+start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_count_start,title_max,title_standby
+10,5,5,3,3,7,0.001,0.001,0.001,0.75,0,10,1

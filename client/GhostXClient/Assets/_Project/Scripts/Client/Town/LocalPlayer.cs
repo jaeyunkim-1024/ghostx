@@ -34,6 +34,28 @@ namespace GhostX.Client.Town
         /// <summary>delay 초 뒤 현재 위치를 한 번 보냄 (입장 위치를 걷는 영역 안으로 옮겼을 때 — 서버 이동 검증 여유가 쌓이도록 조금 기다림)</summary>
         public void QueueSync(float delay) => _syncTimer = delay;
 
+        // ---- 점프 남발 요괴병기 말풍선 (원작 +0x1fe8 — 33-2단_점프.md §4-1, 중국판 exe)
+        //   점프할 때마다(1단 · 2단 각각) +4 (0x4221d6~0x4221e8), 매 프레임 dt 만큼 줄어 0 에서 멈춤 (0x4149d5~0x414a0c),
+        //   40 을 넘으면 말풍선 상황 0xd = list_armsay 40009 (seq 1·2 반반) 를 하고 0 으로 (0x414b77~0x414b9c → 0x4145f0 → 0x413f00(3, 0xd)).
+        //   줄이고 검사하는 매 프레임 처리(0x414930)는 요괴병기가 있을 때만 돎(+0x1f04 검사 0x41493f) — 더하기는 늘 함
+        public const float JumpSpamAdd = 4f, JumpSpamLimit = 40f;
+        float _jumpSpam;
+        /// <summary>점프 남발 말풍선을 할 때 (인자 = list_armsay seq 1·2). TownController.JumpSay 가 연결</summary>
+        public System.Action<int> JumpSpamSay;
+        /// <summary>요괴병기가 있는지 (원작 +0x1f04 ≠ 0) — 없으면 줄이기 · 검사를 안 함</summary>
+        public System.Func<bool> HasArmPet;
+
+        void CountJump() => _jumpSpam += JumpSpamAdd;
+
+        void TickJumpSpam()
+        {
+            if (HasArmPet == null || !HasArmPet()) return;
+            _jumpSpam = Mathf.Max(0f, _jumpSpam - Time.deltaTime);
+            if (_jumpSpam <= JumpSpamLimit) return;
+            _jumpSpam = 0f;
+            JumpSpamSay?.Invoke(Random.value < 0.5f ? 1 : 2);   // 원작 rand() 홀수 → seq 1, 짝수 → seq 2 (0x414761~0x4147be)
+        }
+
         void Update()
         {
             var kb = Keyboard.current;
@@ -54,9 +76,12 @@ namespace GhostX.Client.Town
                     && (!View.IsAttacking || View.CanCancelAttack))
                 {
                     if (View.IsAttacking) View.CancelAttack();
-                    View.SetState(MoveState.Jump);
+                    if (View.JumpPressed()) CountJump();
                 }
+                // 공중에서 S 한 번 더 = 원작 2단 점프 (1단 오름 중, 또는 1단 뒤 낙하 0.15초 안 — 중국판 exe 0x41f0e6~0x41f13f, 33-2단_점프.md)
+                else if (kb.sKey.wasPressedThisFrame && View != null && View.CanSecondJump && View.JumpPressed()) CountJump();
             }
+            TickJumpSpam();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!transforming && DevInputOverride != null && input.sqrMagnitude < 0.01f) input = DevInputOverride();
 #endif
@@ -69,7 +94,8 @@ namespace GhostX.Client.Town
             // 사용자 요구(2026-11-25). 원작(0x41f618)은 공격 상태 0xe 에서 달리기를 시작하지 않아 클립 끝까지 방향만 바뀜 — 원작과 다른 점.
             // 타격 전에는 지금처럼 방향만 바꿈
             if (attacking && input.sqrMagnitude > 0.01f && View.CanCancelAttack) { View.CancelAttack(); attacking = false; }
-            var state = airborne ? MoveState.Jump : (!attacking && input.sqrMagnitude > 0.01f) ? MoveState.Run : MoveState.Idle;
+            var state = airborne ? (View.DidSecondJump ? MoveState.Jump2 : MoveState.Jump)
+                : (!attacking && input.sqrMagnitude > 0.01f) ? MoveState.Run : MoveState.Idle;
             var pos = transform.position;
             var area = MapWalkArea.Current;
             if (input.sqrMagnitude > 0.01f)
@@ -83,7 +109,10 @@ namespace GhostX.Client.Town
                 transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
                 if (!attacking)
                 {
-                    var next = pos + dir * (MoveSpeed * Time.deltaTime);
+                    // 공중 수평 속도는 원작 상수 (1단 오름 3.2 · 2단 오름 2.6 · 낙하 3.6, 탑승 합체 3.6 · 3.0 · 3.6 — CharacterView.AirMoveSpeed).
+                    // 원작도 공중에서 방향키로 방향을 바꾸고, 떼면 그 자리로 떨어짐 (0x41f526~0x41f5a6 · 0x42ac10)
+                    float speed = airborne ? View.AirMoveSpeed : MoveSpeed;
+                    var next = pos + dir * (speed * Time.deltaTime);
                     if (area != null) next = area.Slide(pos, next);
                     if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
                 }

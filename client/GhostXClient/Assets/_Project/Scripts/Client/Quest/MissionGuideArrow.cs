@@ -1,0 +1,88 @@
+using System.Collections.Generic;
+using GhostX.Client.UI.Hud;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace GhostX.Client.Quest
+{
+    /// <summary>
+    /// 미션 안내 화살표 = 원작 Quest/guide.xml (data/mission_guide.csv). 근거 27-이벤트장면_트리거_연출.md §3 (중국판 hmzy.exe 0x729f80 · 0x72a0c0 · 0x72a350)
+    /// - 맵에 들어올 때 그 맵 줄만. 매 프레임: 안내 대상 퀘스트 = quest, 안내 상태 = state 인 줄 중 내 위치가 x0 &lt; x &lt; x1, z0 &lt; z &lt; z1
+    ///   (경계 제외, range 6칸이면 y0 &lt; y &lt; y1 도) 인 **첫 줄**의 dir. 없으면 끔.
+    /// - 그림 arrow1~4.png 128×128: 1 위 · 2 아래 · 3 왼쪽 · 4 오른쪽. 1024×768 기준 칸 왼쪽 위 = 위 (448,200) · 아래 (448,448) · 왼쪽 (200,320) · 오른쪽 (696,320).
+    /// - 깜빡임: 타이머 += dt, 6초 넘으면 0. 2초 이상이면 안 그림. 그 안에서 t' = t (1 넘으면 −1), 알파 = t' &lt; 0.5 ? t'×510 : (1−t')×510 (÷255).
+    /// 리메이크: 자리는 화면 비율로 (가운데 기준 같은 비율), 크기는 세로 비율로 정사각 유지 (원작은 1024×768 고정이라 늘어남 — 넓은 화면에서 찌그러지지 않게).
+    /// 그림 = 원작 그대로 (반입 ×2 업스케일판, tools/ui/import_hud_assets.py).
+    /// </summary>
+    public sealed class MissionGuideArrow
+    {
+        static readonly Vector2[] Cell = { Vector2.zero, new Vector2(448, 200), new Vector2(448, 448), new Vector2(200, 320), new Vector2(696, 320) };
+        const float Size = 128f, BaseW = 1024f, BaseH = 768f;
+
+        readonly VisualElement _root;
+        readonly VisualElement _img;
+        readonly IReadOnlyList<QuestFxData.Guide> _rows;
+        readonly Texture2D[] _tex = new Texture2D[5];
+        float _timer;
+        int _shownDir = -1;
+
+        public MissionGuideArrow(VisualElement uiRoot, int mapId)
+        {
+            _root = uiRoot;
+            _rows = QuestFxData.GuideOf(mapId);
+            _img = new VisualElement { name = "mission-guide-arrow", pickingMode = PickingMode.Ignore };
+            _img.style.position = Position.Absolute;
+            _img.style.display = DisplayStyle.None;
+            if (_rows.Count > 0)
+            {
+                for (int d = 1; d <= 4; d++) _tex[d] = HudArt.Tex("arrow" + d);   // 없으면 HudArt 가 Error (반입 안내)
+                uiRoot?.Add(_img);
+            }
+        }
+
+        public int RowCount => _rows.Count;
+
+        /// <summary>매 프레임. quest·state = 지금 안내 상태 (QuestFx.SetGuide), me = 내 위치 (게임 좌표)</summary>
+        public void Tick(float dt, int quest, int state, Vector3 me, bool hidden)
+        {
+            if (_rows.Count == 0) return;
+            int dir = 0;
+            if (!hidden)
+                foreach (var g in _rows)
+                {
+                    if (g.Quest != quest || g.State != state) continue;
+                    if (!(me.x > g.X0 && me.x < g.X1 && me.z > g.Z0 && me.z < g.Z1)) continue;
+                    if (g.HasY && !(me.y > g.Y0 && me.y < g.Y1)) continue;
+                    dir = g.Dir;
+                    break;
+                }
+            // 원작 타이머는 표시 여부와 상관없이 매 프레임 돎 (0x72a0c0)
+            _timer += dt;
+            if (_timer > 6f) _timer = 0f;
+            if (dir < 1 || dir > 4 || _tex[dir] == null || _timer >= 2f) { Hide(); return; }
+            float t = _timer > 1f ? _timer - 1f : _timer;
+            float a = Mathf.Clamp01((t < 0.5f ? t * 510f : (1f - t) * 510f) / 255f);
+            if (_shownDir != dir)
+            {
+                _shownDir = dir;
+                _img.style.backgroundImage = new StyleBackground(_tex[dir]);
+            }
+            float w = _root.layout.width, h = _root.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0) return;
+            float s = Size * h / BaseH;
+            var c = Cell[dir] + new Vector2(Size * 0.5f, Size * 0.5f);
+            _img.style.left = c.x / BaseW * w - s * 0.5f;
+            _img.style.top = c.y / BaseH * h - s * 0.5f;
+            _img.style.width = s; _img.style.height = s;
+            _img.style.opacity = a;
+            _img.style.display = DisplayStyle.Flex;
+        }
+
+        void Hide()
+        {
+            if (_img.style.display != DisplayStyle.None) _img.style.display = DisplayStyle.None;
+        }
+
+        public void Dispose() => _img.RemoveFromHierarchy();
+    }
+}

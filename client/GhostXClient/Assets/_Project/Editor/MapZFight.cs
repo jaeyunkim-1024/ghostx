@@ -317,8 +317,16 @@ namespace GhostX.EditorTools
 
         public struct FixStats { public int Before, ObjMoved, TriMoved, After; }
 
-        /// <summary>조립 직후 루트에서 겹침을 없앤다. 삼각형 단위로 옮긴 메시는 assetDir 에 사본으로 저장하고 MeshFilter·MeshCollider 에 연결</summary>
-        public static FixStats Fix(GameObject root, string assetDir)
+        /// <summary>꺼진 개체 대각선 이동 후보 (축마다 Step × k = 3~30mm) — tools/maps/zfight_lint.py HIDDEN_STEPS 와 같음</summary>
+        static readonly float[] HiddenSteps = { 1.5f, 2.5f, 3.5f, 5f, 7f, 9f, 12f, 15f };
+
+        /// <summary>
+        /// 조립 직후 루트에서 겹침을 없앤다. 삼각형 단위로 옮긴 메시는 assetDir 에 사본으로 저장하고 MeshFilter·MeshCollider 에 연결.
+        /// late = 맨 뒤에 맞출 개체 (원작 투명도 0 → "Hidden" 아래 꺼진 개체, 퀘스트 연출이 켬 — 27-이벤트장면_트리거_연출.md §4).
+        /// 보이는 개체 결과는 late 가 없을 때와 똑같고, late 개체만 옮김: 먼저 개체 통째로 대각선 몇 mm (보이는 개체의 같은 모델·같은 자리 사본이 많아
+        /// 상자 면이 ±x·±z 로 맞서 보통 이동이 안 됨), 안 되면 보통 규칙. 판과 겹친 불투명 면은 판 뒤로 (판은 늘 불투명 면 앞).
+        /// </summary>
+        public static FixStats Fix(GameObject root, string assetDir, Func<GameObject, bool> late = null)
         {
             var st = new FixStats();
             var tris = Collect(root);
@@ -326,8 +334,11 @@ namespace GhostX.EditorTools
             if (st.Before == 0) return st;
 
             var byObj = tris.GroupBy(t => t.Obj).ToDictionary(g => g.Key, g => g.ToList());
-            var solids = byObj.Keys.Where(o => !byObj[o][0].Sprite).OrderBy(o => o).ToList();
-            var sprites = byObj.Keys.Where(o => byObj[o][0].Sprite).OrderBy(o => o).ToList();
+            bool IsLate(int o) => late != null && late(byObj[o][0].Root);
+            var solids = byObj.Keys.Where(o => !byObj[o][0].Sprite && !IsLate(o)).OrderBy(o => o).ToList();
+            var sprites = byObj.Keys.Where(o => byObj[o][0].Sprite && !IsLate(o)).OrderBy(o => o).ToList();
+            var lateList = byObj.Keys.Where(o => !byObj[o][0].Sprite && IsLate(o)).OrderBy(o => o)
+                .Concat(byObj.Keys.Where(o => byObj[o][0].Sprite && IsLate(o)).OrderBy(o => o)).ToList();
             var done = new HashSet<int>();
             var movedObj = new HashSet<int>();
             var movedTri = new HashSet<Tri>();
@@ -354,13 +365,33 @@ namespace GhostX.EditorTools
                         continue;
                     }
                     var mj = a.Obj == j ? a : b; var other = a.Obj == j ? b : a;
-                    res.Add((mj, other, mj.Sprite ? other.N : mj.N));
+                    // 판은 늘 불투명 면 앞: 판을 맞출 땐 상대 면 쪽으로 앞, 불투명(late — 판보다 뒤에 맞춤)이 판과 겹치면 자기 면을 판 뒤로
+                    res.Add((mj, other, mj.Sprite ? other.N : other.Sprite ? -mj.N : mj.N));
                 }
                 return res;
             }
 
-            foreach (var j in solids.Concat(sprites))
+            bool HiddenDiag(int j)
             {
+                var objRoot = byObj[j][0].Root.transform;
+                foreach (var k in HiddenSteps)
+                    for (int sy = 1; sy >= -1; sy -= 2)
+                        for (int sx = 1; sx >= -1; sx -= 2)
+                            for (int sz = 1; sz >= -1; sz -= 2)
+                            {
+                                var d = new Vector3(sx, sy, sz) * (Step * k);
+                                foreach (var t in byObj[j]) t.Shift(d);
+                                objRoot.position += d;
+                                if (FightsFor(j).Count == 0) return true;
+                                foreach (var t in byObj[j]) t.Shift(-d);
+                                objRoot.position -= d;
+                            }
+                return false;
+            }
+
+            foreach (var j in solids.Concat(sprites).Concat(lateList))
+            {
+                if (IsLate(j) && FightsFor(j).Count > 0 && HiddenDiag(j)) { movedObj.Add(j); done.Add(j); continue; }
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
                     var fs = FightsFor(j);

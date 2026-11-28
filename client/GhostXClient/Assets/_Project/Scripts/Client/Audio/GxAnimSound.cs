@@ -123,8 +123,9 @@ namespace GhostX.Client.Audio
             if (_v.Kind != EntityKind.Player) return;
             int fam = Mathf.Max(0, _v.WeaponFamily);
             int n;
-            if (k == "CA_JUMP1") Emit("c_jump_1", true);
-            else if (k == "CA_JUMP2") Emit("c_jump_2", true);
+            // 탑승 합체 중 점프는 CA_JUMP1_4 · CA_JUMP2_4 (원작 소리는 점프 함수 0x422160 가 1단·2단으로 냄 — 클립 이름과 무관, 33-2단_점프.md §4)
+            if (k == "CA_JUMP1" || k == "CA_JUMP1_4") Emit("c_jump_1", true);
+            else if (k == "CA_JUMP2" || k == "CA_JUMP2_4") Emit("c_jump_2", true);
             else if (k == "CA_X_ATK_0" || k == "CA_ATK_0") Emit(fam > 0 && GxAudio.Has($"atk_{fam}_0") ? $"atk_{fam}_0" : "c_kick", true);
             else if (Num(k, "CA_X_ATK_", out n)) Emit($"atk_{fam}_{n}", true);
             else if (Num(k, "CA_X_JATK_", out n)) Emit($"atk_{fam}_{10 + n}", true);

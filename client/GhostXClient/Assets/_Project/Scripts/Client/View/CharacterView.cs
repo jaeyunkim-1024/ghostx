@@ -358,7 +358,22 @@ namespace GhostX.Client.View
         {
             if (Kind == EntityKind.Monster) return WarMode && k == AnimKind.Idle ? AnimKind.MonWarMode : k;   // 원작 몬스터 전투 태세 MA_WARMODE
             if (Kind != EntityKind.Player || !Armed) return k;
+            if (WeaponFamily == 4) k = MountJumpKind(k);   // 탑승 합체 중 점프 동작 = _4 판 (원작 0x4182fd~0x418405, 없으면 AnimClipPicker 가 일반 판)
             return k == AnimKind.Idle ? AnimKind.ArmedIdle : k == AnimKind.Run ? AnimKind.ArmedRun : k;
+        }
+
+        static AnimKind MountJumpKind(AnimKind k)
+        {
+            switch (k)
+            {
+                case AnimKind.JumpUp:  return AnimKind.MountJumpUp;
+                case AnimKind.JumpUp2: return AnimKind.MountJumpUp2;
+                case AnimKind.Fall:    return AnimKind.MountFall;
+                case AnimKind.Fall2:   return AnimKind.MountFall2;
+                case AnimKind.Land:    return AnimKind.MountLand;
+                case AnimKind.Land2:   return AnimKind.MountLand2;
+                default:               return k;
+            }
         }
 
         /// <summary>원작 엔진 보간·속도로 재생 (AnimClipPicker.FadeOf/SpeedOf). 돌려줌: 재생 시간(초)</summary>
@@ -421,12 +436,23 @@ namespace GhostX.Client.View
             if (IsTransforming)
             {
                 // 합체·해제 동작 중: 점프·달리기로 끊지 않음 (남의 캐릭터도 — 서버 상태가 먼저 와도 동작은 끝까지). 끝나면 _loopKind 로 돌아감
-                if (s != MoveState.Jump) { _state = s; _loopKind = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle; }
+                if (s != MoveState.Jump && s != MoveState.Jump2) { _state = s; _loopKind = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle; }
                 return;
             }
             if (s == MoveState.Jump)
             {
-                if (_state != MoveState.Jump) StartHop();
+                if (_state != MoveState.Jump && _state != MoveState.Jump2) StartHop();
+                _state = s;
+                return;
+            }
+            if (s == MoveState.Jump2)
+            {
+                // 남의 2단 점프 (원작: 받은 점프 종류 1 → 0x422160(1) — 0x440976~0x44099a). 1단을 못 받았으면 땅에서 바로 2단
+                if (_state != MoveState.Jump2 && (!IsJumping || !_secondDone))
+                {
+                    if (!IsJumping) BeginHopState();
+                    StartSecondJump();
+                }
                 _state = s;
                 return;
             }
@@ -520,7 +546,6 @@ namespace GhostX.Client.View
         {
             if (_dead || _anim == null) return;
             if (IsJumping && (k == AnimKind.Attack || k == AnimKind.Attack2 || k == AnimKind.Attack3)) k = AnimKind.JumpAttack;
-            if (IsJumping && (k == AnimKind.JumpAttack || k == AnimKind.JumpCombo2 || k == AnimKind.JumpCombo3)) _airAttacked = true;
             var len = PlayK(k);
             _oneShotLeft = len > 0f ? len : 0f;
         }
@@ -759,55 +784,155 @@ namespace GhostX.Client.View
             ApplyArmedVisibility(v);
         }
 
-        // ---- 점프 (원작 키 S): 원작 클립 CA_JUMP1(도약, 1.5배속) → CA_FALL1(낙하) → CA_LANDING1(착지).
-        // 공중에서 공격하면 CA_X_JATK_n → CA_FALL2 → CA_LANDING2 (JATK 끝 자세 = FALL2 시작 — 확인). 높이는 모델만 띄우는 연출
-        public const float JumpHeight = 1.2f;
-        const float MinHalf = 0.28f, MaxHalf = 0.55f;
-        float _hopT = -1f, _half = 0.4f;
-        bool _falling, _airAttacked;
-        public bool IsJumping => _hopT >= 0f;
-        AnimKind FallKind => _airAttacked ? AnimKind.Fall2 : AnimKind.Fall;
+        // ---- 점프 (원작 키 S, 2단) — 근거 전부: 01.Rebuild/03.원작_동작_분석/33-2단_점프.md (중국판 hmzy.exe, 한국판과 같은 엔진).
+        //   1단 오름: CA_JUMP1(1.5배속, 0.355초) 동안 y = 시작 + 2.6·log10(1 + 10·t/0.533) (탑승 합체 2.8) — 0x4155dd~0x41573b
+        //   2단 오름: 공중에서 S 한 번 더 → CA_JUMP2(1.0배속) 동안 y = 누른 높이 + 2.0·min(t, 0.767)/0.767 (탑승 2.4) — 0x415745~0x41586f
+        //   낙하: 오름 동작이 끝나면(0x41a730 → 0x4223b0) 2단 뒤 CA_FALL2, 그 밖 CA_FALL1. y = 낙하 시작 − 6.8·(t² − t₀²) — 0x415880
+        //   착지: 낙하 시간 0.9초 이상이면 CA_LANDING2, 아니면 CA_LANDING1 (0x4228a5). 점프 이펙트 eff_char_jump · 착지 eff_char_footdust (JumpFx)
+        //   2단 조건: 1단 오름 중, 또는 1단 뒤 낙하 0.15초 안(+0x1f64 < 0.5 이고 +0x1f5c < 0.15 — 0x41f0e6~0x41f13f). 2단 오름·점프 공격 중엔 안 됨, 3단 없음
+        // 높이는 모델만 띄우는 연출(서버는 평면). 공중 공격은 사용자 규칙(01 부록 G)대로 이 곡선을 그대로 따름 (원작은 공중에 멈춤 — 33 §8)
+        public const float Jump1Height = 2.6f, Jump1MountHeight = 2.8f, Jump1Curve = 0.533f;
+        public const float Jump2Height = 2.0f, Jump2MountHeight = 2.4f, Jump2Time = 0.767f;
+        public const float FallGravity = 6.8f, Land2FallTime = 0.9f;
+        public const float SecondJumpRiseLimit = 0.5f, SecondJumpFallWindow = 0.15f;
+        /// <summary>공중 수평 속도 (m/s) — 1단 오름 3.2 · 2단 오름 2.6 · 낙하 3.6, 탑승 합체 3.6 · 3.0 · 3.6 (0x41563d~0x415693 · 0x4157b5~0x4157e5 · 0x415906)</summary>
+        public const float Air1Speed = 3.2f, Air1MountSpeed = 3.6f, Air2Speed = 2.6f, Air2MountSpeed = 3.0f, AirFallSpeed = 3.6f;
+
+        enum HopPhase { None, Rise1, Rise2, Fall }
+        HopPhase _phase = HopPhase.None;
+        float _phaseT;        // 이번 단계 시간
+        float _riseLen;       // 이번 오름 길이 = 오름 동작 길이 (동작이 끝나면 낙하 — 0x41a730)
+        float _hopFrom;       // 오름 기준 높이 (원작 +0x1f68) / 낙하 시작 높이
+        float _fallT, _fallT0;   // 낙하 시간(원작 +0x1f5c, 착지에서만 0) · 이번 낙하를 시작할 때의 값
+        float _rise1T;        // 1단 오름 시간 (원작 +0x1f64)
+        float _windowT;       // 2단 판정용 낙하 시간 — 점프 공격 중이 아닌 낙하만 셈 (원작은 0x14 동안 +0x1f5c 가 멈춤)
+        bool _secondDone, _fallFrom2;
+        public bool IsJumping => _phase != HopPhase.None;
+        /// <summary>이번 점프에서 2단까지 했는지 (LocalPlayer 가 MoveState.Jump2 로 알림)</summary>
+        public bool DidSecondJump => IsJumping && _secondDone;
+        /// <summary>지금 점프 높이 (모델이 루트보다 오른 양, m) — 카메라가 원작처럼 캐릭터 높이를 따라가게 (FollowCamera)</summary>
+        public float HopHeight => IsJumping ? _hopY : 0f;
+        bool Mounted => WeaponFamily == 4 && Armed;
+
+        /// <summary>지금 S 를 누르면 2단 점프가 되는지 (원작 키 처리 0x41f0e6~0x41f179)</summary>
+        public bool CanSecondJump =>
+            !_dead && IsJumping && !_secondDone && !_airHold
+            && (_phase == HopPhase.Rise1
+                || (_phase == HopPhase.Fall && !_fallFrom2 && _rise1T < SecondJumpRiseLimit && _windowT < SecondJumpFallWindow));
+
+        /// <summary>2단 점프 오름 중에는 A(점프 공격)를 받지 않음 (원작 0x41f705: 상태 7 이면 공격 키 무시)</summary>
+        public bool AirAttackBlocked => _phase == HopPhase.Rise2;
+
+        /// <summary>공중 수평 속도 (m/s). 땅이면 0 (LocalPlayer 가 땅 속도를 씀)</summary>
+        public float AirMoveSpeed =>
+            _phase == HopPhase.Rise1 ? (Mounted ? Air1MountSpeed : Air1Speed)
+            : _phase == HopPhase.Rise2 ? (Mounted ? Air2MountSpeed : Air2Speed)
+            : _phase == HopPhase.Fall ? AirFallSpeed : 0f;
+
+        /// <summary>
+        /// 내 캐릭터의 S (LocalPlayer). 땅이면 1단, 공중이면 2단 조건(CanSecondJump)일 때 2단. 돌려줌: 점프했는지.
+        /// 남의 캐릭터는 서버 상태(SetState Jump/Jump2)로 같은 동작을 함
+        /// </summary>
+        public bool JumpPressed()
+        {
+            if (_dead || IsTransforming) return false;
+            if (!IsJumping) { StartHop(); _state = MoveState.Jump; return IsJumping; }
+            if (!CanSecondJump) return false;
+            StartSecondJump();
+            _state = MoveState.Jump2;
+            return true;
+        }
 
         void StartHop()
         {
             if (_dead) return;
-            _hopT = 0f;
-            _falling = false;
-            _airAttacked = false;
+            BeginHopState();
             EndAttack(); EndAirHold();
             _oneShotLeft = 0f;
-            var up = PlayK(AnimKind.JumpUp);
-            _half = Mathf.Clamp(up > 0f ? up : 0.4f, MinHalf, MaxHalf);   // 오르는 시간 = 도약 클립 길이
+            var up = PlayK(AnimKind.JumpUp);   // 1.5배속 → 0.355초 (Play 가 속도를 반영한 길이를 돌려줌)
+            _riseLen = up > 0f ? up : Jump1Curve / AnimClipPicker.SpeedOf(AnimKind.JumpUp);
+            if (up <= 0f) Debug.LogError($"[GhostX] 점프 동작 CA_JUMP1 이 없음 ({DisplayName}) — 오름 시간은 원작 클립 길이 0.533초 ÷ 1.5 로 계산");
+            JumpFx.PlayJump(this);
+        }
+
+        /// <summary>점프 상태값만 처음으로 (동작·이펙트 없음)</summary>
+        void BeginHopState()
+        {
+            _phase = HopPhase.Rise1;
+            _phaseT = 0f; _rise1T = 0f; _fallT = 0f; _windowT = 0f;
+            _secondDone = false; _fallFrom2 = false;
+            _hopFrom = 0f;
+        }
+
+        /// <summary>2단 점프 (원작 0x422160(1, 0)): 지금 높이에서 CA_JUMP2, 소리 c_jump_2 (GxAnimSound), 이펙트 eff_char_jump</summary>
+        void StartSecondJump()
+        {
+            if (_dead || !IsJumping) return;
+            // 낙하 중에 눌렀으면 낙하 시간(+0x1f5c)은 지우지 않음 → 2단 오름이 끝난 뒤 그 값부터 이어서 떨어짐 (원작: 착지에서만 0)
+            _phase = HopPhase.Rise2;
+            _phaseT = 0f;
+            _secondDone = true;
+            _hopFrom = _hopY;
+            EndAttack(); EndAirHold();
+            _oneShotLeft = 0f;
+            var up = PlayK(AnimKind.JumpUp2);
+            _riseLen = up > 0f ? up : Jump2Time;
+            if (up <= 0f) Debug.LogError($"[GhostX] 2단 점프 동작 CA_JUMP2 가 없음 ({DisplayName}) — 오름 시간은 원작 높이 시간 0.767초로 계산");
+            JumpFx.PlayJump(this);
+        }
+
+        void BeginFall()
+        {
+            _fallFrom2 = _phase == HopPhase.Rise2;
+            _phase = HopPhase.Fall;
+            _phaseT = 0f;
+            _hopFrom = _hopY;
+            _fallT0 = _fallT;
+            _windowT = 0f;
+            // 오름 동작이 끝나면 낙하 동작 (0x4223b0): 2단 뒤 FALL2, 1단 뒤 FALL1. 공중 공격 중이면 공격이 끝날 때 FALL1 (Update)
+            if (_oneShotLeft <= 0f) PlayK(_fallFrom2 ? AnimKind.Fall2 : AnimKind.Fall);
         }
 
         float _hopY;
 
         void Hop()
         {
-            if (_hopT < 0f) return;
-            _hopT += Time.deltaTime;   // 공중 공격 중에도 점프 시간은 그대로 흐름 (연타로 체공 연장 없음)
-            float total = _half * 2f;
-            float t = Mathf.Clamp01(_hopT / total);
-            SetHopHeight(4f * JumpHeight * t * (1f - t));
+            if (_phase == HopPhase.None) return;
+            // 원작은 dt 를 0.05 이하로 자름 (0x4154e4 · 0x4158a0). 공중 공격 중에도 점프 시간은 그대로 흐름 (연타로 체공 연장 없음 — 부록 G)
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            _phaseT += dt;
+            if (_phase == HopPhase.Rise1)
+            {
+                _rise1T = _phaseT;
+                float t = Mathf.Min(_phaseT, Jump1Curve);
+                SetHopHeight(_hopFrom + (Mounted ? Jump1MountHeight : Jump1Height) * Mathf.Log10(1f + 10f * t / Jump1Curve));
+                if (_phaseT >= _riseLen) BeginFall();
+                return;
+            }
+            if (_phase == HopPhase.Rise2)
+            {
+                float t = Mathf.Min(_phaseT, Jump2Time);
+                SetHopHeight(_hopFrom + (Mounted ? Jump2MountHeight : Jump2Height) * t / Jump2Time);
+                if (_phaseT >= _riseLen) BeginFall();
+                return;
+            }
+            _fallT += dt;
+            if (!_airHold) _windowT += dt;
+            float y = _hopFrom - FallGravity * (_fallT * _fallT - _fallT0 * _fallT0);
+            if (y > 0f) { SetHopHeight(y); return; }
 
-            if (!_falling && _hopT >= _half)
-            {
-                _falling = true;
-                if (_oneShotLeft <= 0f) PlayK(FallKind);
-            }
-            if (t >= 1f)
-            {
-                _hopT = -1f;
-                EndAirHold();
-                EndAttack();
-                _airStep = 0; _airLastAt = -10f;   // 착지하면 남은 공중 연타 취소
-                SetHopHeight(0f);
-                if (_dead) return;
-                var land = PlayK(_airAttacked ? AnimKind.Land2 : AnimKind.Land);
-                _airAttacked = false;
-                _oneShotLeft = land > 0f ? Mathf.Min(land, 0.35f) : 0f;   // 착지 후 바로 다시 움직일 수 있게 짧게
-                if (land <= 0f) ReturnToLoop();
-            }
+            // 착지 (0x422760)
+            float fallTime = _fallT;
+            _phase = HopPhase.None;
+            EndAirHold();
+            EndAttack();
+            _airStep = 0; _airLastAt = -10f;   // 착지하면 남은 공중 연타 취소
+            SetHopHeight(0f);
+            if (_dead) return;
+            JumpFx.PlayLand(this);
+            var land = PlayK(fallTime >= Land2FallTime ? AnimKind.Land2 : AnimKind.Land);
+            _oneShotLeft = land > 0f ? Mathf.Min(land, 0.35f) : 0f;   // 착지 후 바로 다시 움직일 수 있게 짧게
+            if (land <= 0f) ReturnToLoop();
         }
 
         // ---- 띄우기 (원작 넉백 패킷 — 중국판 exe 0x524d50·0x523900·0x522ed0). 값(어느 스킬·높이·시간)은 서버 skill_knock.csv
@@ -860,7 +985,8 @@ namespace GhostX.Client.View
             if (_oneShotLeft > 0f || _dead) return;
             bool skillEnded = _skillCasting;
             EndAttack();
-            if (IsJumping) { EndAirHold(); PlayK(FallKind); }   // 공중 공격이 끝나면 그 자리(점프 곡선)에서 낙하 동작 (원작 FALL2)
+            // 공중 공격이 끝나면 그 자리(점프 곡선)에서 낙하 동작 — 원작 0x41c7eb → 0x4223b0: 상태 0x14(점프 공격)에서 오면 CA_FALL1 (33 §8)
+            if (IsJumping) { EndAirHold(); PlayK(AnimKind.Fall); }
             else if (skillEnded && _hitQueued) PlayHitClip();   // 스킬 중 맞은 보통 피격 → 스킬이 끝난 뒤 CA_ATKD (원작 0x422ed0)
             else { _hitQueued = false; ReturnToLoop(); }
         }

@@ -93,8 +93,8 @@ public class ItemTests
         Assert.All(spawn.Drops, d => Assert.True(MathF.Sqrt((d.X - d.FromX) * (d.X - d.FromX) + (d.Z - d.FromZ) * (d.Z - d.FromZ)) < radius + 0.001f));
         Assert.All(spawn.Drops, d => Assert.InRange(d.LandMsLeft, 0, 750 + (int)(radius * 500) + 1));
 
-        // 상자 위로 걸어가면(착지점 0.8 안) 서버가 저절로 주움 → 룸에 DropDespawn(주운 사람) → 본인에게 InventoryDelta(Pickup).
-        // 착지점이 처음부터 0.8 안이면 이미 주워졌을 수 있음
+        // 상자 가까이 가면(반경 AutoPickupRange 안) 서버가 저절로 주움 → 룸에 DropDespawn(주운 사람) → 본인에게 InventoryDelta(Pickup).
+        // 착지점이 처음부터 반경 안이면 이미 주워졌을 수 있음
         S2C_InventoryDelta? delta = got.OfType<S2C_InventoryDelta>().FirstOrDefault(d => d.Changed.Any(x => x.ItemUid == potionUid));
         if (delta == null)
         {
@@ -119,7 +119,7 @@ public class ItemTests
     }
 
     [DbFact]
-    public async Task Auto_pickup_respects_ownership_and_original_range_0_8()
+    public async Task Auto_pickup_respects_ownership_and_range()
     {
         var j = await EnterDungeonAsync();
         await using var c = j.Client;
@@ -134,13 +134,40 @@ public class ItemTests
         Assert.Equal(2002, d.Changed.Single().ItemId);
         Assert.Equal(1, d.Changed.Single().Slot);   // 새 칸 (0 번은 물약)
 
-        // 0.8 밖(1.0)은 안 주워지고, 걸어가면 주워짐 (원작 exe 0x4ebded 수평 0.8)
-        var far = await World.InvokeAsync(() => World.DebugPlaceDrop(j.CharId, 2002, 1, 1.0f, 0f, j.CharId));
+        // 반경(2.5, 사용자 지정 — 원작 0.8 과 다름) 밖(3.0)은 안 주워지고, 반경 안으로 걸어가면 주워짐
+        Assert.Equal(2.5f, GameWorld.AutoPickupRange);
+        var far = await World.InvokeAsync(() => World.DebugPlaceDrop(j.CharId, 2002, 1, 3.0f, 0f, j.CharId));
         await c.ExpectNoneAsync<S2C_DropDespawn>(x => x.DropId == far, 400);
         var at = (await World.InvokeAsync(() => World.DebugDrops(j.CharId))).Single(x => x.Id == far);
-        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, at.X - 0.7f, at.Z); return 0; });
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, at.X - 2.3f, at.Z); return 0; });
         await c.ReceiveUntilAsync<S2C_DropDespawn>(x => x.DropId == far && x.PickerId == j.CharId);
         Assert.Equal(2, (await c.ReceiveUntilAsync<S2C_InventoryDelta>()).Changed.Single().Count);
+    }
+
+    [DbFact]
+    public async Task Auto_pickup_takes_every_box_in_range_at_once_nearest_first()
+    {
+        var j = await EnterDungeonAsync();
+        await using var c = j.Client;
+        // 독점(999999) 으로 깔아 두고 한 번에 풀어서, 같은 틱에 반경 안 세 상자가 다 후보가 되게 함
+        var (d20, d10, d15) = await World.InvokeAsync(() => (
+            World.DebugPlaceDrop(j.CharId, 2002, 1, 2.0f, 0f, 999999),
+            World.DebugPlaceDrop(j.CharId, 2002, 1, 1.0f, 0f, 999999),
+            World.DebugPlaceDrop(j.CharId, 2201, 1, 0f, 1.5f, 999999)));
+        await World.InvokeAsync(() => { World.DebugExpireDropOwnership(j.CharId); return 0; });
+
+        // 가까운 순서로 치워짐 (1.0 → 1.5 → 2.0), 인벤 변경은 한 번
+        var order = new List<long>();
+        while (order.Count < 3)
+            order.Add((await c.ReceiveUntilAsync<S2C_DropDespawn>(x => x.PickerId == j.CharId && x.DropId is var id && (id == d20 || id == d10 || id == d15))).DropId);
+        Assert.Equal(new[] { d10, d15, d20 }, order);
+        var delta = await c.ReceiveUntilAsync<S2C_InventoryDelta>();
+        Assert.Equal(InventoryReason.Pickup, delta.Reason);
+        // 마력 물약 두 상자는 같은 묶음 안에서 새 칸 하나에 쌓임 (2개), 방어구는 다른 새 칸
+        Assert.Equal(2, delta.Changed.Single(x => x.ItemId == 2002).Count);
+        Assert.Single(delta.Changed, x => x.ItemId == 2201);
+        Assert.Equal(1, await Db<int>("SELECT COUNT(*) FROM character_item WHERE char_id = @id AND item_id = 2002", new { id = j.CharId }));
+        Assert.Equal(2, await Db<int>("SELECT SUM(delta) FROM item_log WHERE char_id = @id AND reason = 1 AND item_id = 2002", new { id = j.CharId }));
     }
 
     [DbFact]
@@ -199,7 +226,7 @@ public class ItemTests
         Assert.Equal((30001, 3), (changed.WeaponItemId, changed.FamilyId));
         var st = await World.InvokeAsync(() => World.DebugPlayer(j.CharId));
         Assert.Equal(3, st.FamilyId);
-        Assert.Equal(103f, st.Atk, 3);         // 10 + 모비딕 원작 공격 93 (계열 배율 없음 — 원작)
+        Assert.Equal(106f, st.Atk, 3);         // 10 + 모비딕 원작 공격 93 (계열 배율 없음 — 원작) + 모비딕 stat 힘 1 × str_atk 3 (2026-11-28 EQUIP — 요괴병기 힘기체속인이 스탯에 더해짐, 28 문서 §5)
         Assert.Equal(1281, st.MaxHp);          // 1220 × 1.05
         Assert.Equal(1, await Db<int>("SELECT container FROM character_item WHERE item_uid = @u", new { u = sword.ItemUid }));
 
@@ -302,7 +329,7 @@ public class ItemTests
     [Fact]
     public void Walk_json_parses_and_spawn_and_portal_are_walkable()
     {
-        var dir = GxData.FindDataDir(new ConfigurationBuilder().Build());
+        var dir = GxData.FindDataDir(new ConfigurationBuilder().AddEnvironmentVariables().Build());   // Data__Dir (artifacts 경로 빌드)
         var a = GxData.ParseWalk(File.ReadAllText(Path.Combine(dir, "maps", "map_120_walk.json")));
         Assert.Equal(120, a.MapId);
         Assert.True(a.IsWalkable(GameServerFixture.SpawnX, GameServerFixture.SpawnZ));

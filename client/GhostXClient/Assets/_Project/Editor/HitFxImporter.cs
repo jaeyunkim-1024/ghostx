@@ -25,6 +25,7 @@ namespace GhostX.EditorTools
             var ws = LookdevSampleImporter.FindWorkspaceRoot();
             if (ws == null) { Debug.LogError("[GhostX] 원작 타격 이펙트 반입: 워크스페이스를 못 찾음"); return 0; }
             var names = GhostX.Client.View.Fx.HitFx.ImportNames().ToList();
+            names.AddRange(GhostX.Client.View.Fx.JumpFx.ImportNames());   // 점프 eff_char_jump · 착지 eff_char_footdust (JUMP2, 33-2단_점프.md)
             var mobAtk = MonsterAttackNames(ws);
             names.AddRange(mobAtk);
             int n = SkillFxImporter.ImportWithMeshes(silent, ws, names, "타격");

@@ -59,6 +59,7 @@ namespace GhostX.EditorTools
             BuildTown(panel, shader);
             BuildDungeon(panel, shader);
             var indoor = BuildIndoorTowns(panel, shader);
+            indoor.AddRange(BuildMissionRooms(panel, shader));   // 미궁 방 Dungeon_<id> (MAPUI 2026-11-28)
 
             var list = new System.Collections.Generic.List<EditorBuildSettingsScene>
             {
@@ -141,6 +142,9 @@ namespace GhostX.EditorTools
                 var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(lobbyPrefab);
                 mapGo.name = "Map 1 (원작 로비 — 캐릭터 선택)";
                 mapRoot = mapGo.transform;
+                // 접속 후 카메라가 물러난 끝 화면까지 원작 바닥을 거울로 이어 깖 (CSEL 2026-11-28, 07-시작화면_진입흐름.md §8) → 겹친 면 검사
+                if (LobbyFloorExtend.Apply(mapGo) > 0)
+                    MapZFight.Report(mapGo, "map_1 로비 + 바닥 확장 (Boot 씬)");
             }
 
             var stageGo = new GameObject("Lobby Stage (캐릭터 선택 무대)");
@@ -175,6 +179,21 @@ namespace GhostX.EditorTools
                 made.Add(path);
             }
             if (made.Count == 0) Debug.Log("[GhostX] 실내 마을 프리팹 없음 → 메뉴 GhostX/Map/실내 마을 조립 후 다시 (기지·보석상점·의류점 출구 이동용)");
+            return made;
+        }
+
+        /// <summary>미궁 방 씬 Dungeon_&lt;id&gt; (메뉴 '미궁 방 조립' 결과 프리팹이 있는 맵만). NetPump.DungeonSceneFor 가 고름 (MAPUI 2026-11-28)</summary>
+        static System.Collections.Generic.List<string> BuildMissionRooms(PanelSettings panel, Shader shader)
+        {
+            var made = new System.Collections.Generic.List<string>();
+            foreach (var id in DungeonMapMenu.MissionRoomMapIds)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(id));
+                if (prefab == null) { Debug.LogError($"[GhostX] 미궁 방 {id} 프리팹 없음 → 메뉴 GhostX/Map/미궁 방 조립 후 씬 만들기 다시 (없으면 그 방에 들어갈 때 보스 방 지형으로 보임)"); continue; }
+                var path = $"{Root}/Scenes/Dungeon_{id}.unity";
+                BuildField(panel, shader, dungeon: true, mapId: id, savePath: path);
+                made.Add(path);
+            }
             return made;
         }
 
@@ -228,11 +247,12 @@ namespace GhostX.EditorTools
             if (dungeon)
             {
                 // 원작 악마의 발톱 보스 방 (메뉴 GhostX/Map/던전 조립 결과) 이 있으면 그것, 없으면 임시 평지
-                var dungeonPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(DungeonMapMenu.DungeonMapId));
+                int dungeonId = mapId != 0 ? mapId : DungeonMapMenu.DungeonMapId;   // 미궁 방 씬 Dungeon_<id> (MAPUI 2026-11-28)
+                var dungeonPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(dungeonId));
                 if (dungeonPrefab != null)
                 {
                     var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(dungeonPrefab);
-                    mapGo.name = $"Map {DungeonMapMenu.DungeonMapId} (원작 악마의 발톱 보스 방)";
+                    mapGo.name = $"Map {dungeonId} (원작 악마의 발톱{(dungeonId == DungeonMapMenu.DungeonMapId ? " 보스 방" : "")})";
                 }
                 else BuildFlatGround(shader, dungeon: true);
             }

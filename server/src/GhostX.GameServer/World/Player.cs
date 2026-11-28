@@ -37,6 +37,11 @@ public sealed class Player
     public long Bp { get; set; }
     /// <summary>배운 스킬 id</summary>
     public HashSet<int> Skills { get; } = new();
+    /// <summary>캐릭터 패시브 레벨 (패시브 INDEX → 레벨) · 효과 합 — GameWorld.PassiveTree.cs (29 문서)</summary>
+    public Dictionary<int, int> Passives { get; } = new();
+    public PassiveBonus PassiveBonus { get; set; } = PassiveBonus.Empty;
+    /// <summary>스탯 분배 · 초기화 횟수 · 명예칭호 (GameWorld.Equip.cs — 28 문서, migration 010)</summary>
+    public EquipState Equip { get; set; } = new();
     /// <summary>스킬별 다음 사용 가능 시각</summary>
     public Dictionary<int, DateTime> NextSkillAt { get; } = new();
     public bool Dead { get; set; }
@@ -54,6 +59,8 @@ public sealed class Player
     public MoveState State { get; set; }
     /// <summary>요괴병기 소환 상태 (접속마다 합체 전 상태로 시작, 저장 안 함)</summary>
     public bool Armed { get; set; }
+    /// <summary>퀘스트 기록 (GameWorld.Quest.cs — 접속 뒤 DB 에서 읽음, 중복 접속이면 이어받음)</summary>
+    public QuestBook Quests { get; set; } = new();
 
     /// <summary>C2S_MapReady 를 받았는지. 받기 전에는 남에게 안 보이고 이동도 무시</summary>
     public bool Ready { get; set; }
@@ -128,7 +135,9 @@ public sealed class InvItem
     public long ArmExp { get; set; }
     /// <summary>요괴병기 이름 (빈 값 = 원래 이름, migration 008 · 18-요괴병기_메뉴.md)</summary>
     public string ArmName { get; set; } = "";
+    /// <summary>요괴병기 스킬 칸 1~8 에 스킬 트리로 배운 스킬 (빈 배열 = 전부 기본, migration 009 · 21-요괴병기_스킬트리.md)</summary>
+    public int[] ArmSkills { get; set; } = Array.Empty<int>();
 
-    public ItemSlotInfo ToInfo() => new() { ItemUid = Uid, ItemId = ItemId, Container = Container, Slot = Slot, Count = Count, Enhance = Enhance, Soul = Soul, ArmLevel = ArmLevel, ArmExp = ArmExp, ArmName = ArmName };
-    public static InvItem From(ItemSlotInfo i) => new() { Uid = i.ItemUid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = i.Enhance, Soul = i.Soul, ArmLevel = i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "" };
+    public ItemSlotInfo ToInfo() => new() { ItemUid = Uid, ItemId = ItemId, Container = Container, Slot = Slot, Count = Count, Enhance = Enhance, Soul = Soul, ArmLevel = ArmLevel, ArmExp = ArmExp, ArmName = ArmName, ArmSkills = ArmSkills };
+    public static InvItem From(ItemSlotInfo i) => new() { Uid = i.ItemUid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = i.Enhance, Soul = i.Soul, ArmLevel = i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "", ArmSkills = i.ArmSkills ?? Array.Empty<int>() };
 }

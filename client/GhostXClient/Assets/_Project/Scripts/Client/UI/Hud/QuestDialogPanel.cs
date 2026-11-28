@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using GhostX.Client.Audio;
+using GhostX.Client.Town;
+using GhostX.Shared.Data;
+using GhostX.Shared.Rules;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace GhostX.Client.UI.Hud
+{
+    /// <summary>
+    /// 퀘스트 대화 (원작 dlg.xml 5700 그대로 — NPC 대화창과 같은 틀·자리). 근거 01.Rebuild/03.원작_동작_분석/22-퀘스트_시스템.md §4-2 · §4-6 · §5 · §7-3.
+    /// - 수락: dlgQuest 쪽(이전/다음) → (보상이 있으면) 한국판 보상 칸 쪽 → 마지막 쪽 [거절]·[수락] (원작 단추 자리 REFUSE 361 · ACCEPT 452).
+    ///   수락 결과가 오면 dlgAccept 쪽 → [확인], 거절이면 dlgRefuse 쪽 → [확인] → 닫힘. 휴대폰으로 온 퀘스트도 같은 흐름 (NPC 0).
+    /// - 완료: dlgFinish 쪽 → (보상 쪽, sel_count &lt; 아이템 수면 하나 고름) → [확인] = 완료 요청.
+    /// - 쪽 그림(&lt;pic&gt;, questpic~5 · characterbox · bosspic · icon_item) = 원작 SPR_PIC 자리(406,43 128×128). 그림이 있는 쪽은 본문을 그림 왼쪽까지로 (추정 — 한국판 그림 위치 미확인 22 §5).
+    /// - 보상 쪽 = 한국판 dlg.xml 보상 칸(경험치 보상 · 돈 보상 · 아이템 보상 + 값 + 아이템 3칸 개수 + "아이템 중 보상을 N개 선택할 수 있습니다."). 어느 때 보이는지는 추정 (한국판 exe 보호).
+    /// 표기: [name] · [subject1·2] · [object] = QuestRules.Format, 색 · [nl] = NpcDialogPanel.ToRich.
+    /// </summary>
+    public sealed class QuestDialogPanel
+    {
+        const string Xml = "dlg.xml";
+        static readonly string[] Hidden =
+        {
+            "ID_DLG_SPR_PICDUMMY", "ID_DLG_SPR_OVER", "ID_DLG_SPR_EXCHANGEITEM", "ID_DLG_TXT_NPCSAY", "ID_DLG_HIS_DLG", "ID_DLG_LST_CHOICE",
+            "ID_DLG_SPR_CHOICEBACK", "ID_DLG_BTN_CHOICE_UP", "ID_DLG_BTN_CHOICE_DN",
+        };
+        static readonly string[] RewardIds =
+        {
+            "ID_DLG_SPR_REWARD_BACK0", "ID_DLG_SPR_REWARD1", "ID_DLG_SPR_REWARD_BACK1", "ID_DLG_SPR_REWARD2", "ID_DLG_SPR_REWARD_BACK2",
+            "ID_DLG_SPR_REWARD3", "ID_DLG_SPR_REWARD_BACK3", "ID_DLG_SPR_REWARD_BACK4", "ID_DLG_SPR_REWARD_EXP", "ID_DLG_SPR_REWARD_MONEY",
+            "ID_DLG_SPR_REWARD_SEL", "ID_DLG_TXT_REWARD_EXP", "ID_DLG_TXT_REWARD_MONEY", "ID_DLG_TXT_REWARD_ITEM", "ID_DLG_TXT_REWARD_ITEM_COMMENT",
+            "ID_DLG_TXT_REWARD_EXP_VALUE", "ID_DLG_TXT_REWARD_MONEY_VALUE", "ID_DLG_TXT_REWARD_CNT1", "ID_DLG_TXT_REWARD_CNT2", "ID_DLG_TXT_REWARD_CNT3",
+        };
+        static readonly string[] Buttons = { "ID_DLG_BTN_PREV", "ID_DLG_BTN_NEXT", "ID_DLG_BTN_OK", "ID_DLG_BTN_ACCEPT", "ID_DLG_BTN_REFUSE" };
+
+        public enum Mode { None, Offer, Accepted, Refused, Finish }
+
+        readonly VisualElement _root, _layer;
+        readonly OriginalPanel _p;
+        readonly Label _page;
+        readonly VisualElement _pic;
+        readonly VisualElement[] _rewardIcon = new VisualElement[3];
+
+        QuestDef _q;
+        int _npcId;
+        Mode _mode;
+        List<QuestPageDef> _pages = new List<QuestPageDef>();
+        bool _rewardPage;   // 마지막에 보상 쪽이 붙는지
+        int _pageNo;
+        int _pick;          // 선택 보상 칸 번호 (1~3, 0 = 안 고름)
+
+        public string PlayerName = "";
+        /// <summary>수락 단추 (퀘스트, NPC 0 = 휴대폰)</summary>
+        public Action<QuestDef, int> OnAccept;
+        /// <summary>완료 요청 (퀘스트, NPC, 고른 보상 칸)</summary>
+        public Action<QuestDef, int, byte[]> OnComplete;
+        public Action OnClosed;
+
+        public bool Visible => _layer.style.display == DisplayStyle.Flex;
+        public QuestDef Quest => _q;
+        public Mode Current => _mode;
+
+        public QuestDialogPanel(VisualElement root)
+        {
+            _root = root;
+            _layer = new VisualElement { name = "quest-dialog", pickingMode = PickingMode.Ignore };
+            _layer.style.position = Position.Absolute;
+            _layer.style.left = 0; _layer.style.top = 0; _layer.style.right = 0; _layer.style.bottom = 0;
+            _layer.style.display = DisplayStyle.None;
+            root.Add(_layer);
+
+            _p = new OriginalPanel(_layer, Xml, Hidden);
+            if (!_p.Loaded) { Debug.LogError("[GhostX] 원작 대화창(dlg.xml) 을 만들지 못함 → python -I tools/ui/import_hud_assets.py 로 반입 후 다시 (퀘스트 대화)"); return; }
+
+            // 쪽 본문 = 원작 HIS_DLG 자리 (44,37 ~ 536,187)
+            _page = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
+            _page.style.position = Position.Absolute;
+            _page.style.left = 44; _page.style.top = 37; _page.style.width = 492; _page.style.height = 146;
+            _page.style.fontSize = 14; _page.style.color = Color.white;
+            _page.style.whiteSpace = WhiteSpace.Normal; _page.style.unityTextAlign = TextAnchor.UpperLeft;
+            _page.style.paddingLeft = 0; _page.style.paddingTop = 0; _page.style.marginLeft = 0; _page.style.marginTop = 0;
+            _p.Root.Add(_page);
+            // 쪽 그림 = 원작 SPR_PIC (자리 그대로, 그림은 쪽마다 바꿔 끼움)
+            _pic = _p.Get("ID_DLG_SPR_PIC");
+            if (_pic != null) _p.SetSprite("ID_DLG_SPR_PIC", null);
+            else Debug.LogError("[GhostX] dlg.xml 에 ID_DLG_SPR_PIC 이 없음 — 퀘스트 대화 그림을 못 그림");
+
+            // 보상 칸 안 아이콘 (원작 SPR_REWARD1~3 — 시트 전체 자리표시라 비우고 그 안에 아이템 아이콘)
+            for (int i = 0; i < 3; i++)
+            {
+                int slot = i + 1;
+                var cell = _p.Get($"ID_DLG_SPR_REWARD{slot}");
+                if (cell == null) continue;
+                _p.SetSprite($"ID_DLG_SPR_REWARD{slot}", null);
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.style.position = Position.Absolute; icon.style.left = 0; icon.style.top = 0; icon.style.right = 0; icon.style.bottom = 0;
+                icon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                cell.Add(icon);
+                _rewardIcon[i] = icon;
+                // 선택 보상: 아이템 칸 바탕(BACK0~2)을 누르면 고름
+                var back = _p.Get($"ID_DLG_SPR_REWARD_BACK{i}");
+                if (back != null) _p.OnClick($"ID_DLG_SPR_REWARD_BACK{i}", () => Pick(slot));
+                cell.pickingMode = PickingMode.Position;
+                cell.RegisterCallback<PointerDownEvent>(e => { if (e.button == 0) { Pick(slot); e.StopPropagation(); } });
+            }
+            // 경험치·돈 칸 그림(SPR_REWARD_EXP·MONEY)도 시트 전체 자리표시 — 원작에서 어떤 칸을 끼웠는지 못 찾음 → 비움 (값 글자는 보임)
+            _p.SetSprite("ID_DLG_SPR_REWARD_EXP", null);
+            _p.SetSprite("ID_DLG_SPR_REWARD_MONEY", null);
+            _p.SetText("ID_DLG_TXT_REWARD_EXP", "경험치 보상");
+            _p.SetText("ID_DLG_TXT_REWARD_MONEY", "돈 보상");
+            _p.SetText("ID_DLG_TXT_REWARD_ITEM", "아이템 보상");
+
+            _p.OnClick("ID_DLG_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); Close(); });
+            _p.OnClick("ID_DLG_BTN_PREV", () => { GxAudio.Play("ui_btn_01"); _pageNo--; Show(); });
+            _p.OnClick("ID_DLG_BTN_NEXT", () => { GxAudio.Play("ui_btn_01"); _pageNo++; Show(); });
+            _p.OnClick("ID_DLG_BTN_ACCEPT", () => { GxAudio.Play("ui_btn_01"); if (_mode == Mode.Offer && _q != null) OnAccept?.Invoke(_q, _npcId); });
+            _p.OnClick("ID_DLG_BTN_REFUSE", () => { GxAudio.Play("ui_btn_01"); if (_mode == Mode.Offer && _q != null) Refused(); });
+            _p.OnClick("ID_DLG_BTN_OK", () => { GxAudio.Play("ui_btn_01"); Ok(); });
+
+            root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+            Relayout();
+        }
+
+        void Relayout()
+        {
+            float w = _root.layout.width, h = _root.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0 || !_p.Loaded) return;
+            _p.Layout(w, h, Mathf.Clamp(h / 1080f, 0.6f, 2f));   // NPC 대화창과 같은 배율·자리
+        }
+
+        // ------------------------------------------------------------------ 열기
+
+        /// <summary>수락 대화 (dlgQuest). npcId 0 = 휴대폰으로 온 퀘스트</summary>
+        public void OpenOffer(QuestDef q, int npcId) => Open(q, npcId, Mode.Offer, "quest", HasReward(q));
+
+        /// <summary>수락 성공 → dlgAccept (없으면 닫힘)</summary>
+        public void ShowAccepted(QuestDef q)
+        {
+            if (_q == null || _q.Id != q.Id || !Visible) return;
+            if (q.Pages("accept").Count == 0) { Close(); return; }
+            Open(q, _npcId, Mode.Accepted, "accept", false);
+        }
+
+        /// <summary>완료 대화 (dlgFinish) → [확인] = 완료 요청</summary>
+        public void OpenFinish(QuestDef q, int npcId) => Open(q, npcId, Mode.Finish, "finish", HasReward(q));
+
+        void Refused()
+        {
+            if (_q.Pages("refuse").Count == 0) { Close(); return; }
+            Open(_q, _npcId, Mode.Refused, "refuse", false);
+        }
+
+        static bool HasReward(QuestDef q) => q.Exp > 0 || q.Money > 0 || q.Rewards.Count > 0;
+
+        void Open(QuestDef q, int npcId, Mode mode, string kind, bool rewardPage)
+        {
+            if (!_p.Loaded) { Debug.LogError("[GhostX] 퀘스트 대화창을 열 수 없음 (dlg.xml 반입 안 됨)"); return; }
+            _q = q; _npcId = npcId; _mode = mode;
+            _pages = new List<QuestPageDef>(q.Pages(kind));
+            _rewardPage = rewardPage;
+            _pageNo = 0;
+            _pick = 0;
+            if (_pages.Count == 0 && !_rewardPage)
+                Debug.LogError($"[GhostX] 퀘스트 {q.Id} {q.Title} 의 대사({kind})가 quest_dialogs.csv 에 없음 — 단추만 보임");
+            _layer.style.display = DisplayStyle.Flex;
+            _layer.BringToFront();
+            Show();
+        }
+
+        public void Close()
+        {
+            if (!Visible) return;
+            _layer.style.display = DisplayStyle.None;
+            _mode = Mode.None;
+            _q = null;
+            OnClosed?.Invoke();
+        }
+
+        int PageCount => Math.Max(1, _pages.Count + (_rewardPage ? 1 : 0));
+        bool NeedPick => _q != null && _q.SelCount > 0 && _q.SelCount < _q.Rewards.Count;
+
+        void Show()
+        {
+            _pageNo = Mathf.Clamp(_pageNo, 0, PageCount - 1);
+            bool reward = _rewardPage && _pageNo == _pages.Count;
+            bool last = _pageNo >= PageCount - 1;
+            _p.SetText("ID_DLG_TXT_TITLE", QuestRules.Plain(_q.Title));
+            foreach (var id in RewardIds) _p.Show(id, reward);
+            if (reward) ShowReward();
+            QuestPageDef pg = !reward && _pageNo < _pages.Count ? _pages[_pageNo] : null;
+            var sp = pg != null ? PicOf(pg) : null;
+            if (_pic != null)
+            {
+                _p.SetSprite("ID_DLG_SPR_PIC", sp);
+                _pic.style.display = sp != null ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            _page.style.width = sp != null ? 356 : 492;   // 그림(406~) 왼쪽까지 (추정)
+            _page.style.display = reward ? DisplayStyle.None : DisplayStyle.Flex;
+            _page.text = pg != null ? NpcDialogPanel.ToRich(QuestRules.Format(pg.Text, PlayerName)) : "";
+
+            foreach (var b in Buttons) _p.Show(b, false);
+            _p.Show("ID_DLG_BTN_PREV", _pageNo > 0);
+            if (!last) _p.Show("ID_DLG_BTN_NEXT", true);
+            else if (_mode == Mode.Offer) { _p.Show("ID_DLG_BTN_REFUSE", true); _p.Show("ID_DLG_BTN_ACCEPT", true); }
+            else _p.Show("ID_DLG_BTN_OK", true);
+        }
+
+        /// <summary>쪽 그림: pic 파일(소문자) + "x y w h" (원본 px) → 잘라 쓰기. 그림이 없으면 Error (HudArt.Tex 가 남김)</summary>
+        static Sprite PicOf(QuestPageDef pg)
+        {
+            if (string.IsNullOrEmpty(pg.Pic)) return null;
+            var r = pg.PicRect.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (r.Length < 4 || !int.TryParse(r[0], out var x) || !int.TryParse(r[1], out var y) || !int.TryParse(r[2], out var w) || !int.TryParse(r[3], out var h))
+            {
+                Debug.LogError($"[GhostX] 퀘스트 대화 그림 칸 '{pg.PicRect}' 을 못 읽음 ({pg.Pic})");
+                return null;
+            }
+            return HudArt.Crop(HudArt.Key(pg.Pic), x, y, x + w, y + h);
+        }
+
+        void ShowReward()
+        {
+            _p.SetText("ID_DLG_TXT_REWARD_EXP_VALUE", $"{_q.Exp}Exp");     // 원작 xml 견본 "20Exp"
+            _p.SetText("ID_DLG_TXT_REWARD_MONEY_VALUE", $"{_q.Money}원");   // 원작 xml 견본 "10원"
+            for (int i = 0; i < 3; i++)
+            {
+                var rw = _q.Rewards.Find(x => x.Slot == i + 1);
+                if (_rewardIcon[i] != null)
+                {
+                    var icon = rw != null ? InventoryPanel.ItemIcon(rw.ItemId) : null;
+                    _rewardIcon[i].style.backgroundImage = icon != null ? new StyleBackground(icon) : new StyleBackground(StyleKeyword.None);
+                }
+                _p.Show($"ID_DLG_SPR_REWARD{i + 1}", rw != null);
+                _p.Show($"ID_DLG_TXT_REWARD_CNT{i + 1}", rw != null);
+                _p.SetText($"ID_DLG_TXT_REWARD_CNT{i + 1}", rw != null ? rw.Count.ToString() : "");
+                if (rw != null && !ClientData.Data.Items.ContainsKey(rw.ItemId))
+                    Debug.LogError($"[GhostX] 퀘스트 {_q.Id} 보상 아이템 {rw.ItemId} 이 items.csv 에 없음 (서버도 완료 거절)");
+            }
+            _p.Show("ID_DLG_TXT_REWARD_ITEM_COMMENT", NeedPick);
+            _p.SetText("ID_DLG_TXT_REWARD_ITEM_COMMENT", NeedPick ? $"아이템 중 보상을 {_q.SelCount}개 선택할 수 있습니다." : "");   // 한국판 dlg.xml 문장 (숫자만 sel_count)
+            _p.Show("ID_DLG_SPR_REWARD_SEL", NeedPick && _pick > 0);
+            PlaceSel();
+        }
+
+        void Pick(int slot)
+        {
+            if (_mode != Mode.Finish || !NeedPick || !_q.Rewards.Exists(r => r.Slot == slot)) return;
+            GxAudio.Play("ui_btn_01");
+            _pick = slot;
+            _p.Show("ID_DLG_SPR_REWARD_SEL", true);
+            PlaceSel();
+        }
+
+        /// <summary>선택 틀(SPR_REWARD_SEL 79×73)을 고른 칸 바탕(62×58) 가운데로</summary>
+        void PlaceSel()
+        {
+            var sel = _p.Get("ID_DLG_SPR_REWARD_SEL");
+            var back = _pick > 0 ? _p.Get($"ID_DLG_SPR_REWARD_BACK{_pick - 1}") : null;
+            if (sel == null || back == null) return;
+            float bl = back.style.left.value.value, bt = back.style.top.value.value, bw = back.style.width.value.value, bh = back.style.height.value.value;
+            float sw = sel.style.width.value.value, sh = sel.style.height.value.value;
+            sel.style.left = bl + (bw - sw) / 2f;
+            sel.style.top = bt + (bh - sh) / 2f;
+        }
+
+        void Ok()
+        {
+            if (_mode == Mode.Finish && _q != null)
+            {
+                if (NeedPick && _pick == 0)
+                {
+                    // 고르기 전: 보상 쪽에 머묾 (원작 거절 문구 못 찾음 — 보상 칸의 "N개 선택할 수 있습니다." 가 안내)
+                    _pageNo = PageCount - 1; Show();
+                    Debug.Log($"[GhostX] 퀘스트 {_q.Id} 완료: 선택 보상을 먼저 고름");
+                    return;
+                }
+                var picks = NeedPick ? new[] { (byte)_pick } : Array.Empty<byte>();
+                OnComplete?.Invoke(_q, _npcId, picks);
+                Close();
+                return;
+            }
+            Close();
+        }
+
+        /// <summary>ESC = 닫기 (NPC 대화창과 같게)</summary>
+        public void Tick()
+        {
+            if (!Visible) return;
+            var kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) Close();
+        }
+    }
+}

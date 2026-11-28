@@ -39,6 +39,8 @@ namespace GhostX.Shared.Net
         public List<ItemSlotInfo> Items { get; set; } = new List<ItemSlotInfo>();
         public List<SkillInfo> Skills { get; set; } = new List<SkillInfo>();
         public List<QuickslotInfo> Quickslots { get; set; } = new List<QuickslotInfo>();
+        /// <summary>스탯 · 명예칭호 (Messages.Equip.cs — migration 010, EQUIP 2026-11-28)</summary>
+        public CharEquipInfo Equip { get; set; } = new CharEquipInfo();
     }
 
     /// <summary>하트비트. 클라가 5초마다, 서버는 바로 Pong. 30초 동안 아무 메시지가 없으면 서버가 끊음</summary>
@@ -119,6 +121,8 @@ namespace GhostX.Shared.Net
         public long ArmExp { get; set; }
         /// <summary>요괴병기 이름 (원작 관리 창 [이름변경] — 빈 값 = 원래 이름). 프로토콜 18</summary>
         public string ArmName { get; set; } = "";
+        /// <summary>요괴병기 스킬 칸 1~8 에 스킬 트리로 배운 스킬 (빈 배열 = 전부 기본, 0 = 그 칸 기본). 21-요괴병기_스킬트리.md · SkillTreeRules.Effective</summary>
+        public int[] ArmSkills { get; set; } = System.Array.Empty<int>();
     }
 
     [MemoryPackable]

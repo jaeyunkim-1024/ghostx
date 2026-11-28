@@ -1,0 +1,225 @@
+using System.Collections.Generic;
+using GhostX.Client.Mission;
+using GhostX.Client.UI.Hud;
+using GhostX.Shared.Data;
+using GhostX.Shared.Net;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace GhostX.Client.Town
+{
+    /// <summary>
+    /// MISSION (2026-11-28, 하위 작업자 N): 미션 진행 화면 — 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md
+    /// - S2C_MissionEnter(First) → 미션 제목 mission_title (2.2초) + 미션 입장 장면 QuestFx.OnMissionEntered (27 문서)
+    /// - S2C_MissionResult → 결과 연출 missionscene(실패 · 클리어 · 퍼펙트) → 결과 창 mission_result → [확인] → 랭킹2 → 닫으면 기록 다시 요청
+    /// - 미션 정보 창(MAPUI 의 MapUiMissionInfo — 시티맵 흐름) [랭킹보기] → 랭킹 창 mission_ranking (그 사이 미션 정보 창은 숨김, 닫으면 다시)
+    /// - 가방의 「부활의 생령 (파티)」 150000002 사용 → 파티원 부활 창 party_rebirth → C2S_PartyRevive (원작 0xc89)
+    /// - 클리어 전 '던전 나가기' → 원작 s_00420 「진행 중인 미션을 포기하시겠습니까?」 (묻는 위치는 원작에서 못 찾음 — 추정)
+    /// 초기화는 TownController.Start(InitMission), 메시지는 Handle(HandleMission), 매 프레임은 TownController.Combat Update(UpdateMission).
+    /// </summary>
+    public sealed partial class TownController
+    {
+        /// <summary>원작 「부활의 생령 (파티)」 (서버 GameWorld.PartyReviveItemId 와 같은 번호)</summary>
+        const int PartyReviveItem = 150000002;
+
+        // 씬(맵)이 바뀌어도 이어지는 미션 진행 상태 — 방을 옮기면 필드 씬을 새로 만들기 때문
+        static int s_missionId;
+        static bool s_missionCleared;
+
+        MissionTitleFx _missionTitle;
+        MissionSceneFx _missionScene;
+        MissionResultPanel _missionResult;
+        MissionRankingPanel _missionRanking, _missionRanking2;
+        PartyRevivePanel _partyRevive;
+        ConfirmBox _missionConfirm;
+
+        /// <summary>미션 정보 창(MAPUI)에서 연 랭킹 창 — 그동안 MAPUI 의 ESC 처리는 쉼 (TownController.MapUi.UpdateMapUi)</summary>
+        bool MissionRankingOpen => _missionRanking != null && _missionRanking.Visible;
+        int _rankingReturnTo;
+
+        bool MissionUiOpen => (_missionScene != null && _missionScene.Playing) || (_missionResult != null && _missionResult.Visible)
+                              || (_missionRanking != null && _missionRanking.Visible) || (_missionRanking2 != null && _missionRanking2.Visible)
+                              || (_partyRevive != null && _partyRevive.Visible) || (_missionConfirm != null && _missionConfirm.Visible);
+
+        void InitMission()
+        {
+            // 미션 맵이 아니면 진행 상태를 비움 (미션에서 나와 마을에 옴)
+            if (ClientData.Data.MissionOfMap(_mapId) == null) { s_missionId = 0; s_missionCleared = false; }
+            if (Hud == null) return;
+            var root = Hud.UiRoot;
+            _missionTitle = new MissionTitleFx(root);
+            _missionScene = new MissionSceneFx(root);
+            _missionResult = new MissionResultPanel(root) { OnOk = OpenRanking2 };
+            _missionRanking = new MissionRankingPanel(root, second: false) { OnClose = ReturnToMissionInfo };
+            _missionRanking2 = new MissionRankingPanel(root, second: true)
+            {
+                // 원작: 랭킹2 를 닫으면 0x597 다시 요청 (미션 창 갱신, exe 0x7a36f9)
+                OnClose = () => _pump.Send(new C2S_MissionRecordsReq()),
+            };
+            _partyRevive = new PartyRevivePanel(root)
+            {
+                OnRevive = id => { Debug.Log($"[GhostX] 파티원 부활 요청 → 캐릭터 {id}"); _pump.Send(new C2S_PartyRevive { TargetId = id }); },
+            };
+            _missionConfirm = new ConfirmBox(root);
+
+            // 미션 정보 창(MAPUI) [랭킹보기] → 랭킹 창
+            if (_missionInfo != null) _missionInfo.OnRanking = OpenRanking;
+
+            // 가방 [사용]: 부활의 생령 (파티)만 창을 거침 (원작 0x6c38ce 개수 검사 뒤 창, 서버는 C2S_PartyRevive 로 판정)
+            if (_inv != null)
+            {
+                var use = _inv.OnUse;
+                _inv.OnUse = uid =>
+                {
+                    if (S.Items.TryGetValue(uid, out var it) && it.ItemId == PartyReviveItem) OpenPartyRevive();
+                    else use?.Invoke(uid);
+                };
+            }
+
+            // 파티 창: 쓰러진 파티원 칸 누름 = 창 없이 바로 부활 요청 (원작 exe 0x6c38ce 칸 표시 · 0x6c30a4~0x6c31b4 누름 → 0x6bdfd0 = 0xc89)
+            Hud.PartyRevivable = PartyMemberRevivable;
+            Hud.OnPartyRevive = id =>
+            {
+                if (!PartyMemberRevivable(id)) { Hud?.AddNotice("부활시킬 파티원이 없습니다."); return; }   // 그사이 일어났거나 아이템을 다 씀
+                Debug.Log($"[GhostX] 파티 창에서 파티원 부활 요청 → 캐릭터 {id}");
+                _pump.Send(new C2S_PartyRevive { TargetId = id });
+            };
+            Hud.SetParty(S, PartyHp);
+
+            // 클리어 전 나가기 = 미션 포기 확인 (원작 s_00420)
+            var leave = Hud.OnDungeonLeave;
+            Hud.OnDungeonLeave = () =>
+            {
+                if (s_missionId == 0 || s_missionCleared) { leave?.Invoke(); return; }
+                _missionConfirm.Ask("진행 중인 미션을 포기하시겠습니까?", () => leave?.Invoke());
+            };
+
+            if (_me != null)
+            {
+                var prev = _me.InputBlocked;   // 결과 연출 · 결과 창 · 랭킹 · 부활 창이 열려 있는 동안 이동 막기
+                _me.InputBlocked = () => MissionUiOpen || (prev != null && prev());
+            }
+        }
+
+        bool HandleMission(object msg)
+        {
+            switch (msg)
+            {
+                case S2C_MissionEnter me:
+                    Debug.Log($"[GhostX] 미션 {me.MissionId} 방 {me.MapId} 입장{(me.First ? " (시작)" : "")}");
+                    if (me.First)
+                    {
+                        s_missionId = me.MissionId;
+                        s_missionCleared = false;
+                        _missionTitle?.Play(me.MissionId);
+                        GhostX.Client.QuestFx.OnMissionEntered(me.MissionId);   // 미션 입장 장면 (QFX, 27 문서)
+                    }
+                    else s_missionId = me.MissionId;
+                    return true;
+
+                case S2C_MissionResult r:
+                    OnMissionResult(r);
+                    return true;
+
+                case S2C_MissionRanking rk:
+                    if (_missionRanking2 != null && _missionRanking2.Visible && _missionRanking2.MissionId == rk.MissionId) _missionRanking2.Fill(rk, S.Name);
+                    else if (_missionRanking != null && _missionRanking.Visible && _missionRanking.MissionId == rk.MissionId) _missionRanking.Fill(rk, S.Name);
+                    else Debug.LogWarning($"[GhostX] 미션 {rk.MissionId} 랭킹을 받았지만 열린 랭킹 창이 없음");
+                    return true;
+
+                case S2C_PartyReviveResult pr:
+                    if (pr.Code != PartyReviveCode.Ok) Debug.LogWarning($"[GhostX] 파티원 부활 거절 ({PartyReviveText(pr.Code)}): {pr.Message}");
+                    else Debug.Log($"[GhostX] 파티원 부활 성공 → 캐릭터 {pr.TargetId}");
+                    if (!string.IsNullOrEmpty(pr.Message)) Hud?.AddNotice(pr.Message);
+                    return true;
+            }
+            return false;
+        }
+
+        static string PartyReviveText(PartyReviveCode c) => c switch
+        {
+            PartyReviveCode.Ok => "성공",
+            PartyReviveCode.BadTarget => "대상이 같은 맵의 쓰러진 파티원이 아님",
+            PartyReviveCode.NoItem => "부활의 생령 (파티) 없음",
+            PartyReviveCode.Dead => "내가 쓰러져 있음",
+            PartyReviveCode.Busy => "가방 처리 중",
+            PartyReviveCode.DbError => "DB 오류",
+            _ => "알 수 없는 사유",
+        };
+
+        void OnMissionResult(S2C_MissionResult r)
+        {
+            ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
+            if (r.Kind != GhostX.Shared.Rules.MissionRules.Fail) s_missionCleared = true;
+            Debug.Log($"[GhostX] 미션 {r.MissionId} 결과: 종류 {r.Kind} · {r.Seconds}초 · 처치 {r.MonsterKills}(보스 {r.BossKills}) · 사망 {r.Deaths} · 최대 콤보 {r.MaxCombo} · 점수 {r.Score} · 최초 {r.FirstClear}");
+            if (_missionScene == null || _missionResult == null) { Debug.LogError("[GhostX] 미션 결과 화면이 없음 (InitMission 안 됨) → 결과를 못 띄움"); return; }
+            _missionScene.Play(r.Kind, () => _missionResult.Open(r, m));
+        }
+
+        void OpenRanking2(S2C_MissionResult r)
+        {
+            ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
+            _missionRanking2.Open(m);
+            _pump.Send(new C2S_MissionRankingReq { MissionId = r.MissionId });
+        }
+
+        void OpenRanking(int missionId)
+        {
+            if (_missionRanking == null) return;
+            ClientData.Data.Missions.TryGetValue(missionId, out var m);
+            // 원작: 미션 창 숨기고 랭킹 창 — 닫으면 그 미션 창을 다시 엶 (다시 여는 동작은 추정)
+            _rankingReturnTo = _missionInfo != null && _missionInfo.Visible ? missionId : 0;
+            _missionInfo?.Close();
+            _missionRanking.Open(m);
+            _pump.Send(new C2S_MissionRankingReq { MissionId = missionId });
+        }
+
+        void ReturnToMissionInfo()
+        {
+            int id = _rankingReturnTo;
+            _rankingReturnTo = 0;
+            if (id == 0 || _missionInfo == null || !ClientData.Data.Missions.TryGetValue(id, out var m)) return;
+            _missionInfo.Open(m, _missionRecords.TryGetValue(id, out var rec) ? rec : null);
+        }
+
+        /// <summary>
+        /// 원작 파티 창 갱신 0x6c38a1~0x6c38e3: 파티원 HP 0 이면 「부활의 생령 (파티)」 150000002 개수(0x715de0) &gt; 0 일 때 그 칸을 '부활 가능'으로 표시.
+        /// 같은 맵 조건은 파티원 부활 창 목록(0x6c1c20)과 같게 봄(추정 — 칸 누름 쪽은 같은 맵 검사를 못 봄, 서버가 다시 판정).
+        /// 원작 누름 쪽의 전역 [0x88f380]+0x1e54 ≠ 0 조건은 뜻을 못 읽어 넣지 않음
+        /// </summary>
+        bool PartyMemberRevivable(long id) =>
+            S != null && !S.Dead && id != S.CharId && IsPartyMember(id) && S.CountInBag(PartyReviveItem) > 0
+            && _others.TryGetValue(id, out var r) && r.Dead;
+
+        void OpenPartyRevive()
+        {
+            if (_partyRevive == null) return;
+            // 원작 0x6c1c20: 같은 맵의 쓰러진(HP 0) 파티원
+            var dead = new List<(long, string)>();
+            if (S.InParty)
+                foreach (var pm in S.Party.Members)
+                    if (pm.CharId != S.CharId && _others.TryGetValue(pm.CharId, out var r) && r.Dead) dead.Add((pm.CharId, pm.Name));
+            if (dead.Count == 0) { Hud?.AddNotice("부활시킬 파티원이 없습니다."); return; }   // 서버 BadTarget 과 같은 문구
+            _inv?.SetVisible(false);
+            _partyRevive.Open(dead);
+        }
+
+        /// <summary>매 프레임: 연출 · 결과 창 시간, ESC = 위 창부터 닫기 (결과 연출은 건너뛰기)</summary>
+        void UpdateMission()
+        {
+            float dt = Time.unscaledDeltaTime;
+            _missionTitle?.Tick(dt);
+            _missionScene?.Tick(dt);
+            _missionResult?.Tick(dt);
+            _missionRanking2?.Tick(dt);
+            var kb = Keyboard.current;
+            if (kb == null || !kb.escapeKey.wasPressedThisFrame || (Hud != null && Hud.IsTyping)) return;
+            if (_missionConfirm != null && _missionConfirm.Visible) _missionConfirm.Close(false);
+            else if (_partyRevive != null && _partyRevive.Visible) _partyRevive.Close();
+            else if (_missionScene != null && _missionScene.Playing) _missionScene.Skip();
+            else if (_missionResult != null && _missionResult.Visible) _missionResult.Close();
+            else if (_missionRanking2 != null && _missionRanking2.Visible) _missionRanking2.Close();
+            else if (_missionRanking != null && _missionRanking.Visible) _missionRanking.Close();
+        }
+    }
+}

@@ -41,6 +41,9 @@ namespace GhostX.Client.Town
 
         public bool UseOriginal = true;
 
+        /// <summary>NPC 대화 카메라 (TownController.NpcCam.cs 가 켜고 끔). 켜져 있으면 따라가는 카메라는 멈춰 있다가 끝나면 대화 전 자리에서 이어짐</summary>
+        public readonly NpcTalkCamera NpcTalk = new NpcTalkCamera();
+
         /// <summary>원작 카메라 모드 (장면 +0xd08). 장면은 프로그램 시작 때 한 번 만들어져 0 (0x551aaa) → 맵이 바뀌어도 유지</summary>
         public static int OriginalMode { get; private set; }
 
@@ -134,6 +137,12 @@ namespace GhostX.Client.Town
 
             var area = MapWalkArea.Current;
             if (area != _parsedFor) Parse(area);
+
+            // 이벤트 장면(cam*.xml) · 퀘스트 조사 성공 카메라 (원작 경로 카메라, 27-이벤트장면_트리거_연출.md) — 도는 동안 따라가는 카메라 멈춤
+            if (GhostX.Client.QuestFx.DriveCamera(transform)) { _pathStart = -10f; return; }
+
+            // NPC 대화 카메라 (원작 경로 카메라, 32-NPC_대화_카메라.md): 시작 때 원작은 도는 경로 카메라를 모두 뺌(0x41e310) → 합체 카메라도 끊음
+            if (NpcTalk.Apply(transform)) { _pathStart = -10f; return; }
 
             // 합체 경로 카메라가 도는 동안은 따라가는 카메라를 멈춰 둠 (원작: 카메라 얻기 0x43d930 → 0x43f0b0 이 경로 카메라를 먼저 돌려줌 →
             // 따라가는 카메라는 갱신되지 않고, 경로 마지막 키 = 시작 때 카메라 자리라 끝나면 그 자리에서 그대로 이어서 따라감)
@@ -300,6 +309,9 @@ namespace GhostX.Client.Town
         void Original(MapWalkArea area)
         {
             var p = Target.position;
+            // 점프 높이 포함 (JUMP2): 원작은 점프 때 캐릭터 위치 자체가 오르고(0x415460 → 0x68bdb0) 카메라는 그 위치를 따라감(점프 중 비율 2.8).
+            // 리메이크 점프는 모델만 띄우므로 그 높이를 더함 — 33-2단_점프.md §10
+            if (_hooked != null) p.y += _hooked.HopHeight;
             UpdateRect(area, p);
             if (OriginalMode != 0) WheelZoom();
             else Mode0Distance();

@@ -105,6 +105,10 @@ client/GhostXClient/Assets/_Project/Audio/Resources/GhostXSound.meta
 client/GhostXClient/Assets/_Project/Art/Npcs/
 client/GhostXClient/Assets/_Project/Art/Npcs.meta
 
+# 원작 이벤트 장면 모델·업스케일 텍스처 (메뉴 'GhostX/Client/퀘스트 연출 반입' 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
+client/GhostXClient/Assets/_Project/Art/EventScene/
+client/GhostXClient/Assets/_Project/Art/EventScene.meta
+
 # 파이썬 캐시 · 내려받은 휠 · 리포 루트에 잘못 생긴 임시 csproj
 __pycache__/
 *.pyc

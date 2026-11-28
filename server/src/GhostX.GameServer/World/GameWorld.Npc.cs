@@ -26,7 +26,8 @@ public sealed partial class GameWorld
     /// <summary>이 NPC 에게 말 걸 수 있는 자리인지 (같은 마을 맵 · 수평 거리 ≤ talk_range + 여유)</summary>
     bool NearNpc(Player p, NpcDef n)
     {
-        if (p.Room.IsInstance || p.Room.MapId != n.MapId) return false;
+        // 미션 맵 NPC(원작 번호 ≥ 10000, mission_npcs.csv — QUEST)는 그 미션 맵 인스턴스 룸에 섬 → 인스턴스도 허용
+        if ((p.Room.IsInstance && n.Id < 10000) || p.Room.MapId != n.MapId) return false;
         var dx = p.X - n.X; var dz = p.Z - n.Z;
         var r = n.TalkRange + NpcTalkSlack;
         return dx * dx + dz * dz <= r * r;

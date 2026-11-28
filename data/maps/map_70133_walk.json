@@ -1,0 +1,79 @@
+{
+ "mapId": 70133,
+ "source": "raw/Map/map_70133.xml",
+ "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+ "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+ "bounds": {
+  "x0": -126.0,
+  "x1": -82.0,
+  "z0": -50.0,
+  "z1": -33.0
+ },
+ "rects": [
+  {
+   "x0": -93.5,
+   "x1": -82.0,
+   "z0": -40.0,
+   "z1": -33.0,
+   "slope": 10.0,
+   "code": 0
+  },
+  {
+   "x0": -124.0,
+   "x1": -93.5,
+   "z0": -50.0,
+   "z1": -33.0,
+   "slope": 10.0,
+   "code": 0
+  },
+  {
+   "x0": -126.0,
+   "x1": -124.0,
+   "z0": -45.0,
+   "z1": -33.0,
+   "slope": 10.0,
+   "code": 0
+  },
+  {
+   "x0": -126.0,
+   "x1": -124.0,
+   "z0": -50.0,
+   "z1": -45.0,
+   "slope": 10.0,
+   "code": 2157
+  }
+ ],
+ "exits": [
+  {
+   "code": 2157,
+   "kind": "door",
+   "toMap": 157,
+   "x0": -126.0,
+   "x1": -124.0,
+   "z0": -50.0,
+   "z1": -45.0,
+   "center": [
+    -125.0,
+    -47.5
+   ],
+   "route": {
+    "event": 157,
+    "toMap": 70157,
+    "flag": 0,
+    "name": "주차장B3",
+    "pos": [
+     -125.0,
+     11.2,
+     -47.0
+    ]
+   }
+  }
+ ],
+ "keepouts": [],
+ "camInfoRaw": [
+  "1 : 2.4 3.4 26.0 2.0 -7.2 2.2 0.4 0",
+  "3 : 2.4 3.4 26.0 2.0 -7.2 2.2 0.4 1",
+  "4 : 2.4 3.4 26.0 2.0 -7.2 2.2 0.4 0"
+ ],
+ "bgColor": "#03050A"
+}

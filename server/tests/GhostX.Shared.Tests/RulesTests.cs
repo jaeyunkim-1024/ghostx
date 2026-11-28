@@ -7,8 +7,7 @@ public class RulesTests
 {
     static GameData Data()
     {
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d != null && !File.Exists(Path.Combine(d.FullName, "data", "player.csv"))) d = d.Parent;
+        var d = TestRepo.Root();
         return GameData.LoadFromDirectory(Path.Combine(d!.FullName, "data"));
     }
 
@@ -77,7 +76,7 @@ public class RulesTests
         Assert.Equal(2.6f, daegeom.AttackRange);
 
         var mount = StatCalc.Compute(d, 10, new[] { 40002 });
-        Assert.Equal(37f + 50f, mount.Atk, 3);           // 레오파드 원작 공격 51·49 → 50, 배율 없음
+        Assert.Equal(10f + 50f, mount.Atk, 3);           // 레오파드 원작 공격 51·49 → 50, 배율 없음 (Lv10 기본 10 — atk_per_lv 0, 공격 성장은 스탯 힘: 2026-11-28 EQUIP)
         Assert.Equal(1842, mount.MaxHp);           // 1535 × 1.2
         Assert.Equal(6.5f, mount.MoveSpeed, 3);    // 5 × 1.3
 

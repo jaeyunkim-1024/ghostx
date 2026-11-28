@@ -31,7 +31,8 @@ public sealed partial class GameWorld
     {
         var ids = equippedItemIds.ToList();
         if (!ReferenceEquals(ids, p.Equipped)) { p.Equipped.Clear(); p.Equipped.AddRange(ids); }
-        var st = StatCalc.Compute(_data, p.Level, p.Equipped, ActiveWeaponLevel(p));   // 요괴병기 레벨 공격 배율 (GameWorld.WeaponExp.cs)
+        var st = StatCalc.Compute(_data, p.Level, p.Equipped, ActiveWeaponLevel(p), EquipStatInput(p));   // 요괴병기 레벨 공격 배율 (GameWorld.WeaponExp.cs) · 스탯 분배 · 장비 옵션 · 세트 · 칭호 (GameWorld.Equip.cs)
+        st = PassiveTreeRules.Apply(st, p.PassiveBonus);   // 캐릭터 패시브 ATK·치명 배율 (GameWorld.PassiveTree.cs)
         p.Stats = st;
         p.MaxHp = st.MaxHp;
         p.MaxMp = st.MaxMp;
@@ -93,16 +94,17 @@ public sealed partial class GameWorld
         if (!basic && !CanUseWeaponSkill(p, sk)) { Fail(p, u, SkillFailReason.NoSkill); return; }
 
         var now = DateTime.UtcNow;
-        var cooldown = basic ? p.Stats.AttackInterval : sk.Cooldown;
+        var cooldown = basic ? p.Stats.AttackInterval : PassiveTreeRules.Cooldown(sk.Cooldown, p.PassiveBonus);   // 패시브 차크라 가속
+        int mpCost = PassiveTreeRules.MpCost(sk.Mp, p.PassiveBonus);   // 패시브 차크라 회전 (GP 소비 감소)
         // 쿨타임: 지연 묶임 대비 100ms 여유 (기본 공격 연타는 클라가 간격 그대로 보냄)
         if (p.NextSkillAt.TryGetValue(sk.Id, out var next) && now < next.AddMilliseconds(-100)) { Fail(p, u, SkillFailReason.Cooldown); return; }
-        if (p.Mp < sk.Mp) { Fail(p, u, SkillFailReason.NoMp); return; }
+        if (p.Mp < mpCost) { Fail(p, u, SkillFailReason.NoMp); return; }
 
         // 원작 스킬: 동작의 타격 시각(sap atk)마다 판정 → 예약 (기본 공격은 아래처럼 바로)
         if (!basic && sk.Hits.Count > 0)
         {
             p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
-            if (sk.Mp > 0) { p.Mp -= sk.Mp; SendSelfStats(p); }
+            if (mpCost > 0) { p.Mp -= mpCost; SendSelfStats(p); }
             p.Dir = (short)(((u.Dir % 360) + 360) % 360);
             p.LastCombatAt = now;
             p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
@@ -123,7 +125,7 @@ public sealed partial class GameWorld
                 if (Dist(p.X, p.Z, m.X, m.Z) > p.Stats.AttackRange + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
             }
             p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
-            if (sk.Mp > 0) { p.Mp -= sk.Mp; SendSelfStats(p); }
+            if (mpCost > 0) { p.Mp -= mpCost; SendSelfStats(p); }
             p.Dir = (short)(((u.Dir % 360) + 360) % 360);
             p.LastCombatAt = now;
             p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
@@ -157,9 +159,9 @@ public sealed partial class GameWorld
         }
 
         p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
-        if (sk.Mp > 0)
+        if (mpCost > 0)
         {
-            p.Mp -= sk.Mp;
+            p.Mp -= mpCost;
             SendSelfStats(p);
         }
         p.Dir = (short)(((u.Dir % 360) + 360) % 360);
@@ -180,6 +182,8 @@ public sealed partial class GameWorld
             else if (m.AiPhase == Monster.Phase.Idle) Aggro(m, p, now);
         }
         p.Room.Broadcast(batch);
+        MissionOnHits(p, batch.Hits.Count, now);   // 미션 콤보 (GameWorld.Mission.cs)
+        if (basic) PassiveOnBasicHit(p);   // 패시브 요력흡수 (GameWorld.PassiveTree.cs)
         foreach (var m in killed) KillMonster(m, p, now);
     }
 
@@ -210,7 +214,8 @@ public sealed partial class GameWorld
     {
         // 원작: 스킬 습득 레벨은 요괴병기 레벨과 비교 (중국판 exe 0x5aba43 — 스킬 [+4] ≤ 요괴병기 칸 레벨 [+0x38c])
         if (!sk.Usable || (!DevSkillAnyLevel && ActiveWeaponLevel(p) < sk.Level)) return false;
-        return _data.WeaponSkills.TryGetValue(p.WeaponItemId, out var slots) && Array.IndexOf(slots, sk.Id) >= 0;
+        // 스킬 칸 = 기본(weapon_skills.csv) + 스킬 트리로 배운 2Lv·3Lv·갈래 스킬 (GameWorld.SkillTree.cs, 21 문서) — 1Lv 를 2Lv 로 올리면 1Lv 는 더 못 씀
+        return Array.IndexOf(ActiveWeaponSkills(p), sk.Id) >= 0;
     }
 
     /// <summary>전방 직선 (길이 len, 폭 width). dir = 도(°), 0 = +z (클라 RotationToDir 와 같은 기준)</summary>
@@ -270,6 +275,8 @@ public sealed partial class GameWorld
                 else if (m.AiPhase == Monster.Phase.Idle) Aggro(m, p, now);
             }
             p.Room.Broadcast(batch);
+            MissionOnHits(p, batch.Hits.Count, now);   // 미션 콤보 (GameWorld.Mission.cs)
+            if (h.Basic) PassiveOnBasicHit(p);   // 패시브 요력흡수 (GameWorld.PassiveTree.cs)
             foreach (var m in killed) KillMonster(m, p, now);
         }
     }
@@ -327,7 +334,9 @@ public sealed partial class GameWorld
         GiveExp(m, killer);
         GiveBp(m, killer);
         OnMonsterLoot(m, killer);
+        QuestOnKill(m, killer);   // 퀘스트 처치·드롭 수집·맵 몬스터 (GameWorld.Quest.cs)
 
+        MissionOnKill(m, killer);   // 미션 처치 수 (GameWorld.Mission.cs) — 클리어 판정보다 먼저
         if (m.Def.Boss) OnDungeonCleared(m.Room);
     }
 
@@ -358,7 +367,7 @@ public sealed partial class GameWorld
             var amount = ExpRules.ForMember(baseExp, members.Count, p.Level, m.Def.Level);
             if (amount <= 0) continue;
             AddExp(p, amount);
-            GrantWeaponExp(p, m, amount);   // 요괴병기 경험치 + 녹색 구슬 (GameWorld.WeaponExp.cs)
+            GrantWeaponExp(p, m, PassiveTreeRules.WeaponExp(amount, p.PassiveBonus));   // 요괴병기 경험치 + 녹색 구슬 (GameWorld.WeaponExp.cs) · 패시브 맹훈련!
         }
     }
 
@@ -393,6 +402,8 @@ public sealed partial class GameWorld
             p.Mp = p.MaxMp;
             p.Room.Broadcast(new S2C_LevelUp { EntityId = p.CharId, Level = p.Level, Hp = p.Hp, MaxHp = p.MaxHp, Mp = p.Mp, MaxMp = p.MaxMp });
             SaveCharacter(p);   // W11 이벤트 저장: 레벨업
+            SendPassiveInfo(p, PassiveInfoReason.LevelUp);   // 캐릭터 패시브 남은 포인트 (원작 0xd4a, GameWorld.PassiveTree.cs)
+            OnEquipLevelUp(p);   // 스탯 포인트 · 정보창 · 도감 칭호 (GameWorld.Equip.cs)
         }
         var need = p.Level >= _data.Player.MaxLevel ? 0 : _data.ExpToNext(p.Level);
         p.Session.Send(new S2C_ExpGain { Gained = (int)amount, Exp = p.Exp, Level = p.Level, Need = Math.Max(0, need) });
@@ -609,6 +620,8 @@ public sealed partial class GameWorld
         {
             if (p.Dead) continue;
             var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, _rng);
+            // 방어율 (원작 스탯 인 · 옵션 14 — 28 문서 §5-2, 단위 · 상한 char_stats.csv 결정 필요): 데미지 × (1 − 방어율)
+            if (p.Stats.DefRate > 0f) hit = new HitResult(Math.Max(1, (int)Math.Round(hit.Damage * (1.0 - p.Stats.DefRate), MidpointRounding.AwayFromZero)), hit.Crit);
             p.Hp = Math.Max(0, p.Hp - hit.Damage);
             p.LastCombatAt = now;
             batch.Hits.Add(new DamageHit { TargetId = p.CharId, Damage = hit.Damage, Crit = hit.Crit, Hp = p.Hp, MaxHp = p.MaxHp });
@@ -664,6 +677,7 @@ public sealed partial class GameWorld
         p.State = MoveState.Idle;
         p.Room.Broadcast(new S2C_EntityDie { EntityId = p.CharId, KillerId = killerId });
         foreach (var m in p.Room.Monsters) m.Threat.Remove(p.CharId);
+        MissionOnDeath(p);   // 미션 DEATH (GameWorld.Mission.cs)
         SaveCharacter(p);   // W11 이벤트 저장: 사망
     }
 

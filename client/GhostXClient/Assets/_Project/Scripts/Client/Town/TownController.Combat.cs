@@ -47,8 +47,10 @@ namespace GhostX.Client.Town
         {
             _skillsWeaponId = S.WeaponItemId;
             var ids = new List<int> { BasicAttack };
-            ClientData.Data.WeaponSkills.TryGetValue(S.WeaponItemId, out var arr);
-            for (int i = 0; i < 8; i++) ids.Add(arr != null ? arr[i] : 0);
+            // 기본 스킬 + 스킬 트리로 배운 2Lv·3Lv·갈래 스킬 (TownController.SkillTree.cs, 21-요괴병기_스킬트리.md)
+            var act = S.Equipped(GhostX.Shared.Rules.BagPlanner.EquipWeapon);
+            var arr = GhostX.Shared.Rules.SkillTreeRules.Effective(ClientData.Data, S.WeaponItemId, act != null && act.ItemId == S.WeaponItemId ? act.ArmSkills : null);
+            for (int i = 0; i < 8; i++) ids.Add(arr[i]);
             SkillKeys = ids.ToArray();
             if (Hud == null) return;
             var slots = new List<(string, string, int)>();
@@ -89,6 +91,10 @@ namespace GhostX.Client.Town
             CooldownHud();
             UpdateItems();
             UpdateWeaponExp();   // 요괴병기 경험치 구슬·레벨 (TownController.WeaponExp.cs)
+            UpdateMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 (TownController.Mission.cs)
+            UpdateSocial();      // 소셜 창 · 대상 메뉴 · O/I/H 키 (TownController.Social.cs)
+            UpdatePassiveTree();   // 캐릭터 패시브 트리 U 키·창 (TownController.PassiveTree.cs)
+            UpdateQuest();         // 퀘스트 대화 · 진행창 · L 휴대폰 퀘스트 · 시계 · NPC 표시 · 조사 (TownController.Quest.cs)
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }
@@ -97,6 +103,7 @@ namespace GhostX.Client.Town
         {
             if (S.Dead || (Hud != null && Hud.IsTyping)) return;
             if (_evolveScene != null) return;   // 진화 장면 중 (TownController.WeaponExp.cs)
+            if (GhostX.Client.QuestFx.Busy) { _attackBufferedAt = -10f; return; }   // 이벤트 장면 · 조사 성공 카메라 중 입력 잠금 (원작 0x4316e0(1), TownController.QuestFx.cs)
             // 합체·해제 동작 중: 공격·스킬·대상 클릭·예약된 A 모두 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d)
             if (_meView != null && _meView.IsTransforming) { _attackBufferedAt = -10f; return; }
             var mouse = Mouse.current;
@@ -183,6 +190,8 @@ namespace GhostX.Client.Town
             // 스킬 동작 중에는 다른 스킬·기본 공격 입력 무시 (확인: 중국판 exe 0x41eec9 — 상태 0x11(스킬)이면 키 처리 전체를 건너뜀.
             // 예외: 일부 스킬의 A 후속타(0x41f990, combo 플래그 + 스킬 번호별) — 미구현)
             if (_meView.IsSkillCasting) { _attackBufferedAt = -10f; return; }
+            // 2단 점프 오름 중에는 A 무시 — 예약도 남기지 않음 (원작 0x41f705: 상태 7 이면 공격 키 처리 끝. 33-2단_점프.md §8)
+            if (skillId == BasicAttack && _meView.AirAttackBlocked) { _attackBufferedAt = -10f; return; }
             if (!Ready(skillId)) return;
             if (skillId != BasicAttack)
             {

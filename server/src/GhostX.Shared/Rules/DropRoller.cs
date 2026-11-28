@@ -25,7 +25,13 @@ namespace GhostX.Shared.Rules
                 var pick = rng.Next(g.TotalWeight);
                 foreach (var e in g.Entries)
                 {
-                    if (pick < e.Weight) { result.Add(new ItemStack { ItemId = e.ItemId, Count = e.Count }); break; }
+                    if (pick < e.Weight)
+                    {
+                        // 원작 수량 범위 (drops.csv count~count_max, 2026-11-28 CONV). 범위가 없으면 난수를 더 쓰지 않음 (예전 시드 결과 그대로)
+                        var count = e.CountMax > e.Count ? rng.Next(e.Count, e.CountMax + 1) : e.Count;
+                        result.Add(new ItemStack { ItemId = e.ItemId, Count = count });
+                        break;
+                    }
                     pick -= e.Weight;
                 }
             }

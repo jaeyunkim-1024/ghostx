@@ -11,7 +11,8 @@ namespace GhostX.EditorTools
     /// <summary>
     /// GhostX/Client/NPC 모델 반입 — data/npcs.csv 의 model 열(n00004 등)에 맞는 **이미 변환된** 원작 NPC glb 와 업스케일 텍스처를
     /// Assets/_Project/Art/Npcs (리포 밖, gitignore) 로 복사하고, 애니메이션을 Legacy 로 맞춘 뒤 NpcCatalog.asset 을 만든다.
-    /// - glb: 02.Content/00.Blender/00.원본모델/glb/NPC (origin KR) · 02.중국판원본모델/glb/NPC (origin CN) — 블렌더 갤러리 npc 항목과 같은 파일
+    /// - glb: 02.Content/00.Blender/00.원본모델/glb/NPC (model_origin KR) · 02.중국판원본모델/glb/NPC (model_origin CN) — 블렌더 갤러리 npc 항목과 같은 파일
+    ///   (model_origin = gen_npcs.py 가 정함: 그 모델이 한국판 클라에 있으면 KR. 원작 NPC 49명 중 모델 자료가 없는 NPC 는 건너뜀)
     /// - 텍스처: 02.Content/00.Blender/03.업스케일/한국판|중국판/NPC/&lt;model&gt;*.png (glb 안 이미지 이름과 같음)
     /// 리메이크 NPC id → 출처(origin) → 원작 모델(npcface) 순서로 찾음 (원작 번호로 바로 찾지 않음). 근거 01.Rebuild/03.원작_동작_분석/15-NPC_제노바.md
     /// 씬 만들기 메뉴가 이 카탈로그를 필드 씬 TownController.NpcCatalog 에 연결한다.
@@ -41,7 +42,7 @@ namespace GhostX.EditorTools
         {
             var cat = Load();
             if (cat == null) return false;
-            try { return LoadData().Npcs.Values.All(n => cat.Find(n.Model)?.Prefab != null); }
+            try { var dd = LoadData(); return dd.Npcs.Values.Concat(dd.MissionNpcs.Values).Where(n => n.Model.Length > 0).All(n => cat.Find(n.Model)?.Prefab != null); }   // 미션 맵 NPC(mission_npcs.csv)도 (QUEST)
             catch { return true; }   // 데이터를 못 읽으면 자동 반입은 하지 않음 (메뉴로 하면 오류 창이 뜸)
         }
 
@@ -68,12 +69,17 @@ namespace GhostX.EditorTools
                 return;
             }
 
-            // 모델 → 출처 (같은 모델을 두 출처가 쓰면 한국판 우선)
+            // 모델 → glb 를 가져올 판 = npcs.csv model_origin (gen_npcs.py: 한국판 클라에 있으면 KR). 모델 없는 NPC(원작 모델 자료 없음)는 건너뜀
             var models = new Dictionary<string, string>();
-            foreach (var n in data.Npcs.Values.OrderBy(n => n.Origin == "KR" ? 0 : 1))
-                if (!models.ContainsKey(n.Model)) models[n.Model] = n.Origin;
-
             var missing = new List<string>();
+            foreach (var n in data.Npcs.Values.Concat(data.MissionNpcs.Values))   // 미션 맵 NPC(mission_npcs.csv, 같은 도감 모델 — QUEST)도
+            {
+                if (n.Model.Length == 0) continue;
+                if (models.TryGetValue(n.Model, out var o) && o != n.ModelOrigin)
+                    missing.Add($"{n.Model} (NPC 마다 model_origin 이 다름: {o} / {n.ModelOrigin} — gen_npcs.py 확인)");
+                else models[n.Model] = n.ModelOrigin;
+            }
+
             var copied = new List<string>();
             var texFiles = new Dictionary<string, List<string>>();
             try

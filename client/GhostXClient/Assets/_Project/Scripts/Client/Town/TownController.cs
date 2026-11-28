@@ -86,6 +86,7 @@ namespace GhostX.Client.Town
             _me.CameraTransform = FollowCam != null ? FollowCam.transform : null;
             _me.MoveSpeed = ClientData.MoveSpeed(self.FamilyId);
             _me.InputBlocked = () => (Hud != null && Hud.IsTyping) || S.Dead;
+            HookJumpSay(_me);   // 점프 남발 요괴병기 말풍선 (TownController.JumpSay.cs — JUMP2)
             if (FollowCam != null) FollowCam.Target = _meView.transform;
 
             if (Hud != null)
@@ -112,13 +113,20 @@ namespace GhostX.Client.Town
             InitCombat();
             InitItems();
             InitExits();
+            InitMapUi();       // 시티맵(원작 지역 선택) · 미션 정보 창 (TownController.MapUi.cs)
             InitWeaponExp();   // 요괴병기 경험치·레벨 (TownController.WeaponExp.cs)
+            InitSocial();      // 거래 · 친구 · 쪽지 · 마켓 · 크루 · 귓속말 (TownController.Social.cs)
+            InitPassiveTree();   // 캐릭터 패시브 트리 (TownController.PassiveTree.cs) — 가방·정보 창 뒤
+            InitQuestFx();     // 퀘스트 트리거 연출 · 이벤트 장면 · 미션 안내 화살표 (TownController.QuestFx.cs)
+            InitQuest();       // 퀘스트 대화 · 진행창 · 휴대폰 퀘스트 · NPC 머리 위 표시 (TownController.Quest.cs) — NPC 대화창(InitNpcs) 뒤
+            InitMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 · 파티원 부활 (TownController.Mission.cs) — 가방 · 미션 정보 창 뒤
 
             foreach (var e in enter.Entities) Spawn(e);
 
             _pump.Handler = Handle;
             _pump.PendingEnter = null;
             _pump.Send(new C2S_MapReady { MapId = enter.MapId });
+            GhostX.Client.UI.ScreenFade.MapReady();   // 마을↔마을 이동 페이드였으면 여기서 걷힘 (던전·첫 입장은 페이드 없음 — NetPump)
         }
 
         bool _selfArmedAtEnter;
@@ -164,7 +172,8 @@ namespace GhostX.Client.Town
                     Hud?.AddChat(chat);
                     break;
                 case S2C_SystemNotice n:
-                    Hud?.AddNotice(n.Text);
+                    if (n.Color != 0 && _loot != null) _loot.System(n.Text, MapUiArgb(n.Color));   // 원작 색 sysmsg 칸 (위 가운데, TownController.MapUi.cs)
+                    else Hud?.AddNotice(n.Text);
                     break;
 
                 // ---- 파티 ----
@@ -190,6 +199,8 @@ namespace GhostX.Client.Town
                     else Hud?.AddNotice("던전으로 이동합니다…");
                     break;
                 case S2C_DungeonClear clear:
+                    // 미션 맵이면 원작 흐름(「새로운 맵이 열렸습니다.」 → 결과 연출 → 결과 창, S2C_MissionResult)이 대신함 (TownController.Mission.cs)
+                    if (ClientData.Data.MissionOfMap(clear.MapId) != null) { Debug.Log($"[GhostX] 미션 맵 {clear.MapId} 보스 처치 ({clear.ElapsedSeconds}초) — 결과는 S2C_MissionResult"); break; }
                     Hud?.Banner("던전 클리어!", new Color(1f, 0.85f, 0.3f), 4f);
                     Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). 오른쪽 위 '던전 나가기' 로 귀환");
                     break;
@@ -204,7 +215,12 @@ namespace GhostX.Client.Town
 
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
+                    if (HandleMapUi(msg)) break;   // 시티맵 · 미션 기록 보기 (TownController.MapUi.cs, 소비 안 함)
+                    if (HandleMission(msg)) break;     // 미션 입장 · 결과 · 랭킹 · 파티원 부활 (TownController.Mission.cs)
+                    if (HandleSocial(msg)) break;      // 거래 · 친구 · 쪽지 · 마켓 · 크루 · 귓속말 실패 (TownController.Social.cs)
                     if (HandleWeaponExp(msg)) break;   // 요괴병기 경험치 (TownController.WeaponExp.cs)
+                    if (HandlePassiveTree(msg)) break;   // 캐릭터 패시브 트리 (TownController.PassiveTree.cs)
+                    if (HandleQuest(msg)) break;         // 퀘스트 0x0900~ (TownController.Quest.cs)
                     if (!HandleItems(msg)) HandleCombat(msg);
                     break;
             }
@@ -290,7 +306,7 @@ namespace GhostX.Client.Town
 
         void RequestDungeon()
         {
-            // 던전 맵 (MVP 는 하나). 포털 거리·파티 조건은 서버가 판정해 사유를 돌려줌
+            // 가장 작은 번호의 던전 맵 = 악마의 발톱 원작 시작 방 10010001 입구 (2026-11-28 MAPUI 조립 — 예전엔 보스 방 10010004). 포털 거리·파티 조건은 서버가 판정해 사유를 돌려줌
             int dungeon = 0;
             foreach (var m in ClientData.Data.Maps.Values) if (m.Kind == MapKind.Dungeon && (dungeon == 0 || m.Id < dungeon)) dungeon = m.Id;
             if (dungeon == 0) { Hud?.AddNotice("던전 맵 정보가 없습니다."); return; }

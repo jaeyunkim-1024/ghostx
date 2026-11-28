@@ -30,8 +30,10 @@ namespace GhostX.Client.Town
         readonly VisualElement _root;
         readonly VisualElement _sys;
         readonly List<(Label L, float Until)> _lines = new List<(Label, float)>();
-        readonly VisualElement _bubble;
+        readonly VisualElement _bubble, _tail;
         readonly Label _bubbleText;
+        // 말풍선과 이름표 사이 가로 간격 (px)
+        const float SideGapPx = 8f;
         float _bubbleUntil;
 
         // ④ 드롭 상자 (DropBoxFx): 서버 S2C_DropSpawn → 몬스터 자리에서 튀어나와 착지 → 바닥에 놓임,
@@ -71,7 +73,7 @@ namespace GhostX.Client.Town
             _bubbleText.style.unityTextAlign = TextAnchor.MiddleCenter;
             box.Add(_bubbleText);
             _bubble.Add(box);
-            var tail = new VisualElement { pickingMode = PickingMode.Ignore };
+            var tail = _tail = new VisualElement { pickingMode = PickingMode.Ignore };
             tail.style.width = 8; tail.style.height = 8;
             tail.style.marginTop = -5;
             tail.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
@@ -88,14 +90,16 @@ namespace GhostX.Client.Town
         /// <summary>서버 바닥 상자 없어짐 — mine = 내가 주움</summary>
         public void DropDespawn(long dropId, bool mine) => _boxes?.Despawn(dropId, mine);
 
-        /// <summary>상자를 주워 가방에 들어감 (서버 InventoryDelta(Pickup)). hasWeapon = 요괴병기를 데리고 있음</summary>
-        public void ItemGained(string itemName, bool hasWeapon)
-        {
-            var hex = ColorUtility.ToHtmlStringRGB(ItemNameColor);
-            AddSys($"<color=#{hex}>{Escape(itemName)}</color> 아이템을 획득하였습니다.", Color.white);
-            if (hasWeapon) Say($"{itemName} 획득!!");
-            GhostX.Client.Audio.GxAudio.Play("ui_item_01");
-        }
+        /// <summary>획득 안내 글자색 (원작 요괴병기 말풍선 초록) — 콤보 밑 글자 줄 (TownHud.AddCombatInfo)</summary>
+        public static Color GainColor => SayColor;
+
+        /// <summary>
+        /// 상자를 주워 가방에 들어감 (서버 InventoryDelta(Pickup)) — 여기선 효과음만.
+        /// 획득 안내는 사용자 지정(2026-11-28)으로 한 곳만: 원작 시스템 메시지 s_01982 "○○ 아이템을 획득하였습니다." 를
+        /// 위 가운데가 아니라 콤보 밑 초록 글자 줄로 — TownController 가 TownHud.AddCombatInfo 로 띄움.
+        /// (원작의 위 가운데 줄 + 요괴병기 말풍선 "○○ 획득!!" 두 곳에 같은 뜻이 겹쳐 뜨던 것을 하나로. 일괄 줍기 때 말풍선이 겹쳐 안 읽히던 문제도)
+        /// </summary>
+        public void ItemGained() => GhostX.Client.Audio.GxAudio.Play("ui_item_01");
 
         /// <summary>획득 실패 (가방 가득 등) — 원작 s_01983 "아이템 획득 실패!" 빨강(0xffff0000) + list_armsay 10005 "가방에 공간이 없군요."</summary>
         public void ItemFailed(bool bagFull, bool hasWeapon)
@@ -135,8 +139,13 @@ namespace GhostX.Client.Town
             _bubbleUntil = Time.time + BubbleSeconds;
         }
 
-        /// <summary>매 프레임: 줄 만료, 말풍선을 머리 위에 (머리 = 몸 최고점 + 여유)</summary>
-        public void Tick(Camera cam, Transform head, float headHeight)
+        /// <summary>
+        /// 매 프레임: 줄 만료, 요괴병기 말풍선 자리.
+        /// 사용자 지정(2026-11-28): 원작처럼 머리 위에 두면 내 이름표(이름 · 레벨 · HP 막대)와 겹쳐 둘 다 안 보임 →
+        /// 이름표 <b>왼쪽</b>에 세로 가운데 맞춤(오른쪽엔 체력 숫자가 뜸), 왼쪽에 자리가 없으면 오른쪽. 꼬리는 숨김.
+        /// plate = TownHud.TagRect(나) (패널 좌표, 없으면 Rect.zero → 예전처럼 머리 위)
+        /// </summary>
+        public void Tick(Camera cam, Transform head, float headHeight, Rect plate)
         {
             _boxes?.Tick(head);
             for (int i = _lines.Count - 1; i >= 0; i--)
@@ -148,13 +157,27 @@ namespace GhostX.Client.Town
                 _bubble.style.display = DisplayStyle.None;
                 return;
             }
+            var w = _bubble.resolvedStyle.width; var h = _bubble.resolvedStyle.height;
+            if (float.IsNaN(w)) w = 0f;
+            if (float.IsNaN(h)) h = 0f;
+            if (plate.width > 0f)
+            {
+                // 이름표 옆 (패널 좌표 → 이 레이어 좌표)
+                _tail.style.display = DisplayStyle.None;
+                _bubble.style.visibility = Visibility.Visible;
+                var tl = _root.WorldToLocal(new Vector2(plate.xMin, plate.yMin));
+                var br = _root.WorldToLocal(new Vector2(plate.xMax, plate.yMax));
+                float x = tl.x - SideGapPx - w;
+                if (x < 4f) x = br.x + SideGapPx;   // 왼쪽 화면 끝에 걸리면 오른쪽
+                _bubble.style.left = x;
+                _bubble.style.top = (tl.y + br.y) * 0.5f - h * 0.5f;
+                return;
+            }
+            _tail.style.display = DisplayStyle.Flex;
             var world = head.position + Vector3.up * headHeight;
             if (Vector3.Dot(cam.transform.forward, world - cam.transform.position) <= 0f) { _bubble.style.visibility = Visibility.Hidden; return; }
             _bubble.style.visibility = Visibility.Visible;
             var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, cam);
-            var w = _bubble.resolvedStyle.width; var h = _bubble.resolvedStyle.height;
-            if (float.IsNaN(w)) w = 0f;
-            if (float.IsNaN(h)) h = 0f;
             _bubble.style.left = p.x - w * 0.5f;
             _bubble.style.top = p.y - h;
         }

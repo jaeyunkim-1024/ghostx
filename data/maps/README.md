@@ -6,6 +6,18 @@
 - 클라는 같은 xml 을 메뉴 **GhostX/Map/마을 조립** (`MapAssembler.cs`) 이 직접 읽어 `MapWalkArea` 에 같은 규칙으로 넣는다.
 - 지금 들어 있는 것: **120 쇼핑타운 (시작 마을)** 과 거기서 이어지는 121 화이트오로라 기지 · 128 보석상점 · 129 의류점, 던전 **10010004 악마의 발톱3 (보스 방, 2026-11-25)**.
 
+## 일괄 처리 (여러 맵 한 번에, 2026-11-28 MAPTOOL)
+
+- **검사·판정 json**: `python tools/maps/map_batch.py <맵…> | --range A B | --mission N | --all-kr | --all-cn | --game` (리포 루트, numpy·Pillow, `-I` 없이).
+  - 1차 = `master/map_xml.csv` 출처 "둘다"·"한국판" (244), 2차 = "중국판" (136). 원작 파일은 한국판 먼저, 없으면 중국판 (KR 우선).
+  - **판 예외 `xml_source.csv`** (2026-11-28 MAPUI): 여기 적은 맵은 중국판 xml 먼저 — 원작 몬스터 · NPC 배치표(중국판에만 있음)와 맞는 판. 미궁 10010002~0004 는 한국판 xml 이면 몬스터 77/106 · NPC 10011016 이 칸 밖이었음(맵 판 차이, 좌표 변환은 맞음). python(`map_source.py` → zfight_lint · export_map_walk · map_batch · floor_check) · Unity(`MapAssembler.FindSource`)가 같은 표를 읽음. 새 미궁 · 미션 맵을 조립할 때 배치가 칸 밖이면 이 표 후보(파일 머리 주석)부터 확인.
+  - 맵마다: 원작 파일 확인 → 판정 json(`--no-write` 면 안 씀) → 출구 연결 → z-fighting(분리 후) → 바닥 검사. 맵별 표(통과·경고·실패 + 사유)와 사유별 개수 요약. `--csv` 로 표 저장, `--detail` 로 출구 하나하나.
+  - **실패** = 조립하면 결함이 남는 것: xml 없음 · master 모델 없음(N)/일부(부분) · 모델 파일 없음 · 판 그림 없음 · 걷는 사각형 0 · z-fighting 남음 · 바닥 차이 > 2mm · 바닥 콜라이더 없음 · 검사 오류.
+  - **경고** = 원작 자료 그대로라 막지 않는 것: 출구 대상 맵 없음 · 2차 맵으로 이어짐 · 돌아오는 출구 없음 · route 없는 출구 · 표지만 있는 출구 · 코드≠route 목적지 · 투명 개체 파일 없음 · 중국판 파일로 채움.
+  - 결과 표: `check_1차.csv` (2026-11-28 1차 전체 결과). 다시 돌리면 덮어씀.
+- **조립 (Unity)**: 메뉴 `GhostX/Map/맵 일괄 조립 (여러 맵)…` (`Editor/MapBatchAssembler.cs`) — 같은 목록 문법(번호 · `a-b` · `mN` · `kr` · `cn` · `game`). 맵마다 단일 조립 `MapAssembler.Assemble` 을 그대로 부른다(규칙 같음). 결과표는 Console + `client/GhostXClient/Logs/map_batch_*.txt`.
+- json 이 data/maps 에 많이 생겨도 게임 동작은 같다: 서버는 `maps.csv` 에 있는 맵에만 룸을 만든다. 맵을 게임에 넣는 건 `maps.csv` 행 추가(콘텐츠 작업)로.
+
 ## 좌표
 
 **게임 좌표** (Unity 월드 = 서버 x·z) 로 저장. 원작 (x, y, z) → (−x, y, −z).
@@ -17,7 +29,7 @@
 | 키 | 내용 |
 |---|---|
 | `rects[]` | `{x0, x1, z0, z1, slope, code}` — 원작 rangelist 사각형 하나. `code` 0 = 걷는 곳, 그 외 = 출구(아래) |
-| `exits[]` | 출구 사각형: `{code, kind, toMap, x0, x1, z0, z1, center}` |
+| `exits[]` | 출구 사각형: `{code, kind, toMap, x0, x1, z0, z1, center, route}` — `toMap` 은 코드 끝자리, `route` = 원작 출구 표지 `{event, toMap, flag, name, pos}` (list_minimap_cfg.xml, event = 코드 % 1000, 없으면 null). **목적지는 route.toMap 이 맞음** (코드와 다른 출구 있음, 04-포털_맵_표지.md §1) — 2026-11-28 추가, 서버는 아직 코드(`WalkArea.ExitTarget`)로 정함 |
 | `keepouts[]` | `{min:[x,y,z], max:[x,y,z]}` — 원작 keepoutlist 상자 |
 | `bounds` | 사각형 전체 범위 |
 | `camInfoRaw[]` | 원작 caminfo 원문 (참고) |
@@ -75,6 +87,10 @@
     - 판: 상대 불투명 면 앞으로 간다.
   - 옮기는 방법: 먼저 개체 통째로 옮긴다(메시·바닥 콜라이더 그대로). 방향이 서로 반대이거나 합이 3cm 를 넘으면 그 삼각형만 옮긴다.
     - 이때 메시 사본을 `Art/Maps/ZFix/map_<id>/`에 저장하고, 바닥 콜라이더도 같은 사본을 쓴다(서는 높이 = 보이는 면).
+  - **원작 투명도 0 개체(`Hidden` 아래 꺼진 채 조립, 퀘스트 연출이 켬 — 27-이벤트장면_트리거_연출.md §4)도 분리·검사에 넣는다** (2026-11-28 QFX).
+    - 순서는 맨 뒤: 보이는 개체 결과는 예전과 똑같고 꺼진 개체만 옮긴다. 판과 겹친 꺼진 불투명 면은 판 뒤로 간다(판은 늘 불투명 면 앞).
+    - 꺼진 개체는 대부분 보이는 개체와 같은 모델·같은 자리의 사본(문·바닥 판)이라 면이 ±x·±z 로 맞서 보통 이동이 안 됨 → 먼저 개체 통째로 대각선 (±k, ±k, ±k)·2mm (k = 1.5~15, 3~30mm) 중 겹침 0 인 첫 후보. 지금 게임 맵은 3~5mm.
+    - 오프라인 린트 `tools/maps/zfight_lint.py` 도 기본으로 넣음 (`--no-hidden` = 예전처럼 뺌).
   - 조립 뒤 다시 검사한다. 남은 겹침이 있으면 **Console 에 빨간 Error 로 목록**을 낸다. 조립은 계속된다.
 - **Unity 메뉴 `GhostX/Map/z-fighting 검사 (조립된 맵 전부)`**: 이미 조립된 맵 프리팹 전부를 다시 검사한다.
 - **런타임 바닥 물체도 바닥과 같은 높이에 그리지 않는다.**

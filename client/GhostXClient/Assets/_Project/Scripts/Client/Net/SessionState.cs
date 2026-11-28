@@ -29,6 +29,9 @@ namespace GhostX.Client.Net
         public int MapId;
         public MapKind MapKind = MapKind.Town;
         public S2C_PartyState Party = new S2C_PartyState();
+        /// <summary>캐릭터 정보 창 숫자 · 명예칭호 목록 (서버 S2C_CharSheet · S2C_TitleList — TownController.Equip.cs, 28 문서). 받기 전엔 null</summary>
+        public S2C_CharSheet Sheet;
+        public S2C_TitleList Titles;
 
         /// <summary>item_uid → 칸 (container 0 가방 / 1 장비)</summary>
         public readonly Dictionary<long, ItemSlotInfo> Items = new Dictionary<long, ItemSlotInfo>();

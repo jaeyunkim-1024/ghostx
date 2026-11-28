@@ -116,12 +116,15 @@ public sealed partial class GameWorld
         return list;
     }
 
-    /// <summary>원작 자동 줍기 판정 수평 거리 (exe 0x4ebded, 0.8). 높이 차 0.5(0x4ebdfd)는 서버에 높이가 없어 생략</summary>
-    public const float AutoPickupRange = 0.8f;
+    /// <summary>
+    /// 자동 줍기 반경 (수평 m). <b>원작과 다름 — 사용자 지정 (2026-11-28)</b>: 원작은 상자와 캐릭터가 거의 닿아야(수평 0.8, exe 0x4ebded) 하나씩 주웠지만,
+    /// 리메이크는 이 반경 안의 착지한 상자를 전부 한 번에 줍는다 (가까운 순). 반경을 바꾸려면 이 값 하나만.
+    /// </summary>
+    public const float AutoPickupRange = 2.5f;
 
     /// <summary>
-    /// 자동 줍기 (원작: 착지한 상자와 캐릭터 수평 0.8 안 → 줍기). 원작은 클라가 판정해 요청했지만 리메이크는 서버가 위치로 판정.
-    /// 가장 가까운 상자부터, 한 사람당 한 번에 하나 (DB 왕복 중엔 InvBusy).
+    /// 자동 줍기 (서버가 위치로 판정). 반경 안 착지한 상자 전부를 캐릭터 기준 가까운 순으로 가방에 계획 → DB 한 트랜잭션.
+    /// 가방에 안 들어가는 상자만 바닥에 남고 2초 뒤 다시 시도 (원작 실패 규칙). DB 왕복 중엔 InvBusy 라 다음 묶음은 그 뒤.
     /// </summary>
     void UpdateAutoPickup(Room room, DateTime now)
     {
@@ -129,71 +132,111 @@ public sealed partial class GameWorld
         foreach (var p in room.Players)
         {
             if (p.Dead || p.InvBusy || !p.Ready) continue;
-            Drop? best = null; float bestD = float.MaxValue;
+            List<(Drop d, float dist)>? near = null;
             foreach (var d in room.Drops.Values)
             {
                 if (d.PendingBy != 0 || now < d.LandAt || !d.CanTake(p.CharId, now)) continue;
                 if (d.RetryAt.TryGetValue(p.CharId, out var r) && now < r) continue;
                 var dist = Dist(p.X, p.Z, d.X, d.Z);
-                if (dist <= AutoPickupRange && dist < bestD) { best = d; bestD = dist; }
+                if (dist <= AutoPickupRange) (near ??= new()).Add((d, dist));
             }
-            if (best != null) TakeDrop(p, best, now);
+            if (near == null) continue;
+            near.Sort((a, b) => a.dist.CompareTo(b.dist));
+            TakeDrops(p, near.Select(x => x.d).ToList(), now);
         }
     }
 
-    /// <summary>상자를 가방으로 — DB 성공 뒤 룸에 DropDespawn(주운 사람) → 본인에게 InventoryDelta(Pickup)</summary>
-    void TakeDrop(Player p, Drop d, DateTime now)
+    /// <summary>줍기 한 상자분 계획 (DB 작업에서 쓰는 값만)</summary>
+    sealed record PickPlan(Drop Drop, List<BagPlanner.Op> Ops);
+
+    /// <summary>
+    /// 상자 여러 개를 가방으로 — 가까운 순으로 가방 계획(앞 상자 결과를 반영한 가상 가방), DB 한 트랜잭션 성공 뒤
+    /// 룸에 상자마다 DropDespawn(주운 사람) → 본인에게 InventoryDelta(Pickup) 한 번.
+    /// 새 칸은 가상 가방에서 음수 임시 번호를 받고, DB 에서 실제 번호로 바꿔 같은 묶음의 다음 상자가 그 칸에 쌓을 수 있게 한다.
+    /// </summary>
+    void TakeDrops(Player p, List<Drop> drops, DateTime now)
     {
         var room = p.Room;
-        if (!_data.Items.TryGetValue(d.ItemId, out var def))
+        var bag = BagSlots(p);
+        long tempUid = -1;
+        var plans = new List<PickPlan>();
+        bool anyFull = false;
+        foreach (var d in drops)
         {
-            _log.LogError("드롭 줍기: 아이템 정의 없음 {ItemId} (몬스터 {Mob}) — drops.csv 확인 필요, 상자를 치움", d.ItemId, d.SourceMonsterId);
-            room.Drops.Remove(d.DropId);
-            room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = 0 });
-            return;
+            if (!_data.Items.TryGetValue(d.ItemId, out var def))
+            {
+                _log.LogError("드롭 줍기: 아이템 정의 없음 {ItemId} (몬스터 {Mob}) — drops.csv 확인 필요, 상자를 치움", d.ItemId, d.SourceMonsterId);
+                room.Drops.Remove(d.DropId);
+                room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = 0 });
+                continue;
+            }
+            var ops = BagPlanner.PlanAdd(bag, def, d.Count);
+            if (ops == null)
+            {
+                // 원작: 실패 통보 → 상자는 바닥에 남고 2초 뒤 다시 줍기 (s_01983 "아이템 획득 실패!", 상태 3→7→2)
+                d.RetryAt[p.CharId] = now + Drop.RetryTime;
+                anyFull = true;
+                continue;
+            }
+            foreach (var op in ops)   // 가상 가방에 반영
+            {
+                if (op.ItemUid == 0)
+                {
+                    op.ItemUid = tempUid--;
+                    bag.Add(new BagPlanner.Slot { ItemUid = op.ItemUid, ItemId = op.ItemId, SlotIndex = op.SlotIndex, Count = op.NewCount });
+                }
+                else bag.First(s => s.ItemUid == op.ItemUid).Count = op.NewCount;
+            }
+            plans.Add(new PickPlan(d, ops));
         }
-        var plan = BagPlanner.PlanAdd(BagSlots(p), def, d.Count);
-        if (plan == null)
-        {
-            // 원작: 실패 통보 → 상자는 바닥에 남고 2초 뒤 다시 줍기 (s_01983 "아이템 획득 실패!", 상태 3→7→2)
-            d.RetryAt[p.CharId] = now + Drop.RetryTime;
-            ItemResult(p, ItemResultCode.BagFull, LootFailText);
-            return;
-        }
+        if (anyFull) ItemResult(p, ItemResultCode.BagFull, LootFailText);   // 한 묶음에 한 번만
+        if (plans.Count == 0) return;
 
-        d.PendingBy = p.CharId;
+        foreach (var pl in plans) pl.Drop.PendingBy = p.CharId;
         p.InvBusy = true;
         var charId = p.CharId;
         RunDb(p, "pickup", async (c, tx) =>
         {
-            var changed = new List<ItemSlotInfo>();
-            foreach (var op in plan)
-            {
-                long uid = op.ItemUid;
-                if (uid == 0)
-                    uid = await c.ExecuteScalarAsync<long>(
-                        "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@charId, @itemId, 0, @slot, @count); SELECT LAST_INSERT_ID();",
-                        new { charId, itemId = op.ItemId, slot = op.SlotIndex, count = op.NewCount }, tx);
-                else
-                    await c.ExecuteAsync("UPDATE character_item SET count = @count WHERE item_uid = @uid AND char_id = @charId",
-                        new { count = op.NewCount, uid, charId }, tx);
-                await InsertLog(c, tx, charId, uid, op.ItemId, op.Added, 1, d.SourceMonsterId);
-                changed.Add(new ItemSlotInfo { ItemUid = uid, ItemId = op.ItemId, Container = 0, Slot = (short)op.SlotIndex, Count = op.NewCount });
-            }
-            return changed;
+            var realUid = new Dictionary<long, long>();   // 음수 임시 번호 → DB 번호
+            var changed = new Dictionary<long, ItemSlotInfo>();   // 같은 칸은 마지막 상태만
+            foreach (var pl in plans)
+                foreach (var op in pl.Ops)
+                {
+                    long uid = op.ItemUid;
+                    if (uid < 0 && !realUid.ContainsKey(uid))
+                    {
+                        realUid[uid] = await c.ExecuteScalarAsync<long>(
+                            "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@charId, @itemId, 0, @slot, @count); SELECT LAST_INSERT_ID();",
+                            new { charId, itemId = op.ItemId, slot = op.SlotIndex, count = op.NewCount }, tx);
+                        uid = realUid[uid];
+                    }
+                    else
+                    {
+                        if (uid < 0) uid = realUid[uid];
+                        await c.ExecuteAsync("UPDATE character_item SET count = @count WHERE item_uid = @uid AND char_id = @charId",
+                            new { count = op.NewCount, uid, charId }, tx);
+                    }
+                    await InsertLog(c, tx, charId, uid, op.ItemId, op.Added, 1, pl.Drop.SourceMonsterId);
+                    changed[uid] = new ItemSlotInfo { ItemUid = uid, ItemId = op.ItemId, Container = 0, Slot = (short)op.SlotIndex, Count = op.NewCount };
+                }
+            return changed.Values.ToList();
         },
         (ok, result) =>
         {
             p.InvBusy = false;
             if (!ok)
             {
-                d.PendingBy = 0;
-                d.RetryAt[charId] = DateTime.UtcNow + Drop.RetryTime;
+                foreach (var pl in plans)
+                {
+                    pl.Drop.PendingBy = 0;
+                    pl.Drop.RetryAt[charId] = DateTime.UtcNow + Drop.RetryTime;
+                }
                 ItemResult(p, ItemResultCode.DbError, LootFailText);
                 return;
             }
-            // DB 에 들어갔으니 바닥에서는 무조건 치움 (주운 사람이 그 사이 나갔어도)
-            if (room.Drops.Remove(d.DropId)) room.Broadcast(new S2C_DropDespawn { DropId = d.DropId, PickerId = charId });
+            // DB 에 들어갔으니 바닥에서는 무조건 치움 (주운 사람이 그 사이 나갔어도) — 가까운 순서대로 날아감
+            foreach (var pl in plans)
+                if (room.Drops.Remove(pl.Drop.DropId)) room.Broadcast(new S2C_DropDespawn { DropId = pl.Drop.DropId, PickerId = charId });
             var changed = (List<ItemSlotInfo>)result!;
             foreach (var it in changed) p.Items[it.ItemUid] = InvItem.From(it);
             p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Pickup, Changed = changed });
@@ -231,13 +274,23 @@ public sealed partial class GameWorld
 
     // ------------------------------------------------------------------ 장비
 
-    void OnEquip(Player p, long uid)
+    /// <param name="wantSlot">C2S_EquipTo 의 칸 (0 = 종류로 고름 — 장비 10칸 EquipRules, GameWorld.Equip.cs)</param>
+    void OnEquip(Player p, long uid, int wantSlot = 0)
     {
         if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
         if (!p.Items.TryGetValue(uid, out var item) || item.Container != 0) { ItemResult(p, ItemResultCode.NotFound, "가방에 없는 아이템입니다."); return; }
-        if (!_data.Items.TryGetValue(item.ItemId, out var def) || !def.IsEquipment) { ItemResult(p, ItemResultCode.NotEquipment, "장착할 수 없는 아이템입니다."); return; }
+        if (!_data.Items.TryGetValue(item.ItemId, out var def)) { ItemResult(p, ItemResultCode.NotEquipment, "장착할 수 없는 아이템입니다."); return; }
 
-        var slot = (short)BagPlanner.EquipSlotOf(def);
+        short slot;
+        if (def.Type == ItemType.Weapon) slot = (short)BagPlanner.EquipWeapon;
+        else
+        {
+            // 장비 10칸 (원작 칸 + 10): 칸 · 레벨 · 성별 검사 (GameWorld.Equip.cs). −2 = 장비 아님, −1 = 거절(알림 보냄)
+            int gs = GearSlotFor(p, def, wantSlot);
+            if (gs == -2) { ItemResult(p, ItemResultCode.NotEquipment, "장착할 수 없는 아이템입니다."); return; }
+            if (gs < 0) return;
+            slot = (short)gs;
+        }
         var cur = p.EquippedAt(slot);
         var bagSlot = item.Slot;
         var charId = p.CharId;
@@ -390,6 +443,7 @@ public sealed partial class GameWorld
         RefreshEquipment(p);
         p.Session.Send(delta);
         SendSelfStats(p);
+        SendCharSheet(p);   // 캐릭터 정보 창 숫자 (GameWorld.Equip.cs)
         if (p.WeaponItemId != oldWeapon)
             p.Room.Broadcast(new S2C_EquipChanged { EntityId = p.CharId, WeaponItemId = p.WeaponItemId, FamilyId = p.FamilyId });
         SaveCharacter(p);   // W11 이벤트 저장: 장비 변경 (최대 HP 등이 바뀜 — 아이템 칸은 이미 트랜잭션으로 저장됨)

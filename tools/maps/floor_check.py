@@ -28,7 +28,7 @@ try:
 except Exception:
     pass
 
-GAME_MAPS = [120, 121, 124, 128, 129, 10010004]
+GAME_MAPS = [120, 121, 122, 124, 128, 129, 10010001, 10010002, 10010003, 10010004]   # 122 루나의 방 · 미궁 방 10010001~3 (2026-11-28 MAPUI)
 WALK_FLOOR_BAND = 0.15   # MapAssembler.WalkFloorBand
 UP_NORMAL_Y = 0.7        # MapAssembler.UpNormalY
 RECT_MARGIN = 0.1        # MapAssembler.WalkRectMargin
@@ -88,8 +88,8 @@ def obj_tris(objs, glb_dir, rects, keeps):
             pt = np.array([[[0.5, 0, 0], [0.5, 1, 0], [-0.5, 0, 0]], [[-0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]]])
             prims = [(pt, None)]
         else:
-            gp = os.path.join(glb_dir, o["name"] + ".glb")
-            if not os.path.exists(gp):
+            gp = zl.asset_path(glb_dir, o["name"] + ".glb")
+            if gp is None:
                 continue
             prims = [(p[0], p[1]) for p in zl.load_glb(gp)]
         vs, ns = [], []
@@ -100,7 +100,7 @@ def obj_tris(objs, glb_dir, rects, keeps):
             keep = gl[:, 0] > 1e-9
             g = g / np.maximum(gl, 1e-12)
             # 보이는 쪽(앞면) = 꼭짓점 법선 쪽 (zfight_lint.build_scene 과 같음). 판 스프라이트는 양면 → 위를 보게
-            wn = pn @ np.linalg.inv(r) if pn is not None else np.tile([0.0, 1.0, 0.0], (len(g), 1))
+            wn = pn @ zl.safe_inv(r) if pn is not None else np.tile([0.0, 1.0, 0.0], (len(g), 1))
             sgn = np.sign(np.einsum("ij,ij->i", g, wn))
             sgn[sgn == 0] = 1.0
             g = g * sgn[:, None]
@@ -154,8 +154,8 @@ def heights_at(objs, x, z):
 
 
 def load(mid, raw_dir, glb_dir):
-    xp = os.path.join(raw_dir, f"map_{mid}.xml")
-    if not os.path.exists(xp):
+    xp = zl.asset_path(raw_dir, f"map_{mid}.xml")
+    if xp is None:
         return None
     objs = zl.parse_map(xp)
     rects, keeps = zl.walk_rects(xp)
@@ -178,15 +178,51 @@ def load(mid, raw_dir, glb_dir):
     return obj_tris(objs, glb_dir, rects, keeps), rects, keeps, lowered
 
 
-def check_map(mid, raw_dir, glb_dir, detail):
+def hits_points(objs, P):
+    """heights_at 을 점 여러 개에 한 번에 (맵 일괄 검사용 빠른 길, 2026-11-28).
+    위를 보는 면(법선 y > 0)만 — check_map 은 서는 높이(법선 y > 0)·보이는 바닥(> 0.5) 만 쓰므로 결과가 같다.
+    점마다 [(y, 법선 y, 개체, 콜라이더?)] 를 heights_at 과 같은 순서(개체 순 → 삼각형 순)·같은 식으로 만든다."""
+    hits = [[] for _ in range(len(P))]
+    if not len(P):
+        return hits
+    order = np.argsort(P[:, 0], kind="stable")
+    xs, zs = P[order, 0], P[order, 1]
+    e = -1e-6
+    for o in objs:
+        v = o["v"]
+        if not len(v):
+            continue
+        a, b, c = v[:, 0], v[:, 1], v[:, 2]
+        d = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2])
+        tx0, tx1 = v[:, :, 0].min(axis=1) - 1e-3, v[:, :, 0].max(axis=1) + 1e-3
+        tz0, tz1 = v[:, :, 2].min(axis=1) - 1e-3, v[:, :, 2].max(axis=1) + 1e-3
+        s_i = np.searchsorted(xs, tx0, "left")
+        e_i = np.searchsorted(xs, tx1, "right")
+        for i in np.nonzero((o["n"][:, 1] > 0) & (np.abs(d) > 1e-12) & (e_i > s_i))[0]:
+            zz = zs[s_i[i]:e_i[i]]
+            sel = np.nonzero((zz >= tz0[i]) & (zz <= tz1[i]))[0]
+            if not len(sel):
+                continue
+            sel = sel + s_i[i]
+            x, z = xs[sel], zs[sel]
+            l1 = ((b[i, 2] - c[i, 2]) * (x - c[i, 0]) + (c[i, 0] - b[i, 0]) * (z - c[i, 2])) / d[i]
+            l2 = ((c[i, 2] - a[i, 2]) * (x - c[i, 0]) + (a[i, 0] - c[i, 0]) * (z - c[i, 2])) / d[i]
+            l3 = 1 - l1 - l2
+            ok = (l1 >= e) & (l2 >= e) & (l3 >= e)
+            ny, cl = float(o["n"][i][1]), bool(o["col"][i])
+            for k in np.nonzero(ok)[0]:
+                y = l1[k] * a[i, 1] + l2[k] * b[i, 1] + l3[k] * c[i, 1]
+                hits[order[sel[k]]].append((float(y), ny, o, cl))
+    return hits
+
+
+def measure_map(mid, raw_dir, glb_dir):
+    """맵 하나 측정 → dict (없으면 None). check_map(출력)·map_batch.py(일괄 표) 가 같이 씀"""
     r = load(mid, raw_dir, glb_dir)
     if r is None:
-        print(f"map_{mid}: xml 없음")
         return None
     objs, rects, keeps, lowered = r
-    pts = no_col = 0
-    diffs = []
-    worst = {}
+    samples = []
     for (code, x0, x1, z0, z1, fl) in rects:
         xs = np.arange(x0 + 0.1, x1 - 0.1 + 1e-6, STEP) if x1 - x0 > 0.2 else [0.5 * (x0 + x1)]
         zs = np.arange(z0 + 0.1, z1 - 0.1 + 1e-6, STEP) if z1 - z0 > 0.2 else [0.5 * (z0 + z1)]
@@ -194,31 +230,46 @@ def check_map(mid, raw_dir, glb_dir, detail):
             for z in zs:
                 if in_rects(rects, keeps, x, z) is None:
                     continue
-                hs = heights_at(objs, x, z)
-                pts += 1
-                col = [h for h in hs if h[3] and h[1] > 0 and h[0] <= fl + GROUND_STEP_UP + 1e-6]
-                stand = max((h[0] for h in col), default=None)
-                if stand is None:
-                    no_col += 1
-                stand_v = (0.0 if OLD else fl) if stand is None else stand
-                ups = [h for h in hs if abs(h[0] - stand_v) <= NEAR and h[1] > 0.5]
-                top = max((h for h in ups if h[2]["opaque"]), key=lambda h: h[0], default=None)
-                ttop = max((h for h in ups if not h[2]["opaque"]), key=lambda h: h[0], default=None)
-                if top is None:
-                    continue
-                dlt = top[0] - stand_v
-                diffs.append(dlt)
-                key = (f"{top[2]['index']:03d}_{top[2]['name']}", "콜라이더 없음" if stand is None else "")
-                w = worst.setdefault(key, [0, 0.0, None, None])
-                w[0] += 1
-                if abs(dlt) > abs(w[1]) or w[2] is None:
-                    w[1] = dlt
-                    w[2] = (round(float(x), 2), round(float(z), 2))
-                if ttop is not None and ttop[0] > stand_v + 0.001:
-                    w[3] = f"그 위 반투명 {ttop[2]['index']:03d}_{ttop[2]['name']} 알파 {ttop[2]['alpha']:.2f}{' film' if ttop[2]['film'] else ''} {(ttop[0] - stand_v) * 1000:+.1f}mm"
+                samples.append((x, z, fl))
+    H = hits_points(objs, np.array([(s[0], s[1]) for s in samples], dtype=float).reshape(-1, 2))
+    pts = no_col = 0
+    diffs = []
+    worst = {}
+    for (x, z, fl), hs in zip(samples, H):
+        pts += 1
+        col = [h for h in hs if h[3] and h[1] > 0 and h[0] <= fl + GROUND_STEP_UP + 1e-6]
+        stand = max((h[0] for h in col), default=None)
+        if stand is None:
+            no_col += 1
+        stand_v = (0.0 if OLD else fl) if stand is None else stand
+        ups = [h for h in hs if abs(h[0] - stand_v) <= NEAR and h[1] > 0.5]
+        top = max((h for h in ups if h[2]["opaque"]), key=lambda h: h[0], default=None)
+        ttop = max((h for h in ups if not h[2]["opaque"]), key=lambda h: h[0], default=None)
+        if top is None:
+            continue
+        dlt = top[0] - stand_v
+        diffs.append(dlt)
+        key = (f"{top[2]['index']:03d}_{top[2]['name']}", "콜라이더 없음" if stand is None else "")
+        w = worst.setdefault(key, [0, 0.0, None, None])
+        w[0] += 1
+        if abs(dlt) > abs(w[1]) or w[2] is None:
+            w[1] = dlt
+            w[2] = (round(float(x), 2), round(float(z), 2))
+        if ttop is not None and ttop[0] > stand_v + 0.001:
+            w[3] = f"그 위 반투명 {ttop[2]['index']:03d}_{ttop[2]['name']} 알파 {ttop[2]['alpha']:.2f}{' film' if ttop[2]['film'] else ''} {(ttop[0] - stand_v) * 1000:+.1f}mm"
     diffs = np.array(diffs) if diffs else np.zeros(1)
-    bad = int(np.sum(np.abs(diffs) > TOL))
-    floors = sorted({r[5] for r in rects})
+    return {"pts": pts, "no_col": no_col, "min": float(diffs.min()), "max": float(diffs.max()),
+            "bad": int(np.sum(np.abs(diffs) > TOL)), "floors": sorted({r[5] for r in rects}),
+            "lowered": lowered, "worst": worst}
+
+
+def check_map(mid, raw_dir, glb_dir, detail):
+    m = measure_map(mid, raw_dir, glb_dir)
+    if m is None:
+        print(f"map_{mid}: xml 없음")
+        return None
+    pts, no_col, bad, floors, lowered, worst = m["pts"], m["no_col"], m["bad"], m["floors"], m["lowered"], m["worst"]
+    diffs = np.array([m["min"], m["max"]])
     print(f"map_{mid}: 점 {pts} · 바닥 콜라이더 없음 {no_col} · 원작 바닥 높이(rangelist) {floors} · "
           f"보이는 바닥 − 서는 높이: 최소 {diffs.min() * 1000:+.1f}mm 최대 {diffs.max() * 1000:+.1f}mm · 2mm 넘는 점 {bad}"
           + (" · film 층 내림 " + ", ".join(f"{i:03d}_{n} {a:+.3f}→{b:+.3f}" for i, n, a, b in lowered) if lowered else ""))

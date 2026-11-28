@@ -1,0 +1,402 @@
+using System.Collections.Generic;
+using GhostX.Client.Town;
+using GhostX.Client.View;
+using GhostX.Client.View.Fx;
+using UnityEngine;
+
+namespace GhostX.Client.Quest
+{
+    /// <summary>
+    /// QuestFx 구현 — 퀘스트 트리거 연출(trigger_cfg) · 이벤트 장면 · 미션 안내 화살표. 근거 27-이벤트장면_트리거_연출.md
+    ///
+    /// 상태는 정적(맵을 옮겨도 남음): 진행 중인 조사 퀘스트(ready), 이미 조사한 지점, 안내 상태, 기다리는 장면.
+    /// 필드 씬(TownController.QuestFx.cs)이 Attach(문맥) → 매 프레임 Tick → 씬이 없어지면 Detach.
+    ///
+    /// 조사 지점 (원작 0x5851e0 → 0x53cfa0, 키 = 퀘스트×1000 + code):
+    ///   지점이 그 맵에 있을 때 = code 0 → 지점에 trigger_0, code ≠ 0 → 지점 + (0,2,0) 에 trigger_2 · ready 적용(개체 투명도·이펙트·off).
+    ///   원작은 이펙트 손잡이를 성공 때까지 보관 → 리메이크는 끝나면 다시 틀어 계속 보이게 (추정: 원작 이펙트 관리자의 반복 여부 미확인).
+    /// 조사 성공 (0x53f4e0 · 0x53f5e0): code 0 이면 trigger_0 지우고 trigger_1 · ready 이펙트 지움 → escene 있으면 장면만 →
+    ///   아니면 입력 잠금 + 경로 카메라(cam 키, 없으면 기본 3키) → eff(playtrans* = 변신 — 리메이크에 변신 없음, Error) → snd → shake → map.
+    /// </summary>
+    public static class QuestFxRunner
+    {
+        // ------------------------------------------------------------------ 정적 상태 (맵 사이 유지)
+        static readonly HashSet<int> s_ready = new HashSet<int>();
+        static readonly HashSet<int> s_doneKeys = new HashSet<int>();   // 조사 성공한 지점 (퀘스트×1000+code)
+        static readonly Queue<int> s_pendingScenes = new Queue<int>();
+        static int s_guideQuest, s_guideState;
+
+        // ------------------------------------------------------------------ 씬 문맥
+        static QuestFxContext s_ctx;
+        static readonly Dictionary<int, PointFx> s_points = new Dictionary<int, PointFx>();
+        static EventScenePlayer s_scene;
+        static MissionGuideArrow s_arrow;
+
+        // 조사 성공 경로 카메라
+        static readonly List<float> s_camT = new List<float>();
+        static readonly List<Vector3> s_camP = new List<Vector3>();
+        static readonly List<Vector3> s_camR = new List<Vector3>();
+        static float s_camStart = -10f, s_camEnd = -10f, s_lockUntil = -10f;
+        static int s_camSeg;
+
+        const float AngleUnit = OriginalPathCamera.AngleUnit;
+        /// <summary>조사 지점 개체 위 trigger_2 높이 (0x53cfee~ +2.0)</summary>
+        const float ObjMarkerUp = 2f;
+
+        sealed class PointFx
+        {
+            public int Quest, Code;
+            public Vector3 Pos;
+            public string Marker;
+            public Vector3 MarkerPos;
+            public OriginalFx MarkerFx;
+            public readonly List<(string name, Vector3 pos, OriginalFx fx)> ReadyFx = new List<(string, Vector3, OriginalFx)>();
+            /// <summary>ready &lt;off&gt; — 가까이 갔을 때 개체 강조(0x557340) 안 함</summary>
+            public bool NoHighlight;
+        }
+
+        public static bool Busy => (s_scene != null && !s_scene.Done) || Time.time < s_lockUntil;
+
+        /// <summary>지금 안내 상태 (진행창 · 개발 창용)</summary>
+        public static (int quest, int state) Guide => (s_guideQuest, s_guideState);
+
+        // ------------------------------------------------------------------ 진입점 (QuestFx)
+
+        public static void Accepted(int q)
+        {
+            int s = QuestFxData.SceneFor("accept", q);
+            if (s != 0) QueueScene(s, $"퀘스트 {q} 수락");
+        }
+
+        public static void Ready(int q)
+        {
+            if (!s_ready.Add(q)) return;
+            if (s_ctx != null) ApplyReady(q);
+        }
+
+        public static void Success(int q, int code)
+        {
+            if (s_ctx == null) { Debug.LogError($"[GhostX] 퀘스트 {q} 조사 성공 연출: 필드 씬이 없어 못 틈"); return; }
+            PointFx pt = null;
+            foreach (var p in s_points.Values)
+                if (p.Quest == q && (code < 0 || p.Code == code)) { pt = p; break; }
+            int c = pt != null ? pt.Code : code;
+            if (c >= 0) s_doneKeys.Add(q * 1000 + c);
+            RunSuccess(q, pt);
+            if (pt != null) RemovePoint(pt);
+        }
+
+        public static void Finished(int q)
+        {
+            ClearQuest(q);
+            int s = QuestFxData.SceneFor("finish", q);
+            if (s != 0) QueueScene(s, $"퀘스트 {q} 완료");
+        }
+
+        public static void Removed(int q) => ClearQuest(q);
+
+        public static void MissionEntered(int m)
+        {
+            int s = QuestFxData.SceneFor("mission", m);
+            if (s != 0) QueueScene(s, $"미션 {m} 입장");
+            // 미션 1·10·28·29 는 장면 전에 0x553290(120·906·235·26) — 뜻 미확인 (27 문서 §2-3)
+            if (m == 1 || m == 10 || m == 28 || m == 29)
+                Debug.LogWarning($"[GhostX] 미션 {m} 입장: 원작은 장면 전에 0x553290 을 부르는데 뜻 미확인 → 안 함");
+        }
+
+        public static void SetGuide(int q, int state)
+        {
+            s_guideQuest = q; s_guideState = state;
+        }
+
+        /// <summary>장면 틀기 (퀘스트 연결 · 개발 창). 지금 장면이 끝나면 차례로</summary>
+        public static void PlayScene(int sceneId, string why) => QueueScene(sceneId, why);
+
+        static void QueueScene(int sceneId, string why)
+        {
+            if (QuestFxData.GetScene(sceneId) == null) { Debug.LogError($"[GhostX] {why}: 이벤트 장면 {sceneId} 이 표에 없음 (event_scenes.csv)"); return; }
+            Debug.Log($"[GhostX] {why} → 이벤트 장면 es{sceneId}");
+            s_pendingScenes.Enqueue(sceneId);
+        }
+
+        static void ClearQuest(int q)
+        {
+            s_ready.Remove(q);
+            s_doneKeys.RemoveWhere(k => k / 1000 == q);
+            var rm = new List<PointFx>();
+            foreach (var p in s_points.Values) if (p.Quest == q) rm.Add(p);
+            foreach (var p in rm) RemovePoint(p);
+        }
+
+        // ------------------------------------------------------------------ 씬 붙이기
+
+        public static void Attach(QuestFxContext ctx)
+        {
+            Detach();
+            s_ctx = ctx;
+            if (!QuestFxData.Ok) return;
+            foreach (var q in s_ready) ApplyReady(q);
+            s_arrow = new MissionGuideArrow(ctx.UiRoot, ctx.MapId);
+        }
+
+        /// <summary>그 씬의 문맥일 때만 뗌 (다음 씬이 이미 붙였으면 그대로)</summary>
+        public static void Detach(QuestFxContext owner)
+        {
+            if (owner != null && owner == s_ctx) Detach();
+        }
+
+        public static void Detach()
+        {
+            if (s_scene != null && !s_scene.Done) s_scene.Finish();
+            s_scene = null;
+            s_sel = null;   // 맵 개체는 씬과 함께 없어짐
+            foreach (var p in s_points.Values) DestroyPointFx(p);
+            s_points.Clear();
+            s_arrow?.Dispose();
+            s_arrow = null;
+            s_camEnd = s_lockUntil = -10f;
+            s_ctx = null;
+        }
+
+        public static void Tick(float dt)
+        {
+            if (s_ctx == null) return;
+            // 장면
+            if (s_scene != null)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                // 원작엔 건너뛰기 없음 (추정) — 개발 확인용으로 에디터·개발 빌드에서만 Esc
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && kb.escapeKey.wasPressedThisFrame) { Debug.Log($"[GhostX] 이벤트 장면 es{s_scene.SceneId} 건너뜀 (개발용 Esc — 원작엔 없음)"); s_scene.Finish(); }
+#endif
+                s_scene.Tick(dt);
+                if (s_scene.Done) s_scene = null;
+            }
+            if (s_scene == null && s_pendingScenes.Count > 0 && Time.time >= s_lockUntil)
+            {
+                var sc = QuestFxData.GetScene(s_pendingScenes.Dequeue());
+                if (sc != null) s_scene = new EventScenePlayer(s_ctx, sc);
+            }
+            UpdateSelection();
+            // 조사 지점 표시 다시 틀기 (고른 개체 지점은 trigger_2 를 잠시 뺌)
+            foreach (var p in s_points.Values)
+            {
+                if (p.MarkerFx == null && p.Marker != null && !(p == s_sel && p.Code != 0)) p.MarkerFx = OriginalFx.Play(p.Marker, null, p.MarkerPos);
+                for (int i = 0; i < p.ReadyFx.Count; i++)
+                    if (p.ReadyFx[i].fx == null) p.ReadyFx[i] = (p.ReadyFx[i].name, p.ReadyFx[i].pos, OriginalFx.Play(p.ReadyFx[i].name, null, p.ReadyFx[i].pos));
+            }
+            // 안내 화살표
+            if (s_arrow != null)
+            {
+                var me = s_ctx.MeView != null ? s_ctx.MeView.transform.position : Vector3.zero;
+                s_arrow.Tick(dt, s_guideQuest, s_guideState, me, Busy || s_ctx.MeView == null);
+            }
+        }
+
+        /// <summary>FollowCamera.LateUpdate 첫머리 — 장면·조사 성공 카메라가 돌면 카메라 자리를 정하고 true (따라가는 카메라는 멈춤)</summary>
+        public static bool DriveCamera(Transform cam)
+        {
+            if (s_ctx == null || cam == null) return false;
+            if (s_scene != null && !s_scene.Done) return s_scene.CameraAt(cam);
+            float t = Time.time - s_camStart;
+            if (Time.time >= s_camEnd || s_camT.Count == 0) return false;
+            OriginalPathCamera.Sample(t, s_camT, s_camP, s_camR, ref s_camSeg, out var p, out var r);
+            cam.SetPositionAndRotation(p, OriginalPathCamera.GameRotation(r));
+            return true;
+        }
+
+        // ------------------------------------------------------------------ 가까이 간 조사 지점 고르기 · 개체 강조 (원작 0x53ed90~0x53ef9e · 0x53f210)
+
+        static PointFx s_sel;
+        /// <summary>지점 범위 (0x53ee72): code 0 = 3.38 m, 개체 지점 = 0.68 m — x·z 축마다 따로, 높이 차 0.1 m</summary>
+        const float RangeGround = 3.38f, RangeObj = 0.68f, RangeY = 0.1f;
+        /// <summary>원작 하드코딩: 퀘스트 23 은 개체 79, 퀘스트 415 는 개체 112 도 같이 강조 (0x53ef47~0x53ef75 · 0x53f26a~0x53f295)</summary>
+        static int ExtraHighlight(int quest) => quest == 23 ? 79 : quest == 415 ? 112 : 0;
+
+        static void UpdateSelection()
+        {
+            if (s_ctx.MeView == null) return;
+            var me = s_ctx.MeView.transform.position;
+            if (s_sel != null)
+            {
+                // 고른 지점에서 벗어나면 (어느 축이든 범위 초과) 풀기 — 0x53edad~0x53ee0f
+                float r = s_sel.Code == 0 ? RangeGround : RangeObj;
+                bool stay = s_points.ContainsValue(s_sel) && Mathf.Abs(me.x - s_sel.Pos.x) <= r && Mathf.Abs(me.z - s_sel.Pos.z) <= r && Mathf.Abs(me.y - s_sel.Pos.y) <= RangeY;
+                if (stay) return;
+                Deselect();
+            }
+            foreach (var p in s_points.Values)
+            {
+                float r = p.Code == 0 ? RangeGround : RangeObj;
+                if (Mathf.Abs(me.x - p.Pos.x) < r && Mathf.Abs(me.z - p.Pos.z) < r && Mathf.Abs(me.y - p.Pos.y) < RangeY) { Select(p); break; }
+            }
+        }
+
+        static void Select(PointFx p)
+        {
+            s_sel = p;
+            if (p.Code == 0) return;   // 0x53ef21: 개체 지점만 강조
+            string who = $"퀘스트 {p.Quest} 조사 지점";
+            if (!p.NoHighlight) QuestFxMap.SetHighlight(p.Code, true, who);   // <off> 면 안 함 (0x53ef2a)
+            int extra = ExtraHighlight(p.Quest);
+            if (extra != 0) QuestFxMap.SetHighlight(extra, true, who);
+            // 고른 동안 trigger_2 표시는 뺌 → 풀 때 다시 (0x53f2e2 가 풀 때 trigger_2 를 새로 만듦 — 고를 때 지우는 곳은 추정)
+            if (p.MarkerFx != null) { Object.Destroy(p.MarkerFx.gameObject); p.MarkerFx = null; }
+        }
+
+        static void Deselect()
+        {
+            var p = s_sel;
+            s_sel = null;
+            if (p == null || p.Code == 0) return;
+            string who = $"퀘스트 {p.Quest} 조사 지점";
+            QuestFxMap.SetHighlight(p.Code, false, who);
+            int extra = ExtraHighlight(p.Quest);
+            if (extra != 0) QuestFxMap.SetHighlight(extra, false, who);
+        }
+
+        // ------------------------------------------------------------------ ready
+
+        static void ApplyReady(int q)
+        {
+            if (!ClientData.Data.Quests.TryGetValue(q, out var def)) { Debug.LogError($"[GhostX] 퀘스트 연출: 퀘스트 {q} 가 quests.csv 에 없음"); return; }
+            var elems = QuestFxData.Triggers(q);
+            foreach (var tp in def.TriggerPoints)
+            {
+                if (!tp.HasPos || tp.MapId != s_ctx.MapId) continue;
+                int key = q * 1000 + tp.Code;
+                if (s_points.ContainsKey(key) || s_doneKeys.Contains(key)) continue;
+                var pos = new Vector3(tp.X, GroundHeight.Sample(tp.X, tp.Z, tp.Y), tp.Z);
+                var p = new PointFx { Quest = q, Code = tp.Code, Pos = pos };
+                // 0x53cfee~0x53d0a4: code 0 → trigger_0 지점에, 개체 지점 → trigger_2 지점 +2m
+                p.Marker = tp.Code == 0 ? "trigger_0" : "trigger_2";
+                p.MarkerPos = tp.Code == 0 ? pos : pos + Vector3.up * ObjMarkerUp;
+                p.MarkerFx = OriginalFx.Play(p.Marker, null, p.MarkerPos);
+                foreach (var e in elems)
+                {
+                    if (!e.Ready) continue;
+                    switch (e.Kind)
+                    {
+                        case "map": QuestFxMap.SetAlpha(e.Obj != 0 ? e.Obj : tp.Code, e.Alpha, $"퀘스트 {q} 조사 지점 ready"); break;   // obj 0 = 그 지점 code (0x53d63f)
+                        case "eff": p.ReadyFx.Add((e.Name, e.Pos, OriginalFx.Play(e.Name, null, e.Pos))); break;
+                        case "off": p.NoHighlight = true; break;   // 속성은 원작도 안 읽음 (요소가 있으면 끔)
+                        default: Debug.LogError($"[GhostX] 퀘스트 {q} ready 요소 <{e.Kind}> 는 원작 ready 에 없는 종류"); break;
+                    }
+                }
+                s_points[key] = p;
+                Debug.Log($"[GhostX] 퀘스트 {q} 조사 지점 code {tp.Code} 표시 (맵 {s_ctx.MapId} {pos.x:0.0},{pos.z:0.0})");
+            }
+        }
+
+        static void DestroyPointFx(PointFx p)
+        {
+            if (p.MarkerFx != null) Object.Destroy(p.MarkerFx.gameObject);
+            p.MarkerFx = null;
+            foreach (var r in p.ReadyFx) if (r.fx != null) Object.Destroy(r.fx.gameObject);
+            p.ReadyFx.Clear();
+            p.Marker = null;
+        }
+
+        static void RemovePoint(PointFx p)
+        {
+            if (p == s_sel) Deselect();
+            DestroyPointFx(p);
+            s_points.Remove(p.Quest * 1000 + p.Code);
+        }
+
+        // ------------------------------------------------------------------ success
+
+        static void RunSuccess(int q, PointFx pt)
+        {
+            var elems = QuestFxData.Triggers(q);
+            if (pt != null && pt.Code == 0) OriginalFx.Play("trigger_1", null, pt.Pos);   // 0x53f517~0x53f579
+            // escene 이 있으면 장면만 (0x53f607~0x53f623)
+            foreach (var e in elems)
+                if (!e.Ready && e.Kind == "escene" && e.Index != 0) { QueueScene(e.Index, $"퀘스트 {q} 조사 성공"); return; }
+
+            // 입력 잠금 + 경로 카메라 (cam 이 없어도 기본 3키 — 0x53f8ad~0x53f9d8)
+            QuestFxData.TrigElem cam = null;
+            foreach (var e in elems) if (!e.Ready && e.Kind == "cam") { cam = e; break; }
+            StartSuccessCamera(cam);
+
+            int code = pt != null ? pt.Code : 0;
+            foreach (var e in elems)
+            {
+                if (e.Ready) continue;
+                switch (e.Kind)
+                {
+                    case "eff":
+                        if (e.Name.StartsWith("playtrans"))
+                        {
+                            // 원작 0x53fa07: "playtrans%d" → 메시지 0x422(번호) → 화면 전환 0x5ef200(번호)
+                            if (int.TryParse(e.Name.Substring("playtrans".Length), out var tn))
+                                QuestFxTransition.Play(tn, s_ctx.Cam, s_ctx.UiRoot, $"퀘스트 {q} 조사 성공");
+                            else Debug.LogError($"[GhostX] 퀘스트 {q} 조사 성공: {e.Name} 에 전환 번호가 없음 (원작 sscanf 실패 → 0 으로 보냄 — 전환 0 은 미해석)");
+                        }
+                        else if (OriginalFx.Play(e.Name, null, e.Pos) == null)
+                            Debug.LogError($"[GhostX] 퀘스트 {q} 조사 성공 이펙트 {e.Name} 없음 → 메뉴 GhostX/Client/퀘스트 연출 반입");
+                        break;
+                    case "snd":
+                    {
+                        // pos (0,0,0) = 2D 음량 1 (0x548d70), 아니면 캐릭터 자리 3D (0x548dc0 — pos 값은 안 씀)
+                        bool flat = e.Pos == Vector3.zero;
+                        Vector3? at = flat || s_ctx.MeView == null ? (Vector3?)null : s_ctx.MeView.transform.position;
+                        GhostX.Client.Audio.GxAudio.Play(e.Name, 1f, at);
+                        break;
+                    }
+                    case "shake":
+                        if (e.Time != 0f) QuestFxShake.Begin(s_ctx.Cam, e.Time, e.Shake, 120f);   // 0x667ff0(time, (120,120,120), val)
+                        break;
+                    case "map":
+                    {
+                        int obj = e.Obj != 0 ? e.Obj : code;
+                        if (obj == 0) { Debug.LogError($"[GhostX] 퀘스트 {q} 조사 성공 map: 개체 0 인데 조사 지점도 없음"); break; }
+                        if (e.Alpha == 1u) QuestFxMap.Motion(obj, "OBJ_ON", $"퀘스트 {q} 조사 성공");   // alpha 1 = 개체 동작 OBJ_ON (0x5572b0)
+                        else QuestFxMap.SetAlpha(obj, e.Alpha, $"퀘스트 {q} 조사 성공");
+                        break;
+                    }
+                    case "cam": case "escene": break;
+                    default: Debug.LogError($"[GhostX] 퀘스트 {q} success 요소 <{e.Kind}> 는 원작 success 에 없는 종류"); break;
+                }
+            }
+            Debug.Log($"[GhostX] 퀘스트 {q} 조사 성공 연출 (code {code}, 카메라 {(cam != null ? cam.Keys.Count + "키" : "기본 3키")}, 잠금 {s_lockUntil - Time.time:0.0}초)");
+        }
+
+        /// <summary>
+        /// 원작 0x53f7c2~0x53f9d8: 키 pos (0,0,0) = 그 순간 카메라 자리, 아니면 캐릭터 발 + pos (월드 고정 더하기). rot (0,0,0) = 그 순간 카메라 각.
+        /// 그 순간 각은 합체 카메라와 같은 처리(부호 있는 값 — FollowCamera.OnSummon), 키 각은 원작 값 그대로 (0x53f857). 잠금 = 마지막 키 + 0.2초. cam 없음 → (0 지금)·(2.0 발+(0,2,−3.8))·(2.8 지금), 잠금 3초.
+        /// </summary>
+        static void StartSuccessCamera(QuestFxData.TrigElem cam)
+        {
+            var camT = s_ctx.Cam != null ? s_ctx.Cam.transform : null;
+            var feet = s_ctx.MeView != null ? s_ctx.MeView.transform.position : Vector3.zero;
+            var nowPos = camT != null ? camT.position : feet;
+            var e = camT != null ? camT.eulerAngles : Vector3.zero;
+            var nowRot = new Vector3((int)(Mathf.DeltaAngle(0f, e.x) * AngleUnit), (int)(Mathf.DeltaAngle(FollowCamera.OriginalYaw, e.y) * AngleUnit), 0f);
+            s_camT.Clear(); s_camP.Clear(); s_camR.Clear();
+            float lockFor;
+            if (cam != null && cam.Keys.Count > 0)
+            {
+                foreach (var k in cam.Keys)
+                {
+                    s_camT.Add(k.T);
+                    s_camP.Add(k.Pos == Vector3.zero ? nowPos : feet + k.Pos);
+                    s_camR.Add(k.Rot == Vector3.zero ? nowRot : k.Rot);   // 키 각은 그대로 (0x53f857~0x53f875 — 0x8000 처리는 그 순간 각에만)
+                }
+                lockFor = cam.Keys[cam.Keys.Count - 1].T + 0.2f;
+            }
+            else
+            {
+                // 원작 (0, 2, −3.8) → 게임 (0, 2, +3.8)
+                s_camT.Add(0f); s_camP.Add(nowPos); s_camR.Add(nowRot);
+                s_camT.Add(2.0f); s_camP.Add(feet + new Vector3(0f, 2f, 3.8f)); s_camR.Add(nowRot);
+                s_camT.Add(2.8f); s_camP.Add(nowPos); s_camR.Add(nowRot);
+                lockFor = 3f;
+            }
+            s_camSeg = 0;
+            s_camStart = Time.time;
+            s_camEnd = Time.time + s_camT[s_camT.Count - 1];
+            s_lockUntil = Time.time + lockFor;
+        }
+    }
+}

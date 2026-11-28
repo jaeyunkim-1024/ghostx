@@ -7,7 +7,11 @@ namespace GhostX.Shared.Data
 
     /// <summary>Revive = 부활 아이템 (원작 부활의 생령). 직접 쓰지 않고, 쓰러졌을 때 사망 창의 [예] 로 씀</summary>
     /// <summary>Cube = 큐브 (cubes.csv, 연성 창에서 요혼을 채워 요괴병기로), Soul = 요혼 (souls.csv, 큐브 충전 재료)</summary>
-    public enum ItemType { Consumable, Weapon, Armor, Accessory, Material, Revive, Cube, Soul, Seed /* GX-Seed — 오른쪽 클릭 도감 등록 (arm_items.csv) */ }
+    public enum ItemType { Consumable, Weapon, Armor, Accessory, Material, Revive, Cube, Soul, Seed /* GX-Seed — 오른쪽 클릭 도감 등록 (arm_items.csv) */,
+        // 2026-11-28 CONV (tools/data/gen_items.py, 24-몬스터_아이템_드롭_데이터.md): 원작 아이템 중 리메이크에 그 기능이 아직 없는 것 — 장비 칸에 안 들어가고 사용도 안 됨.
+        //   Costume = 원작 의상 (모자·헤어·상의·하의·장갑·신발, ItemDef.Kind 1~5), Gear = 원작 반지·목걸이·장신구·소마 (Kind 6·7·9·19·20),
+        //   Etc = 그 밖 (강화·보석·봉인의 궤적·촉매·계약·패키지 …, Kind 로 구분). 원작 능력치는 ItemDef.OrigAttr 원문
+        Costume, Gear, Etc }
     public enum SkillShape { Single, Circle, Line }
 
     /// <summary>
@@ -158,6 +162,25 @@ namespace GhostX.Shared.Data
         public float Crit { get; set; }
         public float Cooldown { get; set; }
 
+        // ---- 원작 정의 (2026-11-28 CONV, tools/data/gen_items.py — 열이 없는 옛 csv 면 기본값)
+        /// <summary>원작 종류 (도감 item_kinds 1~53, 중국판 전용 분류는 번호 앞 세 자리). 리메이크 전용 0</summary>
+        public int Kind { get; set; }
+        /// <summary>원작 판매가 (원)</summary>
+        public int Price { get; set; }
+        /// <summary>원작 착용·사용 레벨 (0 = 제한 없음)</summary>
+        public int Level { get; set; }
+        /// <summary>의상 성별 (1 남 · 2 여, 0 = 공용)</summary>
+        public int Gender { get; set; }
+        /// <summary>원작 세트 번호 (master set.csv, 0 = 없음)</summary>
+        public int SetId { get; set; }
+        /// <summary>원작 출처 판 KR / CN, 리메이크 전용 RM (리메이크 id → 출처 → 원작 id)</summary>
+        public string Origin { get; set; } = "";
+        public int OrigId { get; set; }
+        /// <summary>1 = 1차 (공통·한국판·리메이크 전용), 2 = 2차 (중국판 전용)</summary>
+        public int Phase { get; set; }
+        /// <summary>원작 attr 원문 (종류별 뜻 24 문서 §2-3) — 원작 장비 체계가 생기면 여기서 능력치를 읽음</summary>
+        public string OrigAttr { get; set; } = "";
+
         public bool IsEquipment => Type == ItemType.Weapon || Type == ItemType.Armor || Type == ItemType.Accessory;
     }
 
@@ -187,6 +210,14 @@ namespace GhostX.Shared.Data
         public int SkillId { get; set; }
         /// <summary>외형 모델 (원작 m 번호, 임시)</summary>
         public string Model { get; set; } = "";
+        // ---- 원작 정의 (2026-11-28 CONV, tools/data/gen_monsters.py — 열이 없는 옛 csv 면 기본값)
+        /// <summary>원작 크기 배율 (중국판 list_mob size, 기본 1)</summary>
+        public float Size { get; set; } = 1f;
+        /// <summary>원작 출처 판 KR / CN (리메이크 id → 출처 → 원작 id)</summary>
+        public string Origin { get; set; } = "";
+        public int OrigId { get; set; }
+        /// <summary>1 = 1차 (공통·한국판), 2 = 2차 (중국판 전용)</summary>
+        public int Phase { get; set; }
         /// <summary>drops.csv 에서 채움 (그룹 번호 순)</summary>
         public List<DropGroup> Drops { get; set; } = new List<DropGroup>();
     }
@@ -205,6 +236,8 @@ namespace GhostX.Shared.Data
         public int ItemId { get; set; }
         public int Weight { get; set; }
         public int Count { get; set; }
+        /// <summary>나오는 개수 상한 (Count~CountMax 균등, 원작 수량 범위 — drops.csv count_max, 비면 Count)</summary>
+        public int CountMax { get; set; }
         public int Line { get; set; }
     }
 
@@ -253,6 +286,8 @@ namespace GhostX.Shared.Data
         public float Z { get; set; }
         public float Dir { get; set; }
         public string Model { get; set; } = "";
+        /// <summary>모델 glb 를 가져올 판 KR/CN (한국판 클라에 있으면 KR — gen_npcs.py). 빈 값 = 모델 없음</summary>
+        public string ModelOrigin { get; set; } = "";
         /// <summary>D 로 말 거는 거리 (m)</summary>
         public float TalkRange { get; set; }
         public string Comment { get; set; } = "";
@@ -260,8 +295,22 @@ namespace GhostX.Shared.Data
         public int OrigId { get; set; }
         /// <summary>npc_dialogs.csv (code 순)</summary>
         public List<NpcDialogDef> Dialogs { get; set; } = new List<NpcDialogDef>();
-        /// <summary>npc_shops.csv (code → 품목, 파일 순서)</summary>
+        /// <summary>npc_shops.csv (code → 품목, 파일 순서). 아이템 표에 아직 없는 원작 번호도 들어 있음 → <see cref="ShopItems"/> 로 거름</summary>
         public Dictionary<int, List<ShopItemDef>> Shops { get; set; } = new Dictionary<int, List<ShopItemDef>>();
+
+        /// <summary>원작 배치 맵이 있는지 (map 0 = 원작 배치 자료 없음). 그 맵이 maps.csv 에 있어야 게임에 나타남</summary>
+        public bool Placed => MapId != 0;
+
+        /// <summary>그 선택지(code)의 상점 품목 중 아이템 표(items)에 있는 것만 (원작 번호 아이템이 아직 안 들어온 품목은 뺌), pending = 뺀 개수</summary>
+        public List<ShopItemDef> ShopItems(int code, IReadOnlyDictionary<int, ItemDef> items, out int pending)
+        {
+            var list = new List<ShopItemDef>();
+            pending = 0;
+            if (!Shops.TryGetValue(code, out var all)) return list;
+            foreach (var s in all)
+                if (items.ContainsKey(s.ItemId)) list.Add(s); else pending++;
+            return list;
+        }
     }
 
     /// <summary>npc_dialogs.csv 의 선택지 하나 (code 0 = 인사말). 보이는 레벨 = ReqLv ≤ 레벨 &lt; DelLv</summary>

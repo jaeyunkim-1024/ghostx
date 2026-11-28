@@ -6,6 +6,9 @@ public class GameDataTests
 {
     static string DataDir()
     {
+        // --artifacts-path 로 빌드하면 bin 이 리포 밖이라 위로 올라가도 못 찾음 → 서버와 같은 Data__Dir 설정을 먼저 봄
+        var env = Environment.GetEnvironmentVariable("Data__Dir");
+        if (!string.IsNullOrEmpty(env) && File.Exists(Path.Combine(env, "player.csv"))) return env;
         var d = new DirectoryInfo(AppContext.BaseDirectory);
         while (d != null)
         {
@@ -49,7 +52,7 @@ public class GameDataTests
         Assert.Equal(670, c.Mp(10));
         Assert.Equal(690, c.Mp(11));
         Assert.Equal(60, c.MaxLevel);
-        Assert.Equal(37, c.Atk(10));
+        Assert.Equal(10, c.Atk(10));   // atk_per_lv 0 — 공격력은 스탯 힘으로 (2026-11-28 EQUIP, char_stats.csv)
         Assert.Equal(18.5f, c.Def(10));
         Assert.Contains(c.StartItems, s => s.ItemId == 2001 && s.Count == 10);
 
@@ -112,10 +115,11 @@ public class GameDataTests
     {
         var d = LoadWith(t =>
         {
-            t["drops.csv"] += "1001,9,0.5,9999,1,1\n";          // 없는 아이템
-            t["spawns.csv"] += "99,10010004,4242,1,0,0,0\n";         // 없는 몬스터
-            t["items.csv"] += "2001,중복,consumable,0,99,1,0,0,0,0,0\n"; // 중복 id
-            t["items.csv"] += "2161,계열없는 무기,weapon,6,1,0,0,5,0,0,0\n"; // 없는 계열
+            // 2026-11-28 CONV: items.csv 23칸 (원작 정의 열 kind~attr + 고정 옵션 grade·opts) · drops.csv 8칸 (count_max·src) — tools/data/gen_items.py·gen_drops.py
+            t["drops.csv"] += "1001,9,0.5,9999,1,1,,\n";          // 없는 아이템
+            t["spawns.csv"] += "9999,10010004,4242,1,0,0,0\n";       // 없는 몬스터 (id 는 실제 표와 안 겹치게 — 미궁 방 배치로 spawns.csv 가 126 까지, MAPUI 2026-11-28)
+            t["items.csv"] += "2001,중복,consumable,0,99,1,0,0,0,0,0,0,0,0,0,0,RM,0,1,,,0,\n"; // 중복 id
+            t["items.csv"] += "2161,계열없는 무기,weapon,6,1,0,0,5,0,0,0,0,0,0,0,0,RM,0,1,,,0,\n"; // 없는 계열
         });
         var errors = GameDataValidator.Validate(d);
         Assert.Contains(errors, e => e.Contains("9999"));

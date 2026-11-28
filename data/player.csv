@@ -9,5 +9,7 @@
 # max_level = 60 (원작 중국판 얼티밋: 성장 패키지 Lv60 까지·미션 최고 Lv59. 한국판 얼티밋 자료는 50(미션 Lv49까지, "50레벨은 강인한 계약 구입 불가") —
 #   리메이크는 중국판 미션까지 다 넣으므로 60. 예전 MVP 값 10)
 # atk·def·crit·regen 은 원작 자료 없음 → 그대로 (추정). 영상엔 자연 회복이 안 보이지만 서버 값이라 신뢰도 낮음 (19 문서 §2)
+# atk_per_lv 3 → 0 (2026-11-28 EQUIP, 28 문서 §5-2): 원작은 공격력을 스탯 힘으로 올림(char_stat.xml "힘 = 기본 공격력") → 레벨 자동 성장 대신
+#   스탯 포인트(char_stats.csv str_atk 3). 사용자 결정(2026-11-28): 기존 캐릭터도 다섯 스탯 10 + 미사용 포인트 5 + 5 × (레벨 − 1) — 찍기 전엔 공격력이 레벨당 3 낮음
 max_level,hp_base,hp_per_lv,mp_base,mp_per_lv,atk_base,atk_per_lv,def_base,def_per_lv,crit_rate,crit_mul,move_speed,regen_delay,regen_rate,start_items,start_weapon
-60,1220,35,490,20,10,3,5,1.5,0.05,1.5,5.0,5,0.02,2001:10,10001
+60,1220,35,490,20,10,0,5,1.5,0.05,1.5,5.0,5,0.02,2001:10,10001

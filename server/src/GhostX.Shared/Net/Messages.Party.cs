@@ -106,6 +106,12 @@ namespace GhostX.Shared.Net
         MemberNotReady = 4,
         /// <summary>이미 던전 안</summary>
         AlreadyInDungeon = 5,
+        /// <summary>미션 맵이 아직 조립되지 않음 — 「아직 갈 수 없는 곳입니다.」 (2026-11-28 MISSION)</summary>
+        NotOpen = 6,
+        /// <summary>없는 미션 번호 (2026-11-28 MISSION)</summary>
+        NoMission = 7,
+        /// <summary>미션 입장 조건 퀘스트(원작 limit)를 아직 안 끝냄 (2026-11-28 MISSION)</summary>
+        QuestNotDone = 8,
     }
 
     /// <summary>파티장(또는 혼자인 사람)이 마을 포털 근처에서 요청</summary>

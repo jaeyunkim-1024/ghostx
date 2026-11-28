@@ -7,6 +7,8 @@
 
 입력: <작업폴더>/02.Content/00.Blender/00.원본모델/raw/Map/map_<id>.xml (리포 밖, 원작 자료)
 출력: data/maps/map_<id>_walk.json  (형식은 data/maps/README.md)
+      exits[].route = 원작 출구 표지 (raw/interface/list_minimap_cfg.xml, export_map_routes.py 와 같은 자료) — 2026-11-28
+여러 맵 일괄 (판정 + 출구 + z-fighting + 바닥 검사, 1차/2차 목록): tools/maps/map_batch.py
 
 좌표는 **게임 좌표** (= Unity 월드 = 서버 x·z) 로 바꿔 쓴다: 원작 (x, y, z) → (−x, y, −z).
   원작 D3D 왼손 좌표 → glb 변환이 Z 를 뒤집고 glTFast 가 X 를 뒤집어 결과적으로 Y축 180° 회전.
@@ -59,9 +61,21 @@ def r2(v):
     return round(v, 3) + 0.0   # -0.0 → 0.0
 
 
-def export(map_id, raw_dir):
-    path = os.path.join(raw_dir, f"map_{map_id}.xml")
-    if not os.path.isfile(path):
+def export(map_id, raw_dir, routes=None, write=True, quiet=False):
+    """raw_dir = 폴더 하나 또는 앞에서부터 찾을 폴더 목록(한국판 → 중국판). routes = export_map_routes.route_index (있으면 exits[].route).
+    write=False 면 파일을 쓰지 않고 결과만 돌려줌 (map_batch.py --no-write)"""
+    path = None
+    dirs = (raw_dir,) if isinstance(raw_dir, str) else tuple(raw_dir)
+    sys.path.insert(0, HERE)
+    from map_source import cn_xml_maps   # 판 예외 data/maps/xml_source.csv (중국판 xml 먼저 쓰는 맵) — 단독 실행에서도 같은 판 (MAPUI 2026-11-28)
+    if map_id in cn_xml_maps():
+        cn = tuple(d.replace("00.원본모델", "02.중국판원본모델") for d in dirs if "00.원본모델" in d)
+        dirs = cn + tuple(d for d in dirs if d not in cn)
+    for d in dirs:
+        if os.path.isfile(os.path.join(d, f"map_{map_id}.xml")):
+            path = os.path.join(d, f"map_{map_id}.xml")
+            break
+    if path is None:
         print(f"  map_{map_id}.xml 없음 — 건너뜀")
         return None
     text = open(path, "rb").read().decode("cp949", errors="replace")
@@ -78,6 +92,10 @@ def export(map_id, raw_dir):
         if e:
             e.update({k: g[k] for k in ("x0", "x1", "z0", "z1")})
             e["center"] = [r2((g["x0"] + g["x1"]) / 2), r2((g["z0"] + g["z1"]) / 2)]
+            if routes is not None:
+                # 원작 출구 표지 (list_minimap_cfg.xml route, event = 코드 % 1000). 목적지는 route toMap 이 맞음 —
+                # 코드 끝자리와 다른 출구 59건 (04-포털_맵_표지.md §1, 예 103 의 1102 → 101). route 가 없는 출구는 null
+                e["route"] = routes.get((map_id, code % 1000))
             exits.append(e)
 
     keepouts = []
@@ -100,7 +118,7 @@ def export(map_id, raw_dir):
     zs = [r["z0"] for r in walk] + [r["z1"] for r in walk]
     out = {
         "mapId": map_id,
-        "source": f"raw/Map/map_{map_id}.xml",
+        "source": ("중국판 " if "02.중국판원본모델" in path else "") + f"raw/Map/map_{map_id}.xml",
         "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
         "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
         "bounds": {"x0": min(xs), "x1": max(xs), "z0": min(zs), "z1": max(zs)} if walk else None,
@@ -110,12 +128,15 @@ def export(map_id, raw_dir):
         "camInfoRaw": cam,
         "bgColor": bg_hex,
     }
+    if not write:
+        return out
     os.makedirs(OUT_DIR, exist_ok=True)
     dst = os.path.join(OUT_DIR, f"map_{map_id}_walk.json")
     with open(dst, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    print(f"  map_{map_id}: 사각형 {len(rects)} (출구 {len(exits)}) · keepout {len(keepouts)} → {os.path.relpath(dst, REPO)}")
+    if not quiet:
+        print(f"  map_{map_id}: 사각형 {len(rects)} (출구 {len(exits)}) · keepout {len(keepouts)} → {os.path.relpath(dst, REPO)}")
     return out
 
 
@@ -128,8 +149,11 @@ def main(argv):
         ids = sorted(int(m.group(1)) for f in os.listdir(raw) for m in [re.match(r"map_(\d+)\.xml$", f)] if m)
     else:
         ids = [int(a) for a in argv]
+    sys.path.insert(0, HERE)
+    import export_map_routes as emr   # 출구 표지 (route) — exits[].route
+    routes = emr.route_index(emr.read_routes(emr.find_cfg()))
     for i in ids:
-        export(i, raw)
+        export(i, raw, routes)
     return 0
 
 

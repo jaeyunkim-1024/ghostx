@@ -88,11 +88,14 @@ public sealed partial class GameWorld
 
         long uid = w.Uid, charId = p.CharId;
         int from = w.ItemId; short armLv = (short)lv; long armExp = w.ArmLevel > 0 ? w.ArmExp : 0;
+        // 스킬 트리로 배운 스킬: 진화 후 같은 칸 트리에 있으면 그대로, 없으면 그 칸은 기본으로 (원작 처리 자료 없음 — 추정, 21 문서 §7)
+        var armSkills = SkillTreeRules.CarryOver(_data, to, w.ArmSkills, out var droppedSkills) ?? Array.Empty<int>();
+        string? armSkillsEnc = SkillTreeRules.Encode(armSkills);
         p.InvBusy = true;
         RunDb(p, "요괴병기 진화", async (c, tx) =>
         {
-            int n = await c.ExecuteAsync("UPDATE character_item SET item_id = @to, arm_level = @armLv, arm_exp = @armExp WHERE item_uid = @uid AND char_id = @charId AND item_id = @from",
-                new { to, armLv, armExp, uid, charId, from }, tx);
+            int n = await c.ExecuteAsync("UPDATE character_item SET item_id = @to, arm_level = @armLv, arm_exp = @armExp, arm_skills = @armSkillsEnc WHERE item_uid = @uid AND char_id = @charId AND item_id = @from",
+                new { to, armLv, armExp, armSkillsEnc, uid, charId, from }, tx);
             if (n != 1) throw new InvalidOperationException($"진화할 아이템 행 없음 ({uid})");
             await InsertLog(c, tx, charId, uid, from, -1, 10, null);
             await InsertLog(c, tx, charId, uid, to, 1, 10, null);
@@ -103,8 +106,10 @@ public sealed partial class GameWorld
             p.InvBusy = false;
             if (!ok) { EvolveResultTo(p, EvolveResult.DbError, uid, from); return; }
             if (!p.Items.TryGetValue(uid, out var item)) { _log.LogError("진화: DB 는 바뀌었는데 메모리에 아이템 {Uid} 없음", uid); return; }
-            item.ItemId = to; item.ArmLevel = armLv; item.ArmExp = armExp;
+            item.ItemId = to; item.ArmLevel = armLv; item.ArmExp = armExp; item.ArmSkills = armSkills;
             _log.LogInformation("요괴병기 진화: {Name} {From} → {To} (Lv{Lv})", p.Name, from, to, armLv);
+            if (droppedSkills.Count > 0)
+                _log.LogInformation("요괴병기 진화: 새 트리에 없는 배운 스킬 {Skills} 은 기본으로 되돌림 (포인트 돌려받음)", string.Join(",", droppedSkills));
             var delta = new S2C_InventoryDelta { Reason = InventoryReason.Equip };
             delta.Changed.Add(item.ToInfo());
             AfterEquipmentChange(p, delta);   // 스탯·계열·외형(EquipChanged) 다시

@@ -162,11 +162,13 @@ public sealed partial class GameWorld : IHostedService
         foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         if (_tick % TickHz == 0) Regen(now);
+        if (_tick % TickHz == 0) SocialTick(now);   // 거래·친구·크루 초대 응답 시간 · 거래 거리 (GameWorld.Social.cs)
         // 7. 룸별 변경분 송신
         foreach (var r in _rooms.Values) r.FlushMoves(_tick);
         foreach (var r in _instances.Values) r.FlushMoves(_tick);
         // 8. 주기 저장 체크 (1초마다, 설계 §4-2)
         if (_tick % TickHz == 0) PeriodicSave(now);
+        if (_tick % TickHz == 0) QuestTick(now);   // 퀘스트 시간 제한·휴대폰 전화 (GameWorld.Quest.cs)
         // 만료된 파티 초대 정리 (1초마다)
         if (_tick % TickHz == 0 && _invites.Count > 0)
         {
@@ -204,6 +206,8 @@ public sealed partial class GameWorld : IHostedService
         var p = new Player(s, c);
         foreach (var it in auth.Items) p.Items[it.ItemUid] = InvItem.From(it);
         foreach (var sk in auth.Skills) p.Skills.Add(sk.SkillId);
+        InitPassives(p);   // 캐릭터 패시브 (GameWorld.PassiveTree.cs) — 스탯 계산 전
+        InitEquip(p, auth, old);   // 스탯 분배 · 명예칭호 (GameWorld.Equip.cs) — 스탯 계산 전
         RefreshEquipment(p);
         // 저장된 위치가 이 맵의 걷는 곳이 아니면(예전 임시 마을 좌표 등) 입장 위치로
         if (!Walkable(room.MapId, p.X, p.Z)) { p.X = room.Map.SpawnX; p.Z = room.Map.SpawnZ; p.Dir = (short)room.Map.Dir; }
@@ -222,12 +226,16 @@ public sealed partial class GameWorld : IHostedService
         room.Add(p);
         p.LastSaved = p.Snapshot(room.Map.Kind == MapKind.Town);
         SendEnterMap(p);
+        QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
 
         if (old?.Party is { } party)
         {
             party.Replace(old, p);
             party.Send(party.ToState());
         }
+        OnSocialJoin(p);   // 친구·크루·마켓·쪽지 상태 (GameWorld.Social.cs)
+        SendPassiveInfo(p, PassiveInfoReason.Load);   // 캐릭터 패시브 (GameWorld.PassiveTree.cs, 원작 0xd48)
+        OnEquipJoined(p);   // 정보창 숫자 · 명예칭호 목록 · 도감 칭호 (GameWorld.Equip.cs)
     }
 
     void SendEnterMap(Player p) => p.Session.Send(new S2C_EnterMap
@@ -252,6 +260,7 @@ public sealed partial class GameWorld : IHostedService
     void RemovePlayer(Player p, bool save)
     {
         if (save) SaveCharacter(p);
+        OnSocialLeave(p);   // 거래 취소 · 초대 정리 · 친구·크루원에게 종료 (GameWorld.Social.cs)
         _players.Remove(p.CharId);
         RemoveFromRoom(p);
         if (p.Party != null) LeaveParty(p);
@@ -267,8 +276,10 @@ public sealed partial class GameWorld : IHostedService
         if (p.Ready) room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
         if (room.IsInstance && room.Count == 0)
         {
+            if (MissionKeepsRoom(room)) return;   // 같은 미션 진행의 다른 방에 사람이 있으면 남김 (GameWorld.Mission.cs)
             _instances.Remove(room.InstanceId);
             _log.LogInformation("던전 인스턴스 {Id} (맵 {Map}) 파괴 · {Sec:F0}초 유지", room.InstanceId, room.MapId, (DateTime.UtcNow - room.CreatedAt).TotalSeconds);
+            OnMissionRoomDestroyed(room);   // 미션 진행 정리 (GameWorld.Mission.cs)
         }
     }
 
@@ -299,24 +310,20 @@ public sealed partial class GameWorld : IHostedService
     void OnUseExit(Player p, int code)
     {
         void Notice(string text) => p.Session.Send(new S2C_SystemNotice { Text = text });
+        if (p.Room.IsInstance) { OnMissionExit(p, code); return; }   // 미션 안 방 이동 (GameWorld.Mission.cs)
         if (p.Dead || !p.Ready || p.Room.Map.Kind != MapKind.Town) return;
         if (!_walk.TryGetValue(p.Room.MapId, out var area)) return;
         var exit = area.ExitNear(p.X, p.Z, ExitSlack);
         if (exit == null || exit.Code != code) { Notice("출구에서 너무 멀리 있습니다."); return; }
-        int to = WalkArea.ExitTarget(code);
+        // 목적지 = 원작 표지 route tomap (없으면 코드) — 원작 우선 (MAPUI 2026-11-28, 04-포털_맵_표지.md). 시티맵(4000)은 클라가 시티맵 창을 띄움 (C2S_CityMapMove)
+        int to = WalkArea.Destination(exit);
         if (code >= 4000 || !_rooms.TryGetValue(to, out var target) || target.Map.Kind != MapKind.Town)
         {
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
-        // 도착 자리: 도착 맵에서 지금 맵으로 돌아가는 출구의 가운데 (없으면 그 맵 입장 위치)
-        float x = target.Map.SpawnX, z = target.Map.SpawnZ;
-        short dir = (short)target.Map.Dir;
-        if (_walk.TryGetValue(to, out var dest))
-        {
-            var back = dest.Rects.FirstOrDefault(r => r.Code != 0 && r.Code < 4000 && WalkArea.ExitTarget(r.Code) == p.Room.MapId);
-            if (back != null) { x = (back.X0 + back.X1) * 0.5f; z = (back.Z0 + back.Z1) * 0.5f; }
-        }
+        // 도착 자리: 도착 맵에서 지금 맵으로 돌아가는 출구의 가운데 (없으면 그 맵 입장 위치) — GameWorld.MapUi.cs
+        var (x, z, dir) = ArrivalBackTo(target, p.Room.MapId);
         MovePlayerTo(p, target, x, z, dir);
     }
 
@@ -332,6 +339,10 @@ public sealed partial class GameWorld : IHostedService
     void OnMessage(GameSession s, object msg)
     {
         if (!_players.TryGetValue(s.CharId, out var p) || p.Session != s) return;
+        if (OnSocialMessage(p, msg)) return;   // 거래·친구·쪽지·마켓·크루 (GameWorld.Social.cs)
+        if (OnPassiveMessage(p, msg)) return;   // 캐릭터 패시브 트리 (GameWorld.PassiveTree.cs)
+        if (OnBagMessage(p, msg)) return;   // 가방 칸 끌어 옮기기·나누기·합치기 (GameWorld.Bag.cs)
+        if (OnEquipMessage(p, msg)) return;   // 장비 10칸 · 스탯 포인트 · 명예칭호 (GameWorld.Equip.cs)
         switch (msg)
         {
             case C2S_MapReady:
@@ -355,7 +366,13 @@ public sealed partial class GameWorld : IHostedService
             case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
             case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
+            case C2S_MissionStart mst: OnMissionStart(p, mst.MissionId); break;   // 미션 (GameWorld.Mission.cs)
+            case C2S_MissionRecordsReq: OnMissionRecords(p); break;
+            case C2S_MissionRankingReq mrk: OnMissionRanking(p, mrk.MissionId); break;
+            case C2S_PartyRevive prv: OnPartyRevive(p, prv.TargetId); break;
             case C2S_UseExit ue2: OnUseExit(p, ue2.Code); break;
+            case C2S_CityMapMove cmm: OnCityMapMove(p, cmm.MapId); break;      // 시티맵·월드맵 (GameWorld.MapUi.cs)
+            case C2S_WorldMapMove wmm: OnWorldMapMove(p, wmm.Region); break;
             case C2S_UseSkill us: OnUseSkill(p, us); break;
             case C2S_SetArmed sa: SetArmed(p, sa.Armed); break;
             case C2S_Revive rv: OnRevive(p, rv.UseItem); break;
@@ -381,6 +398,13 @@ public sealed partial class GameWorld : IHostedService
             case C2S_ArmRename arn: OnArmRename(p, arn); break;
             case C2S_ArmBankExpand abe: OnArmBankExpand(p, abe); break;
             case C2S_SeedRegister srg: OnSeedRegister(p, srg); break;
+            case C2S_ArmSkillLearn asl: OnArmSkillLearn(p, asl); break;   // 요괴병기 스킬 트리 (GameWorld.SkillTree.cs)
+            case C2S_ArmSkillReset asr: OnArmSkillReset(p, asr); break;
+            case C2S_QuestAccept qa: OnQuestAccept(p, qa); break;   // 퀘스트 (GameWorld.Quest.cs)
+            case C2S_QuestComplete qc: OnQuestComplete(p, qc); break;
+            case C2S_QuestGiveUp qg: OnQuestGiveUp(p, qg); break;
+            case C2S_QuestInvestigate qi: OnQuestInvestigate(p, qi); break;
+            case object nf when OnNpcFnMessage(p, nf): break;   // NPC 기능 교환·소마·증폭옥·강화·치유·창고 (GameWorld.NpcFn.cs · GameWorld.Storage.cs)
         }
     }
 
@@ -478,17 +502,9 @@ public sealed partial class GameWorld : IHostedService
     /// <summary>마을 던전 포털 근처인지 — maps.csv portal_x/z/radius (원작 시티맵 출구), 없으면 입장 위치 6m (임시)</summary>
     bool NearPortal(Player p)
     {
-        if (p.Room.IsInstance) return false;
-        // 클라는 시티맵 출구(4000) 사각형 안이면 "[D]" 안내를 띄우고 입장 요청을 보냄. 그 사각형은 가로 14.5m 라
-        // 가운데에서 반경 7m 만 보면 양 끝에서 거절될 수 있음 → 출구 사각형(+여유) 안이면 통과
-        if (_walk.TryGetValue(p.Room.MapId, out var area))
-        {
-            var exit = area.ExitNear(p.X, p.Z, ExitSlack);
-            if (exit != null && exit.Code >= 4000) return true;
-        }
-        var m = p.Room.Map;
-        var (px, pz, r) = m.PortalRadius > 0 ? (m.PortalX, m.PortalZ, m.PortalRadius) : (m.SpawnX, m.SpawnZ, FallbackPortalRadius);
-        return (p.X - px) * (p.X - px) + (p.Z - pz) * (p.Z - pz) <= r * r;
+        // 원작엔 없는 테스트용 '던전 바로가기' (사용자 지정 2026-11-28, MAPUI): 마을이면 어디서든 받음.
+        // 예전엔 시티맵 출구(4000) 사각형 + 1.5m 또는 maps.csv portal 반경 7m 안에서만 받았음. 원작 입장은 시티맵 출구 → 시티맵 → 미션 창 (23-원작_UI_창.md §3-2·4-1)
+        return !p.Room.IsInstance && p.Room.Map.Kind == MapKind.Town;
     }
 
     /// <summary>
@@ -521,13 +537,14 @@ public sealed partial class GameWorld : IHostedService
             DungeonResult(m, DungeonResultCode.Ok, "던전에 입장합니다.", map.Id, room.InstanceId);
             MovePlayerTo(m, room, map.SpawnX, map.SpawnZ, (short)map.Dir);
         }
+        OnMissionInstanceCreated(room, members);   // 미션 진행 시작 (GameWorld.Mission.cs)
         p.Party?.Send(p.Party.ToState());   // 파티원 맵 표시 갱신
     }
 
     void OnDungeonLeave(Player p)
     {
         if (!p.Room.IsInstance) return;
-        var town = DefaultTown();
+        var town = MissionLeaveTarget(p);   // 클리어한 미션이면 원작 ok_map (GameWorld.Mission.cs)
         MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);
         p.Party?.Send(p.Party.ToState());
     }
@@ -542,6 +559,7 @@ public sealed partial class GameWorld : IHostedService
             MapId = room.MapId, InstanceId = room.InstanceId,
             ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
         });
+        if (!MissionWaitsOkQuest(room)) OnMissionCleared(room);   // 미션 결과 (GameWorld.Mission.cs). 클리어 퀘스트(okquest) 진행자가 있으면 그 완료가 클리어 (GameWorld.Quest.cs)
     }
 
     void OnMove(Player p, C2S_Move m)
@@ -580,6 +598,7 @@ public sealed partial class GameWorld : IHostedService
         if (p.ChatTokens < 1) { p.Session.Send(new S2C_SystemNotice { Text = "채팅을 너무 빨리 보내고 있습니다." }); return; }
         p.ChatTokens -= 1;
 
+        if (c.Channel == ChatChannel.Whisper || c.Channel == ChatChannel.Crew) { OnSocialChat(p, c, text); return; }   // 귓속말·크루 = 버스 경유 (GameWorld.Social.cs)
         switch (c.Channel)
         {
             case ChatChannel.World:
@@ -607,6 +626,7 @@ public sealed partial class GameWorld : IHostedService
     /// <summary>버스를 돌아온 전체 채팅 → 접속한 모두에게</summary>
     void DeliverChat(S2C_ChatBroadcast c)
     {
+        if (DeliverSocialChat(c)) return;   // 귓속말 → 두 사람만, 크루 → 그 크루원만
         foreach (var p in _players.Values) p.Session.Send(c);
     }
 }

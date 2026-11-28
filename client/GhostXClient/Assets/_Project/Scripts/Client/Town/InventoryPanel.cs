@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using GhostX.Client.Audio;
 using GhostX.Client.Net;
 using GhostX.Client.UI;
+using GhostX.Client.UI.Hud;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
 using UnityEngine;
@@ -10,11 +12,16 @@ using UnityEngine.UIElements;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 가방 창(B) + 아이템 퀵바(키 1~4, 원작 keyinfo).
-    /// - 가방 30칸(6×5) + 장비 3칸(무기·방어구·장신구) + 골드. 칸 위에 마우스 = 설명, 더블클릭 = 사용·장착(장비 칸은 해제),
-    ///   오른쪽 클릭 = 메뉴(사용·장착·퀵슬롯 등록·버리기). 버리기는 한 번 더 확인.
-    /// - 퀵바: 원작 quick.xml 처럼 아이템 4칸(개수 표시), 스킬 바 오른쪽. 퀵슬롯 번호 3~6 으로 서버에 저장(C2S_SetQuickslot).
-    /// 아이콘: 원작 아이템 아이콘 묶음(icon_item_*.png)과 아이템 번호의 대응을 찾지 못해 종류별 색 칸 + 글자로 그린다.
+    /// 가방 창(B · 오른쪽 아래 메뉴 맨 끝 가방 단추) + 아이템 퀵바(키 1~4). 근거 01.Rebuild/03.원작_동작_분석/31-가방_창.md
+    /// - 창 = 원작 inven.xml (ID_PARTITION_INVENTORY 5150) 배치 그대로: 위(TOP) · 위 보탬(TOPADD) · 칸 줄(BODY) · 아래(BOTTOM, 원·BP 숫자) · 닫기 · 탭 Ⅰ/Ⅱ.
+    ///   칸 = 5열, 줄 수만큼 BODY 를 늘리고 BOTTOM 을 내림 (원작 줄 반복 — 중국판 exe 0x7141eb·0x713b90). 리메이크 가방 30칸 = 6줄
+    ///   (원작 inven_01 그림에 6번째 줄이 그려져 있음 — 같은 그림을 쓰는 창고 bank.xml 은 6줄). 탭 Ⅱ(원작 캐시 "넉넉한 가방")는 막힘 표시.
+    /// - 조작 (원작 도움말 s_01475 "사용: 오른 클릭 / 개수 분리: Ctrl + 왼클릭으로 빈칸 위에 드래그 / 버리기: 아이템 창 밖으로 드래그"):
+    ///   끌어 다른 칸에 놓기 = 옮기기·합치기·바꾸기(원작 0x2397 → C2S_BagMove), Ctrl + 끌기 = 개수 분리(원작 item_divide 개수 창, s_00192),
+    ///   창 밖으로 끌기 = 버리기 확인(s_01504), 퀵바 칸에 놓기 = 퀵슬롯 등록, 장비 창 칸에 놓기 = 장착(OnDropElsewhere).
+    ///   오른쪽 클릭 = 메뉴(사용·장착·퀵슬롯·버리기 …, 리메이크 — 원작은 바로 사용), 두 번 클릭 = 사용·장착. 마우스 올림 = 원작 설명창(tooltip.xml).
+    /// - 아이콘 = 원작 아이템 아이콘 (items.csv png "열 행" → icon_item 시트, CubeAssets), 요괴병기 = 원작 초상(ArmAssets). 아이콘이 없으면 Error + 이름 글자.
+    /// - 장비 칸은 가방에서 뺌 → 캐릭터 정보 창(phone_info + phone_infoequip, CharInfoPanel).
     /// 화면만 그리고, 요청은 TownController 가 서버로 보낸다 (가방은 서버 응답 S2C_InventoryDelta 로만 바뀜).
     /// </summary>
     public sealed class InventoryPanel
@@ -31,10 +38,18 @@ namespace GhostX.Client.Town
             return rest == 0 ? $"{man}만원" : $"{man}만 {rest}원";
         }
 
-        public const int Cols = 6;
+        /// <summary>원작 가방 열 수 (inven.xml 칸 줄 5칸 — LOCK1~5 · CASH1~5 자리)</summary>
+        public const int Cols = 5;
         public const int QuickFirst = 3;     // 퀵슬롯 3~6 = 키 4~7
         public const int QuickCount = 4;
-        const float Cell = 44f;
+        const float QuickCellSize = 52f;
+
+        // 원작 inven.xml 좌표 (원작 px): 칸 줄은 BODY y 80 부터 56px 마다, 칸은 x 21 부터 59px 마다 58×53 (inven_01 칸 선 측정), 아이콘 46px
+        const string Xml = "inven.xml", Tex = "inven_01";
+        const float BodyY = 80f, RowH = 56f, CellX0 = 21f, ColW = 59f, CellW = 58f, CellH = 53f, IconSize = 46f;
+        const int XmlRows = 5;        // 원작 xml 의 BODY = 5줄 (src 64~344)
+        const float BottomH = 53f;    // 원작 BOTTOM target 높이
+        static int Rows => (SessionState.BagSlots + Cols - 1) / Cols;
 
         public Action<long> OnUse;
         public Action<long> OnEquip;
@@ -52,86 +67,126 @@ namespace GhostX.Client.Town
         public Action<long> OnSoulConvert;
         /// <summary>GX-Seed 도감 등록 (원작: 시드 오른쪽 클릭 → "시드를 도감에 등록하시겠습니까?" s_01408)</summary>
         public Action<long> OnSeedRegister;
+        /// <summary>「요괴병기 스킬의 재계약」(240000003) 사용 → 스킬 트리 초기화 (TownController.SkillTree.cs)</summary>
+        public Action<long> OnArmSkillReset;
+        /// <summary>「스킬의 재계약」(240000002) 사용 → 캐릭터 패시브 트리 초기화 (TownController.PassiveTree.cs, 29-캐릭터_패시브_트리.md §6)</summary>
+        public Action<long> OnPassiveReset;
+        /// <summary>NPC 기능 창이 열려 있을 때 가방 칸 왼쪽 클릭 → 그 창 칸에 올리기 (true = 창이 씀). TownController.NpcFn.cs (25-NPC_기능.md)</summary>
+        public Func<ItemSlotInfo, bool> OnBagPick;
+        /// <summary>창고가 열려 있을 때 가방 칸 오른쪽 클릭 → 창고로 (원작 이벤트 2, true = 처리함)</summary>
+        public Func<ItemSlotInfo, bool> OnBagRightClick;
+        /// <summary>소마 → 옷 결합 (소마 uid, 옷 uid) — 원작 가방에서 소마를 옷 위로 (확인 s_01489)</summary>
+        public Action<long, long> OnSomaAttach;
+        /// <summary>가방 칸 끌어 옮기기 (아이템 uid, 받는 칸, 개수 — 0 = 묶음 전부). 원작 0x2397 → C2S_BagMove (31-가방_창.md §4)</summary>
+        public Action<long, short, int> OnMove;
+        /// <summary>가방 창 밖에 놓았을 때 다른 창(장비 창 등)이 받는지 (아이템, 화면 위치) → true 면 버리기 확인을 안 띄움</summary>
+        public Func<ItemSlotInfo, Vector2, bool> OnDropElsewhere;
 
-        readonly VisualElement _root;
-        readonly VisualElement _window, _bagGrid, _equipRow, _quickBar, _menu, _confirm, _tooltip;
-        readonly Label _gold, _tipText, _confirmText;
+        readonly VisualElement _root, _layer, _hit;
+        readonly OriginalPanel _p, _div;
+        readonly VisualElement _divLayer;
+        readonly VisualElement _quickBar, _menu, _ghost;
+        readonly ItemTip _tip;
+        readonly ConfirmBox _confirm;
+        readonly Label _money, _bp;
+        readonly VisualElement _select;
         readonly List<VisualElement> _bagCells = new List<VisualElement>();
-        readonly List<VisualElement> _equipCells = new List<VisualElement>();
         readonly List<VisualElement> _quickCells = new List<VisualElement>();
         readonly List<VisualElement> _quickMasks = new List<VisualElement>();
-        /// <summary>원작 HUD 퀵바에 붙었는지 — 붙으면 빈 칸은 투명(원작 은색 칸이 보이게), 찬 칸은 반투명</summary>
+        /// <summary>원작 HUD 퀵바에 붙었는지 — 붙으면 빈 칸은 투명(원작 은색 칸이 보이게)</summary>
         bool _quickAttached;
         SessionState _s;
-        Action _confirmYes;
 
-        static readonly string[] EquipNames = { "무기", "방어구", "장신구" };
+        // 끌기 상태
+        int _dragSlot = -1;
+        bool _dragging, _dragSplit;
+        Vector2 _downPos;
+        long _divUid; short _divTo; int _divMax;
 
-        public bool Visible => _window.style.display == DisplayStyle.Flex;
+        public bool Visible => _layer.style.display == DisplayStyle.Flex;
 
         public InventoryPanel(VisualElement root)
         {
             _root = root;
+            _layer = MapUiKit.Layer(root, "bag");
+            _layer.style.display = DisplayStyle.None;
 
-            // ---- 가방 창 (오른쪽 가운데) ----
-            _window = new VisualElement();
-            _window.style.position = Position.Absolute;
-            _window.style.right = 12; _window.style.top = 90;
-            _window.style.width = Cols * (Cell + 4) + 20;
-            _window.style.backgroundColor = new Color(0.07f, 0.08f, 0.1f, 0.92f);
-            Pad(_window, 10);
-            Round(_window, 6);
-            _window.style.display = DisplayStyle.None;
-            root.Add(_window);
-
-            var head = UiKit.Row();
-            var title = new Label("가방  (I)");
-            title.style.unityFontStyleAndWeight = FontStyle.Bold; title.style.fontSize = 15; title.style.color = UiKit.Text;
-            title.style.flexGrow = 1;
-            head.Add(title);
-            var close = new Button(() => SetVisible(false)) { text = "닫기" };
-            close.style.height = 22;
-            head.Add(close);
-            _window.Add(head);
-
-            _window.Add(Caption("장비"));
-            _equipRow = UiKit.Row();
-            _window.Add(_equipRow);
-            for (int i = 0; i < SessionState.EquipSlots; i++)
+            // 원작에 있지만 리메이크에 기능이 없는 것 (캐시 줄 · 심부름 · 상점 판매/구입 표시 · 잠금 · 보물상자 · 잠긴 줄 · 가격 변화) + 탭(상태를 직접 그림)
+            var hide = new List<string>
             {
-                int slot = i;
-                var c = MakeCell(EquipNames[i]);
-                c.RegisterCallback<PointerDownEvent>(e => OnEquipPointer(slot, e));
-                c.RegisterCallback<PointerEnterEvent>(e => ShowTip(_s?.Equipped(slot), c));
-                c.RegisterCallback<PointerLeaveEvent>(_ => HideTip());
-                _equipCells.Add(c);
-                _equipRow.Add(c);
+                "ID_INVENTORY_SPR_CASH1", "ID_INVENTORY_SPR_CASH2", "ID_INVENTORY_SPR_CASH3", "ID_INVENTORY_SPR_CASH4", "ID_INVENTORY_SPR_CASH5",
+                "ID_INVENTORY_SPR_CASH6", "ID_INVENTORY_SPR_CASH7", "ID_INVENTORY_BTN_CASHL", "ID_INVENTORY_BTN_CASHR",
+                "ID_INVENTORY_BTN_DELIVERY", "ID_INVENTORY_SPR_SELL", "ID_INVENTORY_SPR_BUY", "ID_INVENTORY_SPR_LOCK", "ID_INVENTORY_SPR_ITEMCHEST",
+                "ID_INVENTORY_SPR_EFFECT", "ID_INVENTORY_SPR_EMPTY", "ID_INVENTORY_TXT_CLKMONEY", "ID_INVENTORY_TXT_CLKBP",
+                "ID_INVENTORY_BTN_TAB1", "ID_INVENTORY_BTN_TAB2",
+            };
+            for (int i = 1; i <= 5; i++) hide.Add($"ID_INVENTORY_SPR_LOCK{i}");
+            _p = new OriginalPanel(_layer, Xml, hide);
+            if (!_p.Loaded) Debug.LogError("[GhostX] 원작 가방 창(inven.xml) 을 만들지 못함 → python -I tools/ui/import_hud_assets.py 로 반입 후 다시");
+
+            int rows = Rows;
+            float dy = (rows - XmlRows) * RowH;
+            float winH = BodyY + rows * RowH + BottomH;
+
+            // 창 안 클릭이 월드로 새지 않게 (원작 칸 사이 · 테두리)
+            _hit = new VisualElement { pickingMode = PickingMode.Position };
+            _hit.style.position = Position.Absolute;
+            _hit.style.left = 0; _hit.style.top = 0; _hit.style.width = 345; _hit.style.height = winH;
+            _hit.RegisterCallback<PointerDownEvent>(e => { HideMenu(); e.StopPropagation(); });
+            _p.Root.Insert(0, _hit);
+
+            if (_p.Loaded)
+            {
+                // 줄 반복: BODY 를 줄 수만큼 (원작 그림 inven_01 은 6줄까지 그려져 있음 — 원본을 그만큼 잘라 씀), BOTTOM·원·BP 를 아래로
+                var body = _p.Get("ID_INVENTORY_SPR_BODY");
+                if (body != null)
+                {
+                    body.style.height = rows * RowH;
+                    _p.SetSprite("ID_INVENTORY_SPR_BODY", HudArt.Crop(Tex, 0, 64, 345, 64 + (int)(rows * RowH)));
+                }
+                else Debug.LogError("[GhostX] 원작 가방 창 요소 없음: ID_INVENTORY_SPR_BODY");
+                Shift("ID_INVENTORY_SPR_BOTTOM", dy);
+                Shift("ID_INVENTORY_TXT_MONEY", dy);
+                Shift("ID_INVENTORY_TXT_BP", dy);
+                _p.OnClick("ID_INVENTORY_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); SetVisible(false); });
+
+                // 탭 Ⅰ = 고른 상태(원작 단추 셋째 칸), 탭 Ⅱ = 막힘(넷째 칸 — 원작 캐시 가방 "넉넉한 가방" 이 없을 때). market_01 800,136 / 861,136 · 24px 씩
+                AddTab(21, 800, 2);
+                AddTab(82, 861, 3);
             }
 
-            _window.Add(Caption("가방"));
-            _bagGrid = new VisualElement();
-            _bagGrid.style.flexDirection = FlexDirection.Row;
-            _bagGrid.style.flexWrap = Wrap.Wrap;
-            _window.Add(_bagGrid);
+            _money = _p.Get<Label>("ID_INVENTORY_TXT_MONEY") ?? new Label();
+            _bp = _p.Get<Label>("ID_INVENTORY_TXT_BP") ?? new Label();
+            HoverTip(_money, "소지금 (원)");
+            HoverTip(_bp, "BP");
+
+            // ---- 칸 30개 (5열 × 6줄) ----
             for (int i = 0; i < SessionState.BagSlots; i++)
             {
                 int slot = i;
-                var c = MakeCell("");
-                c.RegisterCallback<PointerDownEvent>(e => OnBagPointer(slot, e));
-                c.RegisterCallback<PointerEnterEvent>(e => ShowTip(_s?.BagAt(slot), c));
-                c.RegisterCallback<PointerLeaveEvent>(_ => HideTip());
+                var c = MakeCell(IconSize);
+                c.userData = slot;
+                c.style.position = Position.Absolute;
+                c.style.left = CellX0 + (i % Cols) * ColW;
+                c.style.top = BodyY + (i / Cols) * RowH;
+                c.style.width = CellW; c.style.height = CellH;
+                var icon = c.Q("icon");
+                icon.style.left = (CellW - IconSize) * 0.5f; icon.style.top = (CellH - IconSize) * 0.5f;
+                c.RegisterCallback<PointerDownEvent>(e => OnCellDown(slot, c, e));
+                c.RegisterCallback<PointerMoveEvent>(e => OnCellMove(c, e));
+                c.RegisterCallback<PointerUpEvent>(e => OnCellUp(slot, c, e));
+                c.RegisterCallback<PointerEnterEvent>(_ => { if (!_dragging) { ShowSelect(slot); ShowTip(_s?.BagAt(slot), c); } });
+                c.RegisterCallback<PointerLeaveEvent>(_ => { if (!_dragging) { ShowSelect(-1); _tip.Hide(); } });
                 _bagCells.Add(c);
-                _bagGrid.Add(c);
+                _p.Root.Add(c);
             }
+            // 고른 칸 테두리 (원작 SPR_SELECT — petbank_01 노란 둥근 틀 56px) 는 칸 위에
+            _select = _p.Get("ID_INVENTORY_SPR_SELECT") ?? new VisualElement();
+            _select.pickingMode = PickingMode.Ignore;
+            _select.BringToFront();
+            ShowSelect(-1);
 
-            _gold = new Label();
-            _gold.style.marginTop = 6; _gold.style.color = new Color(1f, 0.85f, 0.35f); _gold.style.fontSize = 14;
-            _window.Add(_gold);
-            var help = new Label("더블클릭 = 사용·장착 · 오른쪽 클릭 = 메뉴");
-            help.style.fontSize = 11; help.style.color = UiKit.Dim; help.style.marginTop = 2;
-            _window.Add(help);
-
-            // ---- 아이템 퀵바 (스킬 바 오른쪽, 원작 4칸) ----
+            // ---- 아이템 퀵바 (원작 HUD quick.xml 에 붙기 전 임시 자리) ----
             _quickBar = new VisualElement();
             _quickBar.style.position = Position.Absolute;
             _quickBar.style.left = Length.Percent(50);
@@ -142,11 +197,9 @@ namespace GhostX.Client.Town
             for (int i = 0; i < QuickCount; i++)
             {
                 int q = i;
-                var c = MakeCell("", 52f);
-                var key = new Label((q + 1).ToString()) { pickingMode = PickingMode.Ignore };
-                key.style.position = Position.Absolute; key.style.left = 2; key.style.top = 0;
-                key.style.fontSize = 11; key.style.color = UiKit.Notice;
-                c.Add(key);
+                var c = MakeCell(QuickCellSize - 6f);
+                c.style.width = QuickCellSize; c.style.height = QuickCellSize; c.style.marginRight = 4;
+                c.style.backgroundColor = new Color(0.14f, 0.15f, 0.18f, 0.9f);
                 var mask = new VisualElement { pickingMode = PickingMode.Ignore };
                 mask.style.position = Position.Absolute;
                 mask.style.left = 0; mask.style.right = 0; mask.style.bottom = 0;
@@ -164,54 +217,89 @@ namespace GhostX.Client.Town
                     var itemId = QuickItem(q);
                     if (itemId != 0 && _s != null) ShowTip(_s.FirstInBag(itemId) ?? new ItemSlotInfo { ItemId = itemId }, c, extra: "왼쪽 클릭·키 = 사용 · 오른쪽 클릭 = 비우기");
                 });
-                c.RegisterCallback<PointerLeaveEvent>(_ => HideTip());
+                c.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
                 _quickCells.Add(c);
                 _quickMasks.Add(mask);
                 _quickBar.Add(c);
             }
 
-            // ---- 메뉴·확인·설명 ----
+            // ---- 개수 창 (원작 item_divide.xml — Ctrl + 끌기 개수 분리, s_00192) ----
+            _divLayer = MapUiKit.Layer(_layer, "bag-divide");
+            _div = new OriginalPanel(_divLayer, "item_divide.xml", new[] { "ID_ITEMDIVIDE_TXT_EMPTY" });
+            _div.Root.style.display = DisplayStyle.None;
+            if (_div.Loaded)
+            {
+                var bg = _div.Get("ID_ITEMDIVIDE_SPR_BG");
+                if (bg != null) bg.pickingMode = PickingMode.Position;
+                _div.OnClick("ID_ITEMDIVIDE_BTN_OK", () => { GxAudio.Play("ui_btn_01"); ConfirmDivide(); });
+                _div.OnClick("ID_ITEMDIVIDE_BTN_CANCEL", () => { GxAudio.Play("ui_btn_01"); HideDivide(); });
+            }
+            else Debug.LogError("[GhostX] 원작 개수 창(item_divide.xml) 이 없음 → python -I tools/ui/import_hud_assets.py");
+
+            // ---- 오른쪽 클릭 메뉴 (리메이크 — 원작 가방엔 메뉴가 없음) · 끄는 아이콘 · 설명창 · 확인 상자 ----
             _menu = new VisualElement();
             _menu.style.position = Position.Absolute;
-            _menu.style.backgroundColor = new Color(0.12f, 0.13f, 0.16f, 0.97f);
-            Pad(_menu, 4); Round(_menu, 4);
+            _menu.style.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 0.94f);
+            Border(_menu, new Color(0.55f, 0.75f, 0.85f, 0.7f));
+            _menu.style.paddingTop = 3; _menu.style.paddingBottom = 3;
             _menu.style.display = DisplayStyle.None;
             root.Add(_menu);
 
-            _confirm = UiKit.Panel(300);
-            _confirm.style.position = Position.Absolute;
-            _confirm.style.left = Length.Percent(50);
-            _confirm.style.top = Length.Percent(40);
-            _confirm.style.translate = new Translate(Length.Percent(-50), 0);
-            _confirm.style.display = DisplayStyle.None;
-            _confirmText = UiKit.Line("");
-            _confirm.Add(_confirmText);
-            var row = UiKit.Row();
-            var yes = UiKit.Btn("버리기", () => { _confirm.style.display = DisplayStyle.None; _confirmYes?.Invoke(); }, primary: true);
-            var no = UiKit.Btn("취소", () => _confirm.style.display = DisplayStyle.None);
-            yes.style.flexGrow = 1; no.style.flexGrow = 1; no.style.marginLeft = 6;
-            row.Add(yes); row.Add(no);
-            _confirm.Add(row);
-            root.Add(_confirm);
+            _ghost = new VisualElement { pickingMode = PickingMode.Ignore };
+            _ghost.style.position = Position.Absolute;
+            _ghost.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            _ghost.style.opacity = 0.85f;
+            _ghost.style.display = DisplayStyle.None;
+            root.Add(_ghost);
 
-            _tooltip = new VisualElement { pickingMode = PickingMode.Ignore };
-            _tooltip.style.position = Position.Absolute;
-            _tooltip.style.backgroundColor = new Color(0.02f, 0.02f, 0.03f, 0.95f);
-            Pad(_tooltip, 6); Round(_tooltip, 4);
-            _tooltip.style.maxWidth = 260;
-            _tooltip.style.display = DisplayStyle.None;
-            _tipText = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
-            _tipText.style.whiteSpace = WhiteSpace.Normal; _tipText.style.color = UiKit.Text; _tipText.style.fontSize = 13;
-            _tooltip.Add(_tipText);
-            root.Add(_tooltip);
+            _tip = new ItemTip(root);
+            _confirm = new ConfirmBox(root);
 
             // 다른 곳을 누르면 메뉴 닫기
             root.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (e.target is VisualElement t && (t == _menu || _menu.Contains(t))) return;   // 메뉴 안 버튼은 눌려야 함
+                if (e.target is VisualElement t && (t == _menu || _menu.Contains(t))) return;   // 메뉴 안 줄은 눌려야 함
                 HideMenu();
             }, TrickleDown.TrickleDown);
+            root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+            Relayout();
         }
+
+        void Shift(string id, float dy)
+        {
+            var e = _p.Get(id);
+            if (e == null) { Debug.LogError($"[GhostX] 원작 가방 창 요소 없음: {id}"); return; }
+            e.style.top = e.style.top.value.value + dy;
+        }
+
+        void AddTab(float x, int srcX, int state)
+        {
+            var t = new VisualElement { pickingMode = PickingMode.Ignore };
+            t.style.position = Position.Absolute;
+            t.style.left = x; t.style.top = 19; t.style.width = 60; t.style.height = 24;
+            var sp = HudArt.Crop("market_01", srcX, 136 + state * 24, srcX + 60, 136 + (state + 1) * 24);
+            t.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+            t.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            _p.Root.Add(t);
+        }
+
+        void HoverTip(Label l, string text)
+        {
+            l.pickingMode = PickingMode.Position;
+            l.RegisterCallback<PointerEnterEvent>(_ => _tip.ShowText(text, null, l.worldBound));
+            l.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
+        }
+
+        void Relayout()
+        {
+            float w = _root.layout.width, h = _root.layout.height;
+            if (float.IsNaN(w) || w <= 0 || h <= 0) return;
+            float s = MapUiKit.HudScale(h);   // 원작 HUD 창과 같은 배율 (화면 높이 1080 기준)
+            if (_p.Loaded) _p.Layout(w, h, s);
+            if (_div.Loaded) _div.Layout(w, h, s);
+        }
+
+        float Scale => MapUiKit.HudScale(_root.layout.height > 0 ? _root.layout.height : 1080f);
 
         // ------------------------------------------------------------------ 표시
 
@@ -219,44 +307,31 @@ namespace GhostX.Client.Town
 
         public void SetVisible(bool v)
         {
-            _window.style.display = v ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!v) { HideMenu(); HideTip(); }
+            if (v && !_p.Loaded) { Debug.LogError("[GhostX] 가방 창을 열 수 없음 (inven.xml 반입 안 됨) → python -I tools/ui/import_hud_assets.py"); return; }
+            _layer.style.display = v ? DisplayStyle.Flex : DisplayStyle.None;
+            if (v) { _layer.BringToFront(); Relayout(); if (_s != null) Refresh(_s); }
+            else { HideMenu(); _tip.Hide(); HideDivide(); CancelDrag(); ShowSelect(-1); }
         }
 
         public void Refresh(SessionState s)
         {
             _s = s;
             if (s == null) return;
-            for (int i = 0; i < _bagCells.Count; i++) Paint(_bagCells[i], s.BagAt(i), "");
-            for (int i = 0; i < _equipCells.Count; i++) Paint(_equipCells[i], s.Equipped(i), EquipNames[i]);
-            // 원작 화폐 = 원, 표기도 원작대로 (사용자 확정 2026-11-26: "통화 단위는 원작처럼, 마음대로 의역하지 말고").
-            // 원작 market.xml "소지금 : 5676만 2346원" — 만 단위 표기 (내부 이름 Gold 는 그대로)
-            _gold.text = $"소지금 : {Won(s.Gold)}    BP  {s.Bp:N0}";
+            for (int i = 0; i < _bagCells.Count; i++) Paint(_bagCells[i], s.BagAt(i));
+            // 원작 TXT_MONEY · TXT_BP: 견본 "222,222" — 가방은 단위 없이 숫자만 (12-화폐_GP_BP_용어.md)
+            _money.text = s.Gold.ToString("N0");
+            _bp.text = s.Bp.ToString("N0");
             for (int q = 0; q < QuickCount; q++)
             {
                 var itemId = QuickItem(q);
                 var cell = _quickCells[q];
-                int have = 0;
-                if (itemId == 0) Paint(cell, null, "");
+                if (itemId == 0) Paint(cell, null);
                 else
                 {
-                    have = s.CountInBag(itemId);
-                    Paint(cell, new ItemSlotInfo { ItemId = itemId, Count = have }, "", dim: have == 0);
+                    int have = s.CountInBag(itemId);
+                    Paint(cell, new ItemSlotInfo { ItemId = itemId, Count = have }, dim: have == 0);
                 }
-                if (_quickAttached)
-                {
-                    // 원작 칸 그림 위: 빈 칸은 투명, 아이템 칸은 종류 색을 옅게 (원작 아이템 아이콘 대응표가 아직 없음 — 09-인게임_HUD.md 남은 것)
-                    if (itemId == 0) cell.style.backgroundColor = Color.clear;
-                    else
-                    {
-                        ClientData.Data.Items.TryGetValue(itemId, out var def);
-                        var tc = TypeColor(def, itemId);
-                        if (have == 0) tc *= 0.45f;
-                        tc.a = 0.55f;
-                        cell.style.backgroundColor = tc;
-                    }
-                    Round(cell, 4);
-                }
+                if (_quickAttached) cell.style.backgroundColor = Color.clear;   // 원작 칸 그림(petbank_01)이 보이게
             }
         }
 
@@ -268,7 +343,7 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>
-        /// 원작 HUD 퀵바(quick.xml)의 칸 4개에 퀵 칸을 옮겨 붙임 — 칸 틀·자리는 원작 그림, 칸 안(아이템·개수·쿨타임)은 여기서 그림.
+        /// 원작 HUD 퀵바(quick.xml)의 칸 4개에 퀵 칸을 옮겨 붙임 — 칸 틀·자리는 원작 그림, 칸 안(아이콘·개수·쿨타임)은 여기서 그림.
         /// 원작 HUD 가 없으면(그림 미반입) 아무것도 안 함
         /// </summary>
         public void AttachQuick(IList<VisualElement> slots)
@@ -283,18 +358,9 @@ namespace GhostX.Client.Town
                 c.style.width = StyleKeyword.Auto; c.style.height = StyleKeyword.Auto;
                 c.style.marginRight = 0; c.style.marginBottom = 0;
                 c.style.backgroundColor = Color.clear;
-                c.style.borderTopWidth = 0; c.style.borderBottomWidth = 0; c.style.borderLeftWidth = 0; c.style.borderRightWidth = 0;
-                // 원작 칸 그림(petbank_01)에 번호 1~4 가 이미 그려져 있음 → 우리 번호 글자는 숨김
-                foreach (var l in c.Query<Label>().ToList()) if (l.name != "name" && l.name != "count") l.style.display = DisplayStyle.None;
-                // 개수: 원작 ID_QUICK_SPR_COUNT 자리·모양 (칸 왼위, 14px, 하늘색 ff00ffff — quick.xml)
-                var count = c.Q<Label>("count");
-                if (count != null)
-                {
-                    count.style.right = StyleKeyword.Auto; count.style.bottom = StyleKeyword.Auto;
-                    count.style.left = -2; count.style.top = -1;
-                    count.style.fontSize = 14;
-                    count.style.color = new Color(0f, 1f, 1f);
-                }
+                var icon = c.Q("icon");
+                icon.style.left = 0; icon.style.top = 0; icon.style.right = 0; icon.style.bottom = 0;
+                icon.style.width = StyleKeyword.Auto; icon.style.height = StyleKeyword.Auto;
                 slots[q].Add(c);
             }
             _quickAttached = true;
@@ -308,44 +374,138 @@ namespace GhostX.Client.Town
             _quickMasks[q].style.height = Length.Percent(Mathf.Clamp01(remainFrac) * 100f);
         }
 
-        // ------------------------------------------------------------------ 입력
+        void ShowSelect(int slot)
+        {
+            if (slot < 0 || _s?.BagAt(slot) == null && !_dragging) { _select.style.display = DisplayStyle.None; return; }
+            // 원작 SELECT 56×56 을 칸(58×53) 가운데에
+            _select.style.left = CellX0 + (slot % Cols) * ColW + (CellW - 56f) * 0.5f;
+            _select.style.top = BodyY + (slot / Cols) * RowH + (CellH - 56f) * 0.5f;
+            _select.style.display = DisplayStyle.Flex;
+        }
 
-        void OnBagPointer(int slot, PointerDownEvent e)
+        // ------------------------------------------------------------------ 입력: 누르기 · 끌기 · 놓기
+
+        void OnCellDown(int slot, VisualElement cell, PointerDownEvent e)
         {
             var item = _s?.BagAt(slot);
             e.StopPropagation();
             if (item == null) { HideMenu(); return; }
-            if (e.button == 0 && e.clickCount >= 2) { HideMenu(); Primary(item); return; }
-            if (e.button == 1) ShowBagMenu(item, e.position);
+            if (e.button == 0 && e.clickCount == 1 && OnBagPick != null && OnBagPick(item)) { HideMenu(); return; }   // NPC 기능 창 칸에 올리기
+            if (e.button == 0 && e.clickCount >= 2) { HideMenu(); CancelDrag(); Primary(item); return; }
+            if (e.button == 1 && OnBagRightClick != null && OnBagRightClick(item)) { HideMenu(); return; }            // 창고로
+            if (e.button == 1) { ShowBagMenu(item, e.position); return; }
+            if (e.button != 0) return;
+            // 끌기 준비 (움직이면 시작). Ctrl = 개수 분리 (원작 s_01475)
+            HideMenu();
+            _dragSlot = slot; _dragging = false; _dragSplit = e.ctrlKey; _downPos = e.position;
+            cell.CapturePointer(e.pointerId);
         }
 
-        void OnEquipPointer(int slot, PointerDownEvent e)
+        void OnCellMove(VisualElement cell, PointerMoveEvent e)
         {
-            var item = _s?.Equipped(slot);
-            e.StopPropagation();
-            if (item == null) { HideMenu(); return; }
-            if ((e.button == 0 && e.clickCount >= 2) || e.button == 1)
+            if (_dragSlot < 0 || !cell.HasPointerCapture(e.pointerId)) return;
+            Vector2 pos = e.position;
+            if (!_dragging)
             {
-                if (e.button == 1)
-                {
-                    OpenMenu(e.position);
-                    MenuItem("해제", () => OnUnequip?.Invoke((byte)slot));
-                }
-                else OnUnequip?.Invoke((byte)slot);
+                if ((pos - _downPos).sqrMagnitude < 36f) return;
+                var item = _s?.BagAt(_dragSlot);
+                if (item == null) { CancelDrag(); return; }
+                _dragging = true;
+                _tip.Hide();
+                float size = IconSize * Scale;
+                _ghost.style.width = size; _ghost.style.height = size;
+                var sp = ItemIcon(item.ItemId);
+                _ghost.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+                _ghost.style.backgroundColor = sp != null ? Color.clear : TypeColor(Def(item.ItemId), item.ItemId);
+                _ghost.style.display = DisplayStyle.Flex;
+                _ghost.BringToFront();
             }
+            float half = IconSize * Scale * 0.5f;
+            _ghost.style.left = pos.x - half; _ghost.style.top = pos.y - half;
+            int over = CellAt(pos);
+            ShowSelect(over >= 0 ? over : -1);
+        }
+
+        void OnCellUp(int slot, VisualElement cell, PointerUpEvent e)
+        {
+            if (!cell.HasPointerCapture(e.pointerId)) return;
+            cell.ReleasePointer(e.pointerId);
+            e.StopPropagation();
+            bool dragged = _dragging;
+            var item = _dragSlot >= 0 ? _s?.BagAt(_dragSlot) : null;
+            bool split = _dragSplit;
+            CancelDrag();
+            if (!dragged || item == null) return;
+            Drop(item, e.position, split);
+        }
+
+        void CancelDrag()
+        {
+            _dragSlot = -1; _dragging = false; _dragSplit = false;
+            _ghost.style.display = DisplayStyle.None;
+            ShowSelect(-1);
+        }
+
+        /// <summary>화면 위치(패널 좌표)에 있는 가방 칸 (없으면 −1)</summary>
+        int CellAt(Vector2 pos)
+        {
+            if (!Visible) return -1;
+            for (int i = 0; i < _bagCells.Count; i++) if (_bagCells[i].worldBound.Contains(pos)) return i;
+            return -1;
+        }
+
+        void Drop(ItemSlotInfo item, Vector2 pos, bool split)
+        {
+            var def = Def(item.ItemId);
+            // 1) 가방 칸
+            int to = CellAt(pos);
+            if (to >= 0)
+            {
+                if (to == item.Slot) return;
+                if (split)
+                {
+                    // 원작: Ctrl + 끌기 = 개수 분리, 빈 칸 위에만 (s_01475) → 개수 창 (s_00192)
+                    if (item.Count < 2) { OnMove?.Invoke(item.ItemUid, (short)to, 0); return; }
+                    if (_s.BagAt(to) != null) { _confirm.Ask("빈 슬롯에만 넣을 수 있습니다.", null, okOnly: true); return; }   // 원작 s_02061
+                    ShowDivide(item, (short)to);
+                    return;
+                }
+                GxAudio.Play("ui_btn_02");
+                OnMove?.Invoke(item.ItemUid, (short)to, 0);
+                return;
+            }
+            // 2) 퀵바 칸 → 퀵슬롯 등록 (소비 아이템만 — 원작 quick.xml 아이템 4칸)
+            for (int q = 0; q < QuickCount; q++)
+                if (_quickCells[q].worldBound.Contains(pos))
+                {
+                    if (def != null && def.Type == ItemType.Consumable) OnSetQuick?.Invoke(QuickFirst + q, item.ItemId);
+                    return;
+                }
+            // 3) 가방 창 안(칸 사이) = 취소
+            if (Visible && _hit.worldBound.Contains(pos)) return;
+            // 4) 다른 창 (장비 창 칸 · NPC 기능 창)
+            if (OnDropElsewhere != null && OnDropElsewhere(item, pos)) return;
+            if (OnBagPick != null && OnBagPick(item)) return;
+            // 5) 창 밖 = 버리기 (원작 s_01475 · 확인 s_01504)
+            AskDiscard(item, def);
         }
 
         void Primary(ItemSlotInfo item)
         {
-            if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var def)) return;
+            var def = Def(item.ItemId);
+            if (def == null) return;
             if (def.Type == ItemType.Consumable) OnUse?.Invoke(item.ItemUid);
-            else if (def.IsEquipment) OnEquip?.Invoke(item.ItemUid);
+            else if (def.IsEquipment || GhostX.Shared.Rules.EquipRules.SlotsFor(def).Length > 0) OnEquip?.Invoke(item.ItemUid);   // 원작 의상 · 반지 · 목걸이 · 율패도 (장비 10칸 — EQUIP)
             // 큐브 두 번 클릭 = 연성 창 → 없앰 (2026-11-26): 원작은 제노바 대화 [요괴병기] 로만 엶 — 15-NPC_제노바.md
         }
 
+        // ------------------------------------------------------------------ 오른쪽 클릭 메뉴 (리메이크)
+
         void ShowBagMenu(ItemSlotInfo item, Vector2 panelPos)
         {
-            if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var def)) return;
+            var def = Def(item.ItemId);
+            if (def == null) return;
+            _tip.Hide();
             OpenMenu(panelPos);
             if (def.Type == ItemType.Consumable)
             {
@@ -356,7 +516,7 @@ namespace GhostX.Client.Town
                     MenuItem($"퀵슬롯 {q + 1} 에 등록", () => OnSetQuick?.Invoke(QuickFirst + qq, item.ItemId));
                 }
             }
-            else if (def.IsEquipment)
+            else if (def.IsEquipment || GhostX.Shared.Rules.EquipRules.SlotsFor(def).Length > 0)   // 장비 10칸 아이템 포함 (EQUIP)
             {
                 MenuItem("장착", () => OnEquip?.Invoke(item.ItemUid));
                 // 요괴병기면 대기 칸에도 넣을 수 있음 (데리고 다니는 3칸 = 활성 + 대기 2, Space 로 교체)
@@ -370,96 +530,161 @@ namespace GhostX.Client.Town
             else if (def.Type == ItemType.Soul && GhostX.Shared.Rules.CubeRules.LowerSoul(ClientData.Data, item.ItemId) != null)
                 MenuItem("순도 낮추기", () => OnSoulConvert?.Invoke(item.ItemUid));   // 원작: 요혼 오른쪽 클릭 = 순도 조절
             else if (def.Type == ItemType.Seed)
-                MenuItem("도감에 등록", () => AskConfirm("시드를 도감에 등록하시겠습니까?", () => OnSeedRegister?.Invoke(item.ItemUid)));   // 원작 오른쪽 클릭 → s_01408
+                MenuItem("도감에 등록", () => _confirm.Ask("시드를 도감에 등록하시겠습니까?", () => OnSeedRegister?.Invoke(item.ItemUid)));   // 원작 오른쪽 클릭 → s_01408
+            else if (item.ItemId == GhostX.Shared.Rules.SkillTreeRules.ResetItemId)
+                // 원작 「요괴병기 스킬의 재계약」 사용 → 확인 s_01411 → 활성 요괴병기 스킬 트리 초기화 (21-요괴병기_스킬트리.md)
+                MenuItem("사용", () => _confirm.Ask("요괴병기스킬트리를 초기화하시겠습니까?\n\n현재 장착중인 요괴병기의\n스킬트리만이 초기화됩니다.", () => OnArmSkillReset?.Invoke(item.ItemUid)));
+            else if (item.ItemId == GhostX.Shared.Rules.PassiveTreeRules.ResetItemId)
+                // 원작 「스킬의 재계약」 사용 → 확인 s_01410 → 캐릭터 패시브 트리 초기화 (29-캐릭터_패시브_트리.md §6)
+                MenuItem("사용", () => _confirm.Ask("캐릭터 스킬트리를 초기화하시겠습니까?\n\n보유 요괴병기의 현재 스킬 중 캐릭터\n 선행스킬이 필요한 경우 이전 단계의\n스킬로 초기화됩니다.", () => OnPassiveReset?.Invoke(item.ItemUid)));
+            // 소마 → 옷 결합: 진(19) → 상의·하의, 인(20) → 모자·장갑·신발 (원작 가방 드롭 0x476436, 확인 s_01489 — 이미 붙은 소마는 사라짐 s_01490)
+            if (OnSomaAttach != null && (def.Kind == 19 || def.Kind == 20) && _s != null)
+                foreach (var cloth in System.Linq.Enumerable.Where(_s.Items.Values, i => (i.Container == 0 || i.Container == 1) && GhostX.Shared.Rules.NpcFnRules.SomaFits(item.ItemId, i.ItemId)))
+                {
+                    var cl = cloth;
+                    var clName = Def(cl.ItemId)?.Name ?? cl.ItemId.ToString();
+                    MenuItem($"결합: {clName}", () => _confirm.Ask($"{clName}에\n{def.Name}을 결합 합니다.\n결합 하시겠습니까?\n(기존에 결합된 소마가 있으면 사라집니다.)", () => OnSomaAttach?.Invoke(item.ItemUid, cl.ItemUid)));
+                }
             MenuItem("버리기", () => AskDiscard(item, def));
-        }
-
-        void AskConfirm(string text, Action yes)
-        {
-            _confirmText.text = text;
-            _confirmYes = yes;
-            _confirm.style.display = DisplayStyle.Flex;
         }
 
         void AskDiscard(ItemSlotInfo item, ItemDef def)
         {
-            _confirmText.text = item.Count > 1 ? $"{def.Name} {item.Count}개를 버릴까요? 되돌릴 수 없습니다." : $"{def.Name} 을(를) 버릴까요? 되돌릴 수 없습니다.";
-            _confirmYes = () => OnDiscard?.Invoke(item.ItemUid, 0);
-            _confirm.style.display = DisplayStyle.Flex;
+            // 원작 s_01504 "이 아이템을 버리시겠습니까?" (msgbox 예/아니오) → 묶음째 버림
+            _confirm.Ask("이 아이템을 버리시겠습니까?", () => OnDiscard?.Invoke(item.ItemUid, 0));
         }
 
         void OpenMenu(Vector2 panelPos)
         {
-            HideTip();
             _menu.Clear();
             _menu.style.left = panelPos.x + 4;
             _menu.style.top = panelPos.y + 4;
             _menu.style.display = DisplayStyle.Flex;
+            _menu.BringToFront();
         }
 
         void MenuItem(string text, Action act)
         {
-            var b = new Button(() => { HideMenu(); act(); }) { text = text };
-            b.style.height = 24; b.style.minWidth = 140; b.style.unityTextAlign = TextAnchor.MiddleLeft;
-            _menu.Add(b);
+            var l = new Label(text) { pickingMode = PickingMode.Position };
+            l.style.fontSize = 14; l.style.color = Color.white;
+            l.style.paddingLeft = 12; l.style.paddingRight = 16; l.style.paddingTop = 4; l.style.paddingBottom = 4;
+            l.style.minWidth = 150; l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            l.RegisterCallback<PointerEnterEvent>(_ => l.style.backgroundColor = new Color(0.15f, 0.55f, 0.7f, 0.55f));
+            l.RegisterCallback<PointerLeaveEvent>(_ => l.style.backgroundColor = Color.clear);
+            l.RegisterCallback<PointerDownEvent>(e => { e.StopPropagation(); if (e.button != 0) return; GxAudio.Play("ui_btn_01"); HideMenu(); act(); });
+            _menu.Add(l);
         }
 
         void HideMenu() => _menu.style.display = DisplayStyle.None;
 
+        // ------------------------------------------------------------------ 개수 창 (Ctrl + 끌기)
+
+        void ShowDivide(ItemSlotInfo item, short to)
+        {
+            if (!_div.Loaded) { Debug.LogError("[GhostX] 개수 창(item_divide.xml) 이 없어 나눌 수 없음"); return; }
+            _divUid = item.ItemUid; _divTo = to; _divMax = item.Count - 1;
+            _div.SetText("ID_ITEMDIVIDE_TXT_MSG", "분리할 아이템 갯수를 입력해주세요.");   // 원작 s_00192
+            _div.SetText("ID_ITEMDIVIDE_TXT_MAX", _divMax.ToString());
+            var tf = _div.Get<TextField>("ID_ITEMDIVIDE_EDT_CNT");
+            if (tf != null) tf.value = "1";
+            _div.Root.style.display = DisplayStyle.Flex;
+            _divLayer.BringToFront();
+            tf?.Focus();
+        }
+
+        void ConfirmDivide()
+        {
+            var tf = _div.Get<TextField>("ID_ITEMDIVIDE_EDT_CNT");
+            if (tf == null || !int.TryParse(tf.value.Trim(), out var n) || n < 1 || n > _divMax) { _div.SetText("ID_ITEMDIVIDE_TXT_MSG", "분리할 아이템 갯수를 입력해주세요."); return; }
+            HideDivide();
+            OnMove?.Invoke(_divUid, _divTo, n);
+        }
+
+        void HideDivide()
+        {
+            if (_div != null && _div.Loaded) _div.Root.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>개수 창이 열려 있는지 (글자 입력 중 — 키 단축키 막기)</summary>
+        public bool Typing => _div != null && _div.Loaded && _div.Root.style.display == DisplayStyle.Flex;
+
+        /// <summary>개수 창에서 Enter = 확인, ESC = 닫기 (TownController 가 매 프레임)</summary>
+        public void Tick()
+        {
+            if (!Typing) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return;
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) ConfirmDivide();
+            else if (kb.escapeKey.wasPressedThisFrame) HideDivide();
+        }
+
         // ------------------------------------------------------------------ 칸 그리기
 
-        static VisualElement MakeCell(string placeholder, float size = Cell)
+        static ItemDef Def(int itemId) => ClientData.Data.Items.TryGetValue(itemId, out var d) ? d : null;
+
+        static readonly HashSet<int> s_noIcon = new HashSet<int>();
+
+        /// <summary>
+        /// 원작 아이템 아이콘. 요괴병기 = 원작 초상(ArmAssets — arm_assets.csv), 그 밖 = items.csv · cubes.csv · souls.csv · arm_items.csv 의 png "열 행"
+        /// (CubeAssets — icon_item 시트 46px, 출처 판 시트). 없으면 Error 한 번 + null (칸엔 이름 글자)
+        /// </summary>
+        public static Sprite ItemIcon(int itemId)
         {
-            var c = new VisualElement();
-            c.style.width = size; c.style.height = size;
-            c.style.marginRight = 4; c.style.marginBottom = 4;
-            c.style.backgroundColor = new Color(0.14f, 0.15f, 0.18f, 0.9f);
-            var bc = new Color(0.35f, 0.37f, 0.42f);
-            c.style.borderTopWidth = 1; c.style.borderBottomWidth = 1; c.style.borderLeftWidth = 1; c.style.borderRightWidth = 1;
-            c.style.borderTopColor = bc; c.style.borderBottomColor = bc; c.style.borderLeftColor = bc; c.style.borderRightColor = bc;
-            Round(c, 3);
-            var name = new Label(placeholder) { name = "name", pickingMode = PickingMode.Ignore };
+            var def = Def(itemId);
+            if (def != null && def.Type == ItemType.Weapon) return HudArt.ArmPortrait(itemId);   // 없으면 ArmAssets·HudArt 가 Error
+            var sp = GhostX.Client.View.CubeAssets.Icon(itemId);
+            if (sp == null && s_noIcon.Add(itemId))
+                Debug.LogError($"[GhostX] 아이템 {itemId} {def?.Name ?? "(아이템 표에 없음)"} 의 원작 아이콘이 없음 (items.csv png 비어 있음 또는 시트 미반입) → 칸에 이름 글자로 표시");
+            return sp;
+        }
+
+        static VisualElement MakeCell(float iconSize)
+        {
+            var c = new VisualElement { pickingMode = PickingMode.Position };
+            var icon = new VisualElement { name = "icon", pickingMode = PickingMode.Ignore };
+            icon.style.position = Position.Absolute;
+            icon.style.left = 3; icon.style.top = 3; icon.style.width = iconSize; icon.style.height = iconSize;
+            icon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            c.Add(icon);
+            var name = new Label { name = "name", pickingMode = PickingMode.Ignore };
             name.style.position = Position.Absolute; name.style.left = 0; name.style.right = 0; name.style.top = 0; name.style.bottom = 0;
             name.style.unityTextAlign = TextAnchor.MiddleCenter;
-            name.style.fontSize = 12;
+            name.style.fontSize = 11;
             name.style.whiteSpace = WhiteSpace.Normal;
-            name.style.color = UiKit.Dim;
+            name.style.color = Color.white;
             c.Add(name);
+            // 개수: 원작 퀵 칸 ID_QUICK_SPR_COUNT 와 같은 모양 (칸 왼위, 14px, 하늘색 ff00ffff — quick.xml). 가방 칸 개수 글자는 원작 xml 에 없어 같은 엔진 퀵 칸을 따름 (추정)
             var count = new Label { name = "count", pickingMode = PickingMode.Ignore };
-            count.style.position = Position.Absolute; count.style.right = 2; count.style.bottom = 0;
-            count.style.fontSize = 11; count.style.color = Color.white;
+            count.style.position = Position.Absolute; count.style.left = 1; count.style.top = -1;
+            count.style.fontSize = 14; count.style.color = new Color(0f, 1f, 1f);
             count.style.unityTextOutlineColor = Color.black; count.style.unityTextOutlineWidth = 1f;
             c.Add(count);
             return c;
         }
 
-        static void Paint(VisualElement cell, ItemSlotInfo item, string placeholder, bool dim = false)
+        static void Paint(VisualElement cell, ItemSlotInfo item, bool dim = false)
         {
+            var icon = cell.Q("icon");
             var name = cell.Q<Label>("name");
             var count = cell.Q<Label>("count");
             if (item == null || item.ItemId == 0)
             {
-                cell.style.backgroundColor = new Color(0.14f, 0.15f, 0.18f, 0.9f);
-                cell.style.backgroundImage = new StyleBackground(StyleKeyword.None);
-                name.text = placeholder; name.style.color = UiKit.Dim;
-                count.text = "";
+                icon.style.backgroundImage = new StyleBackground(StyleKeyword.None);
+                icon.style.backgroundColor = Color.clear;
+                name.text = ""; count.text = "";
                 return;
             }
-            ClientData.Data.Items.TryGetValue(item.ItemId, out var def);
-            var c = TypeColor(def, item.ItemId);
-            if (dim) c *= 0.45f;
-            c.a = 0.95f;
-            cell.style.backgroundColor = c;
-            // 큐브·요혼·생성 재료·GX-Seed 는 원작 아이콘 (칸은 cubes.csv·souls.csv·arm_items.csv 표 — CubeAssets). 다른 아이템은 아직 아이콘 표 없음
-            var icon = def != null && (def.Type == ItemType.Cube || def.Type == ItemType.Soul || ClientData.Data.ItemIcons.ContainsKey(item.ItemId)) ? GhostX.Client.View.CubeAssets.Icon(item.ItemId) : null;
-            cell.style.backgroundImage = icon != null ? new StyleBackground(icon) : new StyleBackground(StyleKeyword.None);
-            cell.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-            name.text = icon != null ? "" : ShortName(def, item.ItemId);
-            name.style.color = Color.white;
+            var def = Def(item.ItemId);
+            var sp = ItemIcon(item.ItemId);
+            icon.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+            var bg = TypeColor(def, item.ItemId); bg.a = 0.9f;
+            icon.style.backgroundColor = sp != null ? Color.clear : bg;   // 아이콘 없는 아이템만 종류 색 + 이름 (Error 는 ItemIcon 이 남김)
+            icon.style.unityBackgroundImageTintColor = dim ? new Color(0.45f, 0.45f, 0.45f, 1f) : Color.white;
+            name.text = sp != null ? "" : ShortName(def, item.ItemId);
             count.text = item.Count > 1 || dim ? item.Count.ToString() : "";
         }
 
-        /// <summary>종류별 칸 색 (아이콘 대신)</summary>
+        /// <summary>종류별 칸 색 (원작 아이콘이 없는 아이템)</summary>
         public static Color TypeColor(ItemDef def, int itemId)
         {
             if (def == null) return new Color(0.3f, 0.3f, 0.3f);
@@ -487,21 +712,19 @@ namespace GhostX.Client.Town
             return n.Trim().Replace(' ', '\n');
         }
 
-        // ------------------------------------------------------------------ 설명
+        // ------------------------------------------------------------------ 설명창 (원작 tooltip.xml)
 
         void ShowTip(ItemSlotInfo item, VisualElement anchor, string extra = null)
         {
-            if (item == null || item.ItemId == 0) { HideTip(); return; }
-            _tipText.text = Describe(item) + (extra != null ? "\n" + extra : "");
-            var b = anchor.worldBound;
-            _tooltip.style.left = Mathf.Max(4f, b.xMin - 270f);
-            _tooltip.style.top = Mathf.Max(4f, b.yMin - 10f);
-            _tooltip.style.display = DisplayStyle.Flex;
+            if (item == null || item.ItemId == 0) { _tip.Hide(); return; }
+            var lines = Describe(item);
+            var nl = lines.IndexOf('\n');
+            string title = nl >= 0 ? lines.Substring(0, nl) : lines, body = nl >= 0 ? lines.Substring(nl + 1) : "";
+            if (extra != null) body = body.Length > 0 ? body + "\n" + extra : extra;
+            _tip.ShowText(title, body, anchor.worldBound);
         }
 
-        void HideTip() => _tooltip.style.display = DisplayStyle.None;
-
-        /// <summary>items.csv 효과 그대로 (무기는 요괴병기 계열)</summary>
+        /// <summary>items.csv 효과 그대로 (무기는 요괴병기 계열). 첫 줄 = 이름</summary>
         public static string Describe(ItemSlotInfo item)
         {
             if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var d)) return $"아이템 {item.ItemId}";
@@ -556,21 +779,79 @@ namespace GhostX.Client.Town
 
         // ------------------------------------------------------------------ 작은 도우미
 
-        static Label Caption(string text)
+        static void Border(VisualElement e, Color c)
         {
-            var l = new Label(text);
-            l.style.fontSize = 12; l.style.color = UiKit.Dim; l.style.marginTop = 6; l.style.marginBottom = 2;
-            return l;
+            e.style.borderTopWidth = 1; e.style.borderBottomWidth = 1; e.style.borderLeftWidth = 1; e.style.borderRightWidth = 1;
+            e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
+        }
+    }
+
+    /// <summary>
+    /// 원작 아이템 설명창 tooltip.xml (ID_PARTITION_TOOLTIP 2100): yogeect_03 104,89~243,138 을 3×3 조각(모서리 16px)으로 늘린 틀,
+    /// 이름 14px 흰색(TXT_NAME 9,9) + 설명 12px 줄 간격 15(HIS_INFO 9,30). 글꼴은 도현체(루트 상속), 화면 높이 1080 기준 배율.
+    /// </summary>
+    public sealed class ItemTip
+    {
+        const string Tex = "yogeect_03";
+        const float Corner = 16f, MaxW = 260f;
+        readonly VisualElement _root, _box;
+        readonly Label _name, _info;
+
+        public ItemTip(VisualElement root)
+        {
+            _root = root;
+            _box = new VisualElement { name = "item-tip", pickingMode = PickingMode.Ignore };
+            _box.style.position = Position.Absolute;
+            _box.style.display = DisplayStyle.None;
+            _box.style.transformOrigin = new TransformOrigin(0, 0, 0);
+            root.Add(_box);
+            // 3×3 조각 (원작 LEFTTOP·TOP·RIGHTTOP / LEFTBODY·BODY·RIGHTBODY / LEFTBOTTOM·BOTTOM·RIGHTBOTTOM)
+            int[] xs = { 104, 120, 121, 226, 227, 243 }, ys = { 89, 105, 105, 121, 122, 138 };
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++)
+                {
+                    var piece = new VisualElement { pickingMode = PickingMode.Ignore };
+                    piece.style.position = Position.Absolute;
+                    var sp = HudArt.Crop(Tex, xs[c * 2], ys[r * 2], xs[c * 2 + 1], ys[r * 2 + 1]);
+                    piece.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
+                    piece.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                    if (sp == null) piece.style.backgroundColor = new Color(0.02f, 0.02f, 0.03f, 0.92f);   // HudArt 가 Error 를 남김
+                    if (c == 0) { piece.style.left = 0; piece.style.width = Corner; }
+                    else if (c == 2) { piece.style.right = 0; piece.style.width = Corner; }
+                    else { piece.style.left = Corner; piece.style.right = Corner; }
+                    if (r == 0) { piece.style.top = 0; piece.style.height = Corner; }
+                    else if (r == 2) { piece.style.bottom = 0; piece.style.height = Corner; }
+                    else { piece.style.top = Corner; piece.style.bottom = Corner; }
+                    _box.Add(piece);
+                }
+            _box.style.paddingLeft = 9; _box.style.paddingRight = 12; _box.style.paddingTop = 8; _box.style.paddingBottom = 10;
+            _box.style.maxWidth = MaxW;
+            _name = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+            _name.style.fontSize = 14; _name.style.color = Color.white; _name.style.whiteSpace = WhiteSpace.Normal;
+            _name.style.marginBottom = 4;
+            _box.Add(_name);
+            _info = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+            _info.style.fontSize = 12; _info.style.color = Color.white; _info.style.whiteSpace = WhiteSpace.Normal;
+            _box.Add(_info);
         }
 
-        static void Pad(VisualElement e, float p)
+        /// <summary>제목·설명을 anchor(패널 좌표 사각형) 오른쪽 위에 — 화면 밖이면 왼쪽으로</summary>
+        public void ShowText(string title, string body, Rect anchor)
         {
-            e.style.paddingLeft = p; e.style.paddingRight = p; e.style.paddingTop = p; e.style.paddingBottom = p;
+            _name.text = title ?? "";
+            _info.text = body ?? "";
+            _info.style.display = string.IsNullOrEmpty(body) ? DisplayStyle.None : DisplayStyle.Flex;
+            float s = MapUiKit.HudScale(_root.layout.height > 0 ? _root.layout.height : 1080f);
+            _box.style.scale = new Scale(new Vector3(s, s, 1f));
+            float w = _root.layout.width;
+            float x = anchor.xMax + 6f;
+            if (!float.IsNaN(w) && x + MaxW * s > w) x = Mathf.Max(4f, anchor.xMin - MaxW * s - 6f);
+            _box.style.left = x;
+            _box.style.top = Mathf.Max(4f, anchor.yMin);
+            _box.style.display = DisplayStyle.Flex;
+            _box.BringToFront();
         }
 
-        static void Round(VisualElement e, float r)
-        {
-            e.style.borderTopLeftRadius = r; e.style.borderTopRightRadius = r; e.style.borderBottomLeftRadius = r; e.style.borderBottomRightRadius = r;
-        }
+        public void Hide() => _box.style.display = DisplayStyle.None;
     }
 }

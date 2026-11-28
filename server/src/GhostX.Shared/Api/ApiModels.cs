@@ -27,6 +27,8 @@ namespace GhostX.Shared.Api
         public const string CharacterOnline = "character_online";
         public const string RateLimited = "rate_limited";
         public const string MailFailed = "mail_failed";
+        /// <summary>원작 s_01798 "크루에 소속된 캐릭터는 삭제할 수 없습니다." (26-거래_친구_마켓_크루.md §7)</summary>
+        public const string CrewMember = "crew_member";
     }
 
     // ---- 가입·로그인 ----

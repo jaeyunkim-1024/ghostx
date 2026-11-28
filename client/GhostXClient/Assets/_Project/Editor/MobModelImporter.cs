@@ -43,7 +43,10 @@ namespace GhostX.EditorTools
                 return;
             }
 
-            var models = data.Monsters.Values.Select(m => m.Model).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().OrderBy(m => m).ToList();
+            // 배치된 몬스터(spawns.csv)의 모델만 — monsters.csv 는 2026-11-28 부터 원작 몬스터 전부(약 950종, tools/data/gen_monsters.py)라
+            // 전부 반입하면 아직 안 쓰는 모델 수백 개를 복사함. 지역 작업으로 spawns.csv 에 배치가 늘면 그 모델이 따라 들어옴
+            var placed = new HashSet<int>(data.Spawns.Select(s => s.MonsterId));
+            var models = data.Monsters.Values.Where(m => placed.Contains(m.Id)).Select(m => m.Model).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().OrderBy(m => m).ToList();
             var missing = new List<string>();
             var copied = new List<string>();
             string upReport = "";

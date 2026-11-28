@@ -1,0 +1,209 @@
+"""원작 미션 표 → data/missions.csv · data/mission_maps.csv.
+
+사용 (리포 루트에서): python -I tools/data/gen_missions.py
+입력 (원작은 읽기만):
+  - 한국판 raw/interface/list_mission.xml (euc-kr) — 1차 45개 (본편 1~29 + 미궁 1001~1016). 겹치는 미션은 한국판 값이 이김
+  - 중국판 raw/interface/list_mission.xml (utf-8) — 2차 = 중국판에만 있는 24개 (30~37 · 1030~1037 · 1201~1209).
+      제목·설명·보상칭호는 l_ 문자열 번호 → ko_final/mission.csv (string_id) · ko_final/reputation.csv 의 한국어
+  - master/map_minimap.csv — 미션 안 맵 (번호 ≥ 10000 이고 번호 // 10000 = 미션 번호, 22 문서 §3-3 규칙) 과 이름
+  - master/map_xml.csv — 원작 맵 xml 이 있는지
+  - data/map_routes.csv — 원작 출구 표지 (event = 출구 코드 % 1000 → tomap). 미션 안 방 연결 순서
+출력:
+  - data/missions.csv      id,title,phase,origin,start_map,level,limit_quest,start_quest,ok_quest,ok_map,
+                           perfect_score,perfect_time,perfect_nodeath,png,need_items,rewards,reward_counts,reward_title,dlg
+  - data/mission_maps.csv  mission_id,seq,map_id,name,xml,link,exits
+근거: 01.Rebuild/03.원작_동작_분석/23-원작_UI_창.md §4 · 22-퀘스트_시스템.md §8 · 05-던전_입장_흐름.md · 30-미션_진행.md
+"""
+import csv, io, os, re
+import xml.etree.ElementTree as ET
+from collections import deque
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEV = os.path.normpath(os.path.join(HERE, '..', '..'))
+WS = os.path.normpath(os.path.join(DEV, '..', '..'))
+KR_UI = os.path.join(WS, '02.Content', '00.Blender', '00.원본모델', 'raw', 'interface')
+CN_UI = os.path.join(WS, '02.Content', '00.Blender', '02.중국판원본모델', 'raw', 'interface')
+MASTER = os.path.join(WS, '02.Content', '02.중국판_컨텐츠', 'master')
+KO_FINAL = os.path.join(WS, '02.Content', '02.중국판_컨텐츠', 'ko_final')
+DATA = os.path.join(DEV, 'data')
+
+
+def fail(msg):
+    raise SystemExit('오류: ' + msg)
+
+
+def load_xml(path, enc):
+    t = open(path, 'rb').read().decode(enc, 'strict')
+    return ET.fromstring(re.sub(r'<\?xml[^>]*\?>', '', t, count=1))
+
+
+def nl(s):
+    s = (s or '').replace('\r\n', '\n').replace('\r', '\n').strip('\n')
+    return '[nl]'.join(line.strip() for line in s.split('\n')).strip()
+
+
+def read_csv(path):
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(line for line in f if not line.startswith('#')))
+
+
+def write(name, header_lines, cols, rows):
+    out = io.StringIO(newline='')
+    for h in header_lines:
+        out.write('# ' + h + '\n')
+    w = csv.writer(out, lineterminator='\n')
+    w.writerow(cols)
+    for r in rows:
+        w.writerow(r)
+    with open(os.path.join(DATA, name), 'w', encoding='utf-8', newline='') as f:
+        f.write(out.getvalue())
+    print(f'{name} {len(rows)}줄')
+
+
+def ko_strings():
+    """l_ 문자열 번호 → 한국어 (ko_final 의 mission · reputation)"""
+    out = {}
+    for fn in ('mission.csv', 'reputation.csv'):
+        p = os.path.join(KO_FINAL, fn)
+        if not os.path.exists(p):
+            continue
+        for r in read_csv(p):
+            sid = (r.get('string_id') or '').strip()
+            ko = (r.get('ko_text') or '').strip()
+            if sid and ko and sid not in out:
+                out[sid] = ko
+    return out
+
+
+def items_field(m, prefix, n):
+    """원작 item_/rewardItem_ 칸 → '번호 옵션…' 원문 목록 (0 은 뺌). 옵션 숫자 뜻은 23 문서 §8 미확인"""
+    vals = []
+    for i in range(1, n + 1):
+        v = (m.findtext(f'{prefix}{i}') or '').strip()
+        if not v or v.split()[0] == '0':
+            continue
+        vals.append(' '.join(v.split()))
+    return ';'.join(vals)
+
+
+def mission_row(m, phase, origin, ko):
+    g = lambda k: (m.findtext(k) or '').strip()
+
+    def text(v):
+        if re.fullmatch(r'l_\d+', v):
+            if v not in ko:
+                fail(f'미션 {g("key")}: 문자열 {v} 의 한국어가 ko_final 에 없음')
+            return ko[v]
+        return v
+
+    key = int(g('key'))
+    pc = g('perfectclear').split()
+    if len(pc) != 3:
+        fail(f'미션 {key}: perfectclear "{g("perfectclear")}" 는 "점수 초 노데쓰" 3칸이어야 함')
+    png = ' '.join(g('png').split())
+    cnt = ' '.join(g('rewardCnt').split())
+    return [key, nl(text(g('title'))), phase, origin, int(g('map')), int(g('level')), int(g('limit')),
+            int(g('startquest')), int(g('okquest')), int(g('okmap')), int(pc[0]), int(pc[1]), int(pc[2]), png,
+            items_field(m, 'item_', 3), items_field(m, 'rewardItem_', 3), cnt, nl(text(g('rewardtitle'))), nl(text(g('dlg')))]
+
+
+def missions():
+    ko = ko_strings()
+    kr = load_xml(os.path.join(KR_UI, 'list_mission.xml'), 'cp949')
+    cn = load_xml(os.path.join(CN_UI, 'list_mission.xml'), 'utf-8')
+    rows, keys = [], set()
+    for m in kr:
+        r = mission_row(m, 1, 'KR', ko)
+        if r[0] in keys:
+            fail(f'한국판 미션 {r[0]} 중복')
+        keys.add(r[0])
+        rows.append(r)
+    for m in cn:
+        key = int(m.findtext('key'))
+        if key in keys:
+            continue   # 한국판 값이 이김
+        r = mission_row(m, 2, 'CN', ko)
+        keys.add(key)
+        rows.append(r)
+    rows.sort(key=lambda r: (r[2], r[0]))
+    return rows
+
+
+def mission_maps(rows):
+    names, xml = {}, {}
+    for r in read_csv(os.path.join(MASTER, 'map_minimap.csv')):
+        names[int(r['id'])] = r['ko_name']
+    for r in read_csv(os.path.join(MASTER, 'map_xml.csv')):
+        xml[int(r['map_id'])] = r['model_available']
+    routes = {}
+    for r in read_csv(os.path.join(DATA, 'map_routes.csv')):
+        routes.setdefault(int(r['map']), []).append((int(r['event']), int(r['tomap'])))
+    mission_keys = {r[0] for r in rows}
+
+    def owner(mid):
+        return mid // 10000 if mid >= 10000 and mid // 10000 in mission_keys else 0
+
+    members = {k: set() for k in mission_keys}
+    for mid in list(names) + list(routes):
+        if owner(mid):
+            members[owner(mid)].add(mid)
+    for frm, lst in routes.items():
+        for _, to in lst:
+            if owner(to):
+                members[owner(to)].add(to)
+
+    out = []
+    for r in rows:
+        key, start = r[0], r[4]
+        if owner(start) != key:
+            fail(f'미션 {key}: 시작 맵 {start} 이 미션 번호 규칙(맵 // 10000 = 미션)에 안 맞음')
+        ms = members[key] | {start}
+        order, link = [], {}
+
+        def walk(first, how):
+            # first 부터 출구 표지를 따라 닿는 맵을 순서대로 (너비 우선, event 순)
+            link[first] = how
+            order.append(first)
+            q = deque([first])
+            while q:
+                cur = q.popleft()
+                for ev, to in sorted(routes.get(cur, [])):
+                    if to in ms and to not in link:
+                        link[to] = f'{cur}#{ev}'
+                        order.append(to)
+                        q.append(to)
+
+        walk(start, '시작')
+        for mid in sorted(ms):
+            if mid not in link:
+                walk(mid, '연결 없음')   # 원작 표지로 앞 방과 이어지지 않는 방 (미궁 조립 구간 등) — 거기서부터 다시 따라감
+        for i, mid in enumerate(order, 1):
+            ex = ';'.join(f'{ev}:{to}' for ev, to in sorted(set(routes.get(mid, []))))
+            # xml 유무는 원작 맵 xml 번호(미션 맵 번호 그대로 또는 미션 번호를 뗀 원래 맵)로 확인
+            x = xml.get(mid) or xml.get(mid % 10000) or 'N'
+            out.append([key, i, mid, names.get(mid, ''), x, link[mid], ex])
+    return out
+
+
+def main():
+    rows = missions()
+    write('missions.csv', [
+        '미션 (원작 list_mission.xml). tools/data/gen_missions.py 로 만듦 — 손으로 고치지 말 것. 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md · 23-원작_UI_창.md §4-1',
+        'phase 1 = 1차(한국판 45: 본편 1~29 + 미궁 1001~1016, 겹치면 한국판 값) · 2 = 2차(중국판에만 있는 24, 글은 ko_final 한국어) · origin = 원작 출처 판',
+        'start_map = 원작 map (미션×10000 + 원래 맵) · level = 권장 레벨("Lv. %d") · limit_quest = 원작 limit (늘 start_quest − 1, 입장 조건 퀘스트 — 추정) · ok_quest = 클리어 퀘스트',
+        'ok_map = 클리어 뒤 돌아갈 맵 · perfect_score/time/nodeath = 원작 perfectclear "점수 초 노데쓰" (0 = 그 조건 없음) · png = m_missionPic 그림 "시트 열 행"',
+        'need_items = 입장 필요 아이템(원작 item_1~3, 0 뺌) · rewards = PERFECT CLEAR 보상(원작 rewardItem_1~3 "번호 옵션…" 원문, ";" 구분) · reward_counts = 원작 rewardCnt (칸별 개수, 빈 값 = 1)',
+        'reward_title = 보상칭호 · dlg = 미션 설명 ([nl] = 줄바꿈)',
+    ], ['id', 'title', 'phase', 'origin', 'start_map', 'level', 'limit_quest', 'start_quest', 'ok_quest', 'ok_map',
+        'perfect_score', 'perfect_time', 'perfect_nodeath', 'png', 'need_items', 'rewards', 'reward_counts', 'reward_title', 'dlg'], rows)
+    maps = mission_maps(rows)
+    write('mission_maps.csv', [
+        '미션 안 맵(방) 순서. tools/data/gen_missions.py 로 만듦 — 손으로 고치지 말 것. 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md §2',
+        '미션 안 맵 = 번호 ≥ 10000 이고 번호 // 10000 = 미션 번호 (master/map_minimap.csv + 출구 목적지). seq 1 = 원작 시작 맵, 다음은 출구 표지(data/map_routes.csv)를 따라 닿는 순서',
+        'link = 이 맵에 들어오는 출구 "맵#event" (시작 = 원작 시작 맵, 연결 없음 = 원작 표지로 닿지 않음 — 미궁은 방을 이어 붙이는 구조라 표지가 끊김, 05 문서 §2)',
+        'exits = 이 맵의 출구 "event:목적지 맵;…" (event = 출구 코드 % 1000) · xml = 원작 맵 xml·모델 있음(Y/부분/N, master/map_xml.csv). 게임에서 들어갈 수 있는지는 data/maps.csv(조립된 맵)가 정함',
+    ], ['mission_id', 'seq', 'map_id', 'name', 'xml', 'link', 'exits'], maps)
+
+
+if __name__ == '__main__':
+    main()

@@ -20,6 +20,9 @@ Shader "GhostX/GX_Toon"
         [ToggleUI] _OutlineOn("Outline On", Float) = 1
         _OutlineWidthMul("Outline Width Multiplier", Range(0, 4)) = 1
         [ToggleUI] _ReceiveShadows("Receive Shadows", Float) = 1
+        // 원작 맵 개체 강조 (퀘스트 조사 지점 가까이 — 중국판 hmzy.exe 0x557340 → 그리기 플래그 0x100 → 0x674810:
+        // 텍스처 단계 0 COLOROP ADDSMOOTH(텍스처, TFACTOR 0xff0000ff)) = 텍스처 + 파랑 − 텍스처×파랑. 평소 0 (아무 변화 없음). 런타임 MaterialPropertyBlock 으로만
+        [HideInInspector] _GxAddSmooth("Add Smooth (original highlight)", Color) = (0, 0, 0, 0)
     }
 
     HLSLINCLUDE
@@ -34,6 +37,7 @@ Shader "GhostX/GX_Toon"
         half   _OutlineOn;
         half   _OutlineWidthMul;
         half   _ReceiveShadows;
+        half4  _GxAddSmooth;
     CBUFFER_END
 
     TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
@@ -162,6 +166,8 @@ Shader "GhostX/GX_Toon"
                 #if defined(_ALPHATEST_ON)
                     clip(base.a - _Cutoff);
                 #endif
+                // 원작 개체 강조 = 텍스처 단계 ADDSMOOTH (a + b − a·b), 평소 _GxAddSmooth = 0 → 그대로
+                base.rgb = base.rgb + _GxAddSmooth.rgb - base.rgb * _GxAddSmooth.rgb;
 
                 float3 normalWS = normalize((float3)IN.normalWS);
                 normalWS = IS_FRONT_VFACE(isFrontFace, normalWS, -normalWS);   // Cull Off 머티리얼(천·머리카락) 뒷면

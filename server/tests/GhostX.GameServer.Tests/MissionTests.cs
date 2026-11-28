@@ -1,0 +1,257 @@
+using Dapper;
+using GhostX.GameServer.World;
+using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
+using Microsoft.Extensions.DependencyInjection;
+using MySqlConnector;
+
+namespace GhostX.GameServer.Tests;
+
+/// <summary>미션 진행 (2026-11-28 MISSION, 30-미션_진행.md): 입장 · 거절 · 보스 처치 결과 · 귀환 · 기록 · 랭킹 · 파티원 부활</summary>
+[Collection("game")]
+public class MissionTests
+{
+    readonly GameServerFixture _f;
+    public MissionTests(GameServerFixture f) => _f = f;
+
+    GameWorld World => _f.Host.Services.GetRequiredService<GameWorld>();
+
+    /// <summary>DB 에 가방 아이템 한 칸 넣고 접속 중인 플레이어 메모리에도 넣음</summary>
+    async Task GiveItemAsync(long ch, int itemId, int count, short slot)
+    {
+        await using var c = new MySqlConnection(GameServerFixture.TestDb);
+        var uid = await c.ExecuteScalarAsync<long>("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@ch, @itemId, 0, @slot, @count); SELECT LAST_INSERT_ID();", new { ch, itemId, slot, count });
+        await World.InvokeAsync(() => { World.DebugAddBagItem(ch, uid, itemId, slot, count); return 0; });
+    }
+
+    /// <summary>완료 비트셋에 퀘스트 하나 (migration 016 형식)</summary>
+    static async Task SetQuestDoneInDbAsync(long ch, int quest)
+    {
+        var bits = new byte[((quest - 1) >> 3) + 1];
+        bits[(quest - 1) >> 3] = (byte)(1 << ((quest - 1) & 7));
+        await using var c = new MySqlConnection(GameServerFixture.TestDb);
+        await c.ExecuteAsync("INSERT INTO character_quest_done (char_id, bits) VALUES (@ch, @bits)", new { ch, bits });
+    }
+
+    async Task WaitQuestLoadedAsync(long ch)
+    {
+        var end = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < end)
+        {
+            if ((await World.InvokeAsync(() => World.DebugQuest(ch, 1))).Loaded) return;
+            await Task.Delay(30);
+        }
+        Assert.Fail("퀘스트 기록을 읽지 못함");
+    }
+
+    static async Task<List<object>> AttackUntilDeadAsync(TestClient c, long targetId, int maxSwings = 12)
+    {
+        uint seq = 100;
+        var got = new List<object>();
+        bool dead = false;
+        for (int i = 0; i < maxSwings && !dead; i++)
+        {
+            await c.SendAsync(new C2S_UseSkill { Seq = seq++, SkillId = 3001, TargetId = targetId });
+            var end = DateTime.UtcNow.AddMilliseconds(850);
+            while (!dead)
+            {
+                var left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                if (left <= 0) break;
+                object? m;
+                try { m = await c.ReceiveAsync(left); } catch (OperationCanceledException) { break; }
+                if (m == null) break;
+                got.Add(m);
+                if (m is S2C_EntityDie d && d.EntityId == targetId) dead = true;
+            }
+        }
+        Assert.True(dead, "대상이 죽지 않음");
+        return got;
+    }
+
+    [DbFact]
+    public async Task Dungeon_boss_kill_sends_mission_result_records_ranking_and_leave_returns_to_town()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await c.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+        await c.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.Ok);
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        var me = await c.ReceiveUntilAsync<S2C_MissionEnter>();
+        Assert.Equal((1001, 10010004, true), (me.MissionId, me.MapId, me.First));
+        await c.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await c.SendAsync(new C2S_SetArmed { Armed = true });
+        Assert.Equal(1001, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));
+
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
+        var boss = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1004, 0, 1.5f, 1));
+        var got = await AttackUntilDeadAsync(c, boss);
+        var res = got.OfType<S2C_MissionResult>().FirstOrDefault() ?? await c.ReceiveUntilAsync<S2C_MissionResult>();
+        Assert.Equal(1001, res.MissionId);
+        Assert.Equal(2, res.Kind);                 // 1001 퍼펙트 = 노데쓰만 (perfectclear "0 0 1")
+        Assert.Equal(1, res.MonsterKills);         // 보스도 MONSTER KILLS 에 들어감
+        Assert.Equal(1, res.BossKills);
+        Assert.Equal(0, res.Deaths);
+        Assert.True(res.MaxCombo >= 1);
+        Assert.Equal(100, res.QuestPercent);
+        Assert.Equal(0, res.Score);                // 원작 점수 공식 없음
+        Assert.True(res.FirstClear);
+
+        // 클리어 뒤 나가기 → 원작 list_mission okmap = 122 루나의 방 (30 문서 §귀환). 122 는 2026-11-28 MAPUI 에서 조립됨 → 122 로
+        // (조립 전에는 Error 로그 후 기본 마을 120 이었음 — 미조립 대체 경로는 MissionLeaveTarget 에 그대로 남음)
+        await c.SendAsync(new C2S_DungeonLeave());
+        Assert.Equal(122, (await c.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+
+        await c.SendAsync(new C2S_MissionRecordsReq());
+        var recs = await c.ReceiveUntilAsync<S2C_MissionRecords>();
+        var rec = Assert.Single(recs.Records, r => r.MissionId == 1001);
+        Assert.True(rec.Cleared && rec.NoDeathOk && rec.ScoreOk && rec.TimeOk);
+        Assert.Equal(1, rec.ClearCount);
+        Assert.True(rec.BestSeconds >= 0);
+
+        await c.SendAsync(new C2S_MissionRankingReq { MissionId = 1001 });
+        var rank = await c.ReceiveUntilAsync<S2C_MissionRanking>(r => r.MissionId == 1001);
+        Assert.Contains(rank.Entries, e => e.Name == j.Name);
+        Assert.True(rank.MyRank >= 1);
+        Assert.Equal(rank.MyRank, rank.Entries.Single(e => e.Name == j.Name).Rank);
+    }
+
+    [DbFact]
+    public async Task Mission_start_refuses_unknown_and_unassembled_missions()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await c.SendAsync(new C2S_MissionStart { MissionId = 9999 });
+        await c.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.NoMission);
+        // 미션 1 (상가를 구해라): 입장 조건 없음(limit 0), 시작 맵 10122 미조립 → 다른 맵으로 몰래 보내지 않고 거절
+        await c.SendAsync(new C2S_MissionStart { MissionId = 1 });
+        var r1 = await c.ReceiveUntilAsync<S2C_DungeonEnterResult>();
+        Assert.Equal(DungeonResultCode.NotOpen, r1.Code);
+        Assert.Equal("아직 갈 수 없는 곳입니다.", r1.Message);
+        Assert.Equal(0, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));
+    }
+
+    [DbFact]
+    public async Task Mission_1001_needs_limit_quest_then_starts_in_original_start_room()
+    {
+        var no = await _f.JoinAsync();
+        await using var cn = no.Client;
+        await WaitQuestLoadedAsync(no.CharId);
+        await cn.SendAsync(new C2S_MissionStart { MissionId = 1001 });
+        await cn.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.QuestNotDone);
+
+        var j = await _f.JoinAsync(beforeJoin: ch => SetQuestDoneInDbAsync(ch, 800));   // 1001 limit = 800
+        await using var c = j.Client;
+        await WaitQuestLoadedAsync(j.CharId);
+        await c.SendAsync(new C2S_MissionStart { MissionId = 1001 });
+        Assert.Equal(DungeonResultCode.Ok, (await c.ReceiveUntilAsync<S2C_DungeonEnterResult>()).Code);
+        // 원작 시작 맵 10010001 악마의 발톱 입구 (2026-11-28 MAPUI 에서 입구 · 미궁 방 조립 — 예전엔 보스 방부터)
+        Assert.Equal(10010001, (await c.ReceiveUntilAsync<S2C_EnterMap>()).MapId);
+        var me = await c.ReceiveUntilAsync<S2C_MissionEnter>();
+        Assert.True(me.First);
+        Assert.Equal(1001, me.MissionId);
+    }
+
+    /// <summary>
+    /// 악마의 발톱 원작 흐름 전체 (MAPUI 2026-11-28, 05 문서 §2 정정 · mission_maps.csv · quests 801/802): 입구 10010001 비샤포 → 801 수락 →
+    /// 문 2001 원작 route → 미궁 10010002 (원작 배치 106곳, 중국판 xml) 미글 30 · 앨리오 15 · 드라크 15 처치 → 미궁 끝 문 2001 (원작 route 없음 → seq 다음 방, 추정) →
+    /// 10010003 끝 문 앞 비샤포 10011016 → 801 완료 · 802 수락 → 문 2001 원작 route → 보스 방 10010004 → 모스키 처치 → 802 자동 완료 → 미션 결과
+    /// </summary>
+    [DbFact]
+    public async Task Mission_1001_original_flow_801_802_through_rooms_to_result()
+    {
+        var j = await _f.JoinAsync(beforeJoin: ch => SetQuestDoneInDbAsync(ch, 800));
+        await using var c = j.Client;
+        await WaitQuestLoadedAsync(j.CharId);
+        await c.SendAsync(new C2S_MissionStart { MissionId = 1001 });
+        var e1 = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010001);
+        Assert.Equal((0f, -2f), (e1.Self.X, e1.Self.Z));
+        await c.SendAsync(new C2S_MapReady { MapId = 10010001 });
+
+        // 801 「미궁-악마의 발톱(1/2)」 = 입구의 비샤포 10010016 (0, −36) 에게서 (req_level 10)
+        await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, level: 10); World.DebugMovePlayer(j.CharId, 0f, -34f); return 0; });
+        await c.SendAsync(new C2S_QuestAccept { QuestId = 801, NpcId = 10010016 });
+        Assert.Equal((sbyte)QuestAcceptResult.Ok, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(r => r.QuestId == 801)).Result);
+
+        async Task UseExitAsync(float x, float z, int to)
+        {
+            await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, x, z); return 0; });
+            await c.SendAsync(new C2S_UseExit { Code = 2001 });
+            await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == to);
+            Assert.Equal(1001, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));   // 같은 진행
+            await c.SendAsync(new C2S_MapReady { MapId = to });
+        }
+        await UseExitAsync(-0.2f, -42.8f, 10010002);    // 입구 문 → 미궁 (원작 route)
+        var st = await World.InvokeAsync(() => World.DebugPlayer(j.CharId));
+        Assert.Equal((0f, -2f), (st.X, st.Z));   // 미궁 방 입장 자리 = maps.csv spawn (원작 입장 지점 자료 없음, 추정)
+        Assert.Equal(106, await World.InvokeAsync(() => World.DebugMonsterCount(j.CharId)));   // 원작 배치 106곳 전부 (파티 1명)
+
+        // 801 목표: 미글(원작 10010008) 30 · 앨리오(10010026) 15 · 드라크(10010007) 15 — 내 옆에 HP 1 로 하나씩 불러 실제 처치
+        await c.SendAsync(new C2S_SetArmed { Armed = true });
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
+        foreach (var (mob, n) in new[] { (1001, 30), (1002, 15), (1003, 15) })
+            for (int i = 0; i < n; i++)
+            {
+                var id = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, mob, 0f, -1.5f, 1));   // 방 입장 자리 기준 (내 앞)
+                await AttackUntilDeadAsync(c, id);
+            }
+        var q801 = await World.InvokeAsync(() => World.DebugQuest(j.CharId, 801));
+        Assert.Equal(new byte[] { 30, 15, 15 }, q801.Counts);
+
+        await UseExitAsync(-20.1f, -93.25f, 10010003);   // 미궁 끝 문 (중국판 xml 원작 (16.5~23.7, 92.5~94), route 없음) → 다음 방
+        // 10010003 끝 문 앞 비샤포 10011016 (−17, −89) — 801 완료 → (autoQstFlg) 802 수락
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -19f, -87f); return 0; });
+        await c.SendAsync(new C2S_QuestComplete { QuestId = 801, NpcId = 10011016 });
+        var done801 = await c.ReceiveUntilAsync<S2C_QuestCompleteResult>(r => r.QuestId == 801);
+        Assert.Equal((0, 802), (done801.Result, done801.NextQuest));
+        await c.SendAsync(new C2S_QuestAccept { QuestId = 802, NpcId = 10011016 });
+        Assert.Equal((sbyte)QuestAcceptResult.Ok, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(r => r.QuestId == 802)).Result);
+
+        await UseExitAsync(-20.1f, -93.25f, 10010004);   // 문 → 보스 방 (원작 route)
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
+        var boss = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1004, 0f, 1.5f, 1));   // 보스 방 입장 자리 기준
+        var got = await AttackUntilDeadAsync(c, boss);
+        var res = got.OfType<S2C_MissionResult>().FirstOrDefault() ?? await c.ReceiveUntilAsync<S2C_MissionResult>();
+        Assert.Equal(1001, res.MissionId);
+        Assert.True(res.Kind >= 1);
+        Assert.Equal(100, res.QuestPercent);
+        Assert.True((await World.InvokeAsync(() => World.DebugQuest(j.CharId, 802))).Done);   // 802 = 클리어 퀘스트(ok_quest) 자동 완료
+    }
+
+    [DbFact]
+    public async Task Party_revive_uses_party_item_and_raises_dead_member()
+    {
+        var a = await _f.JoinAsync();
+        var b = await _f.JoinAsync();
+        await using var ca = a.Client; await using var cb = b.Client;
+        await ca.SendAsync(new C2S_PartyInvite { TargetId = b.CharId });
+        await cb.ReceiveUntilAsync<S2C_PartyInvited>();
+        await cb.SendAsync(new C2S_PartyAnswer { InviterId = a.CharId, Accept = true });
+        await ca.ReceiveUntilAsync<S2C_PartyState>(s => s.Members.Count == 2);
+        await ca.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+        await ca.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await cb.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await ca.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await cb.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await World.InvokeAsync(() => { World.DebugClearMonsters(a.CharId); return 0; });
+
+        // 살아 있는 사람은 대상이 아님
+        await ca.SendAsync(new C2S_PartyRevive { TargetId = b.CharId });
+        await ca.ReceiveUntilAsync<S2C_PartyReviveResult>(r => r.Code == PartyReviveCode.BadTarget);
+
+        await World.InvokeAsync(() => { World.DebugKillPlayer(b.CharId); return 0; });
+        await ca.SendAsync(new C2S_PartyRevive { TargetId = b.CharId });
+        await ca.ReceiveUntilAsync<S2C_PartyReviveResult>(r => r.Code == PartyReviveCode.NoItem);
+
+        // 부활의 생령 (파티) 2개 → 하나 쓰고 b 가 그 자리에서 일어남
+        await GiveItemAsync(a.CharId, GameWorld.PartyReviveItemId, 2, 5);
+        await ca.SendAsync(new C2S_PartyRevive { TargetId = b.CharId });
+        var inv = await ca.ReceiveUntilAsync<S2C_InventoryDelta>();   // 가방 변화 → 결과 순
+        Assert.Contains(inv.Changed, i => i.ItemId == GameWorld.PartyReviveItemId && i.Count == 1);
+        var ok = await ca.ReceiveUntilAsync<S2C_PartyReviveResult>();
+        Assert.Equal(PartyReviveCode.Ok, ok.Code);
+        var rs = await cb.ReceiveUntilAsync<S2C_Respawn>(r => r.EntityId == b.CharId);
+        Assert.True(rs.Hp > 0);
+        await using var db = new MySqlConnection(GameServerFixture.TestDb);
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("SELECT count FROM character_item WHERE char_id = @c AND item_id = @i", new { c = a.CharId, i = GameWorld.PartyReviveItemId }));
+    }
+}

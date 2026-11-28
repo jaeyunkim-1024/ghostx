@@ -32,6 +32,14 @@ namespace GhostX.Client.UI.Hud
         public Action<string> OnNotice;
         public Action OnChatChannelToggle;
         public Action<bool> OnChatFilter;   // true = 파티만 보기
+        /// <summary>메뉴 단추줄 맨 끝(원작 ID 는 BTN_OPTION 이지만 그림은 가방 — Ghost-x_ic2.png 191,115) → 가방 창 (B 키와 같음)</summary>
+        public Action OnBag;
+        /// <summary>메뉴 단추 PETINFO(요괴병기 그림) → 요괴병기 속성 창 (G 키와 같음, 원작 keyinfo G "Nanobot Attribute" · 휴대폰 메뉴 PETINFO)</summary>
+        public Action OnPetInfo;
+        /// <summary>메뉴 단추 INFO 8103 → 캐릭터 정보 창 phone_info + 장비 칸 phone_infoequip (Y 키와 같음, 23 문서 §5 · 31-가방_창.md)</summary>
+        public Action OnInfo;
+        /// <summary>메뉴 단추 PHONE → 휴대폰 창 친구 · 크루 · 메시지 3탭 (phone_message.xml, 26-거래_친구_마켓_크루.md — TownController.Social.cs)</summary>
+        public Action OnPhone;
 
         public ScrollView ChatLog => Chat.Get<ScrollView>("ID_CHAT_HIS_TEXT");
         public TextField ChatInput => Chat.Get<TextField>("ID_CHAT_EDT_INPUT");
@@ -195,10 +203,11 @@ namespace GhostX.Client.UI.Hud
             // ---- 메뉴 단추 줄: 원작 순서 정보·퀘스트·미니맵·휴대폰·요괴병기 정보·옵션
             Menu.OnClick("ID_PHONEMENU_BTN_QUEST", () => SetQuestVisible(!_questOn));
             Menu.OnClick("ID_PHONEMENU_BTN_MINIMAP", () => SetMinimapVisible(!_minimapOn));
-            Menu.OnClick("ID_PHONEMENU_BTN_INFO", () => OnNotice?.Invoke("캐릭터 정보 창은 아직 없습니다."));
-            Menu.OnClick("ID_PHONEMENU_BTN_PHONE", () => OnNotice?.Invoke("휴대폰(메시지) 기능은 아직 없습니다."));
-            Menu.OnClick("ID_PHONEMENU_BTN_PETINFO", () => OnNotice?.Invoke("요괴병기 정보 창은 아직 없습니다."));
-            Menu.OnClick("ID_PHONEMENU_BTN_OPTION", () => OnNotice?.Invoke("옵션 창은 아직 없습니다."));
+            Menu.OnClick("ID_PHONEMENU_BTN_INFO", () => { if (OnInfo != null) OnInfo(); else Debug.LogError("[GhostX] 메뉴 정보 단추: 캐릭터 정보 창 연결 없음 (TownController.Bag)"); });
+            Menu.OnClick("ID_PHONEMENU_BTN_PHONE", () => { if (OnPhone != null) OnPhone(); else Debug.LogError("[GhostX] 메뉴 휴대폰 단추: 휴대폰 창 연결 없음 (TownController.Social)"); });
+            Menu.OnClick("ID_PHONEMENU_BTN_PETINFO", () => { if (OnPetInfo != null) OnPetInfo(); else Debug.LogError("[GhostX] 메뉴 요괴병기 단추: 속성 창 연결 없음 (TownController.WeaponExp)"); });
+            // 원작 ID 이름은 OPTION 이지만 단추 그림(Ghost-x_ic2.png 191,115~226,255)은 가방 — 옵션은 ESC 시스템 메뉴(23 문서). 그림대로 가방을 엶
+            Menu.OnClick("ID_PHONEMENU_BTN_OPTION", () => { if (OnBag != null) OnBag(); else Debug.LogError("[GhostX] 메뉴 가방 단추: 가방 창 연결 없음 (TownController.Items)"); });
 
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             Relayout();
@@ -227,7 +236,7 @@ namespace GhostX.Client.UI.Hud
         public static int GuideRow(string verb) =>
             verb == "나간다" ? 0 : verb == "들어간다" ? 1 : verb == "조사한다" ? 2 : verb == "맵선택" ? 3 : verb == "대화한다" ? 4 : -1;
 
-        /// <summary>새 디자인 안내 (사용자 결정 2026-11-26). 자리는 원작 guide.xml 칸(200×85, 원작 px — Root 가 화면 배율로 키움) 왼쪽 가운데</summary>
+        /// <summary>안내 칸 (DKEY 2026-11-28: 원작 info.png 칸 모양 — 흰 반투명 판 + 원작 입체 키캡 + 도현체 글자). 원작 guide.xml 칸(200×85, 원작 px — Root 가 화면 배율로 키움)을 꽉 채움</summary>
         public KeyPrompt Prompt { get; private set; }
 
         public void SetGuide(string verb)
@@ -238,8 +247,8 @@ namespace GhostX.Client.UI.Hud
                 // 원작 info.png 칸 그림은 쓰지 않음 (사용 중단 — 아래 UseOriginalGuideArt). 원작 칸 자리 안에 새 안내를 둠
                 Guide.Show("ID_GUIDE_SPR_GUIDE", UseOriginalGuideArt);
                 Prompt = new KeyPrompt();
-                // 판 높이 ≈ 30(키) + 12(여백) + 4(테두리) = 46 → 85 칸 세로 가운데. translate 는 등장 애니메이션이 씀
-                Prompt.style.left = 0; Prompt.style.top = (85f - 46f) / 2f;
+                // KeyPrompt = 원작 칸 200×85 그대로 → 칸 (0,0) 에 꽉 맞춤 (DKEY). translate 는 등장 애니메이션이 씀
+                Prompt.style.left = 0; Prompt.style.top = 0;
                 Guide.Root.Add(Prompt);
                 Guide.Root.style.display = DisplayStyle.Flex;
             }
@@ -253,7 +262,7 @@ namespace GhostX.Client.UI.Hud
             Prompt.Set(GuideRow(verb) >= 0 ? verb : null);
         }
 
-        /// <summary>원작 info.png 칸 그림으로 그리기 — 사용 중단 (사용자 결정: 출구 안내는 새 디자인). 코드는 기록용으로 남김</summary>
+        /// <summary>원작 info.png 칸 그림 통째로 그리기 — 사용 중단 (DKEY: KeyPrompt 가 같은 칸을 판·키캡·글자로 나눠 선명하게 그림). 코드는 기록용으로 남김</summary>
         static readonly bool UseOriginalGuideArt = false;
 
         void SetMinimapVisible(bool on)
@@ -307,20 +316,26 @@ namespace GhostX.Client.UI.Hud
                     Userbar.OnClick("ID_USERBAR_SPR_PETWAIT2", () => OnSwapWeapon?.Invoke(2));
                 }
             }
-            if (s.WeaponItemId != _weaponId)
+            // 스킬 칸 = 기본 + 스킬 트리로 배운 2Lv·3Lv (21-요괴병기_스킬트리.md). 배우면 그 칸 아이콘이 새 스킬로 바뀜
+            var act = s.Equipped(GhostX.Shared.Rules.BagPlanner.EquipWeapon);
+            var learned = act != null && act.ItemId == s.WeaponItemId ? act.ArmSkills : null;
+            int sig = learned != null ? string.Join(",", learned).GetHashCode() : 0;
+            if (s.WeaponItemId != _weaponId || sig != _skillSig)
             {
                 _weaponId = s.WeaponItemId;
+                _skillSig = sig;
                 // 원형 게이지 가운데 = 장착 요괴병기 초상 (원작 ID_USERBAR_SPR_PETSELECT, list_arm.xml png)
                 Userbar.SetSprite("ID_USERBAR_SPR_PETSELECT", _weaponId != 0 ? HudArt.ArmPortrait(_weaponId) : null);
                 Userbar.Show("ID_USERBAR_SPR_PETSELECT", _weaponId != 0);
-                RefreshSkillIcons();
+                RefreshSkillIcons(learned);
             }
         }
 
-        void RefreshSkillIcons()
+        int _skillSig;
+
+        void RefreshSkillIcons(int[] learned)
         {
-            int[] arr = null;
-            if (_weaponId != 0) ClientData.Data.WeaponSkills.TryGetValue(_weaponId, out arr);
+            int[] arr = _weaponId != 0 ? GhostX.Shared.Rules.SkillTreeRules.Effective(ClientData.Data, _weaponId, learned) : null;
             for (int i = 0; i < 8; i++)
             {
                 int id = arr != null ? arr[i] : 0;

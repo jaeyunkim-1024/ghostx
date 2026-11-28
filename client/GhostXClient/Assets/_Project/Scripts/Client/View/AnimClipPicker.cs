@@ -7,7 +7,8 @@ using UnityEngine;
 namespace GhostX.Client.View
 {
     /// <summary>대기·달리기는 반복, 나머지는 한 번 재생 (사망은 마지막 자세 유지)</summary>
-    public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die, JumpUp, Fall, Land, JumpAttack, ArmedIdle, ArmedRun, Summon, Unsummon, Combo2, Combo3, Combo4, JumpCombo2, JumpCombo3, Hit2, Hit3, Hit4, MountHit1, MountHit2, MountHit3, MountHit4, ArmedReady, Fall2, Land2, MonWarMode, MonSign1, MonSign2, MonSign3, MonSign4, MonSign5, MonAtk2, MonAtk3, MonAtk4, MonAtk5, MonKb }
+    public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die, JumpUp, Fall, Land, JumpAttack, ArmedIdle, ArmedRun, Summon, Unsummon, Combo2, Combo3, Combo4, JumpCombo2, JumpCombo3, Hit2, Hit3, Hit4, MountHit1, MountHit2, MountHit3, MountHit4, ArmedReady, Fall2, Land2, MonWarMode, MonSign1, MonSign2, MonSign3, MonSign4, MonSign5, MonAtk2, MonAtk3, MonAtk4, MonAtk5, MonKb,
+        JumpUp2, MountJumpUp, MountJumpUp2, MountFall, MountFall2, MountLand, MountLand2 }
 
     /// <summary>
     /// 원작 glb 클립 이름에서 동작을 고른다 (룩뎁 LookdevAnimPlayer 와 같은 규칙, 런타임 공용).
@@ -26,7 +27,8 @@ namespace GhostX.Client.View
             { AnimKind.ArmedIdle,  new[] { "X_STAND", "X_READY" } },
             // 공격·스킬이 끝난 뒤 무장 대기 = CA_X_READY (원작 exe 0x4231d9: 무장이면 CA_X_READY, 보간 0.3초, 반복 — 확인)
             { AnimKind.ArmedReady, new[] { "X_READY", "X_STAND" } },
-            // 점프 공격 뒤 낙하·착지 = CA_FALL2 → CA_LANDING2 (JATK 끝 자세 = FALL2 시작, FALL2 끝 = LANDING2 시작 — 확인: glb 자세)
+            // 낙하 CA_FALL2 = 2단 점프 오름이 끝난 뒤, 착지 CA_LANDING2 = 낙하 0.9초 이상 (중국판 exe 0x4223fc · 0x4228a5 — 33-2단_점프.md §5·§7).
+            // (예전엔 "점프 공격 뒤 FALL2 → LANDING2" 로 썼음 — glb 자세가 비슷하다는 근거였는데 exe 는 점프 공격 뒤 FALL1)
             { AnimKind.Fall2,      new[] { "FALL2" } },
             { AnimKind.Land2,      new[] { "LANDING2" } },
             { AnimKind.ArmedRun,   new[] { "X_RUN" } },
@@ -35,6 +37,15 @@ namespace GhostX.Client.View
             { AnimKind.JumpUp,     new[] { "JUMP1", "JUMP" } },
             { AnimKind.Fall,       new[] { "FALL1", "FALL" } },
             { AnimKind.Land,       new[] { "LANDING1", "LANDING" } },
+            // 2단 점프 CA_JUMP2 (33-2단_점프.md — 남 0.867 · 남 대검·여 0.800초). 낙하 FALL2·착지 LANDING2 는 위 Fall2·Land2
+            { AnimKind.JumpUp2,    new[] { "JUMP2" } },
+            // 탑승 계열(4) 합체 중 점프 동작 = _4 판 (원작 동작 재생 0x4182fd~0x418405 가 CA_JUMP1 → CA_JUMP1_4 등으로 바꿈 — 확인)
+            { AnimKind.MountJumpUp,  new[] { "JUMP1_4" } },
+            { AnimKind.MountJumpUp2, new[] { "JUMP2_4" } },
+            { AnimKind.MountFall,    new[] { "FALL1_4" } },
+            { AnimKind.MountFall2,   new[] { "FALL2_4" } },
+            { AnimKind.MountLand,    new[] { "LANDING1_4" } },
+            { AnimKind.MountLand2,   new[] { "LANDING2_4" } },
             { AnimKind.JumpAttack, new[] { "X_JATK_1", "JATK_1" } },
             { AnimKind.Attack,  new[] { "ATK_1", "ATK1", "ATK" } },
             { AnimKind.Attack2, new[] { "ATK_2", "ATK2" } },
@@ -91,6 +102,13 @@ namespace GhostX.Client.View
             { AnimKind.Land2, AnimKind.Land },
             { AnimKind.ArmedRun, AnimKind.Run },
             { AnimKind.JumpUp, AnimKind.Idle },
+            { AnimKind.JumpUp2, AnimKind.JumpUp },
+            { AnimKind.MountJumpUp, AnimKind.JumpUp },
+            { AnimKind.MountJumpUp2, AnimKind.JumpUp2 },
+            { AnimKind.MountFall, AnimKind.Fall },
+            { AnimKind.MountFall2, AnimKind.Fall2 },
+            { AnimKind.MountLand, AnimKind.Land },
+            { AnimKind.MountLand2, AnimKind.Land2 },
             { AnimKind.Fall, AnimKind.JumpUp },
             { AnimKind.Land, AnimKind.Idle },
             { AnimKind.JumpAttack, AnimKind.Attack },
@@ -248,8 +266,8 @@ namespace GhostX.Client.View
             }
         }
 
-        /// <summary>재생 속도 배율 — CA_JUMP1 만 1.5 (0x4222cc — 확인), 나머지 1.0</summary>
-        public static float SpeedOf(AnimKind k) => k == AnimKind.JumpUp ? 1.5f : 1f;
+        /// <summary>재생 속도 배율 — CA_JUMP1(탑승 CA_JUMP1_4 도 같은 호출) 만 1.5 (0x4222cc — 확인), 나머지 1.0 (CA_JUMP2 0x42224b 1.0)</summary>
+        public static float SpeedOf(AnimKind k) => k == AnimKind.JumpUp || k == AnimKind.MountJumpUp ? 1.5f : 1f;
 
         /// <summary>
         /// 원작 보간을 쓰는 재생. fade 가 0 이거나 클립이 여럿이면 즉시 전환(위 Play).

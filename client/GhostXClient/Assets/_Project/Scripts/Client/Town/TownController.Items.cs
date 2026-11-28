@@ -63,7 +63,9 @@ namespace GhostX.Client.Town
             InitCube();
             _inv.AttachQuick(Hud.Original?.QuickSlots);   // 원작 HUD 퀵바(quick.xml) 칸으로
             if (Hud.Original != null) Hud.Original.OnSwapWeapon = SwapWeapon;   // 대기 요괴병기 초상 클릭 → 그 칸과 교체
+            if (Hud.Original != null) Hud.Original.OnBag = () => _inv?.Toggle();   // 오른쪽 아래 메뉴 맨 끝 가방 단추 = B
             _inv.Refresh(S);
+            InitBag();   // 가방 끌어 옮기기 · 캐릭터 정보(장비) 창 (TownController.Bag.cs)
             _meView.SetWeapon(S.FamilyId, S.WeaponItemId, WeaponCatalog);
             _meView.SetArmed(_selfArmedAtEnter, animate: false);
         }
@@ -71,7 +73,10 @@ namespace GhostX.Client.Town
         void UpdateItems()
         {
             var kb = Keyboard.current;
-            bool typing = Hud != null && Hud.IsTyping;
+            bool typing = Hud != null && Hud.IsTyping || _inv != null && _inv.Typing;   // 가방 개수 창 입력 중엔 B·1~4 등 막음
+            typing = typing || MapUiOpen;     // 전체 화면 시티맵이 열려 있으면 B · Tab · D · 1~4 · ESC(가방) 막음
+            UpdateMapUi();                    // 시티맵 · 미션 창 ESC (TownController.MapUi.cs)
+            UpdateBag(typing);
             if (kb != null && !typing)
             {
                 // 원작 keyinfo: B 가방, D 실행(출구), 1~4 아이템 퀵. 드롭 줍기 키는 원작에 없음 (근접 자동)
@@ -107,24 +112,14 @@ namespace GhostX.Client.Town
 
             UpdateExits();
             UpdateCube();
-            _loot?.Tick(Hud?.Cam, _meView != null ? _meView.transform : null, _meView != null ? _meView.BodyTop + 0.15f : 0f);
+            _loot?.Tick(Hud?.Cam, _meView != null ? _meView.transform : null, _meView != null ? _meView.BodyTop + 0.15f : 0f,
+                        Hud != null ? Hud.TagRect(_meView) : Rect.zero);   // 요괴병기 말풍선 = 내 이름표 옆 (사용자 지정)
 
-            // 던전 포털 (마을만). 포털이 없는 마을 맵(기지·상점 안)에서는 끔
-            if (Hud != null && !InDungeon)
+            // 오른쪽 위 '던전 바로가기' (원작엔 없는 테스트용, 사용자 지정 2026-11-28 MAPUI): 마을이면 어디서든 켬 — 서버도 마을 어디서든 받음
+            if (Hud != null && !InDungeon && !_nearPortal)
             {
-                bool near = _townMap == null;
-                if (_townMap != null && _townMap.PortalRadius > 0f)
-                {
-                    var p = _meView.transform.position;
-                    var dx = p.x - _townMap.PortalX; var dz = p.z - _townMap.PortalZ;
-                    near = dx * dx + dz * dz <= _townMap.PortalRadius * _townMap.PortalRadius;
-                }
-                if (near != _nearPortal)
-                {
-                    _nearPortal = near;
-                    Hud.SetDungeonEnabled(near, "던전 포털 가까이에서 입장할 수 있습니다.");
-                    if (near) Hud.AddNotice("던전 포털입니다. 오른쪽 위 '던전 입장' 으로 들어갈 수 있습니다.");
-                }
+                _nearPortal = true;
+                Hud.SetDungeonEnabled(true, "");
             }
         }
 
@@ -151,6 +146,7 @@ namespace GhostX.Client.Town
             var item = S.FirstInBag(itemId);
             if (item == null) { Hud?.AddNotice("가방에 남은 개수가 없습니다."); return; }
             if (_itemReadyAt.TryGetValue(itemId, out var t) && Time.time < t) return;
+            if (itemId == PartyReviveItem) { OpenPartyRevive(); return; }   // 부활의 생령 (파티) = 가방 [사용]과 같은 파티원 부활 창 (TownController.Mission.cs)
             _pump.Send(new C2S_UseItem { ItemUid = item.ItemUid });
             if (ClientData.Data.Items.TryGetValue(itemId, out var def) && def.Cooldown > 0f) _itemReadyAt[itemId] = Time.time + def.Cooldown;
         }
@@ -161,6 +157,7 @@ namespace GhostX.Client.Town
         bool HandleItems(object msg)
         {
             if (HandleCube(msg)) return true;   // 큐브·요혼 연성 결과
+            if (HandleEquip(msg)) return true;   // 장비 10칸 · 스탯 포인트 · 명예칭호 (TownController.Equip.cs)
             switch (msg)
             {
                 case S2C_DropSpawn ds:
@@ -229,8 +226,13 @@ namespace GhostX.Client.Town
                     var gained = c.Count - (before?.Count ?? 0);
                     if (gained <= 0 || !ClientData.Data.Items.TryGetValue(c.ItemId, out var def)) continue;
                     if (admin) Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개");
-                    // 상자 자동 줍기 성공: 원작 화면 위 시스템 메시지 + 요괴병기 "○○ 획득!!" + ui_item_01 (원작은 개수를 쓰지 않음 — s_01982)
-                    else if (_loot != null) _loot.ItemGained(def.Name, S.WeaponItemId != 0);
+                    // 상자 자동 줍기 성공: 원작 s_01982 "○○ 아이템을 획득하였습니다." (원작은 개수를 쓰지 않음) + ui_item_01.
+                    // 사용자 지정(2026-11-28): 위 가운데 · 요괴병기 말풍선 대신 이 한 줄만 콤보 밑에 초록 글자로
+                    else if (_loot != null)
+                    {
+                        _loot.ItemGained();
+                        Hud?.AddCombatInfo($"{def.Name} 아이템을 획득하였습니다.", LootFx.GainColor);
+                    }
                     else Debug.LogError("[GhostX] 획득 표시(LootFx)가 없습니다 — HUD 가 만들어지지 않아 아이템 획득을 화면에 못 띄움");
                 }
                 // 배너는 서버가 같이 보내는 S2C_ServerNotice("관리자가 … 지급했습니다") 가 띄움 — 여기서 또 띄우지 않음

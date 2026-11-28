@@ -11,9 +11,10 @@ namespace GhostX.Client.Town
     /// 마을 NPC (원작 그대로 — 01.Rebuild/03.원작_동작_분석/15-NPC_제노바.md).
     /// - 배치: data/npcs.csv (원작 list_mapnpclist 위치, 모델 = npcface n 번호). 원작 변환 glb + 업스케일 텍스처 + GX_Toon·외곽선(NpcCatalog).
     /// - 평소 NA_WAIT 반복, 대화를 열면 NA_TALK 한 번 (추정) 뒤 NA_WAIT.
-    /// - 말 걸기: talk_range(추정 3 m) 안이면 원작 안내 「D 대화한다」(출구 안내와 같은 칸) → D 로 대화창(dlg.xml).
+    /// - 말 걸기: 원작 NPC 앞 상자(x ±1.5 · 앞 0.2~2.5 m, 중국판 exe 0x538840) 안이면 안내 「D 대화한다」(출구 안내와 같은 칸) → D 로 대화창(dlg.xml) + 대화 카메라
+    ///   (TownController.NpcCam.cs, 32-NPC_대화_카메라.md). 원작의 자동 대화는 안 함 (사용자 결정 2026-11-28).
     /// - 대화창 선택지: [요괴병기] → 요괴병기 메뉴 연성 탭(CubePanel), [상점]·[BP상점] → 상점 창(shop.xml) → 서버 C2S_ShopBuy.
-    /// - 대화창·상점 창이 열려 있으면 이동 잠금 (추정).
+    /// - 대화창·상점·NPC 기능 창이 열려 있으면 이동 잠금 (추정).
     /// 초기화·매 프레임·메시지는 TownController.Cube.cs 에서 이어 부름.
     /// </summary>
     public sealed partial class TownController
@@ -34,12 +35,30 @@ namespace GhostX.Client.Town
         NpcDialogPanel _dlg;
         ShopPanel _shop;
 
-        bool NpcUiOpen => (_dlg != null && _dlg.Visible) || (_shop != null && _shop.Visible) || ArmMenuOpen;   // 요괴병기 메뉴(전체 화면 창)도 이동 잠금
+        bool NpcUiOpen => (_dlg != null && _dlg.Visible) || (_shop != null && _shop.Visible) || ArmMenuOpen || NpcFnOpen;   // 요괴병기 메뉴(전체 화면 창)·NPC 기능 창(창고·소마·강화·증폭옥, TownController.NpcFn.cs)도 이동 잠금
+
+        /// <summary>
+        /// NPC 대화 선택지 종류(원작 머리말 기능 — 중국판 exe 0x70e7b0) → 여는 창. 기능마다 자기 partial 에서 RegisterNpcFn 으로 등록 (제노바 방식 일반화).
+        /// 등록 안 된 종류(마켓·크루·명예칭호 등 이 리메이크에 아직 없는 원작 기능)는 대화창에서 흐리게. 표 = 25-NPC_기능.md
+        /// </summary>
+        readonly Dictionary<string, System.Action<NpcDef, NpcDialogDef>> _npcFns = new Dictionary<string, System.Action<NpcDef, NpcDialogDef>>();
+
+        void RegisterNpcFn(string kind, System.Action<NpcDef, NpcDialogDef> open)
+        {
+            if (_npcFns.ContainsKey(kind)) Debug.LogError($"[GhostX] NPC 기능 '{kind}' 이 두 번 등록됨");
+            _npcFns[kind] = open;
+        }
 
         void InitNpcs()
         {
             if (Hud == null || ClientData.Data == null) return;
-            _dlg = new NpcDialogPanel(Hud.UiRoot) { OnChoose = ChooseNpc };
+            _dlg = new NpcDialogPanel(Hud.UiRoot) { OnChoose = ChooseNpc, Works = k => _npcFns.ContainsKey(k),  };
+            // 제노바 기능 (15-NPC_제노바.md · 18-요괴병기_메뉴.md)
+            RegisterNpcFn("petmenu", (npc, d) => { _dlg.Close(); OpenArmMenu(npc); });         // [요괴병기] → 요괴병기 메뉴 (원작 0x494fd0(1), 처음 탭 관리)
+            RegisterNpcFn("petbank", (npc, d) => { _dlg.Close(); AskBankExpand(npc); });       // [요괴병기창고] → 창고 칸 늘리기 (원작 기능 7, 패킷 0xfc9)
+            RegisterNpcFn("shop", OpenShop);                                                    // [상점]
+            RegisterNpcFn("bpshop", OpenShop);                                                  // [BP상점]
+            InitNpcFunctions();   // 창고·치유·강화·소마·증폭옥·교환 (TownController.NpcFn.cs)
             _shop = new ShopPanel(Hud.UiRoot, () => (S != null ? S.Gold : 0, S != null ? S.Bp : 0))
             {
                 OnBuy = (npc, code, item, count) =>
@@ -51,7 +70,7 @@ namespace GhostX.Client.Town
             if (_me != null)
             {
                 var prev = _me.InputBlocked;
-                _me.InputBlocked = () => (prev != null && prev()) || NpcUiOpen;
+                _me.InputBlocked = () => (prev != null && prev()) || NpcUiOpen;   // 대화창 · NPC 창이 열려 있으면 이동 잠금 (대화 카메라가 얼굴 앞에 있는 동안 걷지 않게)
             }
             if (InDungeon) return;
             foreach (var n in ClientData.Data.Npcs.Values)
@@ -86,6 +105,7 @@ namespace GhostX.Client.Town
         {
             _dlg?.Tick();
             _shop?.Tick();
+            UpdateNpcFunctions();   // NPC 기능 창 ESC (TownController.NpcFn.cs)
             // 대화 동작이 끝나면 대기로
             foreach (var nv in _npcs)
                 if (nv.TalkUntil > 0f && Time.time >= nv.TalkUntil && nv.Anim != null && nv.Anim["NA_WAIT"] != null)
@@ -93,61 +113,37 @@ namespace GhostX.Client.Town
                     nv.TalkUntil = -1f;
                     nv.Anim.CrossFade("NA_WAIT", 0.2f);
                 }
-            // 말 걸 수 있는 NPC (가장 가까운 것, 수평 거리 ≤ talk_range)
-            NpcView best = null;
-            if (!InDungeon && S != null && !S.Dead && _meView != null)
-            {
-                var p = _meView.transform.position;
-                float bestD = float.MaxValue;
-                foreach (var nv in _npcs)
-                {
-                    float dx = p.x - nv.Def.X, dz = p.z - nv.Def.Z, d = dx * dx + dz * dz;
-                    if (d <= nv.Def.TalkRange * nv.Def.TalkRange && d < bestD) { bestD = d; best = nv; }
-                }
-            }
-            _talkNpc = best;
+            // 말 걸 NPC = 원작 NPC 앞 상자 안 (TownController.NpcCam.cs, 32-NPC_대화_카메라.md)
+            UpdateNpcTalkBoxes();
+            UpdateNpcTalkCamera();   // NPC 대화 카메라 끝 조건 (TownController.NpcCam.cs)
         }
 
-        /// <summary>D 키: 말 걸 NPC 가 있으면 대화창을 열고 true (출구 밖일 때만 TownController.Exits 가 부름)</summary>
+        /// <summary>D 키: NPC 앞 상자 안이면 대화창 + 대화 카메라를 열고 true (출구 밖일 때만 TownController.Exits 가 부름)</summary>
         bool TryTalkNpc()
         {
             if (NpcUiOpen) return true;   // 창이 열려 있으면 D 를 먹기만 함
             if (_talkNpc == null || _dlg == null) return false;
-            var n = _talkNpc;
-            Debug.Log($"[GhostX] NPC 대화: {n.Def.Name} (번호 {n.Def.Id}) · 내 레벨 {S.Level}");
-            _dlg.Open(n.Def, S.Level);
-            if (n.Anim != null && n.Anim["NA_TALK"] != null)
-            {
-                n.Anim.CrossFade("NA_TALK", 0.2f);
-                n.TalkUntil = Time.time + n.Anim["NA_TALK"].length;
-            }
-            else if (n.Anim != null) Debug.LogError($"[GhostX] NPC {n.Def.Name} 모델에 대화 동작 NA_TALK 이 없음");
+            OpenNpcTalk(_talkNpc);   // 대화창 · 대화 카메라 · NA_TALK (TownController.NpcCam.cs)
             return true;
         }
 
-        /// <summary>대화창 선택지 → 기능 (원작 제목 머리말 기능, 중국판 exe 0x70e7b0)</summary>
+        /// <summary>대화창 선택지 → 기능 표(_npcFns)의 창 (원작 제목 머리말 기능, 중국판 exe 0x70e7b0)</summary>
         void ChooseNpc(NpcDef npc, NpcDialogDef d)
         {
-            switch (d.Kind)
+            if (_npcFns.TryGetValue(d.Kind, out var open))
             {
-                case "petmenu":   // [요괴병기] → 요괴병기 메뉴 (원작 0x494fd0(1)). 처음 탭 = 관리 (exe 0x7aa790(1) 이 관리 단추를 누른 상태로 — 18-요괴병기_메뉴.md)
-                    _dlg.Close();
-                    OpenArmMenu(npc);
-                    break;
-                case "petbank":   // [요괴병기창고] → 창고 칸 늘리기 확인 (원작 기능 7 → 패킷 0xfc9, 문구 s_01972~74)
-                    _dlg.Close();
-                    AskBankExpand(npc);
-                    break;
-                case "shop":
-                case "bpshop":
-                    _dlg.Close();
-                    _inv?.SetVisible(false);
-                    _shop.Open(npc, d);
-                    break;
-                default:
-                    Debug.LogError($"[GhostX] NPC 선택지 종류 '{d.Kind}' 를 처리하는 곳이 없음 ({npc.Name} {d.Code})");
-                    break;
+                Debug.Log($"[GhostX] NPC 기능 열기: {npc.Name} (번호 {npc.Id}) 선택지 {d.Code} [{d.Kind}]");
+                open(npc, d);
             }
+            else Debug.LogError($"[GhostX] NPC 선택지 종류 '{d.Kind}' 를 처리하는 곳이 없음 ({npc.Name} {d.Code}) — 대화창이 흐리게 그렸어야 함");
+        }
+
+        void OpenShop(NpcDef npc, NpcDialogDef d)
+        {
+            _dlg.Close();
+            _inv?.SetVisible(false);
+            foreach (var w in NpcFnWindows) w.Close();   // NPC 기능 창은 하나만
+            _shop.Open(npc, d);
         }
 
         static string ShopText(ShopResultCode c)
@@ -179,6 +175,7 @@ namespace GhostX.Client.Town
 
         bool HandleNpc(object msg)
         {
+            if (HandleNpcFn(msg)) return true;   // NPC 기능 결과 (창고·치유·소마·강화·증폭옥·교환 — TownController.NpcFn.cs)
             if (!(msg is S2C_ShopResult r)) return false;
             if (S != null) { S.Gold = r.Gold; S.Bp = r.Bp; }
             if (r.Code == ShopResultCode.Ok)

@@ -9,8 +9,7 @@ public class ItemRulesTests
 {
     static GameData Data()
     {
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d != null && !File.Exists(Path.Combine(d.FullName, "data", "player.csv"))) d = d.Parent;
+        var d = TestRepo.Root();
         return GameData.LoadFromDirectory(Path.Combine(d!.FullName, "data"));
     }
 
@@ -121,8 +120,9 @@ public class ItemRulesTests
         var data = Data();
         // 마을 = 쇼핑타운 120 (포털 있음) + 문으로 들어가는 실내 맵 121·128·129 (포털 없음, 2026-11-25 원작 출구 이동)
         // + 기지 안 루나 연구소 124 (2026-11-26 NPC 제노바 — 15-NPC_제노바.md)
+        // + 기지 안 루나의 방 122 (2026-11-28 MAPUI — 퀘스트 800 수락 NPC 루나)
         var towns = data.Maps.Values.Where(m => m.Kind == MapKind.Town).OrderBy(m => m.Id).ToList();
-        Assert.Equal(new[] { 120, 121, 124, 128, 129 }, towns.Select(m => m.Id));
+        Assert.Equal(new[] { 120, 121, 122, 124, 128, 129 }, towns.Select(m => m.Id));
         Assert.All(towns.Skip(1), m => Assert.Equal(0f, m.PortalRadius));
         var town = towns[0];
         Assert.Equal(120, town.Id);
