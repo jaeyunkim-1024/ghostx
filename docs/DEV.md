@@ -26,10 +26,11 @@ cd server
 dotnet build
 dotnet test
 
-# 로컬 DB·Redis
-cd ..\deploy
-copy .env.example .env   # 비밀번호 수정
-docker compose up -d
+# DB·Redis = 오라클 클라우드 (2026-11-29~, 원본은 클라우드 VM)
+cd ..
+copy deploy\.env.example deploy\.env   # 비밀번호 수정 (계정 gx)
+powershell -ExecutionPolicy Bypass -File deploy/db-tunnel.ps1   # SSH 터널 창 켜 둔 채 개발 → 127.0.0.1:3306 · 6379
+# 로컬 mysql·redis 를 켜는 "docker compose up -d" 금지 (포트 충돌). 게임 서버 컨테이너는 deploy/game-rebuild.ps1 · game-start.ps1
 ```
 
 ## 전시 페이지 데이터 다시 만들기

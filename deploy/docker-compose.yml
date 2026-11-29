@@ -1,5 +1,7 @@
 # 로컬 개발용 MySQL 8 + Redis 7 (설계 06 §4-6, 2026-11-24 결정: 채팅은 Redis) + 게임 서버(선택, profile game)
 # 사용: cd deploy ; copy .env.example .env (비밀번호 수정) ; docker compose up -d
+# ※ 2026-11-29~ 개발 DB·Redis 는 오라클 클라우드가 원본 → 로컬 mysql·redis 를 켜는 "docker compose up -d" 금지(포트 충돌).
+#   deploy/db-tunnel.ps1 을 켜 두고, 게임 서버는 deploy/game-rebuild.ps1 · game-start.ps1 로만 (game 서비스만 다룸). 로컬 볼륨은 백업으로 남김(지우지 말 것).
 # 포트는 127.0.0.1 에만 노출 (외부 비공개)
 name: ghostx
 
@@ -50,15 +52,11 @@ services:
     image: ghostx/gameserver:dev
     container_name: gx-game
     restart: unless-stopped
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    # 2026-11-29~ DB·Redis = 오라클 클라우드. 호스트의 SSH 터널(deploy/db-tunnel.ps1, 127.0.0.1:3306/6379)에 host.docker.internal 로 접속 — 로컬 mysql·redis 서비스에 의존하지 않음
     environment:
-      ConnectionStrings__GhostX: "Server=mysql;Port=3306;Database=ghostx;User ID=${MYSQL_USER:?deploy/.env 에 MYSQL_USER 필요};Password=${MYSQL_PASSWORD:?deploy/.env 에 MYSQL_PASSWORD 필요};SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
+      ConnectionStrings__GhostX: "Server=host.docker.internal;Port=3306;Database=ghostx;User ID=${MYSQL_USER:?deploy/.env 에 MYSQL_USER 필요};Password=${MYSQL_PASSWORD:?deploy/.env 에 MYSQL_PASSWORD 필요};SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
       Jwt__Key: "${JWT_KEY:?deploy/.env 에 JWT_KEY 필요 (. deploy/dev-env.ps1 한 번 실행하면 생성)}"
-      Redis__Connection: "redis:6379"
+      Redis__Connection: "host.docker.internal:6379"
       Data__Dir: /data
       # 개발용 (dev-env.ps1 과 같음): 요괴병기 스킬 습득 레벨 무시. 운영 배포에는 넣지 말 것
       GX_DEV_SKILL_ANY_LEVEL: "1"

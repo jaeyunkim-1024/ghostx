@@ -17,7 +17,8 @@
 ## 로컬 실행
 
 ```powershell
-docker compose -f deploy/docker-compose.yml up -d
+# 2026-11-29~ DB·Redis = 오라클 클라우드: 터널 창을 켜 둠 (로컬 mysql·redis 컨테이너는 끈 채 — "docker compose up -d" 금지)
+powershell -ExecutionPolicy Bypass -File deploy/db-tunnel.ps1
 . deploy/dev-env.ps1
 dotnet run --project server/src/GhostX.Api          # http://127.0.0.1:5000
 dotnet run --project server/src/GhostX.GameServer   # tcp 7777
