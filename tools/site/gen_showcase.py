@@ -9,6 +9,8 @@
                                                      + specs(실행 사양 탭: 리메이크 최소 · 권장 / 원작) — 저장 공간은 build/dist 실측이라
                                                        make_release.ps1 뒤 다시 돌리면 최신 빌드 크기로 바뀜 (QA 3-1 #2)
   - docs/showcase/합성표.md · 스토리.md : 같은 내용의 GitHub 문서판
+  - 01.Rebuild/00.설계/전시페이지_미리보기.html : 런처 전시 화면과 같은 내용 · 디자인의 로컬 HTML 미리보기 (gen_showcase_preview.py,
+                                                 색은 런처 App.xaml 에서 읽음 — 브라우저로 보고 피드백 → ShowcaseView.cs 에도 반영)
   - docs/showcase/icons/*.png : 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px · 미션 그림 316×296)
 
 아이콘 규칙 (agent_rules — 원작 번호로 바로 찾지 않음):
@@ -433,6 +435,17 @@ def main():
         f.write('\n')
     print(f'아이콘 {len(MADE)}개 → {ICONS}')
     print(f'출력: {os.path.join(OUT, "합성표.md")} · {os.path.join(OUT, "스토리.md")} · {LAUNCHER_JSON}')
+    write_preview_html(data)
+
+
+def write_preview_html(data):
+    """같은 showcase.json 으로 로컬 HTML 미리보기(01.Rebuild/00.설계/전시페이지_미리보기.html)도 갱신 (QA 3-2 #22 추가 요청).
+    python -I 는 이 폴더를 sys.path 에 안 넣으므로 파일 경로로 불러옴."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('gen_showcase_preview', os.path.join(HERE, 'gen_showcase_preview.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.write_preview(data)
 
 
 # ---------------------------------------------------------------- 손으로 쓴 문구 (근거: 메모리 · 08 · 09 결정 문서 · 15-요기석 문서 · feedback_checklist)

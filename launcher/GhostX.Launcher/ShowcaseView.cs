@@ -13,6 +13,8 @@ namespace GhostX.Launcher;
 /// 런처 왼쪽 전시 영역 — 홈(대문 키 비주얼 · 특징 · 조작 키 · 1차/2차) · 원작과 다른 점 · 요괴병기 합성표(검색 · 계열 필터 · 합성/생성) · 대략적인 스토리
 /// · 실행 사양(리메이크 최소 · 권장 / 원작, QA 3-1 #2).
 /// 내용은 Showcase(showcase.json, 작업자 WEB 생성)를 그대로 그린다. 표 · 카드 위주라 화면은 코드로 만든다.
+/// 화면 = 밝은 테마(흰 바탕 · 진한 글자, QA 3-2 #22 — 처음 만든 HTML 전시 페이지 라이트 모드 계열). 색은 App.xaml S* 키만 쓴다.
+/// 어두운 그림(대문 키 비주얼 · 합성표/스토리 머리 · 바로 가기 그림)과 원작 아이콘은 그대로 둔다.
 /// </summary>
 public sealed class ShowcaseView
 {
@@ -69,12 +71,28 @@ public sealed class ShowcaseView
     static Brush B(string key) => Res<Brush>(key);
     static FontFamily Font => Res<FontFamily>("GxFont");
     static FontFamily Tech => Res<FontFamily>("GxTech");
-    static readonly Brush Orange = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x3D)));
-    static readonly Brush CardBg = Freeze(new SolidColorBrush(Color.FromArgb(0xF0, 0x0B, 0x10, 0x1A)));
-    static readonly Brush FieldBg = Freeze(new SolidColorBrush(Color.FromRgb(0x0E, 0x14, 0x22)));
-    static Brush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
+    // 전시 영역 = 밝은 테마(QA 3-2 #22): 색은 App.xaml 의 S* 키(흰 바탕 대비 4.5:1 이상). 대문 키 비주얼 위 글자만 어두운 테마 키(Text · Lime · Muted).
+    static Brush Orange => B("SOrange");
+    static Brush CardBg => B("SPage");
+    static Brush FieldBg => B("SSub");
+    static Brush HeadBg => B("SHead");
+    static Brush ZebraBg => B("SSub");
 
-    static TextBlock Text(string s, double size = 15, string brush = "Text", bool wrap = true) => new()
+    /// <summary>데이터가 준 색(showcase.json changes.color — 게임 화면용 밝은 색, 예: [메인스토리] #FF5CD6)을
+    /// 흰 바탕에서 읽히게(4.5:1 이상) 같은 색조로 어둡게 맞춤</summary>
+    static Color ReadableOnWhite(Color c)
+    {
+        static double Lum(Color x)
+        {
+            static double F(byte v) { double s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+            return 0.2126 * F(x.R) + 0.7152 * F(x.G) + 0.0722 * F(x.B);
+        }
+        for (int i = 0; i < 40 && 1.05 / (Lum(c) + 0.05) < 4.5; i++)
+            c = Color.FromRgb((byte)(c.R * 0.93), (byte)(c.G * 0.93), (byte)(c.B * 0.93));
+        return c;
+    }
+
+    static TextBlock Text(string s, double size = 15, string brush = "SInk", bool wrap = true) => new()
     {
         Text = s,
         FontSize = size,
@@ -84,14 +102,14 @@ public sealed class ShowcaseView
         LineHeight = Math.Round(size * 1.5),
     };
 
-    static TextBlock Kicker(string s, string brush = "Cyan") => new() { Text = s, FontFamily = Tech, FontSize = 11, Foreground = B(brush), Margin = new Thickness(0, 0, 0, 4) };
+    static TextBlock Kicker(string s, string brush = "SCyan") => new() { Text = s, FontFamily = Tech, FontSize = 11, Foreground = B(brush), Margin = new Thickness(0, 0, 0, 4) };
 
     static StackPanel SectionTitle(string kicker, string title, double top = 30)
     {
         var p = new StackPanel { Margin = new Thickness(0, top, 0, 14) };
         p.Children.Add(Kicker(kicker));
         p.Children.Add(Text(title, 26));
-        p.Children.Add(new Border { Height = 3, Width = 56, HorizontalAlignment = HorizontalAlignment.Left, Background = B("NeonGrad"), Margin = new Thickness(0, 6, 0, 0) });
+        p.Children.Add(new Border { Height = 3, Width = 56, HorizontalAlignment = HorizontalAlignment.Left, Background = B("SCyan"), Margin = new Thickness(0, 6, 0, 0) });
         return p;
     }
 
@@ -116,12 +134,12 @@ public sealed class ShowcaseView
 
     /// <summary>그림이 없으면 몰래 비우지 않고 빨간 글자로 표시</summary>
     static UIElement ImgOrMissing(string rel, double width = double.NaN, double height = double.NaN) =>
-        (UIElement?)Img(rel, width, height) ?? Text($"그림 없음: {rel}", 11, "ErrorBrush");
+        (UIElement?)Img(rel, width, height) ?? Text($"그림 없음: {rel}", 11, "SError");
 
     static Border Card(UIElement child, Thickness? margin = null, Brush? border = null) => new()
     {
         Background = CardBg,
-        BorderBrush = border ?? B("Line"),
+        BorderBrush = border ?? B("SLine"),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(16, 14, 16, 14),
         Margin = margin ?? new Thickness(0, 0, 0, 10),
@@ -132,7 +150,7 @@ public sealed class ShowcaseView
     {
         var normal = c.BorderBrush;
         c.Cursor = Cursors.Hand;
-        c.MouseEnter += (_, _) => c.BorderBrush = B("Cyan");
+        c.MouseEnter += (_, _) => c.BorderBrush = B("SCyan");   // 흰 바탕에서 보이는 진한 청록
         c.MouseLeave += (_, _) => c.BorderBrush = normal;
     }
 
@@ -141,8 +159,8 @@ public sealed class ShowcaseView
     UIElement ErrorPage()
     {
         var p = new StackPanel { Margin = new Thickness(40), VerticalAlignment = VerticalAlignment.Center };
-        p.Children.Add(Text("전시 내용을 불러오지 못했습니다", 22, "ErrorBrush"));
-        p.Children.Add(Text(_error ?? "", 14, "Muted"));
+        p.Children.Add(Text("전시 내용을 불러오지 못했습니다", 22, "SError"));
+        p.Children.Add(Text(_error ?? "", 14, "SMuted"));
         return p;
     }
 
@@ -159,7 +177,7 @@ public sealed class ShowcaseView
         if (src != null)
             hero.Background = new ImageBrush(src) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
         else
-            hero.Children.Add(Text($"그림 없음: {h.Image}", 13, "ErrorBrush"));
+            hero.Children.Add(Text($"그림 없음: {h.Image}", 13, "SError"));
         hero.Children.Add(new Border
         {
             IsHitTestVisible = false,
@@ -170,6 +188,7 @@ public sealed class ShowcaseView
             }, 90),
         });
         var over = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(40, 0, 40, 26) };
+        // 대문은 어두운 키 비주얼 그림 그대로 → 위 글자는 어두운 테마 색(흰 글자 · 라임)
         var title = new TextBlock { FontFamily = Font, FontSize = 46, Foreground = B("Text"), TextWrapping = TextWrapping.Wrap };
         // 원작 문구 "요괴병기와 합체하라" 의 '합체' 강조 (WEB 대문 그림과 같은 표현)
         var idx = h.Title.IndexOf("합체", StringComparison.Ordinal);
@@ -208,7 +227,7 @@ public sealed class ShowcaseView
         if (!string.IsNullOrWhiteSpace(h.About))
         {
             body.Children.Add(SectionTitle("ABOUT", "고스트X 리메이크"));
-            body.Children.Add(Text(h.About, 15, "Muted"));
+            body.Children.Add(Text(h.About, 15, "SInk2"));
         }
 
         // ---- 특징
@@ -220,7 +239,7 @@ public sealed class ShowcaseView
             {
                 var sp = new StackPanel();
                 var top = new DockPanel();
-                var no = new TextBlock { Text = f.No, FontFamily = Tech, FontSize = 13, Foreground = B("Muted") };
+                var no = new TextBlock { Text = f.No, FontFamily = Tech, FontSize = 13, Foreground = B("SMuted") };
                 DockPanel.SetDock(no, Dock.Right);
                 top.Children.Add(no);
                 top.Children.Add(Kicker(f.En));
@@ -230,7 +249,7 @@ public sealed class ShowcaseView
                 {
                     var img = Img(f.Image);
                     if (img != null) { img.Margin = new Thickness(0, 8, 0, 4); img.MaxHeight = 110; img.HorizontalAlignment = HorizontalAlignment.Left; sp.Children.Add(img); }
-                    else sp.Children.Add(Text($"그림 없음: {f.Image}", 11, "ErrorBrush"));
+                    else sp.Children.Add(Text($"그림 없음: {f.Image}", 11, "SError"));
                 }
                 if (f.Icons.Count > 0)
                 {
@@ -238,7 +257,7 @@ public sealed class ShowcaseView
                     foreach (var ic in f.Icons) { var e = ImgOrMissing(ic, 44, 44); if (e is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 6, 0); icons.Children.Add(e); }
                     sp.Children.Add(icons);
                 }
-                sp.Children.Add(Text(f.Text, 13, "Muted"));
+                sp.Children.Add(Text(f.Text, 13, "SInk2"));
                 grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10)));
             }
             body.Children.Add(grid);
@@ -249,7 +268,8 @@ public sealed class ShowcaseView
         foreach (var (key, tab) in new[] { ("combine", 2), ("story", 3) })
         {
             if (!h.Tiles.TryGetValue(key, out var rel)) continue;
-            var c = new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(1), Margin = new Thickness(5, 0, 5, 0), Child = ImgOrMissing(rel) };
+            // 그림 자체에 테두리 · 잘린 모서리가 있어 평소엔 선 없음(흰 바탕에 네모 선이 모서리 밖으로 보이지 않게), 올리면 청록 선
+            var c = new Border { BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1), Margin = new Thickness(5, 0, 5, 0), Child = ImgOrMissing(rel) };
             Hover(c);
             c.MouseLeftButtonUp += (_, _) => Show(tab);
             tiles.Children.Add(c);
@@ -266,10 +286,11 @@ public sealed class ShowcaseView
                 var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 10), Width = 360 };
                 sp.Children.Add(new Border
                 {
-                    MinWidth = 64, Padding = new Thickness(10, 4, 10, 4), BorderBrush = B("Cyan"), BorderThickness = new Thickness(1, 1, 1, 3),
-                    Background = FieldBg, Child = new TextBlock { Text = k.Name, FontFamily = Font, FontSize = 15, Foreground = B("Cyan"), HorizontalAlignment = HorizontalAlignment.Center },
+                    // 키캡: 밝은 회색 칸 + 진한 글자, 아래 테두리 두껍게(눌리는 키 모양)
+                    MinWidth = 64, Padding = new Thickness(10, 4, 10, 4), BorderBrush = B("SEdge"), BorderThickness = new Thickness(1, 1, 1, 3),
+                    Background = FieldBg, Child = new TextBlock { Text = k.Name, FontFamily = Font, FontSize = 15, Foreground = B("SInk"), HorizontalAlignment = HorizontalAlignment.Center },
                 });
-                var a = Text(k.Action, 14, "Text"); a.VerticalAlignment = VerticalAlignment.Center; a.Margin = new Thickness(12, 0, 0, 0);
+                var a = Text(k.Action, 14, "SInk"); a.VerticalAlignment = VerticalAlignment.Center; a.Margin = new Thickness(12, 0, 0, 0);
                 sp.Children.Add(a);
                 keys.Children.Add(sp);
             }
@@ -285,12 +306,12 @@ public sealed class ShowcaseView
             {
                 var ph = _d.Phases[i];
                 var sp = new StackPanel();
-                sp.Children.Add(Kicker(ph.Level, i == 0 ? "Lime" : "Magenta"));
+                sp.Children.Add(Kicker(ph.Level, i == 0 ? "SLime" : "SMagenta"));
                 sp.Children.Add(Text(ph.Name, 20));
-                sp.Children.Add(Text(ph.Content, 15, "Text"));
-                var sc = Text(ph.Scale, 13, "Muted"); sc.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(sc);
-                if (!string.IsNullOrWhiteSpace(ph.Note)) { var n = Text(ph.Note, 12, "Muted"); n.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(n); }
-                grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10), i == 0 ? B("Lime") : null));
+                sp.Children.Add(Text(ph.Content, 15, "SInk"));
+                var sc = Text(ph.Scale, 13, "SMuted"); sc.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(sc);
+                if (!string.IsNullOrWhiteSpace(ph.Note)) { var n = Text(ph.Note, 12, "SMuted"); n.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(n); }
+                grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10), i == 0 ? B("SLime") : null));
             }
             body.Children.Add(grid);
         }
@@ -305,20 +326,20 @@ public sealed class ShowcaseView
         var c = _d!.Changes;
         var p = new StackPanel { Margin = new Thickness(36, 0, 36, 32) };
         p.Children.Add(SectionTitle("ORIGINAL → REMAKE", "원작과 다른 점", 24));
-        if (!string.IsNullOrWhiteSpace(c.Note)) p.Children.Add(Text(c.Note, 15, "Muted"));
+        if (!string.IsNullOrWhiteSpace(c.Note)) p.Children.Add(Text(c.Note, 15, "SInk2"));
 
         var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-5, 14, -5, 0) };
         for (int i = 0; i < c.Highlights.Count; i++)
         {
             var hl = c.Highlights[i];
-            var accent = i % 2 == 0 ? "Cyan" : "Magenta";
+            var accent = i % 2 == 0 ? "SCyan" : "SMagenta";
             var sp = new StackPanel();
             sp.Children.Add(new Border { Height = 3, Width = 40, HorizontalAlignment = HorizontalAlignment.Left, Background = B(accent), Margin = new Thickness(0, 0, 0, 10) });
             var top = new DockPanel();
-            var no = new TextBlock { Text = $"{i + 1:00}", FontFamily = Tech, FontSize = 13, Foreground = B("Muted") };
+            var no = new TextBlock { Text = $"{i + 1:00}", FontFamily = Tech, FontSize = 13, Foreground = B("SMuted") };
             DockPanel.SetDock(no, Dock.Right);
             top.Children.Add(no);
-            var orig = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("Muted") };
+            var orig = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("SMuted") };
             orig.Inlines.Add(new Run("원작  "));
             orig.Inlines.Add(new Run(hl.Before) { TextDecorations = TextDecorations.Strikethrough, Foreground = Orange });
             top.Children.Add(orig);
@@ -326,11 +347,11 @@ public sealed class ShowcaseView
             var t = Text(hl.Title, 23, accent); t.Margin = new Thickness(0, 4, 0, 2);
             if (!string.IsNullOrWhiteSpace(hl.Color))
             {
-                try { t.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hl.Color)); }
+                try { t.Foreground = new SolidColorBrush(ReadableOnWhite((Color)ColorConverter.ConvertFromString(hl.Color))); }
                 catch (FormatException) { LauncherEnv.Error($"전시 데이터 색 값이 잘못됨: {hl.Color} ({hl.Title})"); }
             }
             sp.Children.Add(t);
-            sp.Children.Add(Text(hl.Text, 14, "Muted"));
+            sp.Children.Add(Text(hl.Text, 14, "SInk2"));
             grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10)));
         }
         p.Children.Add(grid);
@@ -338,7 +359,7 @@ public sealed class ShowcaseView
         if (c.Details.Count > 0) p.Children.Add(SectionTitle("DETAILS", "바뀐 점 전체"));
         foreach (var g in c.Details)
         {
-            p.Children.Add(Text(g.Group, 18, "Text"));
+            p.Children.Add(Text(g.Group, 18, "SInk"));
             var table = new Grid { Margin = new Thickness(0, 6, 0, 18) };
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.4, GridUnitType.Star) });
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.6, GridUnitType.Star) });
@@ -348,12 +369,12 @@ public sealed class ShowcaseView
                 table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var bg = new Border
                 {
-                    Background = head ? new SolidColorBrush(Color.FromRgb(0x10, 0x18, 0x28)) : (r % 2 == 1 ? new SolidColorBrush(Color.FromArgb(0x70, 0x0B, 0x10, 0x1A)) : Brushes.Transparent),
-                    BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1),
+                    Background = head ? HeadBg : (r % 2 == 0 ? ZebraBg : Brushes.Transparent),
+                    BorderBrush = B("SLine"), BorderThickness = new Thickness(0, 0, 0, 1),
                 };
                 Add(table, bg, 0, r); Grid.SetColumnSpan(bg, 2);
-                var ta = Text(a, head ? 13 : 14, head ? "Cyan" : "Muted"); ta.Margin = new Thickness(12, 9, 12, 9);
-                var tb = Text(b, head ? 13 : 14, head ? "Cyan" : "Text"); tb.Margin = new Thickness(12, 9, 12, 9);
+                var ta = Text(a, head ? 13 : 14, head ? "SCyan" : "SInk2"); ta.Margin = new Thickness(12, 9, 12, 9);
+                var tb = Text(b, head ? 13 : 14, head ? "SCyan" : "SInk"); tb.Margin = new Thickness(12, 9, 12, 9);
                 Add(table, ta, 0, r); Add(table, tb, 1, r);
                 r++;
             }
@@ -365,11 +386,11 @@ public sealed class ShowcaseView
         if (c.Decided != null)
         {
             var sp = new StackPanel();
-            sp.Children.Add(Kicker("NEW NUMBERS", "Magenta"));
+            sp.Children.Add(Kicker("NEW NUMBERS", "SMagenta"));
             sp.Children.Add(Text(c.Decided.Title, 18));
-            sp.Children.Add(Text(c.Decided.Text, 14, "Muted"));
-            foreach (var it in c.Decided.Items) { var t = Text("·  " + it, 14, "Text"); t.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(t); }
-            p.Children.Add(Card(sp, new Thickness(0, 6, 0, 0), B("Magenta")));
+            sp.Children.Add(Text(c.Decided.Text, 14, "SInk2"));
+            foreach (var it in c.Decided.Items) { var t = Text("·  " + it, 14, "SInk"); t.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(t); }
+            p.Children.Add(Card(sp, new Thickness(0, 6, 0, 0), B("SMagenta")));
         }
         return Scroll(p);
     }
@@ -396,11 +417,11 @@ public sealed class ShowcaseView
         }
         DockPanel.SetDock(modes, Dock.Left);
         bar.Children.Add(modes);
-        _combineCount = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), MinWidth = 36 };
+        _combineCount = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("SMuted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), MinWidth = 36 };
         DockPanel.SetDock(_combineCount, Dock.Right);
         bar.Children.Add(_combineCount);
-        var search = new TextBox { FontSize = 14, Height = 32, Margin = new Thickness(10, 0, 0, 0) };
-        var hint = new TextBlock { Text = "요괴병기 · 재료 이름으로 찾기", FontFamily = Font, FontSize = 14, Foreground = B("Muted"), IsHitTestVisible = false, Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var search = new TextBox { Style = Res<Style>("SBox"), Height = 32, Margin = new Thickness(10, 0, 0, 0) };
+        var hint = new TextBlock { Text = "요괴병기 · 재료 이름으로 찾기", FontFamily = Font, FontSize = 14, Foreground = B("SMuted"), IsHitTestVisible = false, Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         search.TextChanged += (_, _) => { _query = search.Text.Trim(); hint.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed; RefreshCombine(); };
         var sg = new Grid();
         sg.Children.Add(search);
@@ -451,7 +472,7 @@ public sealed class ShowcaseView
                 Add(g, WeaponCell(r.B, 40), 2);
                 Add(g, Sym("→"), 3);
                 Add(g, WeaponCell(r.Result, 52, true), 4);
-                var ch = Text($"{r.Chance}%", 14, r.Chance >= 100 ? "Lime" : "Magenta", wrap: false);
+                var ch = Text($"{r.Chance}%", 14, r.Chance >= 100 ? "SLime" : "SMagenta", wrap: false);
                 ch.VerticalAlignment = VerticalAlignment.Center; ch.HorizontalAlignment = HorizontalAlignment.Right;
                 Add(g, ch, 5);
                 _combineList.Children.Add(Card(g, new Thickness(0, 0, 0, 8)));
@@ -469,7 +490,7 @@ public sealed class ShowcaseView
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 Add(g, WeaponCell(r.Weapon, 48, true), 0);
-                Add(g, new TextBlock { Text = $"Lv {r.ReqLevel}", FontFamily = Tech, FontSize = 13, Foreground = B("Lime"), VerticalAlignment = VerticalAlignment.Center }, 1);
+                Add(g, new TextBlock { Text = $"Lv {r.ReqLevel}", FontFamily = Tech, FontSize = 13, Foreground = B("SLime"), VerticalAlignment = VerticalAlignment.Center }, 1);
                 var mats = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
                 mats.Children.Add(ItemChip(r.Seed, true));
                 foreach (var m in r.Materials) mats.Children.Add(ItemChip(m, false));
@@ -478,22 +499,22 @@ public sealed class ShowcaseView
                 shown++;
             }
         }
-        if (shown == 0) _combineList.Children.Add(Text("찾는 조건에 맞는 항목이 없습니다.", 15, "Muted"));
+        if (shown == 0) _combineList.Children.Add(Text("찾는 조건에 맞는 항목이 없습니다.", 15, "SMuted"));
         if (_combineCount != null) _combineCount.Text = $"{shown}개";
     }
 
-    static TextBlock Sym(string s) => new() { Text = s, FontSize = 18, Foreground = B("Cyan"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = Font };
+    static TextBlock Sym(string s) => new() { Text = s, FontSize = 18, Foreground = B("SCyan"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = Font };
 
     UIElement WeaponCell(Showcase.Thing w, double size, bool strong = false)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var frame = new Border { Width = size + 6, Height = size + 6, BorderBrush = strong ? B("Cyan") : B("Line"), BorderThickness = new Thickness(1), Background = FieldBg, Child = ImgOrMissing(w.Icon, size, size) };
-        if (strong) frame.Effect = new DropShadowEffect { Color = Color.FromRgb(0x19, 0xF0, 0xFF), BlurRadius = 10, ShadowDepth = 0, Opacity = 0.5 };
+        // 아이콘 칸: 밝은 회색 칸 + 옅은 테두리, 결과(strong) = 진한 청록 2px (흰 바탕에선 네온 빛 대신 선 굵기로 강조)
+        var frame = new Border { Width = size + 6, Height = size + 6, BorderBrush = strong ? B("SCyan") : B("SLine"), BorderThickness = new Thickness(strong ? 2 : 1), Background = FieldBg, Child = ImgOrMissing(w.Icon, size, size) };
         sp.Children.Add(frame);
         var txt = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0), MaxWidth = 130 };
-        txt.Children.Add(Text(w.Name, strong ? 15 : 14, "Text"));
+        txt.Children.Add(Text(w.Name, strong ? 15 : 14, "SInk"));
         var fam = FamilyName(w.Family);
-        if (fam.Length > 0) txt.Children.Add(new TextBlock { Text = fam, FontFamily = Font, FontSize = 11, Foreground = B("Muted") });
+        if (fam.Length > 0) txt.Children.Add(new TextBlock { Text = fam, FontFamily = Font, FontSize = 11, Foreground = B("SMuted") });
         sp.Children.Add(txt);
         return sp;
     }
@@ -502,7 +523,7 @@ public sealed class ShowcaseView
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(ImgOrMissing(it.Icon, 28, 28));
-        var t = Text(it.Name + (it.Count > 0 ? $" ×{it.Count}" : ""), 13, seed ? "Lime" : "Text", wrap: false);
+        var t = Text(it.Name + (it.Count > 0 ? $" ×{it.Count}" : ""), 13, seed ? "SLime" : "SInk", wrap: false);
         t.VerticalAlignment = VerticalAlignment.Center;
         t.Margin = new Thickness(6, 0, 0, 0);
         sp.Children.Add(t);
@@ -511,7 +532,7 @@ public sealed class ShowcaseView
             Child = sp,
             Padding = new Thickness(4, 3, 8, 3),
             Margin = new Thickness(0, 2, 6, 2),
-            BorderBrush = seed ? B("Lime") : B("Line"),
+            BorderBrush = seed ? B("SLime") : B("SLine"),
             BorderThickness = new Thickness(1),
             Background = FieldBg,
             ToolTip = seed ? "GX-Seed — 가방에서 오른쪽 클릭해 도감에 등록" : null,
@@ -529,14 +550,14 @@ public sealed class ShowcaseView
         else p.Children.Add(SectionTitle("STORY", "대략적인 스토리", 4));
 
         p.Children.Add(SectionTitle("PROLOGUE", "시작"));
-        foreach (var para in s.Intro) { var t = Text(para, 15, "Text"); t.Margin = new Thickness(0, 0, 0, 10); p.Children.Add(t); }
+        foreach (var para in s.Intro) { var t = Text(para, 15, "SInk"); t.Margin = new Thickness(0, 0, 0, 10); p.Children.Add(t); }
         if (s.Terms.Count > 0)
         {
             var terms = new StackPanel();
             foreach (var term in s.Terms)
             {
-                var tb = new TextBlock { FontFamily = Font, FontSize = 14, Foreground = B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), LineHeight = 21 };
-                tb.Inlines.Add(new Run(term.Name + "   ") { Foreground = B("Cyan"), FontSize = 15 });
+                var tb = new TextBlock { FontFamily = Font, FontSize = 14, Foreground = B("SInk2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), LineHeight = 21 };
+                tb.Inlines.Add(new Run(term.Name + "   ") { Foreground = B("SCyan"), FontSize = 15 });
                 tb.Inlines.Add(new Run(term.Text));
                 terms.Children.Add(tb);
             }
@@ -544,7 +565,7 @@ public sealed class ShowcaseView
         }
 
         p.Children.Add(SectionTitle("PART 1", s.Part1.Title));
-        if (!string.IsNullOrWhiteSpace(s.Part1.Text)) { var t = Text(s.Part1.Text, 14, "Muted"); t.Margin = new Thickness(0, 0, 0, 12); p.Children.Add(t); }
+        if (!string.IsNullOrWhiteSpace(s.Part1.Text)) { var t = Text(s.Part1.Text, 14, "SInk2"); t.Margin = new Thickness(0, 0, 0, 12); p.Children.Add(t); }
         for (int i = 0; i < s.Part1.Chapters.Count; i++)
         {
             var ch = s.Part1.Chapters[i];
@@ -552,14 +573,14 @@ public sealed class ShowcaseView
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(244) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Add(g, new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Child = ImgOrMissing(ch.Image, 230) }, 0);
+            Add(g, new Border { BorderBrush = B("SLine"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Child = ImgOrMissing(ch.Image, 230) }, 0);
             var right = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
-            right.Children.Add(new TextBlock { Text = $"CHAPTER {i + 1:00}  ·  {ch.Level}  ·  {ch.Range}", FontFamily = Font, FontSize = 12, Foreground = B("Lime") });
-            right.Children.Add(Text(ch.Title, 21, "Text"));
+            right.Children.Add(new TextBlock { Text = $"CHAPTER {i + 1:00}  ·  {ch.Level}  ·  {ch.Range}", FontFamily = Font, FontSize = 12, Foreground = B("SLime") });
+            right.Children.Add(Text(ch.Title, 21, "SInk"));
             if (ch.Lead != null)
             {
-                var lt = Text($"미션 {ch.Lead.Id} 「{ch.Lead.Title}」", 15, "Cyan"); lt.Margin = new Thickness(0, 8, 0, 2); right.Children.Add(lt);
-                right.Children.Add(Text(ch.Lead.Text, 14, "Muted"));
+                var lt = Text($"미션 {ch.Lead.Id} 「{ch.Lead.Title}」", 15, "SCyan"); lt.Margin = new Thickness(0, 8, 0, 2); right.Children.Add(lt);
+                right.Children.Add(Text(ch.Lead.Text, 14, "SInk2"));
             }
             Add(g, right, 1);
             box.Children.Add(g);
@@ -568,16 +589,16 @@ public sealed class ShowcaseView
             foreach (var m in ch.Missions)
             {
                 var row = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
-                var head = new TextBlock { FontFamily = Font, FontSize = 15, Foreground = B("Text"), TextWrapping = TextWrapping.Wrap };
-                head.Inlines.Add(new Run(m.Maze ? $"미궁 {m.Id}.  " : $"{m.Id}.  ") { Foreground = m.Maze ? B("Magenta") : B("Cyan") });
+                var head = new TextBlock { FontFamily = Font, FontSize = 15, Foreground = B("SInk"), TextWrapping = TextWrapping.Wrap };
+                head.Inlines.Add(new Run(m.Maze ? $"미궁 {m.Id}.  " : $"{m.Id}.  ") { Foreground = m.Maze ? B("SMagenta") : B("SCyan") });
                 head.Inlines.Add(new Run(m.Title));
-                head.Inlines.Add(new Run($"    Lv {m.Level}") { Foreground = B("Muted"), FontSize = 13 });
+                head.Inlines.Add(new Run($"    Lv {m.Level}") { Foreground = B("SMuted"), FontSize = 13 });
                 row.Children.Add(head);
-                row.Children.Add(Text(m.Text, 13, "Muted"));
+                row.Children.Add(Text(m.Text, 13, "SInk2"));
                 list.Children.Add(row);
             }
             int count = ch.Missions.Count;
-            var toggle = new Button { Style = Res<Style>("LinkButton"), Foreground = B("Cyan"), Content = $"▸ 이 장의 미션 {count}개 펼쳐 보기", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+            var toggle = new Button { Style = Res<Style>("SLinkButton"), Content = $"▸ 이 장의 미션 {count}개 펼쳐 보기", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
             toggle.Click += (_, _) =>
             {
                 var open = list.Visibility != Visibility.Visible;
@@ -592,16 +613,16 @@ public sealed class ShowcaseView
         if (s.Part2 != null)
         {
             p.Children.Add(SectionTitle("PART 2", s.Part2.Title));
-            if (!string.IsNullOrWhiteSpace(s.Part2.Text)) p.Children.Add(Text(s.Part2.Text, 15, "Muted"));
+            if (!string.IsNullOrWhiteSpace(s.Part2.Text)) p.Children.Add(Text(s.Part2.Text, 15, "SInk2"));
             if (!string.IsNullOrWhiteSpace(s.Part2.Quote))
             {
                 var q = new StackPanel();
-                q.Children.Add(Text(s.Part2.Quote, 15, "Text"));
-                if (!string.IsNullOrWhiteSpace(s.Part2.QuoteFrom)) { var src = Text("— " + s.Part2.QuoteFrom, 13, "Muted"); src.Margin = new Thickness(0, 6, 0, 0); q.Children.Add(src); }
-                p.Children.Add(new Border { BorderBrush = B("Magenta"), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(14, 6, 6, 6), Margin = new Thickness(0, 12, 0, 0), Child = q });
+                q.Children.Add(Text(s.Part2.Quote, 15, "SInk"));
+                if (!string.IsNullOrWhiteSpace(s.Part2.QuoteFrom)) { var src = Text("— " + s.Part2.QuoteFrom, 13, "SMuted"); src.Margin = new Thickness(0, 6, 0, 0); q.Children.Add(src); }
+                p.Children.Add(new Border { BorderBrush = B("SMagenta"), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(14, 6, 6, 6), Margin = new Thickness(0, 12, 0, 0), Child = q });
             }
         }
-        if (!string.IsNullOrWhiteSpace(s.Source)) { var t = Text(s.Source, 12, "Muted"); t.Margin = new Thickness(0, 24, 0, 0); p.Children.Add(t); }
+        if (!string.IsNullOrWhiteSpace(s.Source)) { var t = Text(s.Source, 12, "SMuted"); t.Margin = new Thickness(0, 24, 0, 0); p.Children.Add(t); }
         return Scroll(p);
     }
 
@@ -610,14 +631,15 @@ public sealed class ShowcaseView
     /// <summary>값 + (근거 없는 값이면) 「추정」 표시</summary>
     static TextBlock SpecValue(string value, bool estimate, double size = 15)
     {
-        var tb = Text(value, size, "Text");
+        var tb = Text(value, size, "SInk");
         if (estimate)
         {
             tb.Inlines.Add(new Run("  "));
             tb.Inlines.Add(new InlineUIContainer(new Border
             {
-                BorderBrush = B("Magenta"), BorderThickness = new Thickness(1), Padding = new Thickness(5, 0, 5, 1),
-                Child = new TextBlock { Text = "추정", FontFamily = Font, FontSize = 11, Foreground = B("Magenta") },
+                BorderBrush = B("SMagenta"), BorderThickness = new Thickness(1), Padding = new Thickness(5, 0, 5, 1),
+                // 바깥 글줄 높이(LineHeight, 상속됨)를 끊어야 상자가 글자 크기에 맞음 — 안 끊으면 상자가 위로 뜬 듯 커 보임
+                Child = new TextBlock { Text = "추정", FontFamily = Font, FontSize = 11, Foreground = B("SMagenta"), LineHeight = double.NaN },
             }) { BaselineAlignment = BaselineAlignment.Center });
         }
         return tb;
@@ -631,17 +653,17 @@ public sealed class ShowcaseView
         foreach (var _ in heads) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         int r = 0;
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var hb = new Border { Background = new SolidColorBrush(Color.FromRgb(0x10, 0x18, 0x28)), BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
+        var hb = new Border { Background = HeadBg, BorderBrush = B("SLine"), BorderThickness = new Thickness(0, 0, 0, 1) };
         Add(table, hb, 0, r); Grid.SetColumnSpan(hb, heads.Count + 1);
-        var h0 = Text("항목", 13, "Muted"); h0.Margin = new Thickness(12, 9, 8, 9); Add(table, h0, 0, r);
+        var h0 = Text("항목", 13, "SMuted"); h0.Margin = new Thickness(12, 9, 8, 9); Add(table, h0, 0, r);
         for (int i = 0; i < heads.Count; i++) { var h = Text(heads[i].Head, 14, heads[i].Brush); h.Margin = new Thickness(12, 9, 12, 9); Add(table, h, i + 1, r); }
         r++;
         foreach (var (label, cells, basis) in rows)
         {
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var bg = new Border { Background = r % 2 == 0 ? new SolidColorBrush(Color.FromArgb(0x70, 0x0B, 0x10, 0x1A)) : Brushes.Transparent, BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
+            var bg = new Border { Background = r % 2 == 0 ? ZebraBg : Brushes.Transparent, BorderBrush = B("SLine"), BorderThickness = new Thickness(0, 0, 0, 1) };
             Add(table, bg, 0, r); Grid.SetColumnSpan(bg, heads.Count + 1);
-            var l = Text(label, 14, "Cyan"); l.Margin = new Thickness(12, 10, 8, 4); Add(table, l, 0, r);
+            var l = Text(label, 14, "SCyan"); l.Margin = new Thickness(12, 10, 8, 4); Add(table, l, 0, r);
             var cellsPanel = new Grid();
             for (int i = 0; i < heads.Count; i++) cellsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cellsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -653,7 +675,7 @@ public sealed class ShowcaseView
             }
             if (!string.IsNullOrWhiteSpace(basis))
             {
-                var b = Text("근거  " + basis, 12, "Muted"); b.Opacity = 0.8; b.Margin = new Thickness(12, 0, 12, 10);
+                var b = Text("근거  " + basis, 12, "SMuted"); b.Margin = new Thickness(12, 0, 12, 10);
                 Add(cellsPanel, b, 0, 1); Grid.SetColumnSpan(b, heads.Count);
             }
             Add(table, cellsPanel, 1, r); Grid.SetColumnSpan(cellsPanel, heads.Count);
@@ -671,18 +693,18 @@ public sealed class ShowcaseView
         {
             const string msg = "전시 데이터에 실행 사양(specs)이 없습니다 — python -I -X utf8 tools/site/gen_showcase.py 로 showcase.json 을 다시 만든 뒤 런처를 다시 빌드하세요.";
             LauncherEnv.Error(msg);
-            p.Children.Add(Text(msg, 14, "ErrorBrush"));
+            p.Children.Add(Text(msg, 14, "SError"));
             return Scroll(p);
         }
-        if (!string.IsNullOrWhiteSpace(sp.Note)) p.Children.Add(Text(sp.Note, 14, "Muted"));
+        if (!string.IsNullOrWhiteSpace(sp.Note)) p.Children.Add(Text(sp.Note, 14, "SInk2"));
 
         // ---- 리메이크: 최소 · 권장
         var rk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 22, 0, 0) };
-        rk.Children.Add(Text(sp.Remake.Title, 20, "Text", wrap: false));
+        rk.Children.Add(Text(sp.Remake.Title, 20, "SInk", wrap: false));
         if (!string.IsNullOrWhiteSpace(sp.Remake.Sub))
-            rk.Children.Add(new TextBlock { Text = sp.Remake.Sub, FontFamily = Font, FontSize = 13, Foreground = B("Lime"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) });
+            rk.Children.Add(new TextBlock { Text = sp.Remake.Sub, FontFamily = Font, FontSize = 13, Foreground = B("SLime"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) });
         p.Children.Add(rk);
-        p.Children.Add(SpecTableGrid(new[] { ("최소 사양", "Text"), ("권장 사양", "Lime") },
+        p.Children.Add(SpecTableGrid(new[] { ("최소 사양", "SInk"), ("권장 사양", "SLime") },
             sp.Remake.Rows.Select(r => (r.Label, new[] { (r.Min, r.MinEst), (r.Rec, r.RecEst) }, r.Basis))));
 
         // ---- 원작
@@ -690,22 +712,22 @@ public sealed class ShowcaseView
         {
             var o = sp.Original;
             var ok = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 30, 0, 0) };
-            ok.Children.Add(Text(o.Title, 20, "Text", wrap: false));
+            ok.Children.Add(Text(o.Title, 20, "SInk", wrap: false));
             if (!string.IsNullOrWhiteSpace(o.Sub))
                 ok.Children.Add(new TextBlock { Text = o.Sub, FontFamily = Font, FontSize = 13, Foreground = Orange, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) });
             p.Children.Add(ok);
-            p.Children.Add(SpecTableGrid(new[] { ("원작 클라이언트 파일로 확인되는 것", "Text") },
+            p.Children.Add(SpecTableGrid(new[] { ("원작 클라이언트 파일로 확인되는 것", "SInk") },
                 o.Rows.Select(r => (r.Label, new[] { (r.Value, r.Est) }, r.Basis))));
             if (!string.IsNullOrWhiteSpace(o.Missing))
             {
                 var m = new StackPanel();
-                m.Children.Add(Kicker("NOT FOUND", "Magenta"));
-                m.Children.Add(Text(o.Missing, 14, "Text"));
-                p.Children.Add(Card(m, new Thickness(0, 12, 0, 0), B("Magenta")));
+                m.Children.Add(Kicker("NOT FOUND", "SMagenta"));
+                m.Children.Add(Text(o.Missing, 14, "SInk"));
+                p.Children.Add(Card(m, new Thickness(0, 12, 0, 0), B("SMagenta")));
             }
         }
-        var legend = new TextBlock { FontFamily = Font, FontSize = 12, Foreground = B("Muted"), Margin = new Thickness(0, 18, 0, 0), TextWrapping = TextWrapping.Wrap };
-        legend.Inlines.Add(new Run("추정") { Foreground = B("Magenta") });
+        var legend = new TextBlock { FontFamily = Font, FontSize = 12, Foreground = B("SMuted"), Margin = new Thickness(0, 18, 0, 0), TextWrapping = TextWrapping.Wrap };
+        legend.Inlines.Add(new Run("추정") { Foreground = B("SMagenta") });
         legend.Inlines.Add(new Run(" = 실측하지 않았거나 공식 근거가 없는 값. 저장 공간은 마지막 배포 빌드 크기로 다시 만들 때마다 바뀝니다."));
         p.Children.Add(legend);
         return Scroll(p);

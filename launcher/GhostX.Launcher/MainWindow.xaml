@@ -18,18 +18,17 @@
             </Grid.ColumnDefinitions>
 
             <!-- ============ 왼쪽: 전시(홈 · 원작과 다른 점 · 합성표 · 스토리) ============ -->
-            <Grid Grid.Column="0" Background="#FF05070C">
+            <!-- 전시 영역 = 밝은 테마(흰 바탕 · 진한 글자, QA 3-2 #22). 키 비주얼 · 합성표/스토리 머리 그림만 어두운 그림 그대로 -->
+            <Grid Grid.Column="0" Background="{StaticResource SPage}" TextElement.Foreground="{StaticResource SInk}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="40" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- 상단 메뉴 (제목줄 겸용) -->
-                <Border Grid.Row="0" Background="#FF07090F" BorderBrush="#FF1A2638" BorderThickness="0,0,0,1">
+                <Border Grid.Row="0" Background="{StaticResource SPage}" BorderBrush="{StaticResource SLine}" BorderThickness="0,0,0,1">
                     <DockPanel LastChildFill="False">
                         <Image DockPanel.Dock="Left" Source="pack://application:,,,/Art/ghostx.ico" Width="22" Height="22" Margin="14,0,8,0" />
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontFamily="{StaticResource GxTech}" FontSize="13" Margin="0,0,22,0" Text="GHOST X">
-                            <TextBlock.Effect><DropShadowEffect Color="#FFFF2BD6" BlurRadius="10" ShadowDepth="0" Opacity="0.7" /></TextBlock.Effect>
-                        </TextBlock>
+                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontFamily="{StaticResource GxTech}" FontSize="13" Margin="0,0,22,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
                         <StackPanel x:Name="NavBar" DockPanel.Dock="Left" Orientation="Horizontal" />
                     </DockPanel>
                 </Border>
@@ -44,14 +43,8 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Rectangle Grid.RowSpan="4" Width="2" HorizontalAlignment="Left" Opacity="0.6">
-                    <Rectangle.Fill>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="{StaticResource CMagenta}" Offset="0" />
-                            <GradientStop Color="{StaticResource CCyan}" Offset="1" />
-                        </LinearGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
+                <!-- 왼쪽 흰 전시 영역과의 경계: 네온 띠 대신 어두운 패널 자체가 경계, 안쪽 1px 은은한 선만 (QA 3-2 #22) -->
+                <Rectangle Grid.RowSpan="4" Width="1" HorizontalAlignment="Left" Fill="#FF22324A" />
 
                 <DockPanel Grid.Row="0" LastChildFill="False">
                     <TextBlock DockPanel.Dock="Left" Margin="22,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource GxTech}" FontSize="11"
@@ -152,7 +145,7 @@
                             <Grid x:Name="BarHost" Height="12">
                                 <Border Background="{StaticResource Field}" BorderBrush="{StaticResource Line}" BorderThickness="1" />
                                 <Rectangle x:Name="BarFill" HorizontalAlignment="Left" Width="0" Margin="2" Fill="{StaticResource NeonGrad}">
-                                    <Rectangle.Effect><DropShadowEffect Color="#FF19F0FF" BlurRadius="10" ShadowDepth="0" Opacity="0.7" /></Rectangle.Effect>
+                                    <Rectangle.Effect><DropShadowEffect Color="#FFB6FF2E" BlurRadius="10" ShadowDepth="0" Opacity="0.5" /></Rectangle.Effect>
                                 </Rectangle>
                             </Grid>
                             <DockPanel Margin="0,8,0,0">

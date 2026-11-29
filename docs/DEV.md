@@ -48,6 +48,9 @@ python -I -X utf8 tools/site/render_banners.py launcher_hero   # 일부만
 #    (원작 아이콘 시트는 클라에 반입된 HUD 그림을 씀 — 없으면 먼저 python -I tools/ui/import_hud_assets.py)
 python -I -X utf8 tools/site/gen_showcase.py
 #    「실행 사양」 탭의 저장 공간 · 받기 크기는 build/dist(make_release 결과) 실측 — 새 배포 빌드 뒤 다시 돌리면 갱신
+#    같이 갱신: 런처 전시 화면과 같은 로컬 HTML 미리보기 ../../01.Rebuild/00.설계/전시페이지_미리보기.html (브라우저로 열어 피드백)
+#    전시 화면 색 = launcher/GhostX.Launcher/App.xaml 의 CS* 색 한 곳 (미리보기도 거기서 읽음). 화면 배치를 바꾸면
+#    ShowcaseView.cs 와 tools/site/gen_showcase_preview.py 를 같이 고칠 것. 미리보기만 다시: python -I -X utf8 tools/site/gen_showcase_preview.py
 
 # 3) 실행 아이콘 = 원작 고스트X 클라이언트 아이콘 (99.AS-IS Client 의 원작 exe 아이콘 리소스를 읽기만 함)
 #    → launcher/Art/ghostx.ico (런처 exe · 창 · 바로가기 · 제거 항목) + client/.../Art/OriginalUI/AppIcon/*.png (Unity 배포 빌드 메뉴가 게임 exe 아이콘으로)

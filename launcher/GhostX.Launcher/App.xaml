@@ -25,9 +25,47 @@
         <SolidColorBrush x:Key="Text" Color="{StaticResource CText}" />
         <SolidColorBrush x:Key="Muted" Color="{StaticResource CMuted}" />
         <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource CError}" />
-        <LinearGradientBrush x:Key="NeonGrad" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="{StaticResource CMagenta}" Offset="0" />
-            <GradientStop Color="{StaticResource CCyan}" Offset="1" />
+        <!-- 왼쪽 전시 영역 = 밝은 테마 (QA 3-2 #22 — 어두워서 안 보임 → 처음 만든 HTML 전시 페이지 라이트 모드 계열).
+             banner_src/common.css 라이트 색을 바탕으로, 흰 바탕 대비 WCAG AA 4.5:1 이상이 되게 강조색을 한 단계 진하게 맞춤
+             (흰 바탕 대비: SInk 19.1 · SInk2 10.2 · SMuted 6.1 · SCyan 5.7 · SLime 5.9 · SOrange 5.5 · SMagenta 6.4 · SError 6.0,
+              밝은 칸 #F5F7FA 위에서도 전부 4.5 이상). 오른쪽 로그인 · 게임 패널은 어두운 테마 그대로. -->
+        <Color x:Key="CSPage">#FFFFFFFF</Color>
+        <Color x:Key="CSSub">#FFF5F7FA</Color>
+        <Color x:Key="CSHead">#FFEEF2F6</Color>
+        <Color x:Key="CSLine">#FFD3DAE3</Color>
+        <Color x:Key="CSEdge">#FF8692A2</Color>
+        <Color x:Key="CSInk">#FF0B1018</Color>
+        <Color x:Key="CSInk2">#FF384250</Color>
+        <Color x:Key="CSMuted">#FF59636F</Color>
+        <Color x:Key="CSCyan">#FF00708C</Color>
+        <Color x:Key="CSLime">#FF467000</Color>
+        <Color x:Key="CSOrange">#FFB34700</Color>
+        <Color x:Key="CSMagenta">#FFB01284</Color>
+        <Color x:Key="CSError">#FFC4122F</Color>
+        <Color x:Key="CSCyanTint">#FFE3F1F5</Color>
+        <!-- 이 CS* 색(과 위 어두운 C* 색 · NeonGrad)은 전시 미리보기 HTML(01.Rebuild/00.설계/전시페이지_미리보기.html)도
+             tools/site/gen_showcase_preview.py 가 여기서 그대로 읽어 씀 → 색은 이 파일 한 곳에서만 고칠 것 -->
+
+        <SolidColorBrush x:Key="SPage" Color="{StaticResource CSPage}" />
+        <SolidColorBrush x:Key="SSub" Color="{StaticResource CSSub}" />
+        <SolidColorBrush x:Key="SHead" Color="{StaticResource CSHead}" />
+        <SolidColorBrush x:Key="SLine" Color="{StaticResource CSLine}" />
+        <SolidColorBrush x:Key="SEdge" Color="{StaticResource CSEdge}" />
+        <SolidColorBrush x:Key="SInk" Color="{StaticResource CSInk}" />
+        <SolidColorBrush x:Key="SInk2" Color="{StaticResource CSInk2}" />
+        <SolidColorBrush x:Key="SMuted" Color="{StaticResource CSMuted}" />
+        <SolidColorBrush x:Key="SCyan" Color="{StaticResource CSCyan}" />
+        <SolidColorBrush x:Key="SLime" Color="{StaticResource CSLime}" />
+        <SolidColorBrush x:Key="SOrange" Color="{StaticResource CSOrange}" />
+        <SolidColorBrush x:Key="SMagenta" Color="{StaticResource CSMagenta}" />
+        <SolidColorBrush x:Key="SError" Color="{StaticResource CSError}" />
+        <SolidColorBrush x:Key="SCyanTint" Color="{StaticResource CSCyanTint}" />
+
+        <!-- 주 버튼 · 밑줄 · 진행 막대 · 체크 표시 채움. QA 3-2 #22: 마젠타→시안(보라 그라데이션) 대신
+             처음 만든 HTML 전시 페이지의 [런처 다운로드] 버튼 라임(banner_src/button.html .primary #D4FF4F→#B4E62A, 원작 로고 X 의 초록)으로 -->
+        <LinearGradientBrush x:Key="NeonGrad" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFD4FF4F" Offset="0" />
+            <GradientStop Color="#FFB4E62A" Offset="1" />
         </LinearGradientBrush>
 
         <FontFamily x:Key="GxFont">pack://application:,,,/Fonts/#Do Hyeon</FontFamily>
@@ -69,7 +107,7 @@
             <Setter Property="SelectionBrush" Value="{StaticResource Magenta}" />
         </Style>
 
-        <!-- 주 버튼: 네온 그라데이션 + 잘린 모서리 + 빛 -->
+        <!-- 주 버튼: 라임 채움 + 진한 글자 + 잘린 모서리 + 은은한 빛 (전시 페이지 [런처 다운로드] 버튼과 같은 모양) -->
         <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
             <Setter Property="FontSize" Value="18" />
@@ -83,7 +121,7 @@
                             <Path x:Name="shape" Stretch="Fill" Fill="{StaticResource NeonGrad}"
                                   Data="M 12,0 L 100,0 L 100,30 L 88,42 L 0,42 L 0,12 Z">
                                 <Path.Effect>
-                                    <DropShadowEffect x:Name="glow" Color="#FF19F0FF" BlurRadius="18" ShadowDepth="0" Opacity="0.55" />
+                                    <DropShadowEffect x:Name="glow" Color="#FFB6FF2E" BlurRadius="16" ShadowDepth="0" Opacity="0.35" />
                                 </Path.Effect>
                             </Path>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" />
@@ -182,23 +220,23 @@
             </Setter>
         </Style>
 
-        <!-- 전시 메뉴 탭 (상단) -->
+        <!-- 전시 메뉴 탭 (상단, 흰 메뉴줄) — 고른 탭 = 진한 글자 + 청록 밑줄 3px, 나머지 = 회색 글자(6.1:1) -->
         <Style x:Key="NavTab" TargetType="RadioButton">
             <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
             <Setter Property="FontSize" Value="15" />
-            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="Foreground" Value="{StaticResource SMuted}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Background="Transparent" Margin="0,0,4,0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,2,14,0" />
-                            <Rectangle x:Name="bar" Height="3" VerticalAlignment="Bottom" Fill="{StaticResource NeonGrad}" Visibility="Hidden" />
+                            <Rectangle x:Name="bar" Height="3" VerticalAlignment="Bottom" Fill="{StaticResource SCyan}" Visibility="Hidden" />
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Text}" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource SInk}" /></Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                <Setter Property="Foreground" Value="{StaticResource SInk}" />
                                 <Setter TargetName="bar" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -207,25 +245,83 @@
             </Setter>
         </Style>
 
-        <!-- 합성표 필터 칩 -->
+        <!-- 합성표 필터 칩 (흰 바탕) — 고른 칩 = 청록 채움 + 흰 글자(5.7:1) -->
         <Style x:Key="Chip" TargetType="RadioButton">
             <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="Foreground" Value="{StaticResource SInk2}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" Background="#100C1A2A" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12,5">
+                        <Border x:Name="b" Background="{StaticResource SPage}" BorderBrush="{StaticResource SEdge}" BorderThickness="1" Padding="12,5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Cyan}" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource SCyan}" />
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource SCyanTint}" />
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#3319F0FF" />
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Cyan}" />
-                                <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource SCyan}" />
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource SCyan}" />
+                                <Setter Property="Foreground" Value="{StaticResource SPage}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 전시 영역 검색창 (흰 바탕) — 테두리 3.4:1(입력칸 경계), 포커스 시 청록 2px -->
+        <Style x:Key="SBox" TargetType="TextBox">
+            <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource SInk}" />
+            <Setter Property="Background" Value="{StaticResource SPage}" />
+            <Setter Property="BorderBrush" Value="{StaticResource SEdge}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CaretBrush" Value="{StaticResource SInk}" />
+            <Setter Property="SelectionBrush" Value="{StaticResource SCyan}" />
+            <!-- 기본 TextBox 틀은 포커스 · 마우스 때 자기 파란 테두리를 덮어씀 → 테두리를 직접 그림 -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource SCyan}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource SCyan}" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="Padding" Value="9,0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 전시 영역 글자 버튼 (흰 바탕 — 청록 글자, 올리면 밑줄) -->
+        <Style x:Key="SLinkButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource SCyan}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="t" Background="Transparent" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="t" Property="Foreground" Value="{StaticResource SInk}" />
+                                <Setter TargetName="t" Property="TextDecorations" Value="Underline" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -238,15 +334,15 @@
             <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
         </Style>
 
-        <!-- 얇은 네온 스크롤바 (세로) -->
+        <!-- 얇은 스크롤바 (세로, 전시 영역 흰 바탕용 — 회색 손잡이, 올리면 청록) -->
         <Style x:Key="ThumbStyle" TargetType="Thumb">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="t" Background="#FF2A3A55" CornerRadius="3" Margin="2,0" />
+                        <Border x:Name="t" Background="#FFB4BECB" CornerRadius="3" Margin="2,0" />
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="{StaticResource Cyan}" /></Trigger>
-                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="t" Property="Background" Value="{StaticResource Cyan}" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="{StaticResource SCyan}" /></Trigger>
+                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="t" Property="Background" Value="{StaticResource SCyan}" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
