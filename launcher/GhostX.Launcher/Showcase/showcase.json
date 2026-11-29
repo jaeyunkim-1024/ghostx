@@ -1,0 +1,6460 @@
+{
+ "version": 1,
+ "generator": "tools/site/gen_showcase.py",
+ "asset_root": "docs/showcase",
+ "hero": {
+  "image": "img/launcher_hero.png",
+  "image_wide": "img/hero.png",
+  "tiles": {
+   "combine": "img/guide_combine.png",
+   "story": "img/guide_story.png"
+  },
+  "headers": {
+   "combine": "img/head_combine.png",
+   "story": "img/head_story.png"
+  },
+  "tag": "REMAKE · PRIVATE SERVER",
+  "title": "요괴병기와 합체하라",
+  "lead": "그 시절 고스트X 를 Unity 로 다시 만들었다. 친구들만의 서버, 1차 오픈 — 원작 한국판 콘텐츠 전부.",
+  "meta": [
+   {
+    "label": "PLATFORM",
+    "value": "Windows"
+   },
+   {
+    "label": "LEVEL",
+    "value": "1 – 49"
+   },
+   {
+    "label": "MISSION",
+    "value": "45"
+   },
+   {
+    "label": "요괴병기",
+    "value": "101종"
+   }
+  ],
+  "about": "옛 온라인 액션 게임 고스트X 를 Unity 로 다시 만든 친구들끼리의 서버입니다. 퀘스트 · 대사 · 조작 · 액션 타이밍 · 카메라는 원작 그대로, 그래픽만 새로 다듬었습니다. 직업은 없고, 장착한 요괴병기의 계열이 싸우는 방식을 정합니다.",
+  "features": [
+   {
+    "no": "01",
+    "en": "YOKAI WEAPON",
+    "title": "요괴병기 101종",
+    "text": "평소엔 곁에 떠 있다가 Tab 으로 합체. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열.",
+    "icons": [
+     "icons/pet_list1_1_0.png",
+     "icons/pet_list1_4_0.png",
+     "icons/pet_list1_3_0.png"
+    ]
+   },
+   {
+    "no": "02",
+    "en": "ACTION",
+    "title": "원작 그대로의 손맛",
+    "text": "조작 · 액션 타이밍 · 카메라는 원작대로, 그래픽은 업스케일로 선명하게.",
+    "image": "icons/m_missionpic1_3_0.png"
+   },
+   {
+    "no": "03",
+    "en": "MISSION",
+    "title": "미션 45개",
+    "text": "서울 지하수로에서 히말라야까지. 본편 29개와 미궁 16개, 파티로 함께.",
+    "image": "icons/m_missionpic1_2_1.png"
+   }
+  ],
+  "keys": [
+   {
+    "key": "방향키",
+    "action": "이동 (8방향)"
+   },
+   {
+    "key": "S",
+    "action": "점프 · 한 번 더 누르면 2단 점프"
+   },
+   {
+    "key": "A",
+    "action": "공격"
+   },
+   {
+    "key": "Tab",
+    "action": "요괴병기 합체"
+   },
+   {
+    "key": "D",
+    "action": "대화 · 출구 · 조사"
+   },
+   {
+    "key": "M",
+    "action": "미니맵"
+   },
+   {
+    "key": "Esc",
+    "action": "이벤트 장면 건너뛰기"
+   }
+  ]
+ },
+ "families": [
+  {
+   "id": 1,
+   "name": "세검"
+  },
+  {
+   "id": 2,
+   "name": "이도"
+  },
+  {
+   "id": 3,
+   "name": "대검"
+  },
+  {
+   "id": 4,
+   "name": "탑승"
+  },
+  {
+   "id": 5,
+   "name": "너클"
+  }
+ ],
+ "changes": {
+  "note": "리메이크에서 일부러 바꾼 것만 적었습니다. 여기 없는 것은 원작 그대로입니다. 화면 표기도 원작처럼 돈은 원, 기력은 GP.",
+  "highlights": [
+   {
+    "before": "PvP 대전",
+    "title": "BP 는 사냥으로",
+    "text": "PvP 없음. 몬스터를 잡으면 BP 가 들어온다."
+   },
+   {
+    "before": "캐시 상점",
+    "title": "결제 없음",
+    "text": "원작 캐시 물건은 BP 상점에서 BP 로."
+   },
+   {
+    "before": "딱딱한 4·8방향",
+    "title": "부드러운 8방향",
+    "text": "회전 · 가속이 자연스럽게. 카메라는 원작 그대로."
+   },
+   {
+    "before": "다가가면 자동 대화",
+    "title": "D 로 대화",
+    "text": "「D 대화한다」 안내가 뜨면 D 를 눌러 대화창을 연다."
+   },
+   {
+    "before": "화면 깜빡임",
+    "title": "페이드 전환",
+    "text": "마을 · 필드 이동은 천천히 어두워졌다 밝아진다."
+   },
+   {
+    "before": "줄기 구분 없음",
+    "title": "[메인스토리]",
+    "text": "이야기 줄기 퀘스트 · 미션 제목 앞에 표시.",
+    "color": "#FF5CD6"
+   },
+   {
+    "before": "가방 확장",
+    "title": "가방 90칸",
+    "text": "창고도 90칸. 모든 캐릭터가 처음부터 30칸 × 3쪽."
+   },
+   {
+    "before": "저해상도 그래픽",
+    "title": "선명한 그래픽",
+    "text": "업스케일 텍스처 · 외곽선, 글꼴은 도현체."
+   }
+  ],
+  "details": [
+   {
+    "group": "운영 · 경제",
+    "rows": [
+     {
+      "before": "PvP 대전으로 BP 를 모음",
+      "after": "PvP 없음. BP 는 몬스터 사냥으로 얻습니다. 몬스터마다 정해진 범위에서 랜덤, 보스는 더 많이."
+     },
+     {
+      "before": "캐시(유료) 상점",
+      "after": "결제 없음. 원작 캐시 상점 물건(봉인 큐브 · 탈것 요괴병기 · 부활의 생령 등)은 BP 상점에서 BP 로."
+     },
+     {
+      "before": "캐시로만 얻던 요괴병기",
+      "after": "게임 안에서 얻는 길(합성 · 진화 · BP 상점 · 드롭 · 퀘스트)을 붙였습니다."
+     },
+     {
+      "before": "가방 · 창고 확장",
+      "after": "모든 캐릭터가 처음부터 가방 90칸 · 창고 90칸 (30칸 × 3쪽)."
+     },
+     {
+      "before": "치유 NPC 유료",
+      "after": "치유 무료 (HP · GP 가득)."
+     }
+    ]
+   },
+   {
+    "group": "조작 · 화면",
+    "rows": [
+     {
+      "before": "4 · 8방향 딱딱한 이동",
+      "after": "키보드 8방향 + 부드러운 회전 · 가속. 카메라는 원작 그대로, 패드는 지원하지 않습니다."
+     },
+     {
+      "before": "NPC 앞에 서면 자동으로 대화",
+      "after": "근처에 가면 「D 대화한다」 안내 → D 를 눌러야 대화창과 얼굴 카메라가 열립니다."
+     },
+     {
+      "before": "맵 이동 때 화면이 확 깜빡임",
+      "after": "마을 · 필드 사이 이동은 천천히 어두워졌다가 새 맵 준비가 끝나면 밝아집니다. 던전 입장 · 귀환은 원작처럼 바로."
+     },
+     {
+      "before": "퀘스트 목록에 줄기 구분 없음",
+      "after": "이야기 줄기 퀘스트 · 미션 제목 앞에 [메인스토리] 표시. 이야기 내용은 원작 그대로."
+     },
+     {
+      "before": "이벤트 장면",
+      "after": "언제든 Esc 로 건너뛰기."
+     },
+     {
+      "before": "고정된 창 · 작은 글자",
+      "after": "창 위쪽을 끌어 옮길 수 있고, 창 · 글자를 조금 크게. 장비 창에 요괴병기 칸, 시티맵에 던전 바로가기 버튼."
+     },
+     {
+      "before": "게임 안 로그인 화면",
+      "after": "가입 · 로그인은 런처 창에서."
+     }
+    ]
+   },
+   {
+    "group": "그래픽",
+    "rows": [
+     {
+      "before": "2007년 원작 그래픽",
+      "after": "동작은 원작, 그래픽은 개선. 원작 텍스처를 AI 로 업스케일(2 ~ 4배)하고 Unity(URP)로 선명한 외곽선 · 그림자. 원작의 진한 색감과 만화풍 명암은 그대로, 글꼴은 게임 전체 도현체."
+     }
+    ]
+   }
+  ],
+  "decided": {
+   "title": "원작 숫자가 남아 있지 않아 새로 정한 것",
+   "text": "원작 서버 값이라 클라이언트에 없던 숫자들입니다. 플레이하면서 조정합니다.",
+   "items": [
+    "스탯 포인트: 새 캐릭터는 힘 · 기 · 체 · 속 · 인 모두 10, 처음 포인트 5, 레벨업마다 +5. 능력치 초기화는 처음 1번 + 10레벨마다 1번.",
+    "경험치 표 · 몬스터 능력치, 미션 점수 · 결과 경험치, 아이템 강화 · 증폭옥 확률, 요괴병기 패시브 발동 확률."
+   ]
+  }
+ },
+ "phases": [
+  {
+   "name": "1차 · 지금",
+   "content": "원작 한국판 콘텐츠 전부",
+   "scale": "미션 45 · 퀘스트 1,000여 개 · 요괴병기 101 · 맵 244 (섬 · 요괴왕의 탑 포함)",
+   "level": "Lv 1 ~ 49"
+  },
+  {
+   "name": "2차 · 업데이트 예정",
+   "content": "중국판 「고스트X 얼티밋」 에만 나온 콘텐츠를 한국어로",
+   "scale": "사막도시 권역 2부 이야기 · 새 요괴병기 · 미궁",
+   "level": "레벨 상한 60",
+   "note": "겹치는 내용은 한국판 값을 씁니다. 중국판 전용 칭호는 넣지 않습니다."
+  }
+ ],
+ "combine": [
+  {
+   "a": {
+    "id": 30002,
+    "name": "타이거샤크",
+    "family": 3,
+    "icon": "icons/pet_list1_5_0.png"
+   },
+   "b": {
+    "id": 50009,
+    "name": "비룡(飛龍)",
+    "family": 5,
+    "icon": "icons/pet_list1_5_4.png"
+   },
+   "result": {
+    "id": 10001,
+    "name": "로렐라이",
+    "family": 1,
+    "icon": "icons/pet_list1_0_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30003,
+    "name": "프로토",
+    "family": 3,
+    "icon": "icons/pet_list1_6_0.png"
+   },
+   "b": {
+    "id": 50009,
+    "name": "비룡(飛龍)",
+    "family": 5,
+    "icon": "icons/pet_list1_5_4.png"
+   },
+   "result": {
+    "id": 10003,
+    "name": "블루문",
+    "family": 1,
+    "icon": "icons/pet_list1_1_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10006,
+    "name": "소드피쉬",
+    "family": 1,
+    "icon": "icons/pet_list1_1_3.png"
+   },
+   "b": {
+    "id": 20004,
+    "name": "무사시(改)",
+    "family": 2,
+    "icon": "icons/pet_list1_5_1.png"
+   },
+   "result": {
+    "id": 10008,
+    "name": "청월",
+    "family": 1,
+    "icon": "icons/pet_list1_4_4.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10007,
+    "name": "블라디미르",
+    "family": 1,
+    "icon": "icons/pet_list1_0_4.png"
+   },
+   "b": {
+    "id": 30008,
+    "name": "베히모스",
+    "family": 3,
+    "icon": "icons/pet_list1_6_2.png"
+   },
+   "result": {
+    "id": 10010,
+    "name": "마사무네",
+    "family": 1,
+    "icon": "icons/pet_list1_1_4.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10004,
+    "name": "뢰절(雷切)",
+    "family": 1,
+    "icon": "icons/pet_list1_4_1.png"
+   },
+   "b": {
+    "id": 30006,
+    "name": "잭나이프",
+    "family": 3,
+    "icon": "icons/pet_list1_2_2.png"
+   },
+   "result": {
+    "id": 10012,
+    "name": "적월",
+    "family": 1,
+    "icon": "icons/pet_list1_1_5.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10011,
+    "name": "블루나이트",
+    "family": 1,
+    "icon": "icons/pet_list1_2_5.png"
+   },
+   "b": {
+    "id": 30015,
+    "name": "자하크",
+    "family": 3,
+    "icon": "icons/pet_list1_7_6.png"
+   },
+   "result": {
+    "id": 10015,
+    "name": "백기사",
+    "family": 1,
+    "icon": "icons/pet_list1_3_6.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10010,
+    "name": "마사무네",
+    "family": 1,
+    "icon": "icons/pet_list1_1_4.png"
+   },
+   "b": {
+    "id": 10021,
+    "name": "락스타",
+    "family": 1,
+    "icon": "icons/pet_list2_7_1.png"
+   },
+   "result": {
+    "id": 10020,
+    "name": "칠지도",
+    "family": 1,
+    "icon": "icons/pet_list2_0_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10015,
+    "name": "백기사",
+    "family": 1,
+    "icon": "icons/pet_list1_3_6.png"
+   },
+   "b": {
+    "id": 10022,
+    "name": "라이트세이버",
+    "family": 1,
+    "icon": "icons/pet_list2_5_2.png"
+   },
+   "result": {
+    "id": 10023,
+    "name": "데빌블레이드",
+    "family": 1,
+    "icon": "icons/pet_list2_1_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10001,
+    "name": "로렐라이",
+    "family": 1,
+    "icon": "icons/pet_list1_0_1.png"
+   },
+   "b": {
+    "id": 50002,
+    "name": "썬더볼트",
+    "family": 5,
+    "icon": "icons/pet_list1_3_0.png"
+   },
+   "result": {
+    "id": 20001,
+    "name": "무사시",
+    "family": 2,
+    "icon": "icons/pet_list1_3_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30002,
+    "name": "타이거샤크",
+    "family": 3,
+    "icon": "icons/pet_list1_5_0.png"
+   },
+   "b": {
+    "id": 50002,
+    "name": "썬더볼트",
+    "family": 5,
+    "icon": "icons/pet_list1_3_0.png"
+   },
+   "result": {
+    "id": 20001,
+    "name": "무사시",
+    "family": 2,
+    "icon": "icons/pet_list1_3_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30007,
+    "name": "베오울프",
+    "family": 3,
+    "icon": "icons/pet_list1_3_2.png"
+   },
+   "b": {
+    "id": 50005,
+    "name": "블레이드",
+    "family": 5,
+    "icon": "icons/pet_list1_5_2.png"
+   },
+   "result": {
+    "id": 20003,
+    "name": "켈베로스",
+    "family": 2,
+    "icon": "icons/pet_list1_6_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20007,
+    "name": "하늬바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_2.png"
+   },
+   "b": {
+    "id": 50007,
+    "name": "제트윙",
+    "family": 5,
+    "icon": "icons/pet_list1_2_3.png"
+   },
+   "result": {
+    "id": 20006,
+    "name": "트윈브레이커",
+    "family": 2,
+    "icon": "icons/pet_list1_0_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10005,
+    "name": "옥토퍼스",
+    "family": 1,
+    "icon": "icons/pet_list1_3_3.png"
+   },
+   "b": {
+    "id": 10006,
+    "name": "소드피쉬",
+    "family": 1,
+    "icon": "icons/pet_list1_1_3.png"
+   },
+   "result": {
+    "id": 20007,
+    "name": "하늬바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20014,
+    "name": "헌터킬러",
+    "family": 2,
+    "icon": "icons/pet_list2_6_0.png"
+   },
+   "b": {
+    "id": 20015,
+    "name": "포이즌",
+    "family": 2,
+    "icon": "icons/pet_list2_0_1.png"
+   },
+   "result": {
+    "id": 20009,
+    "name": "언월",
+    "family": 2,
+    "icon": "icons/pet_list1_2_7.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10011,
+    "name": "블루나이트",
+    "family": 1,
+    "icon": "icons/pet_list1_2_5.png"
+   },
+   "b": {
+    "id": 20005,
+    "name": "스콜피온",
+    "family": 2,
+    "icon": "icons/pet_list1_7_2.png"
+   },
+   "result": {
+    "id": 20010,
+    "name": "적각궁",
+    "family": 2,
+    "icon": "icons/pet_list1_1_6.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20008,
+    "name": "듀얼세이버",
+    "family": 2,
+    "icon": "icons/pet_list1_7_3.png"
+   },
+   "b": {
+    "id": 50017,
+    "name": "빅보스",
+    "family": 5,
+    "icon": "icons/pet_list1_5_7.png"
+   },
+   "result": {
+    "id": 20011,
+    "name": "블루윙",
+    "family": 2,
+    "icon": "icons/pet_list1_3_7.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20009,
+    "name": "언월",
+    "family": 2,
+    "icon": "icons/pet_list1_2_7.png"
+   },
+   "b": {
+    "id": 20011,
+    "name": "블루윙",
+    "family": 2,
+    "icon": "icons/pet_list1_3_7.png"
+   },
+   "result": {
+    "id": 20012,
+    "name": "아그니",
+    "family": 2,
+    "icon": "icons/pet_list1_4_6.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20013,
+    "name": "산들바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_7.png"
+   },
+   "b": {
+    "id": 30013,
+    "name": "파군성(破軍星)",
+    "family": 3,
+    "icon": "icons/pet_list1_0_5.png"
+   },
+   "result": {
+    "id": 20015,
+    "name": "포이즌",
+    "family": 2,
+    "icon": "icons/pet_list2_0_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10020,
+    "name": "칠지도",
+    "family": 1,
+    "icon": "icons/pet_list2_0_2.png"
+   },
+   "b": {
+    "id": 20009,
+    "name": "언월",
+    "family": 2,
+    "icon": "icons/pet_list1_2_7.png"
+   },
+   "result": {
+    "id": 20017,
+    "name": "해태",
+    "family": 2,
+    "icon": "icons/pet_list2_5_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20014,
+    "name": "헌터킬러",
+    "family": 2,
+    "icon": "icons/pet_list2_6_0.png"
+   },
+   "b": {
+    "id": 30009,
+    "name": "익스큐서너",
+    "family": 3,
+    "icon": "icons/pet_list1_5_3.png"
+   },
+   "result": {
+    "id": 20018,
+    "name": "흑선풍",
+    "family": 2,
+    "icon": "icons/pet_list2_6_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10009,
+    "name": "섬뢰(閃雷)",
+    "family": 1,
+    "icon": "icons/pet_list1_3_4.png"
+   },
+   "b": {
+    "id": 50009,
+    "name": "비룡(飛龍)",
+    "family": 5,
+    "icon": "icons/pet_list1_5_4.png"
+   },
+   "result": {
+    "id": 30003,
+    "name": "프로토",
+    "family": 3,
+    "icon": "icons/pet_list1_6_0.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30007,
+    "name": "베오울프",
+    "family": 3,
+    "icon": "icons/pet_list1_3_2.png"
+   },
+   "b": {
+    "id": 50008,
+    "name": "권왕(拳王)",
+    "family": 5,
+    "icon": "icons/pet_list1_6_3.png"
+   },
+   "result": {
+    "id": 30006,
+    "name": "잭나이프",
+    "family": 3,
+    "icon": "icons/pet_list1_2_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10003,
+    "name": "블루문",
+    "family": 1,
+    "icon": "icons/pet_list1_1_1.png"
+   },
+   "b": {
+    "id": 20001,
+    "name": "무사시",
+    "family": 2,
+    "icon": "icons/pet_list1_3_1.png"
+   },
+   "result": {
+    "id": 30007,
+    "name": "베오울프",
+    "family": 3,
+    "icon": "icons/pet_list1_3_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30014,
+    "name": "본드래건",
+    "family": 3,
+    "icon": "icons/pet_list1_0_7.png"
+   },
+   "b": {
+    "id": 50011,
+    "name": "기가클로",
+    "family": 5,
+    "icon": "icons/pet_list1_3_5.png"
+   },
+   "result": {
+    "id": 30008,
+    "name": "베히모스",
+    "family": 3,
+    "icon": "icons/pet_list1_6_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30015,
+    "name": "자하크",
+    "family": 3,
+    "icon": "icons/pet_list1_7_6.png"
+   },
+   "b": {
+    "id": 50016,
+    "name": "이프리트",
+    "family": 5,
+    "icon": "icons/pet_list1_6_7.png"
+   },
+   "result": {
+    "id": 30009,
+    "name": "익스큐서너",
+    "family": 3,
+    "icon": "icons/pet_list1_5_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10004,
+    "name": "뢰절(雷切)",
+    "family": 1,
+    "icon": "icons/pet_list1_4_1.png"
+   },
+   "b": {
+    "id": 30004,
+    "name": "매그넘",
+    "family": 3,
+    "icon": "icons/pet_list1_7_0.png"
+   },
+   "result": {
+    "id": 30010,
+    "name": "개틀링",
+    "family": 3,
+    "icon": "icons/pet_list1_2_4.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10008,
+    "name": "청월",
+    "family": 1,
+    "icon": "icons/pet_list1_4_4.png"
+   },
+   "b": {
+    "id": 50004,
+    "name": "불카누스",
+    "family": 5,
+    "icon": "icons/pet_list1_0_2.png"
+   },
+   "result": {
+    "id": 30011,
+    "name": "티르빙",
+    "family": 3,
+    "icon": "icons/pet_list1_6_4.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10012,
+    "name": "적월",
+    "family": 1,
+    "icon": "icons/pet_list1_1_5.png"
+   },
+   "b": {
+    "id": 30011,
+    "name": "티르빙",
+    "family": 3,
+    "icon": "icons/pet_list1_6_4.png"
+   },
+   "result": {
+    "id": 30013,
+    "name": "파군성(破軍星)",
+    "family": 3,
+    "icon": "icons/pet_list1_0_5.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30018,
+    "name": "토르",
+    "family": 3,
+    "icon": "icons/pet_list2_4_0.png"
+   },
+   "b": {
+    "id": 30021,
+    "name": "레비아탄",
+    "family": 3,
+    "icon": "icons/pet_list2_1_1.png"
+   },
+   "result": {
+    "id": 30020,
+    "name": "치우",
+    "family": 3,
+    "icon": "icons/pet_list2_5_0.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30012,
+    "name": "스톰블링거",
+    "family": 3,
+    "icon": "icons/pet_list1_7_4.png"
+   },
+   "b": {
+    "id": 30016,
+    "name": "건블레이드캅",
+    "family": 3,
+    "icon": "icons/pet_list1_6_6.png"
+   },
+   "result": {
+    "id": 30023,
+    "name": "그레네이더",
+    "family": 3,
+    "icon": "icons/pet_list2_6_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 30019,
+    "name": "바하무트",
+    "family": 3,
+    "icon": "icons/pet_list1_7_7.png"
+   },
+   "b": {
+    "id": 30022,
+    "name": "체인블레이더",
+    "family": 3,
+    "icon": "icons/pet_list2_4_2.png"
+   },
+   "result": {
+    "id": 30024,
+    "name": "하이랜더",
+    "family": 3,
+    "icon": "icons/pet_list2_2_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10009,
+    "name": "섬뢰(閃雷)",
+    "family": 1,
+    "icon": "icons/pet_list1_3_4.png"
+   },
+   "b": {
+    "id": 30002,
+    "name": "타이거샤크",
+    "family": 3,
+    "icon": "icons/pet_list1_5_0.png"
+   },
+   "result": {
+    "id": 50002,
+    "name": "썬더볼트",
+    "family": 5,
+    "icon": "icons/pet_list1_3_0.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20005,
+    "name": "스콜피온",
+    "family": 2,
+    "icon": "icons/pet_list1_7_2.png"
+   },
+   "b": {
+    "id": 30006,
+    "name": "잭나이프",
+    "family": 3,
+    "icon": "icons/pet_list1_2_2.png"
+   },
+   "result": {
+    "id": 50003,
+    "name": "워터캐논",
+    "family": 5,
+    "icon": "icons/pet_list1_7_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20002,
+    "name": "레드윙",
+    "family": 2,
+    "icon": "icons/pet_list1_1_0.png"
+   },
+   "b": {
+    "id": 50008,
+    "name": "권왕(拳王)",
+    "family": 5,
+    "icon": "icons/pet_list1_6_3.png"
+   },
+   "result": {
+    "id": 50004,
+    "name": "불카누스",
+    "family": 5,
+    "icon": "icons/pet_list1_0_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20003,
+    "name": "켈베로스",
+    "family": 2,
+    "icon": "icons/pet_list1_6_1.png"
+   },
+   "b": {
+    "id": 20007,
+    "name": "하늬바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_2.png"
+   },
+   "result": {
+    "id": 50006,
+    "name": "풀꽃이",
+    "family": 5,
+    "icon": "icons/pet_list1_4_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 10005,
+    "name": "옥토퍼스",
+    "family": 1,
+    "icon": "icons/pet_list1_3_3.png"
+   },
+   "b": {
+    "id": 30004,
+    "name": "매그넘",
+    "family": 3,
+    "icon": "icons/pet_list1_7_0.png"
+   },
+   "result": {
+    "id": 50007,
+    "name": "제트윙",
+    "family": 5,
+    "icon": "icons/pet_list1_2_3.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20008,
+    "name": "듀얼세이버",
+    "family": 2,
+    "icon": "icons/pet_list1_7_3.png"
+   },
+   "b": {
+    "id": 30016,
+    "name": "건블레이드캅",
+    "family": 3,
+    "icon": "icons/pet_list1_6_6.png"
+   },
+   "result": {
+    "id": 50010,
+    "name": "금강(金剛)",
+    "family": 5,
+    "icon": "icons/pet_list1_4_5.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 20006,
+    "name": "트윈브레이커",
+    "family": 2,
+    "icon": "icons/pet_list1_0_3.png"
+   },
+   "b": {
+    "id": 50003,
+    "name": "워터캐논",
+    "family": 5,
+    "icon": "icons/pet_list1_7_1.png"
+   },
+   "result": {
+    "id": 50011,
+    "name": "기가클로",
+    "family": 5,
+    "icon": "icons/pet_list1_3_5.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50012,
+    "name": "블루크리스탈",
+    "family": 5,
+    "icon": "icons/pet_list1_5_6.png"
+   },
+   "b": {
+    "id": 50016,
+    "name": "이프리트",
+    "family": 5,
+    "icon": "icons/pet_list1_6_7.png"
+   },
+   "result": {
+    "id": 50017,
+    "name": "빅보스",
+    "family": 5,
+    "icon": "icons/pet_list1_5_7.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50005,
+    "name": "블레이드",
+    "family": 5,
+    "icon": "icons/pet_list1_5_2.png"
+   },
+   "b": {
+    "id": 50008,
+    "name": "권왕(拳王)",
+    "family": 5,
+    "icon": "icons/pet_list1_6_3.png"
+   },
+   "result": {
+    "id": 50019,
+    "name": "펜릴",
+    "family": 5,
+    "icon": "icons/pet_list2_0_0.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50004,
+    "name": "불카누스",
+    "family": 5,
+    "icon": "icons/pet_list1_0_2.png"
+   },
+   "b": {
+    "id": 50014,
+    "name": "마르스",
+    "family": 5,
+    "icon": "icons/pet_list2_7_0.png"
+   },
+   "result": {
+    "id": 50020,
+    "name": "화랑MK1",
+    "family": 5,
+    "icon": "icons/pet_list2_4_1.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50011,
+    "name": "기가클로",
+    "family": 5,
+    "icon": "icons/pet_list1_3_5.png"
+   },
+   "b": {
+    "id": 50012,
+    "name": "블루크리스탈",
+    "family": 5,
+    "icon": "icons/pet_list1_5_6.png"
+   },
+   "result": {
+    "id": 50021,
+    "name": "플루토",
+    "family": 5,
+    "icon": "icons/pet_list2_1_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50010,
+    "name": "금강(金剛)",
+    "family": 5,
+    "icon": "icons/pet_list1_4_5.png"
+   },
+   "b": {
+    "id": 50020,
+    "name": "화랑MK1",
+    "family": 5,
+    "icon": "icons/pet_list2_4_1.png"
+   },
+   "result": {
+    "id": 50023,
+    "name": "화랑Mk2",
+    "family": 5,
+    "icon": "icons/pet_list2_3_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50018,
+    "name": "금강야차",
+    "family": 5,
+    "icon": "icons/pet_list2_3_0.png"
+   },
+   "b": {
+    "id": 50020,
+    "name": "화랑MK1",
+    "family": 5,
+    "icon": "icons/pet_list2_4_1.png"
+   },
+   "result": {
+    "id": 50023,
+    "name": "화랑Mk2",
+    "family": 5,
+    "icon": "icons/pet_list2_3_2.png"
+   },
+   "chance": 100
+  },
+  {
+   "a": {
+    "id": 50013,
+    "name": "염마왕",
+    "family": 5,
+    "icon": "icons/pet_list1_2_6.png"
+   },
+   "b": {
+    "id": 50022,
+    "name": "빅보스(改)",
+    "family": 5,
+    "icon": "icons/pet_list2_2_2.png"
+   },
+   "result": {
+    "id": 50025,
+    "name": "적룡왕(赤龍王)",
+    "family": 5,
+    "icon": "icons/pet_list2_3_3.png"
+   },
+   "chance": 100
+  }
+ ],
+ "create": [
+  {
+   "weapon": {
+    "id": 10002,
+    "name": "비류",
+    "family": 1,
+    "icon": "icons/pet_list1_2_1.png"
+   },
+   "req_level": 1,
+   "seed": {
+    "id": 160000001,
+    "name": "GX-seed : GX-101W 비류(飛流)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170021002,
+     "name": "모레의 낡은 철판조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 5
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 2
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 1
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10009,
+    "name": "섬뢰(閃雷)",
+    "family": 1,
+    "icon": "icons/pet_list1_3_4.png"
+   },
+   "req_level": 5,
+   "seed": {
+    "id": 160000004,
+    "name": "GX-seed : GX-103W 섬뢰(閃雷)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 10
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 15
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 3
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10001,
+    "name": "로렐라이",
+    "family": 1,
+    "icon": "icons/pet_list1_0_1.png"
+   },
+   "req_level": 8,
+   "seed": {
+    "id": 160000007,
+    "name": "GX-seed : GX-102X 로렐라이",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023007,
+     "name": "모스키의 빛나는 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 1
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 20
+    },
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 47
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10003,
+    "name": "블루문",
+    "family": 1,
+    "icon": "icons/pet_list1_1_1.png"
+   },
+   "req_level": 10,
+   "seed": {
+    "id": 160000010,
+    "name": "GX-seed : GX-104W 블루문",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170032011,
+     "name": "샛바라무의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 20
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 10
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 5
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10016,
+    "name": "분뢰(分雷)",
+    "family": 1,
+    "icon": "icons/pet_list1_7_5.png"
+   },
+   "req_level": 11,
+   "seed": {
+    "id": 160900095,
+    "name": "GX-seed : GX-113W 분뢰(分雷)",
+    "icon": "icons/cn_icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170032011,
+     "name": "샛바라무의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 25
+    },
+    {
+     "id": 170032009,
+     "name": "그루의 뿌리조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 15
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10005,
+    "name": "옥토퍼스",
+    "family": 1,
+    "icon": "icons/pet_list1_3_3.png"
+   },
+   "req_level": 13,
+   "seed": {
+    "id": 160000013,
+    "name": "GX-seed : GX-105X 옥토퍼스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170031015,
+     "name": "뮈르의 소닉윙 가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 2
+    },
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 25
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10004,
+    "name": "뢰절(雷切)",
+    "family": 1,
+    "icon": "icons/pet_list1_4_1.png"
+   },
+   "req_level": 15,
+   "seed": {
+    "id": 160000016,
+    "name": "GX-seed : GX-106W 뢰절(雷切)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033018,
+     "name": "험비의 푸른 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 2
+    },
+    {
+     "id": 170032017,
+     "name": "앨리오의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 20
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 25
+    },
+    {
+     "id": 170032014,
+     "name": "마리오의 나무팔",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 8
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10006,
+    "name": "소드피쉬",
+    "family": 1,
+    "icon": "icons/pet_list1_1_3.png"
+   },
+   "req_level": 17,
+   "seed": {
+    "id": 160000020,
+    "name": "GX-seed : GX-107W 소드피쉬",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170012028,
+     "name": "Mr.머독의 리모콘",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 2
+    },
+    {
+     "id": 170021022,
+     "name": "세에르의 강철팔",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 1
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 40
+    },
+    {
+     "id": 170031021,
+     "name": "뱀피의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 5
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10008,
+    "name": "청월",
+    "family": 1,
+    "icon": "icons/pet_list1_4_4.png"
+   },
+   "req_level": 19,
+   "seed": {
+    "id": 160000021,
+    "name": "GX-seed : GX-108W 청월",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013027,
+     "name": "GX-0의 티타늄엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170012028,
+     "name": "Mr.머독의 리모콘",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 40
+    },
+    {
+     "id": 170031021,
+     "name": "뱀피의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 20
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 7
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10012,
+    "name": "적월",
+    "family": 1,
+    "icon": "icons/pet_list1_1_5.png"
+   },
+   "req_level": 23,
+   "seed": {
+    "id": 160000028,
+    "name": "GX-seed : GX-109W 적월",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170041031,
+     "name": "펜리의 송곳니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 3
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170012025,
+     "name": "그레이의 요력탄창",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 30
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 30
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 13
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10014,
+    "name": "거북이",
+    "family": 1,
+    "icon": "icons/pet_list1_0_6.png"
+   },
+   "req_level": 25,
+   "seed": {
+    "id": 160000045,
+    "name": "GX-seed : GX-114W 거북이",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023034,
+     "name": "마왕의 봉인석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 45
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 60
+    },
+    {
+     "id": 170022013,
+     "name": "페이의 더듬이칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 18
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10011,
+    "name": "블루나이트",
+    "family": 1,
+    "icon": "icons/pet_list1_2_5.png"
+   },
+   "req_level": 26,
+   "seed": {
+    "id": 160000032,
+    "name": "GX-seed : GX-110W 블루나이트",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023034,
+     "name": "마왕의 봉인석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170022013,
+     "name": "페이의 더듬이칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170023035,
+     "name": "베이퍼의 결정석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10013,
+    "name": "기타맨",
+    "family": 1,
+    "icon": "icons/pet_list1_1_7.png"
+   },
+   "req_level": 27,
+   "seed": {
+    "id": 160000046,
+    "name": "GX-seed : GX-115T 기타맨",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170032037,
+     "name": "G의 기타파편",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 2
+    },
+    {
+     "id": 170012026,
+     "name": "드로케의 하전입자생성기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 20
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 80
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 23
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10019,
+    "name": "악어거북",
+    "family": 1,
+    "icon": "icons/pet_list2_3_1.png"
+   },
+   "req_level": 29,
+   "seed": {
+    "id": 160000079,
+    "name": "GX-seed : GX-119W 악어거북",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 60
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 40
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 30
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10007,
+    "name": "블라디미르",
+    "family": 1,
+    "icon": "icons/pet_list1_0_4.png"
+   },
+   "req_level": 30,
+   "seed": {
+    "id": 160000038,
+    "name": "GX-seed : GX-111W 블라디미르",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170041031,
+     "name": "펜리의 송곳니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 50
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 34
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10021,
+    "name": "락스타",
+    "family": 1,
+    "icon": "icons/pet_list2_7_1.png"
+   },
+   "req_level": 31,
+   "seed": {
+    "id": 160000081,
+    "name": "GX-seed : GX-120T 락스타",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 40
+    },
+    {
+     "id": 170022040,
+     "name": "갈쿠이의 창날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 38
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10015,
+    "name": "백기사",
+    "family": 1,
+    "icon": "icons/pet_list1_3_6.png"
+   },
+   "req_level": 32,
+   "seed": {
+    "id": 160000055,
+    "name": "GX-seed : GX-116T 백기사",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 100
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 43
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10010,
+    "name": "마사무네",
+    "family": 1,
+    "icon": "icons/pet_list1_1_4.png"
+   },
+   "req_level": 33,
+   "seed": {
+    "id": 160000042,
+    "name": "GX-seed : GX-112W 마사무네",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 160
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 48
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10022,
+    "name": "라이트세이버",
+    "family": 1,
+    "icon": "icons/pet_list2_5_2.png"
+   },
+   "req_level": 34,
+   "seed": {
+    "id": 160000070,
+    "name": "GX-seed : GX-122T 라이트세이버",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 6
+    },
+    {
+     "id": 170032037,
+     "name": "G의 기타파편",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 25
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 120
+    },
+    {
+     "id": 170012048,
+     "name": "재프의 리볼버부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 53
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10020,
+    "name": "칠지도",
+    "family": 1,
+    "icon": "icons/pet_list2_0_2.png"
+   },
+   "req_level": 35,
+   "seed": {
+    "id": 160000080,
+    "name": "GX-seed : GX-121X 칠지도",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 120
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 60
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10018,
+    "name": "마사무네(改)",
+    "family": 1,
+    "icon": "icons/pet_list2_1_0.png"
+   },
+   "req_level": 38,
+   "seed": {
+    "id": 160000065,
+    "name": "GX-seed : GX-117W 마사무네(改)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 10
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 250
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 240
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 240
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 81
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10017,
+    "name": "마사무네(眞)",
+    "family": 1,
+    "icon": "icons/pet_list2_2_0.png"
+   },
+   "req_level": 39,
+   "seed": {
+    "id": 160000068,
+    "name": "GX-seed : GX-118W 마사무네(眞)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 150
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 160
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10023,
+    "name": "데빌블레이드",
+    "family": 1,
+    "icon": "icons/pet_list2_1_3.png"
+   },
+   "req_level": 40,
+   "seed": {
+    "id": 160000071,
+    "name": "GX-seed : GX-123T 데빌블레이드",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170012062,
+     "name": "트위너의 요력증폭기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 8
+    },
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 7
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 120
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 120
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 98
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10024,
+    "name": "암야(暗夜)",
+    "family": 1,
+    "icon": "icons/pet_list2_4_3.png"
+   },
+   "req_level": 41,
+   "seed": {
+    "id": 160000088,
+    "name": "GX-seed : GX-124X 암야(暗夜)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022073,
+     "name": "Z의 건틀릿파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 10
+    },
+    {
+     "id": 170013072,
+     "name": "G의 요괴병기칩",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 15
+    },
+    {
+     "id": 170022078,
+     "name": "제니아의 목걸이파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170041066,
+     "name": "지아기언의 어금니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 160
+    },
+    {
+     "id": 170012067,
+     "name": "기동대의 산탄총부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 120
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10026,
+    "name": "바이퍼",
+    "family": 1,
+    "icon": "icons/pet_list2_0_4.png"
+   },
+   "req_level": 44,
+   "seed": {
+    "id": 160000094,
+    "name": "GX-seed : GX-126X 바이퍼",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022083,
+     "name": "고레머의 암석파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170013063,
+     "name": "디뮤얼의 심장",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 15
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 200
+    },
+    {
+     "id": 170033080,
+     "name": "아후라의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 100
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 10025,
+    "name": "서큐버스",
+    "family": 1,
+    "icon": "icons/pet_list2_7_3.png"
+   },
+   "req_level": 45,
+   "seed": {
+    "id": 160000093,
+    "name": "GX-seed : GX-125W 서큐버스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022088,
+     "name": "야크 브로의 도끼파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 5
+    },
+    {
+     "id": 170043085,
+     "name": "제왕 모르모의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 3
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 150
+    },
+    {
+     "id": 170042086,
+     "name": "야크의 단단한 뿔",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 75
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20001,
+    "name": "무사시",
+    "family": 2,
+    "icon": "icons/pet_list1_3_1.png"
+   },
+   "req_level": 10,
+   "seed": {
+    "id": 160000011,
+    "name": "GX-seed : GX-201W 무사시",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 30
+    },
+    {
+     "id": 170032009,
+     "name": "그루의 뿌리조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 10
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 5
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20002,
+    "name": "레드윙",
+    "family": 2,
+    "icon": "icons/pet_list1_1_0.png"
+   },
+   "req_level": 13,
+   "seed": {
+    "id": 160000014,
+    "name": "GX-seed : GX-202W 레드윙",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170031015,
+     "name": "뮈르의 소닉윙 가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 1
+    },
+    {
+     "id": 170032014,
+     "name": "마리오의 나무팔",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 10
+    },
+    {
+     "id": 170032009,
+     "name": "그루의 뿌리조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 15
+    },
+    {
+     "id": 170032011,
+     "name": "샛바라무의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 5
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20004,
+    "name": "무사시(改)",
+    "family": 2,
+    "icon": "icons/pet_list1_5_1.png"
+   },
+   "req_level": 16,
+   "seed": {
+    "id": 160000018,
+    "name": "GX-seed : GX-203W 무사시(改)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170021022,
+     "name": "세에르의 강철팔",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 30
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 40
+    },
+    {
+     "id": 170011019,
+     "name": "바쿠이의 수레바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20003,
+    "name": "켈베로스",
+    "family": 2,
+    "icon": "icons/pet_list1_6_1.png"
+   },
+   "req_level": 19,
+   "seed": {
+    "id": 160000022,
+    "name": "GX-seed : GX-204W 켈베로스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013027,
+     "name": "GX-0의 티타늄엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 40
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 40
+    },
+    {
+     "id": 170032017,
+     "name": "앨리오의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 20
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 7
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20007,
+    "name": "하늬바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_2.png"
+   },
+   "req_level": 21,
+   "seed": {
+    "id": 160000024,
+    "name": "GX-seed : GX-205X 하늬바람",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 15
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170012024,
+     "name": "거너의 권총부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 10
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 10
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20005,
+    "name": "스콜피온",
+    "family": 2,
+    "icon": "icons/pet_list1_7_2.png"
+   },
+   "req_level": 24,
+   "seed": {
+    "id": 160000029,
+    "name": "GX-seed : GX-206W 스콜피온",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023032,
+     "name": "망령의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 3
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033033,
+     "name": "지그리의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 20
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20006,
+    "name": "트윈브레이커",
+    "family": 2,
+    "icon": "icons/pet_list1_0_3.png"
+   },
+   "req_level": 26,
+   "seed": {
+    "id": 160000033,
+    "name": "GX-seed : GX-207T 트윈브레이커",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023034,
+     "name": "마왕의 봉인석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023036,
+     "name": "세이버의 소마하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033038,
+     "name": "로버의 뜨거운 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 40
+    },
+    {
+     "id": 170022013,
+     "name": "페이의 더듬이칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20013,
+    "name": "산들바람",
+    "family": 2,
+    "icon": "icons/pet_list1_4_7.png"
+   },
+   "req_level": 27,
+   "seed": {
+    "id": 160000047,
+    "name": "GX-seed : GX-209X 산들바람",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170023036,
+     "name": "세이버의 소마하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033038,
+     "name": "로버의 뜨거운 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 50
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 23
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20010,
+    "name": "적각궁",
+    "family": 2,
+    "icon": "icons/pet_list1_1_6.png"
+   },
+   "req_level": 28,
+   "seed": {
+    "id": 160000050,
+    "name": "GX-seed : GX-210W 적각궁",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 5
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 45
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 80
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 27
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20015,
+    "name": "포이즌",
+    "family": 2,
+    "icon": "icons/pet_list2_0_1.png"
+   },
+   "req_level": 30,
+   "seed": {
+    "id": 160000051,
+    "name": "GX-seed : GX-211X 포이즌",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170033038,
+     "name": "로버의 뜨거운 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 75
+    },
+    {
+     "id": 170031043,
+     "name": "미티글의 지느러미",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 80
+    },
+    {
+     "id": 170031021,
+     "name": "뱀피의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 75
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 34
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20008,
+    "name": "듀얼세이버",
+    "family": 2,
+    "icon": "icons/pet_list1_7_3.png"
+   },
+   "req_level": 31,
+   "seed": {
+    "id": 160000039,
+    "name": "GX-seed : GX-208T 듀얼세이버",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 170023044,
+     "name": "보보의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 70
+    },
+    {
+     "id": 170012048,
+     "name": "재프의 리볼버부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 60
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 38
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20014,
+    "name": "헌터킬러",
+    "family": 2,
+    "icon": "icons/pet_list2_6_0.png"
+   },
+   "req_level": 33,
+   "seed": {
+    "id": 160000056,
+    "name": "GX-seed : GX-212T 헌터킬러",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 75
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 320
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 48
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20009,
+    "name": "언월",
+    "family": 2,
+    "icon": "icons/pet_list1_2_7.png"
+   },
+   "req_level": 34,
+   "seed": {
+    "id": 160000058,
+    "name": "GX-seed : GX-213W 언월",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 320
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 54
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20018,
+    "name": "흑선풍",
+    "family": 2,
+    "icon": "icons/pet_list2_6_1.png"
+   },
+   "req_level": 35,
+   "seed": {
+    "id": 160000083,
+    "name": "GX-seed : GX-217W 흑선풍",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 75
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 70
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 60
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20011,
+    "name": "블루윙",
+    "family": 2,
+    "icon": "icons/pet_list1_3_7.png"
+   },
+   "req_level": 36,
+   "seed": {
+    "id": 160000060,
+    "name": "GX-seed : GX-214T 블루윙",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 5
+    },
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 120
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 320
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 66
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20012,
+    "name": "아그니",
+    "family": 2,
+    "icon": "icons/pet_list1_4_6.png"
+   },
+   "req_level": 38,
+   "seed": {
+    "id": 160000066,
+    "name": "GX-seed : GX-215X 아그니",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 10
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 250
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 240
+    },
+    {
+     "id": 170011020,
+     "name": "스레의 무쇠바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 360
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 81
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20017,
+    "name": "해태",
+    "family": 2,
+    "icon": "icons/pet_list2_5_1.png"
+   },
+   "req_level": 38,
+   "seed": {
+    "id": 160000082,
+    "name": "GX-seed : GX-218W 해태",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 4
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170033057,
+     "name": "미기의 고농축 혈액",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 100
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 70
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 81
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20019,
+    "name": "섀도폭스",
+    "family": 2,
+    "icon": "icons/pet_list2_0_3.png"
+   },
+   "req_level": 40,
+   "seed": {
+    "id": 160000077,
+    "name": "GX-seed : GX-219T 섀도폭스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170043064,
+     "name": "로기아의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 8
+    },
+    {
+     "id": 170033065,
+     "name": "불룬의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 13
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 120
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 120
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 98
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20016,
+    "name": "블랙나이트",
+    "family": 2,
+    "icon": "icons/pet_list2_2_1.png"
+   },
+   "req_level": 41,
+   "seed": {
+    "id": 160000078,
+    "name": "GX-seed : GX-220T 블랙나이트",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170043064,
+     "name": "로기아의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 10
+    },
+    {
+     "id": 170033065,
+     "name": "불룬의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 15
+    },
+    {
+     "id": 170013063,
+     "name": "디뮤얼의 심장",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 8
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 200
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 200
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 20020,
+    "name": "쿠니시게",
+    "family": 2,
+    "icon": "icons/pet_list2_1_4.png"
+   },
+   "req_level": 45,
+   "seed": {
+    "id": 160000095,
+    "name": "GX-seed : GX-221W 쿠니시게",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170031091,
+     "name": "데이즈의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 10
+    },
+    {
+     "id": 170022090,
+     "name": "가루라의 요력석 파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 50
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 200
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30001,
+    "name": "모비딕",
+    "family": 3,
+    "icon": "icons/pet_list1_4_0.png"
+   },
+   "req_level": 1,
+   "seed": {
+    "id": 160000002,
+    "name": "GX-seed : GX-301W 모비딕",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170021002,
+     "name": "모레의 낡은 철판조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 5
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 2
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 1
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30002,
+    "name": "타이거샤크",
+    "family": 3,
+    "icon": "icons/pet_list1_5_0.png"
+   },
+   "req_level": 5,
+   "seed": {
+    "id": 160000005,
+    "name": "GX-seed : GX-303W 타이거샤크",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 10
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 10
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30003,
+    "name": "프로토",
+    "family": 3,
+    "icon": "icons/pet_list1_6_0.png"
+   },
+   "req_level": 8,
+   "seed": {
+    "id": 160000008,
+    "name": "GX-seed : GX-302T 프로토",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023007,
+     "name": "모스키의 빛나는 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 1
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 20
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 10
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 47
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30017,
+    "name": "블랙샤크",
+    "family": 3,
+    "icon": "icons/pet_list1_5_5.png"
+   },
+   "req_level": 11,
+   "seed": {
+    "id": 160900093,
+    "name": "GX-seed : GX-314W 블랙샤크",
+    "icon": "icons/cn_icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 25
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30004,
+    "name": "매그넘",
+    "family": 3,
+    "icon": "icons/pet_list1_7_0.png"
+   },
+   "req_level": 12,
+   "seed": {
+    "id": 160000012,
+    "name": "GX-seed : GX-304T 매그넘",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 2
+    },
+    {
+     "id": 170023007,
+     "name": "모스키의 빛나는 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 1
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 5
+    },
+    {
+     "id": 170022013,
+     "name": "페이의 더듬이칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 20
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30007,
+    "name": "베오울프",
+    "family": 3,
+    "icon": "icons/pet_list1_3_2.png"
+   },
+   "req_level": 15,
+   "seed": {
+    "id": 160000017,
+    "name": "GX-seed : GX-305W 베오울프",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033018,
+     "name": "험비의 푸른 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 2
+    },
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 40
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 25
+    },
+    {
+     "id": 170032017,
+     "name": "앨리오의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 8
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30010,
+    "name": "개틀링",
+    "family": 3,
+    "icon": "icons/pet_list1_2_4.png"
+   },
+   "req_level": 19,
+   "seed": {
+    "id": 160000023,
+    "name": "GX-seed : GX-306T 개틀링",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170013027,
+     "name": "GX-0의 티타늄엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170011019,
+     "name": "바쿠이의 수레바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 15
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 40
+    },
+    {
+     "id": 170012024,
+     "name": "거너의 권총부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 30
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 7
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30006,
+    "name": "잭나이프",
+    "family": 3,
+    "icon": "icons/pet_list1_2_2.png"
+   },
+   "req_level": 21,
+   "seed": {
+    "id": 160000025,
+    "name": "GX-seed : GX-307T 잭나이프",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013027,
+     "name": "GX-0의 티타늄엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 60
+    },
+    {
+     "id": 170012026,
+     "name": "드로케의 하전입자생성기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 30
+    },
+    {
+     "id": 170012025,
+     "name": "그레이의 요력탄창",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 30
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 10
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30011,
+    "name": "티르빙",
+    "family": 3,
+    "icon": "icons/pet_list1_6_4.png"
+   },
+   "req_level": 24,
+   "seed": {
+    "id": 160000030,
+    "name": "GX-seed : GX-308X 티르빙",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023032,
+     "name": "망령의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170041031,
+     "name": "펜리의 송곳니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 2
+    },
+    {
+     "id": 170033033,
+     "name": "지그리의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 30
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30005,
+    "name": "캐논드라이버",
+    "family": 3,
+    "icon": "icons/pet_list1_1_2.png"
+   },
+   "req_level": 26,
+   "seed": {
+    "id": 160000034,
+    "name": "GX-seed : GX-309T 캐논드라이버",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 5
+    },
+    {
+     "id": 170023034,
+     "name": "마왕의 봉인석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 2
+    },
+    {
+     "id": 170032037,
+     "name": "G의 기타파편",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 1
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 30
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 70
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30014,
+    "name": "본드래건",
+    "family": 3,
+    "icon": "icons/pet_list1_0_7.png"
+   },
+   "req_level": 27,
+   "seed": {
+    "id": 160000048,
+    "name": "GX-seed : GX-315W 본드래건",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 60
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 50
+    },
+    {
+     "id": 170023035,
+     "name": "베이퍼의 결정석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 23
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30013,
+    "name": "파군성(破軍星)",
+    "family": 3,
+    "icon": "icons/pet_list1_0_5.png"
+   },
+   "req_level": 28,
+   "seed": {
+    "id": 160000036,
+    "name": "GX-seed : GX-310W 파군성(破軍星)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 80
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 26
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30015,
+    "name": "자하크",
+    "family": 3,
+    "icon": "icons/pet_list1_7_6.png"
+   },
+   "req_level": 30,
+   "seed": {
+    "id": 160000052,
+    "name": "GX-seed : GX-316X 자하크",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023044,
+     "name": "보보의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 50
+    },
+    {
+     "id": 170022040,
+     "name": "갈쿠이의 창날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 75
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 34
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30008,
+    "name": "베히모스",
+    "family": 3,
+    "icon": "icons/pet_list1_6_2.png"
+   },
+   "req_level": 31,
+   "seed": {
+    "id": 160000040,
+    "name": "GX-seed : GX-311X 베히모스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033038,
+     "name": "로버의 뜨거운 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022040,
+     "name": "갈쿠이의 창날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 90
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 38
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30016,
+    "name": "건블레이드캅",
+    "family": 3,
+    "icon": "icons/pet_list1_6_6.png"
+   },
+   "req_level": 31,
+   "seed": {
+    "id": 160000053,
+    "name": "GX-seed : GX-317T 건블레이드캅",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170012048,
+     "name": "재프의 리볼버부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 60
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 90
+    },
+    {
+     "id": 170023044,
+     "name": "보보의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 50
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 38
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30009,
+    "name": "익스큐서너",
+    "family": 3,
+    "icon": "icons/pet_list1_5_3.png"
+   },
+   "req_level": 33,
+   "seed": {
+    "id": 160000043,
+    "name": "GX-seed : GX-312T 익스큐서너",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170012048,
+     "name": "재프의 리볼버부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 120
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 160
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 47
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30012,
+    "name": "스톰블링거",
+    "family": 3,
+    "icon": "icons/pet_list1_7_4.png"
+   },
+   "req_level": 34,
+   "seed": {
+    "id": 160000044,
+    "name": "GX-seed : GX-313X 스톰블링거",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 100
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 240
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 53
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30022,
+    "name": "체인블레이더",
+    "family": 3,
+    "icon": "icons/pet_list2_4_2.png"
+   },
+   "req_level": 34,
+   "seed": {
+    "id": 160000072,
+    "name": "GX-seed : GX-322T 체인블레이더",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 150
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022047,
+     "name": "나이프잽의 칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 75
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 53
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30026,
+    "name": "캐논드라이버II",
+    "family": 3,
+    "icon": "icons/pet_list2_6_3.png"
+   },
+   "req_level": 35,
+   "seed": {
+    "id": 160000089,
+    "name": "GX-seed : GX-326T 캐논드라이버II",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023069,
+     "name": "유클리안의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 7
+    },
+    {
+     "id": 170021068,
+     "name": "유클리안의 봉인석",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 5
+    },
+    {
+     "id": 170012067,
+     "name": "기동대의 산탄총부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 100
+    },
+    {
+     "id": 170012070,
+     "name": "기동대의 유탄발사기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 25
+    },
+    {
+     "id": 170021071,
+     "name": "기동대의 방탄판",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 60
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30019,
+    "name": "바하무트",
+    "family": 3,
+    "icon": "icons/pet_list1_7_7.png"
+   },
+   "req_level": 36,
+   "seed": {
+    "id": 160000061,
+    "name": "GX-seed : GX-318X 바하무트",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 150
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 120
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 66
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30018,
+    "name": "토르",
+    "family": 3,
+    "icon": "icons/pet_list2_4_0.png"
+   },
+   "req_level": 37,
+   "seed": {
+    "id": 160000062,
+    "name": "GX-seed : GX-320T 토르",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 120
+    },
+    {
+     "id": 170022059,
+     "name": "닌닌의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 50
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 160
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 73
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30021,
+    "name": "레비아탄",
+    "family": 3,
+    "icon": "icons/pet_list2_1_1.png"
+   },
+   "req_level": 37,
+   "seed": {
+    "id": 160000063,
+    "name": "GX-seed : GX-319X 레비아탄",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 4
+    },
+    {
+     "id": 170033057,
+     "name": "미기의 고농축 혈액",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 60
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 100
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 73
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30020,
+    "name": "치우",
+    "family": 3,
+    "icon": "icons/pet_list2_5_0.png"
+   },
+   "req_level": 39,
+   "seed": {
+    "id": 160000069,
+    "name": "GX-seed : GX-321W 치우",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 100
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 160
+    },
+    {
+     "id": 170033057,
+     "name": "미기의 고농축 혈액",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30023,
+    "name": "그레네이더",
+    "family": 3,
+    "icon": "icons/pet_list2_6_2.png"
+   },
+   "req_level": 39,
+   "seed": {
+    "id": 160000073,
+    "name": "GX-seed : GX-323T 그레네이더",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170012062,
+     "name": "트위너의 요력증폭기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 8
+    },
+    {
+     "id": 170013063,
+     "name": "디뮤얼의 심장",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 10
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 200
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30024,
+    "name": "하이랜더",
+    "family": 3,
+    "icon": "icons/pet_list2_2_3.png"
+   },
+   "req_level": 40,
+   "seed": {
+    "id": 160000074,
+    "name": "GX-seed : GX-324W 하이랜더",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170012062,
+     "name": "트위너의 요력증폭기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 8
+    },
+    {
+     "id": 170013063,
+     "name": "디뮤얼의 심장",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 13
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 120
+    },
+    {
+     "id": 170022059,
+     "name": "닌닌의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170033057,
+     "name": "미기의 고농축 혈액",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 98
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 30025,
+    "name": "두억시니",
+    "family": 3,
+    "icon": "icons/pet_list2_7_2.png"
+   },
+   "req_level": 41,
+   "seed": {
+    "id": 160000075,
+    "name": "GX-seed : GX-325X 두억시니",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170043064,
+     "name": "로기아의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 10
+    },
+    {
+     "id": 170012062,
+     "name": "트위너의 요력증폭기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 8
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 250
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 140
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 200
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 40001,
+    "name": "메카울프",
+    "family": 4,
+    "icon": "icons/pet_list2_3_4.png"
+   },
+   "req_level": 10,
+   "seed": {
+    "id": 160000097,
+    "name": "GX-seed : GX-402V 메카울프",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 2
+    },
+    {
+     "id": 170032011,
+     "name": "샛바라무의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 40
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 20
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 10
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 40002,
+    "name": "레오파드",
+    "family": 4,
+    "icon": "icons/pet_list2_4_4.png"
+   },
+   "req_level": 10,
+   "seed": {
+    "id": 160000098,
+    "name": "GX-seed : GX-403V 레오파드",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 2
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 60
+    },
+    {
+     "id": 170032009,
+     "name": "그루의 뿌리조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 20
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 10
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 40004,
+    "name": "화이트타이거",
+    "family": 4,
+    "icon": "icons/pet_list2_6_4.png"
+   },
+   "req_level": 45,
+   "seed": {
+    "id": 160000092,
+    "name": "GX-seed : GX-401V 화이트타이거",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022083,
+     "name": "고레머의 암석파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 3
+    },
+    {
+     "id": 170043085,
+     "name": "제왕 모르모의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 5
+    },
+    {
+     "id": 170032084,
+     "name": "로기통의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 40
+    },
+    {
+     "id": 170042079,
+     "name": "포바크의 발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 40
+    },
+    {
+     "id": 170042086,
+     "name": "야크의 단단한 뿔",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 100
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 5
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50001,
+    "name": "용아",
+    "family": 5,
+    "icon": "icons/pet_list1_2_0.png"
+   },
+   "req_level": 1,
+   "seed": {
+    "id": 160000003,
+    "name": "GX-seed : GX-501W 용아(龍牙)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 3
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 2
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 1
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50009,
+    "name": "비룡(飛龍)",
+    "family": 5,
+    "icon": "icons/pet_list1_5_4.png"
+   },
+   "req_level": 5,
+   "seed": {
+    "id": 160000006,
+    "name": "GX-seed : GX-503W 비룡(飛龍)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 10
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 15
+    },
+    {
+     "id": 170031001,
+     "name": "드라크의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 3
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50002,
+    "name": "썬더볼트",
+    "family": 5,
+    "icon": "icons/pet_list1_3_0.png"
+   },
+   "req_level": 8,
+   "seed": {
+    "id": 160000009,
+    "name": "GX-seed : GX-502T 썬더볼트",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023007,
+     "name": "모스키의 빛나는 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 1
+    },
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 15
+    },
+    {
+     "id": 170021002,
+     "name": "모레의 낡은 철판조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000001,
+     "name": "순도 1% 요혼",
+     "icon": "icons/icon_item_02_5_2.png",
+     "count": 47
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50015,
+    "name": "철권(鐵拳)",
+    "family": 5,
+    "icon": "icons/pet_list1_6_5.png"
+   },
+   "req_level": 11,
+   "seed": {
+    "id": 160900094,
+    "name": "GX-seed : GX-513W 철권(鐵拳)",
+    "icon": "icons/cn_icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 35
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 15
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50005,
+    "name": "블레이드",
+    "family": 5,
+    "icon": "icons/pet_list1_5_2.png"
+   },
+   "req_level": 13,
+   "seed": {
+    "id": 160000015,
+    "name": "GX-seed : GX-504T 블레이드",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170031015,
+     "name": "뮈르의 소닉윙 가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 2
+    },
+    {
+     "id": 170042012,
+     "name": "아스타로의 갈퀴발톱",
+     "icon": "icons/icon_item_02_10_0.png",
+     "count": 1
+    },
+    {
+     "id": 170023006,
+     "name": "놀의 요력석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 20
+    },
+    {
+     "id": 170033010,
+     "name": "무지의 오염된 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50008,
+    "name": "권왕(拳王)",
+    "family": 5,
+    "icon": "icons/pet_list1_6_3.png"
+   },
+   "req_level": 16,
+   "seed": {
+    "id": 160000019,
+    "name": "GX-seed : GX-505T 권왕(拳王)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170021022,
+     "name": "세에르의 강철팔",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 2
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 30
+    },
+    {
+     "id": 170013005,
+     "name": "X시리즈 요력엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 40
+    },
+    {
+     "id": 170011020,
+     "name": "스레의 무쇠바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 20
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50019,
+    "name": "펜릴",
+    "family": 5,
+    "icon": "icons/pet_list2_0_0.png"
+   },
+   "req_level": 19,
+   "seed": {
+    "id": 160000084,
+    "name": "GX-seed : GX-519W 펜릴",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170013027,
+     "name": "GX-0의 티타늄엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 30
+    },
+    {
+     "id": 170031021,
+     "name": "뱀피의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 20
+    },
+    {
+     "id": 170032017,
+     "name": "앨리오의 나무조각",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 20
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 7
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50004,
+    "name": "불카누스",
+    "family": 5,
+    "icon": "icons/pet_list1_0_2.png"
+   },
+   "req_level": 21,
+   "seed": {
+    "id": 160000026,
+    "name": "GX-seed : GX-506W 불카누스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 170012026,
+     "name": "드로케의 하전입자생성기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 40
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 20
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 10
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50007,
+    "name": "제트윙",
+    "family": 5,
+    "icon": "icons/pet_list1_2_3.png"
+   },
+   "req_level": 22,
+   "seed": {
+    "id": 160000027,
+    "name": "GX-seed : GX-507T 제트윙",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170041031,
+     "name": "펜리의 송곳니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 4
+    },
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 2
+    },
+    {
+     "id": 170012026,
+     "name": "드로케의 하전입자생성기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 50
+    },
+    {
+     "id": 170022016,
+     "name": "블랙의 칼날조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 50
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 11
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50006,
+    "name": "풀꽃이",
+    "family": 5,
+    "icon": "icons/pet_list1_4_3.png"
+   },
+   "req_level": 24,
+   "seed": {
+    "id": 160000031,
+    "name": "GX-seed : GX-508X 풀꽃이",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170032037,
+     "name": "G의 기타파편",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023032,
+     "name": "망령의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 2
+    },
+    {
+     "id": 170041031,
+     "name": "펜리의 송곳니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 1
+    },
+    {
+     "id": 170031030,
+     "name": "카미아의 진동날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 40
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 15
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50003,
+    "name": "워터캐논",
+    "family": 5,
+    "icon": "icons/pet_list1_7_1.png"
+   },
+   "req_level": 26,
+   "seed": {
+    "id": 160000035,
+    "name": "GX-seed : GX-509T 워터캐논",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170013029,
+     "name": "세에르의 터보엔진",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 3
+    },
+    {
+     "id": 170023036,
+     "name": "세이버의 소마하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 170033038,
+     "name": "로버의 뜨거운 피",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 40
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50014,
+    "name": "마르스",
+    "family": 5,
+    "icon": "icons/pet_list2_7_0.png"
+   },
+   "req_level": 27,
+   "seed": {
+    "id": 160000049,
+    "name": "GX-seed : GX-511W 마르스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170012025,
+     "name": "그레이의 요력탄창",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 45
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170041004,
+     "name": "베미의 날카로운 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 60
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 23
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50011,
+    "name": "기가클로",
+    "family": 5,
+    "icon": "icons/pet_list1_3_5.png"
+   },
+   "req_level": 29,
+   "seed": {
+    "id": 160000037,
+    "name": "GX-seed : GX-510T 기가클로",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 4
+    },
+    {
+     "id": 170032037,
+     "name": "G의 기타파편",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 2
+    },
+    {
+     "id": 170022013,
+     "name": "페이의 더듬이칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 80
+    },
+    {
+     "id": 170022040,
+     "name": "갈쿠이의 창날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 45
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 30
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50020,
+    "name": "화랑MK1",
+    "family": 5,
+    "icon": "icons/pet_list2_4_1.png"
+   },
+   "req_level": 30,
+   "seed": {
+    "id": 160000085,
+    "name": "GX-seed : GX-520T 화랑MK1",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023042,
+     "name": "플리전드의 원혼",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 2
+    },
+    {
+     "id": 170023044,
+     "name": "보보의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 40
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 50
+    },
+    {
+     "id": 170031021,
+     "name": "뱀피의 날개가죽",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 50
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 34
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50016,
+    "name": "이프리트",
+    "family": 5,
+    "icon": "icons/pet_list1_6_7.png"
+   },
+   "req_level": 31,
+   "seed": {
+    "id": 160000054,
+    "name": "GX-seed : GX-514W 이프리트",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170023044,
+     "name": "보보의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 50
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 75
+    },
+    {
+     "id": 170031043,
+     "name": "미티글의 지느러미",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 75
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 38
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50010,
+    "name": "금강(金剛)",
+    "family": 5,
+    "icon": "icons/pet_list1_4_5.png"
+   },
+   "req_level": 32,
+   "seed": {
+    "id": 160000041,
+    "name": "GX-seed : GX-512W 금강(金剛)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170013039,
+     "name": "퀴샤크의 차원이동기",
+     "icon": "icons/icon_item_02_2_0.png",
+     "count": 4
+    },
+    {
+     "id": 170023034,
+     "name": "마왕의 봉인석",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 2
+    },
+    {
+     "id": 170031003,
+     "name": "미글의 어깨근육",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170021046,
+     "name": "칸의 갑옷조각",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 100
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 43
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50012,
+    "name": "블루크리스탈",
+    "family": 5,
+    "icon": "icons/pet_list1_5_6.png"
+   },
+   "req_level": 33,
+   "seed": {
+    "id": 160000057,
+    "name": "GX-seed : GX-516T 블루크리스탈",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170023053,
+     "name": "승려의 사리",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022008,
+     "name": "탕의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 320
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 48
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50024,
+    "name": "들꽃이",
+    "family": 5,
+    "icon": "icons/pet_list2_5_3.png"
+   },
+   "req_level": 34,
+   "seed": {
+    "id": 160000090,
+    "name": "GX-seed : GX-524X 들꽃이",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023069,
+     "name": "유클리안의 심장",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 7
+    },
+    {
+     "id": 170021068,
+     "name": "유클리안의 봉인석",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 4
+    },
+    {
+     "id": 170041066,
+     "name": "지아기언의 어금니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 75
+    },
+    {
+     "id": 170033057,
+     "name": "미기의 고농축 혈액",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 60
+    },
+    {
+     "id": 170021071,
+     "name": "기동대의 방탄판",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 10
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 54
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50017,
+    "name": "빅보스",
+    "family": 5,
+    "icon": "icons/pet_list1_5_7.png"
+   },
+   "req_level": 35,
+   "seed": {
+    "id": 160000059,
+    "name": "GX-seed : GX-517W 빅보스",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 7
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170032054,
+     "name": "타리아의 나무가면",
+     "icon": "icons/icon_item_02_6_0.png",
+     "count": 100
+    },
+    {
+     "id": 170033049,
+     "name": "빼마주민의 원혼",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 240
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 60
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50018,
+    "name": "금강야차",
+    "family": 5,
+    "icon": "icons/pet_list2_3_0.png"
+   },
+   "req_level": 37,
+   "seed": {
+    "id": 160000064,
+    "name": "GX-seed : GX-518W 금강야차",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 7
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 150
+    },
+    {
+     "id": 170031051,
+     "name": "시마닌의 인피부적",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 160
+    },
+    {
+     "id": 170011020,
+     "name": "스레의 무쇠바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 320
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 73
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50021,
+    "name": "플루토",
+    "family": 5,
+    "icon": "icons/pet_list2_1_2.png"
+   },
+   "req_level": 37,
+   "seed": {
+    "id": 160000086,
+    "name": "GX-seed : GX-521X 플루토",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170033045,
+     "name": "유클라이의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 5
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 60
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 100
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 125
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 73
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50013,
+    "name": "염마왕",
+    "family": 5,
+    "icon": "icons/pet_list1_2_6.png"
+   },
+   "req_level": 38,
+   "seed": {
+    "id": 160000067,
+    "name": "GX-seed : GX-515W 염마왕",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 5
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022059,
+     "name": "닌닌의 칼날파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 75
+    },
+    {
+     "id": 170011020,
+     "name": "스레의 무쇠바퀴",
+     "icon": "icons/icon_item_02_0_0.png",
+     "count": 100
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 81
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50022,
+    "name": "빅보스(改)",
+    "family": 5,
+    "icon": "icons/pet_list2_2_2.png"
+   },
+   "req_level": 39,
+   "seed": {
+    "id": 160000087,
+    "name": "GX-seed : GX-522T 빅보스(改)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 8
+    },
+    {
+     "id": 170022052,
+     "name": "디뮤얼의 티타늄칼날",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 6
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 120
+    },
+    {
+     "id": 170031056,
+     "name": "나무아의 껍질",
+     "icon": "icons/icon_item_02_7_0.png",
+     "count": 100
+    },
+    {
+     "id": 170041055,
+     "name": "모르모의 이빨",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 89
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50023,
+    "name": "화랑Mk2",
+    "family": 5,
+    "icon": "icons/pet_list2_3_2.png"
+   },
+   "req_level": 40,
+   "seed": {
+    "id": 160000076,
+    "name": "GX-seed : GX-523T 화랑Mk2",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170012062,
+     "name": "트위너의 요력증폭기",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 8
+    },
+    {
+     "id": 170023058,
+     "name": "메라의 플레임하트",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 9
+    },
+    {
+     "id": 170043060,
+     "name": "지크의 등뼈",
+     "icon": "icons/icon_item_02_0_1.png",
+     "count": 120
+    },
+    {
+     "id": 170022050,
+     "name": "샤기아의 표창파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 100
+    },
+    {
+     "id": 170023061,
+     "name": "챠미의 아즈나차크라",
+     "icon": "icons/icon_item_02_5_0.png",
+     "count": 120
+    },
+    {
+     "id": 130000100,
+     "name": "순도 10% 요혼",
+     "icon": "icons/icon_item_02_6_2.png",
+     "count": 98
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50025,
+    "name": "적룡왕(赤龍王)",
+    "family": 5,
+    "icon": "icons/pet_list2_3_3.png"
+   },
+   "req_level": 41,
+   "seed": {
+    "id": 160000091,
+    "name": "GX-seed : GX-525W 적룡왕(赤龍王)",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170041081,
+     "name": "데이즈의 독침",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 10
+    },
+    {
+     "id": 170022078,
+     "name": "제니아의 목걸이파편",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 5
+    },
+    {
+     "id": 170033080,
+     "name": "아후라의 정혈",
+     "icon": "icons/icon_item_02_8_0.png",
+     "count": 100
+    },
+    {
+     "id": 170022077,
+     "name": "로펠의 파편조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 25
+    },
+    {
+     "id": 170021076,
+     "name": "카미아의 진동석",
+     "icon": "icons/icon_item_02_3_0.png",
+     "count": 25
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "weapon": {
+    "id": 50026,
+    "name": "트리플너클",
+    "family": 5,
+    "icon": "icons/pet_list2_2_4.png"
+   },
+   "req_level": 44,
+   "seed": {
+    "id": 160000096,
+    "name": "GX-seed : GX-526T 트리플너클",
+    "icon": "icons/icon_item_02_10_7.png"
+   },
+   "materials": [
+    {
+     "id": 170041081,
+     "name": "데이즈의 독침",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 5
+    },
+    {
+     "id": 170022077,
+     "name": "로펠의 파편조각",
+     "icon": "icons/icon_item_02_4_0.png",
+     "count": 50
+    },
+    {
+     "id": 170012067,
+     "name": "기동대의 산탄총부속",
+     "icon": "icons/icon_item_02_1_0.png",
+     "count": 100
+    },
+    {
+     "id": 170041066,
+     "name": "지아기언의 어금니",
+     "icon": "icons/icon_item_02_9_0.png",
+     "count": 100
+    },
+    {
+     "id": 130010000,
+     "name": "순도 100% 요혼",
+     "icon": "icons/icon_item_02_7_2.png",
+     "count": 1
+    }
+   ]
+  }
+ ],
+ "story": {
+  "source": "원작 미션 정보 창 소개 글 (data/missions.csv dlg = 원작 list_mission) — 이야기는 원작 그대로",
+  "intro": [
+   "X파크에 놀러 갔다가 폭발 사고에 휘말린 주인공은, 통제구역에서 말하는 요괴병기 셋 가운데 하나를 골라 데리고 나옵니다. 그 요괴병기와 계약해 처음으로 합체하고, 옥상에서 화이트 오로라의 루나 일행을 만나면서 이야기가 시작됩니다."
+  ],
+  "terms": [
+   {
+    "term": "화이트 오로라",
+    "text": "요괴들과 싸우는 단체. 상가 아래에 기지가 있고, 주인공은 이곳과 뜻을 같이하게 됩니다."
+   },
+   {
+    "term": "요괴병기",
+    "text": "요혼을 큐브에 담아 연성 · 생성 · 합성으로 만드는 병기. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열. 평소엔 옆에 떠 있다가 합체하면 무기가 됩니다."
+   },
+   {
+    "term": "무대",
+    "text": "서울(쇼핑타운 · 지하수로 · 공원 · 지하철 · 고스트코퍼레이션 · 유람선 · 시네마 타워 · 마천루 거리), 히말라야 기슭의 빼마 사원, 히말라야."
+   }
+  ],
+  "part1": {
+   "title": "1부 (1차 · 한국판)",
+   "text": "본편 미션 1 ~ 29 와 미궁 미션 1001 ~ 1016. 게임 안에서는 이 줄기의 퀘스트 · 미션 제목 앞에 [메인스토리] 가 붙습니다.",
+   "chapters": [
+    {
+     "title": "서울 — 화이트오로라의 새 요원",
+     "level": "Lv 1 ~ 19",
+     "range": "미션 1 ~ 8",
+     "image": "icons/m_missionpic1_4_0.png",
+     "image_mission": 5,
+     "lead": {
+      "id": 1,
+      "title": "상가를 구해라",
+      "text": "X파크에 놀러 갔다 폭발 사고에 휘말려 우연히 요괴병기를 얻게 되고, 요괴들의 존재를 알게 되었다. 그리고 이를 계기로 요괴들과 싸우고 있는 화이트 오로라라는 단체와 뜻을 같이 하게 된다. 이번 미션은 화이트 오로라 위의 상가에 침입한 요괴들을 처리하는 것이다."
+     },
+     "missions": [
+      {
+       "id": 1,
+       "title": "상가를 구해라",
+       "level": 1,
+       "maze": false,
+       "text": "X파크에 놀러 갔다 폭발 사고에 휘말려 우연히 요괴병기를 얻게 되고, 요괴들의 존재를 알게 되었다. 그리고 이를 계기로 요괴들과 싸우고 있는 화이트 오로라라는 단체와 뜻을 같이 하게 된다. 이번 미션은 화이트 오로라 위의 상가에 침입한 요괴들을 처리하는 것이다."
+      },
+      {
+       "id": 2,
+       "title": "잃어버린 지하수로",
+       "level": 5,
+       "maze": false,
+       "text": "화이트 오로라의 요원들이 집단 감염증세를 보이고 있다. 특히 지하수로에서 활동 중이었던 요원들에게서 이 증상이 집중적으로 나타나고 있다. 이번 미션은 동료들을 치유할 수 있도록 오버귀를 도와주고, 이 감염증의 원인을 밝혀내도록 하는 것이다."
+      },
+      {
+       "id": 3,
+       "title": "도심 속의 실종사건",
+       "level": 8,
+       "maze": false,
+       "text": "시민들이 대거 실종되는 정부로부터의 요청이 들어왔다. 루나는 화이트 오로라와 정부 사이의 관계를 개선시킬 좋은 기회라며 열성적으로 임무를 진행시킨다. 이번 미션은 요괴들에 의해 납치당한 시민 구출을 돕고, 납치사건의 주범을 잡아 처리하는 것이다."
+      },
+      {
+       "id": 4,
+       "title": "요계의 음악가",
+       "level": 11,
+       "maze": false,
+       "text": "화이트 오로라에 정부로부터의 지원 요청이 들어왔다. 공원에 있던 시민들이 갑작스레 난동을 부리며 집단 환각증세를 보였던 것이다. 그 뒤로 공원은 요괴들의 서식처가 되어 버렸다. 이번 미션은 공원에서 일어난 괴현상의 진상을 조사하고, 요괴들로부터 공원을 되찾는 것이다."
+      },
+      {
+       "id": 5,
+       "title": "루나 구출작전",
+       "level": 13,
+       "maze": false,
+       "text": "트위너와 랲어랲어는 루나가 사라졌다며 걱정한다. 다른 요원들의 정보에 의하면 강남역 주변에서 마지막으로 목격되었다고 한다. 이번 미션은 실종된 루나를 찾아 구출하고, 그 범인을 잡아 처리하는 것이다."
+      },
+      {
+       "id": 6,
+       "title": "수송대장 세에르",
+       "level": 15,
+       "maze": false,
+       "text": "페미크루의 퀴샤크는 지옥열차를 이용해 요계에서 인간계로 요괴들을 끝없이 수송해오고 있었다. 그리고 인간계의 지하철역을 종착역으로 이용하고 있다. 이번 미션은 그 지옥열차를 움직이고 있는 세에르를 추적해 처리하고, 요계와 인간계의 연결고리를 끊어내는 것이다."
+      },
+      {
+       "id": 7,
+       "title": "잠입! 고스트코퍼레이션",
+       "level": 17,
+       "maze": false,
+       "text": "파괴되었던 고스트코퍼레이션의 복구가 빠르게 이루어지고 있다. 예상보다 빠른 복구에 놀란 화이트 오로라 측은 요원들과 함께 GC건물에 잠입하기로 결정한다. 이번 미션은 고스트코퍼레이션의 메인 서버에 바이러스를 전송하여 혼란을 야기하고 안전하게 빠져나오는 것이다."
+      },
+      {
+       "id": 8,
+       "title": "세에르의 귀환",
+       "level": 18,
+       "maze": false,
+       "text": "쇼핑타운에서 원인을 알 수 없는 정전이 자주 발생하고 있다. 불꽃 요마석을 얻기 위해서 이 정전에 대해 조사할 필요가 있다. 이번 미션은 지하철을 중심으로 정보를 수집해 정전의 원인을 밝히고 범인을 찾는 것이다."
+      },
+      {
+       "id": 1003,
+       "title": "최종훈련코스",
+       "level": 3,
+       "maze": true,
+       "text": "대외 활동을 하기 전 마지막 훈련이 필요하다. 최종훈련코스를 클리어하자."
+      },
+      {
+       "id": 1001,
+       "title": "악마의 발톱",
+       "level": 10,
+       "maze": true,
+       "text": "과거 루나와 트위너 등이 이 혼돈의 공간을 통해 인간계로 흘러오게 되었다. 그러나 이제는 더 이상 가까이해선 안될 금지된 공간으로 잊혀졌다고 한다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1002,
+       "title": "홍염",
+       "level": 15,
+       "maze": true,
+       "text": "인간계와 요계의 사이를 잇던 잊혀진 미궁은 점점 더 혼돈의 시공 속에서 가지를 뻗고 있다. (정예 미션::파티 권장)"
+      }
+     ]
+    },
+    {
+     "title": "서울 — 요마의 날 이후",
+     "level": "Lv 20 ~ 29",
+     "range": "미션 9 ~ 15",
+     "image": "icons/m_missionpic1_2_1.png",
+     "image_mission": 9,
+     "lead": {
+      "id": 9,
+      "title": "요마의 날",
+      "text": "요마의 날이 다가오고 있다. 만월이 되고 시공간의 벽이 얇아지면 요계의 수많은 요괴들이 인간계로 나오게 될 것이다. 이번 미션은 화이트 오로라 요원들과 함께 고스트 코퍼레이션에서 요마의 날을 막는 것이다."
+     },
+     "missions": [
+      {
+       "id": 9,
+       "title": "요마의 날",
+       "level": 20,
+       "maze": false,
+       "text": "요마의 날이 다가오고 있다. 만월이 되고 시공간의 벽이 얇아지면 요계의 수많은 요괴들이 인간계로 나오게 될 것이다. 이번 미션은 화이트 오로라 요원들과 함께 고스트 코퍼레이션에서 요마의 날을 막는 것이다."
+      },
+      {
+       "id": 10,
+       "title": "요계의 끝",
+       "level": 21,
+       "maze": false,
+       "text": "루나는 비샤포와 연락이 되지 않는다며 걱정한다. 비샤포는 끊임없이 그 모습을 달리하는 요계천량에서 마지막으로 연락이 두절되었다. 이번 미션은 요계천량으로 들어가 비샤포를 구출하는 것이다."
+      },
+      {
+       "id": 11,
+       "title": "염몽",
+       "level": 22,
+       "maze": false,
+       "text": "악몽 속으로 들어와버렸다. 누군가가 이 세계를 마음대로 조종하고 있는 것처럼 보인다. 설상가상으로 루나는 아무것도 기억하지 못하고 있다. 이번 미션은 악몽을 조종하는 범인을 해치우고 탈출하는 것이다."
+      },
+      {
+       "id": 12,
+       "title": "마왕의 그림자",
+       "level": 24,
+       "maze": false,
+       "text": "마왕의 그림자가 사라졌다. 마왕의 힘이 조금이나마 담겨있는 그림자를 안전하게 회수하지 못한다면 무서운 일이 일어날 것은 불을 보듯 뻔하다. 이번 미션은 예전에 설치해두었던 봉인의 철궤에서 단서를 얻어 마왕의 그림자를 안전하게 회수하는 것이다."
+      },
+      {
+       "id": 13,
+       "title": "위험한 외출",
+       "level": 26,
+       "maze": false,
+       "text": "화이트 오로라 기지 안에서 가만히 있는 건 너무 답답하다. 이 때 히파히파는 비밀통로를 알려주겠다며 속삭인다. 기지에서 빠져나가면 무언가 재미있는 일이 일어날지도... 이번 미션은 어두운 밤에 기지에서 위험한 외출을 감행하는 것이다"
+      },
+      {
+       "id": 14,
+       "title": "가라앉은 계략",
+       "level": 27,
+       "maze": false,
+       "text": "트위너와 루나는 GX 크루저에 요괴들이 모여들고 있다고 한다. 어째서 요괴들이 GX 크루저에 좀비처럼 모여들고 있는지 그 이유는 아직 밝혀지지 않았다. 이번 미션은 GX 크루저에 탑승하여 시민의 안전을 확보하고 요괴들이 모여드는 이유를 파악하는 것이다."
+      },
+      {
+       "id": 15,
+       "title": "은막의 요괴들",
+       "level": 28,
+       "maze": false,
+       "text": "극장에서 발생했던 이상한 현상의 범인은 유클라이였다. 루나는 요괴들이 스크린을 장악하게 되면 순식간에 세계가 위험에 빠지게 된다고 걱정한다. 이번 미션은 시네마 타워에서 공간을 지배하는 요괴 유클라이를 처리하는 것이다."
+      },
+      {
+       "id": 1004,
+       "title": "북풍의 언덕",
+       "level": 20,
+       "maze": true,
+       "text": "북풍의 언덕. 정체를 알 수 없는 미궁속에서 사악한 요기, 그리고 정체를 알 수 없는 기계음이 새어 나오고 있다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1005,
+       "title": "메두사의 머리",
+       "level": 23,
+       "maze": true,
+       "text": "미궁의 요기는 얼음장처럼 차갑고 날카롭다. 이 요기를 견디지 못하면 몸이 굳어 딱딱한 돌로 변해버리고 말 것이다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1006,
+       "title": "사이클론",
+       "level": 27,
+       "maze": true,
+       "text": "혼돈의 미궁 안에서 요괴의 울부짖음이 들려오고 있다. 강한 바람과 함께 퍼지는 이 사악한 요기는 정화되어야만 한다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1009,
+       "title": "수수께끼",
+       "level": 25,
+       "maze": true,
+       "text": "출구는 수수께끼. 요괴들이 모든 길을 막고 있다. 미궁 깊은 곳에서 총소리가 울려 퍼지고 있다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1010,
+       "title": "소용돌이",
+       "level": 29,
+       "maze": true,
+       "text": "미궁은 강력한 요기를 지닌 자들과 공명하여 그들을 미궁 속으로 끌어들인다. 마치 소용돌이에 휘말려 버린 것처럼... (정예 미션::파티 권장)"
+      }
+     ]
+    },
+    {
+     "title": "빼마 — 혜안의 언",
+     "level": "Lv 30 ~ 38",
+     "range": "미션 16 ~ 20",
+     "image": "icons/m_missionpic1_3_3.png",
+     "image_mission": 18,
+     "lead": {
+      "id": 16,
+      "title": "혜안의 언",
+      "text": "오랫동안 지속된 고립상황 때문에 식량이 바닥을 보이고 있다. 거리를 장악한 요괴들을 해치워 식량 수송로를 열어야 한다. 이번 미션은 빼마 사원을 둘러싼 요괴들을 해치우고 식량 수송로를 확보하는 것이다."
+     },
+     "missions": [
+      {
+       "id": 16,
+       "title": "혜안의 언",
+       "level": 31,
+       "maze": false,
+       "text": "오랫동안 지속된 고립상황 때문에 식량이 바닥을 보이고 있다. 거리를 장악한 요괴들을 해치워 식량 수송로를 열어야 한다. 이번 미션은 빼마 사원을 둘러싼 요괴들을 해치우고 식량 수송로를 확보하는 것이다."
+      },
+      {
+       "id": 17,
+       "title": "미래를 손에 넣다",
+       "level": 33,
+       "maze": false,
+       "text": "빼마 사원에 다시 요괴들이 침입했다. 혜안의 언을 노리는 요괴들의 공격은 날이 갈수록 강해지고 있다. 이번 미션은 셰랍님을 노리는 요괴들을 해치우고 혜안의 언을 지키는 것이다."
+      },
+      {
+       "id": 18,
+       "title": "관문 돌파",
+       "level": 35,
+       "maze": false,
+       "text": "남겔 고성을 지키던 군인들이 모두 요괴에게 당했다. 지원군이 오고 있지만 강력한 요괴들이 고성 입구를 막고 있어 돌파가 힘든 상태다. 이번 미션은 앞을 가로막는 요괴들을 해치워 남겔 고성을 다시 탈환하는 것이다."
+      },
+      {
+       "id": 19,
+       "title": "어둠 속의 침입자",
+       "level": 37,
+       "maze": false,
+       "text": "어두운 밤을 틈타 누군가가 비밀 사당으로 침입을 시도했다. 설상가상으로 침입자 때문에 트위너가 부상을 입었다. 이번 미션은 비밀 사당에 침입했던 범인을 조사하는 것이다."
+      },
+      {
+       "id": 20,
+       "title": "길을 잃은 영혼",
+       "level": 38,
+       "maze": false,
+       "text": "셰랍의 꿈에 알 수 없는 여자 아이가 나타났다. 자신을 구해달라는 여자 아이의 슬픈 외침... 셰랍은 외면할 수 없었다. 이번 미션은 셰랍의 꿈에 나타난 여자 아이에 대해 조사하는 것이다."
+      },
+      {
+       "id": 1007,
+       "title": "갑주의 터",
+       "level": 30,
+       "maze": true,
+       "text": "적혼의 율패를 만들기 위해선 적혼의 기운이 필요하다. 갑주의 터에서 요괴들을 처리해 적혼의 기운을 얻어야 한다."
+      },
+      {
+       "id": 1008,
+       "title": "히살의 유적",
+       "level": 30,
+       "maze": true,
+       "text": "적혼의 율패를 만들기 위해선 적혼의 기운이 필요하다. 히살의 유적에서 요괴들을 처리해 적혼의 기운 (반)을 얻어야 한다."
+      },
+      {
+       "id": 1011,
+       "title": "수정동굴",
+       "level": 32,
+       "maze": true,
+       "text": "새로운 형태의 미궁이 나타났다. 수정들이 가득 한 수정동굴. 동굴 속의 수정들은 요기를 흡수하기도 하는데 그 요기가 한 요괴의 몸으로 들어간다면... (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1012,
+       "title": "고대의 통로",
+       "level": 34,
+       "maze": true,
+       "text": "미궁의 사악한 요기는 수정들로 인해 더욱 강력해지고 있다. 빼마 지역의 강력한 요괴들도 미궁에서 나타나고 있다. 화염의 화신도.. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1013,
+       "title": "대호의 요기",
+       "level": 36,
+       "maze": true,
+       "text": "여러 요기를 머금은 수정들이 한꺼번에 요기를 내뿜으면서 새로운 미궁이 탄생했다. 그 모습은 거대한 항아리 같기도... 모든 요기를 흡수한 요괴를 처리하고 미궁을 빠져나가야 한다. (정예 미션::파티 권장)"
+      }
+     ]
+    },
+    {
+     "title": "다시 서울",
+     "level": "Lv 39 ~ 43",
+     "range": "미션 21 ~ 23",
+     "image": "icons/m_missionpic1_1_4.png",
+     "image_mission": 21,
+     "lead": {
+      "id": 21,
+      "title": "무너져버린 거리에서",
+      "text": "패미크루의 침략을 받아 도심 건물 곳곳이 파괴된 서울! 루나는 화이트 오로라 요원들을 빼마에서 철수시키려 하지만.. 공간의 뒤틀림으로 인해 이동이 자유롭지 못한 긴급한 상황. 마천루 거리를 통해 공간의 뒤틀림을 바로 잡아야 한다!"
+     },
+     "missions": [
+      {
+       "id": 21,
+       "title": "무너져버린 거리에서",
+       "level": 39,
+       "maze": false,
+       "text": "패미크루의 침략을 받아 도심 건물 곳곳이 파괴된 서울! 루나는 화이트 오로라 요원들을 빼마에서 철수시키려 하지만.. 공간의 뒤틀림으로 인해 이동이 자유롭지 못한 긴급한 상황. 마천루 거리를 통해 공간의 뒤틀림을 바로 잡아야 한다!"
+      },
+      {
+       "id": 22,
+       "title": "다시 찾은 거울",
+       "level": 40,
+       "maze": false,
+       "text": "공간의 뒤틀림을 바로 잡기 위해, 남아 있는 장치를 해제하던 중 알 수 없는 기운이 느껴지고.. 그 기운을 따라가다 보면 거울을 다시 찾을 수 있을 것 같은 예감이 든다. 이번 미션은 잃어버린 거울을 다시 찾아, 명예를 회복하는 것이다!"
+      },
+      {
+       "id": 23,
+       "title": "속박당한 자의 역습",
+       "level": 42,
+       "maze": false,
+       "text": "적들의 습격을 받은 화이트오로라 기지! 내부자의 정보가 바깥으로 새어나간 것으로 보인다. 이번 미션에서는 침입한 요괴들을 없애서 기지의 파괴를 막고 요괴를 조종하는 상급요괴를 찾아내는 것이다!"
+      },
+      {
+       "id": 1014,
+       "title": "세 갈래의 창",
+       "level": 41,
+       "maze": true,
+       "text": "빼마에서 활동하는 사이에 서울에 새로운 형태의 미궁이 나타났다. 해신의 창을 닮은 이 미궁을 감싸안은 전류는 이전의 그것보다 훨씬 더 강력하다. (정예 미션::파티 권장)"
+      },
+      {
+       "id": 1015,
+       "title": "칠지도",
+       "level": 43,
+       "maze": true,
+       "text": "강한 요괴병기의 모습을 따라 미궁이 구현되는 신기한 일이 발생했다. 화약냄새가 진동하는 이 공간은 과연 어떤 요괴들을 탄생시켰을까? (정예 미션::파티 권장)"
+      }
+     ]
+    },
+    {
+     "title": "빼마 · 히말라야",
+     "level": "Lv 44 ~ 49",
+     "range": "미션 24 ~ 29",
+     "image": "icons/m_missionpic1_2_5.png",
+     "image_mission": 29,
+     "lead": {
+      "id": 24,
+      "title": "닿지 않는 범인",
+      "text": "요원들의 노력으로 서서히 안정을 찾아가는 빼마. 그러나 잃어버린 '혜안의 언'은 아직까지 돌아오지 않고 있다. 이번 미션에서는 예언을 훔쳐갔던 자의 요기의 흔적을 따라 잃어버린 '혜안의 언'을 되찾는 것이다!"
+     },
+     "missions": [
+      {
+       "id": 24,
+       "title": "닿지 않는 범인",
+       "level": 44,
+       "maze": false,
+       "text": "요원들의 노력으로 서서히 안정을 찾아가는 빼마. 그러나 잃어버린 '혜안의 언'은 아직까지 돌아오지 않고 있다. 이번 미션에서는 예언을 훔쳐갔던 자의 요기의 흔적을 따라 잃어버린 '혜안의 언'을 되찾는 것이다!"
+      },
+      {
+       "id": 25,
+       "title": "되찾은 기억",
+       "level": 45,
+       "maze": false,
+       "text": "빼마 사원에 문제가 발생했다. 점점 더 많은 마을 사람들이, 이상한 증세를 보이고 있다! 이번 미션에서는 빼마 사원의 사람들을 현혹시키는 요괴를 처치하고 마을을 구해야 한다!"
+      },
+      {
+       "id": 26,
+       "title": "흔들리는 대지",
+       "level": 46,
+       "maze": false,
+       "text": "빼마 사원에 원인을 알 수 없는 지진이 발생했다. 이 지진과 함께 비밀통로에 많은 요괴들이 나타나기 시작했다. 이번 미션은 지진의 원인을 조사하고 빼마의 안전을 확보하는 것이다."
+      },
+      {
+       "id": 27,
+       "title": "요계의 방랑자",
+       "level": 47,
+       "maze": false,
+       "text": "거대한 요괴들의 공격으로 남겔고성이 파괴되고 있다! 이번 미션에서는 계속되는 진동의 원인을 찾아 내고, 성을 파괴하는 거대 요괴들로부터, 남겔고성을 지켜야 한다!"
+      },
+      {
+       "id": 28,
+       "title": "백색의 고요 속으로",
+       "level": 48,
+       "maze": false,
+       "text": "히말라야 산 위에서 심상치 않은 요기가 느껴진다. 이 요기를 따라가면 잃어버린 예언서를 찾을 수 있을까? 이번 미션에서는 히말라야 산의 요괴들을 물리치고 산 정상에 올라 예언서에 대한 단서를 찾아야 한다!"
+      },
+      {
+       "id": 29,
+       "title": "파괴신 에마논",
+       "level": 49,
+       "maze": false,
+       "text": "히말라야에 무수히 많은 요괴들이 모여들고 있다. 또한 천년백작은 히말라야에서 에마논의 요기가 느껴진다고 말한다. 히말라야에서는 도대체 무슨 일이 벌어지고 있는 것인가..."
+      },
+      {
+       "id": 1016,
+       "title": "악마의 뿔",
+       "level": 47,
+       "maze": true,
+       "text": "마왕의 강력한 힘을 바탕으로 새로운 미궁이 나타났다. 마왕의 모습이 투영된 미궁은 보다 강력한 요기를 머금고 있다. 이 요기를 정화하고 미궁에서 탈출해야 한다. (정예 미션::파티 권장)"
+      }
+     ]
+    }
+   ]
+  },
+  "part2": {
+   "title": "2부 (2차 업데이트 예정 · 중국판 「고스트X 얼티밋」 콘텐츠)",
+   "text": "원작 한국판 서비스가 멈춘 뒤 중국판에만 추가된 이야기입니다. 2차 업데이트 때 한국어로 들어옵니다 (Lv 50 ~ 59, 사막도시 권역).",
+   "quote": "'혜안의 언'이 요계의 문이 곧 나타난다고 예언했다. 예언이 가리킨 방향을 따라 루나 일행은 사막의 한 도시에 도착했다. 인간과 요괴가 함께 살아가는 도시였다.",
+   "quote_from": "미션 30 「사막도시」 소개 글"
+  }
+ }
+}

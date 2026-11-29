@@ -32,17 +32,20 @@ copy .env.example .env   # 비밀번호 수정
 docker compose up -d
 ```
 
-## 전시 페이지 (README) 부속 문서 다시 만들기
+## 전시 페이지 데이터 다시 만들기
+
+전시 페이지 = 런처 창 왼쪽 대문 (UI 는 `launcher/GhostX.Launcher`), README = 런처 다운로드 페이지.
 
 ```powershell
-# data/*.csv → docs/showcase/합성표.md · 스토리.md · icons/*.png
-# (원작 아이콘 시트는 클라에 반입된 HUD 그림을 씀 — 없으면 먼저 python -I tools/ui/import_hud_assets.py)
-python -I -X utf8 tools/site/gen_showcase.py
+# 1) 그림 (HTML/CSS 템플릿 tools/site/banner_src/ → 헤드리스 Chrome → docs/showcase/img/, 2배)
+#    런처 대문 키 아트 · README 배너 · [런처 다운로드] 버튼 · 합성표/스토리 타일 · 문서 머리 그림
+#    원작 재료(_art/, gitignore)는 처음 한 번 또는 --prep 때 만듦: 원작 로비 동영상 로고 · HUD 그림 (ffmpeg · Real-ESRGAN 필요)
+python -I -X utf8 tools/site/render_banners.py                 # 전부
+python -I -X utf8 tools/site/render_banners.py launcher_hero   # 일부만
 
-# README · 문서 디자인 그림 (HTML/CSS 템플릿 tools/site/banner_src/ → 헤드리스 Chrome → docs/showcase/img/, 라이트/다크 · 폰 폭, 2배)
-# 원작 재료(_art/, gitignore)는 처음 한 번 또는 --prep 때 만듦: 원작 로비 동영상 로고 · HUD 그림 · 도감 렌더 (ffmpeg · Real-ESRGAN 필요)
-python -I -X utf8 tools/site/render_banners.py            # 전부
-python -I -X utf8 tools/site/render_banners.py hero changes   # 일부만
+# 2) 데이터 · 문서 · 아이콘: data/*.csv → launcher/GhostX.Launcher/Showcase/showcase.json · docs/showcase/합성표.md · 스토리.md · icons/*.png
+#    (원작 아이콘 시트는 클라에 반입된 HUD 그림을 씀 — 없으면 먼저 python -I tools/ui/import_hud_assets.py)
+python -I -X utf8 tools/site/gen_showcase.py
 ```
 
 ## 규칙

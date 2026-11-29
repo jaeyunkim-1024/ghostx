@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- GhostX 런처 (3-1 내부테스트, LAUNCH 2026-11-29)
-       로그인 · 가입(이메일 인증) · 서버 상태 · 게임 시작(Game\GhostX.exe - -gx-token <토큰> -api <주소>).
-       배포: tools/dist/make_setup.ps1 이 self-contained 단일 exe 로 publish 해서 설치 프로그램에 넣는다.
-       서버 · Shared 프로젝트를 참조하지 않는다(Shared 빌드가 Unity 폴더로 복사하는 부작용 + 런처는 API JSON 만 씀). -->
+  <!-- GhostX 런처 (3-1 내부테스트, LAUNCH 2026-11-29) — 사용자가 받는 파일은 이 exe 하나.
+       첫 실행 = 자기 설치(%LOCALAPPDATA%\Programs\GhostX · 바로가기 · 앱 및 기능 제거 항목),
+       로그인 · 가입 → 게임 파일 받기/업데이트(game_manifest.json · 조각 · 이어받기 · SHA256) → 게임 시작(Game\GhostX.exe - -gx-token - -api).
+       왼쪽 = 전시(원작과 다른 점 · 요괴병기 합성표 · 스토리) — Showcase/showcase.json(작업자 WEB) + docs/showcase 그림을 리소스로.
+       배포 빌드: tools/dist/make_release.ps1 (self-contained 단일 exe, launcher.json 을 apiBase · gameSource 로 채워 넣음).
+       서버 · Shared 프로젝트는 참조하지 않는다(Shared 빌드가 Unity 폴더로 복사하는 부작용 + 런처는 API JSON 만 씀). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -18,9 +20,13 @@
     <Company>GhostX Remake</Company>
     <Version>0.3.0</Version>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+    <!-- 넣을 설정 · 전시 데이터 (make_release.ps1 이 -p: 로 바꿈) -->
+    <LauncherConfigFile Condition="'$(LauncherConfigFile)' == ''">launcher.json</LauncherConfigFile>
+    <ShowcaseJson Condition="'$(ShowcaseJson)' == ''">Showcase\showcase.json</ShowcaseJson>
+    <ShowcaseImages Condition="'$(ShowcaseImages)' == ''">..\..\docs\showcase</ShowcaseImages>
   </PropertyGroup>
 
-  <!-- publish (make_setup.ps1): dotnet publish -c Release -r win-x64 - -self-contained -->
+  <!-- publish: dotnet publish -c Release -r win-x64 -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -34,11 +40,13 @@
     <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\DoHyeon-Regular.ttf" Link="Fonts\DoHyeon-Regular.ttf" />
     <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\Orbitron-Black.ttf" Link="Fonts\Orbitron-Black.ttf" />
     <Resource Include="..\Art\ghostx.ico" Link="Art\ghostx.ico" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- 설치 폴더에 그대로 놓이는 설정 (단일 exe 밖) -->
-    <None Update="launcher.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- 기본 설정 (exe 안) -->
+    <EmbeddedResource Include="$(LauncherConfigFile)" LogicalName="launcher.json" />
+    <None Remove="launcher.json" />
+    <!-- 전시 데이터 · 그림 (없으면 런처가 이유를 화면에 보임, make_release.ps1 은 없으면 멈춤) -->
+    <Resource Include="$(ShowcaseJson)" Link="Showcase\showcase.json" Condition="Exists('$(ShowcaseJson)')" />
+    <Resource Include="$(ShowcaseImages)\icons\**\*.png" Link="Showcase\icons\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="$(ShowcaseImages)\img\**\*.png" Link="Showcase\img\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -860,8 +860,8 @@ p1.append({"title": "1차 통합 검증", "tasks": [
     T("Play 확인 (사용자 몫 — 남은 일에서 뺌, 11-29 사용자 지시)", "done", "Lv1 → 49 통으로 플레이 · 여러 명 동시 플레이(배포 뒤) · 거기서 나온 버그 수정은 사용자 Play 피드백으로 진행. 데이터로 확인 가능한 막힘은 각 영역 퀘스트 줄의 정적 검사로 표시.")]})
 # 3단계 배포 (사용자 계획 2026-11-29): 배포 = 서버 배포 + 사용자 공급(설치 exe). 가입 · 로그인 = 런처 창(사용자 선택).
 DEPLOY_STATUS = {   # 작업 제목 → (상태, 설명) — 작업자는 자기 줄만 고침
-    "전시 홈페이지": ("done", "WEB(11-29): 전시 페이지 = GitHub 리포 README.md, 실제 게임 사이트처럼 그림 디자인 — 원작 로고(로비 동영상에서 오림) 키 비주얼 · 버튼 · 절 제목 · 특징 · 바뀐 점 · 설치 단계 그림(라이트/다크 · 폰 폭 <picture>, tools/site/render_banners.py + banner_src 템플릿 → docs/showcase/img 37장). 합성표.md(합성 45 · 생성 101) · 스토리.md(원작 미션 소개 글 + 미션 그림) — tools/site/gen_showcase.py. GitHub /markdown 렌더 미리보기로 확인. 사용자: 원작 그림 커밋 여부 · 친구 리포 초대."),
-    "런처 · 설치 exe": ("done", "LAUNCH(11-29): launcher/GhostX.Launcher(WPF · 원작 시작화면 영상 · 도현체 · 로그인/가입/로그인 유지 · /health 프로토콜 비교 · 게임 시작 --gx-token -api) + launcher/GhostX.Setup(단일 exe 설치 · 덮어 설치=업데이트 · 바로가기 · 앱 및 기능 제거 · ghostx:// HKCU) + Unity 메뉴 GhostX/Build/Windows 배포 빌드 + tools/dist/make_setup.ps1 → build/dist/GhostX_Setup.exe · publish_release.ps1(GitHub Releases, 메인이 실행). 빌드 오류 0, scratch 시험 설치 · 덮어 설치 · 제거 OK, 로그인 시험 1 통과. 사용자: Unity 메뉴로 빌드 → make_setup → 설치 → 런처 가입 · 게임 시작 확인(실제 Unity 빌드 · 등록 · 바로가기는 미검증)."),
+    "전시 홈페이지": ("done", "WEB(11-29): 런처 안 전시 페이지 데이터 + README = 런처 다운로드. launcher/GhostX.Launcher/Showcase/showcase.json(대문 문구 · 원작과 다른 점 · 1차/2차 · 합성 45 · 생성 101 · 스토리 5장, 그림은 docs/showcase/ 경로 — 형식 HANDOFF WEB 절, UI 는 LAUNCH) ← tools/site/gen_showcase.py, 그림(런처 대문 키 아트 · 타일 · README 배너 · 버튼) ← tools/site/render_banners.py. README = 배너 + [런처 다운로드] + 3줄 설치. 사용자: 원작 그림 커밋 여부 · 친구 리포 초대."),
+    "런처 · 설치 exe": ("done", "LAUNCH(11-29 최종 설계): 받는 파일 = GhostXLauncher.exe 하나 — 첫 실행 자기 설치(%LOCALAPPDATA%\\Programs\\GhostX · 바로가기 · 앱 및 기능 제거 --uninstall, 설치 프로그램 프로젝트 삭제 · ghostx:// 뺌) · 왼쪽 전시(홈 · 원작과 다른 점 · 요괴병기 합성표 검색/계열 필터/합성·생성 · 스토리, WEB showcase.json) · 로그인/가입 → 게임 받기/업데이트(game_manifest.json · 1.9GB 조각 · 이어받기 · SHA256, 출처 gameSource = 3-1 로컬 build/dist · 3-3 GitHub Releases) → 게임 시작(--gx-token -api). Unity 메뉴 GhostX/Build/Windows 배포 빌드 · tools/dist/make_release.ps1 · publish_release.ps1(메인이 실행). 빌드 오류 0, scratch 무인 설치 · 게임 받기(로컬 · HTTP · 이어받기 · 해시 불일치 재받기) · 제거 OK. 미검증: 실제 Unity 빌드 · 로그인 뒤 받기 화면 · 등록/바로가기."),
 }
 def _ds(t, default_s, default_d):
     s, d = DEPLOY_STATUS.get(t, (default_s, default_d))
@@ -869,7 +869,8 @@ def _ds(t, default_s, default_d):
 p1.append({"title": "3-1 내부테스트 (서버 배포 없이 로컬)", "tasks": [
     _ds("전시 홈페이지", "todo", "index.html — 원작과 다른 점 · 요괴병기 합성표 · 대략적 스토리 · 게임 시작/다운로드 버튼."),
     _ds("런처 · 설치 exe", "todo", "런처 창 로그인 · 가입 → 게임 실행, 상용 게임처럼 설치."),
-    _ds("홈페이지로 게임 실행 · 전체 플레이 · QA 피드백", "todo", "사용자 Play — 로컬 서버(gx-game · API) 기준.")]})
+    _ds("홈페이지로 게임 실행 · 전체 플레이 · QA 피드백", "todo", "사용자 Play — 로컬 서버(gx-game · API) 기준."),
+    _ds("Unity 맵 조립 z-fighting 25맵 (ZFIX)", "doing", "ZFIX(11-29): Unity 맵 일괄 조립 실패 25 = z-fighting 남음 · Python 은 0 — 두 도구 규칙 차이 찾는 중.")]})
 p1.append({"title": "3-2 QA 개선", "tasks": [
     _ds("QA 개선", "todo", "3-1 피드백 반영."),
     _ds("2차 플레이", "todo", "사용자 Play.")]})

@@ -1,11 +1,13 @@
-"""전시 페이지(GitHub README) 부속 문서 생성기 — 요괴병기 합성표 · 대략적인 스토리 + 원작 아이콘.
+"""전시 페이지 데이터 생성기 — 런처 대문 전시 페이지(showcase.json) + 요괴병기 합성표 · 대략적인 스토리 문서 + 원작 아이콘.
 
-사용: python -I -X utf8 tools/site/gen_showcase.py
+사용: python -I -X utf8 tools/site/gen_showcase.py   (대문 그림이 필요하므로 render_banners.py 를 먼저 한 번)
 
-만드는 것 (리포 docs/showcase/):
-  - 합성표.md   : 1차(한국판, items.csv phase 1) 요괴병기 합성(arm_combine.csv) · 생성(arm_create.csv) 표, 계열별 절
-  - 스토리.md   : 원작 미션 소개 글(missions.csv dlg, 원작 list_mission 원문) 기준 큰 줄기
-  - icons/*.png : 표에 쓰는 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px)
+전시 페이지 = 런처 창 왼쪽 대문 영역 (사용자 2026-11-29 최종 결정, UI 는 LAUNCH 의 WPF). README 는 런처 다운로드 페이지.
+만드는 것:
+  - launcher/GhostX.Launcher/Showcase/showcase.json : 대문 문구 · 원작과 다른 점 · 1차/2차 · 합성표 · 생성표 · 스토리 (형식 = HANDOFF WEB 절).
+                                                     그림 경로는 모두 docs/showcase/ 기준 (런처 빌드가 리소스로 포함)
+  - docs/showcase/합성표.md · 스토리.md : 같은 내용의 GitHub 문서판
+  - docs/showcase/icons/*.png : 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px · 미션 그림 316×296)
 
 아이콘 규칙 (agent_rules — 원작 번호로 바로 찾지 않음):
   - 요괴병기 = 리메이크 ID → data/arm_assets.csv (출처 · 원작 ID · portrait_sheet/col/row) → 시트 칸 128px (클라 HudArt.ArmPortrait 와 같음)
@@ -18,6 +20,7 @@
 PNG 는 표준 라이브러리만으로 읽고 자름 (python -I 에서 PIL 을 못 씀).
 """
 import csv
+import json
 import os
 import struct
 import sys
@@ -29,6 +32,7 @@ DATA = os.path.join(REPO, 'data')
 HUD = os.path.join(REPO, 'client', 'GhostXClient', 'Assets', '_Project', 'Art', 'OriginalUI', 'Resources', 'GhostXOriginalUI', 'hud')
 OUT = os.path.join(REPO, 'docs', 'showcase')
 ICONS = os.path.join(OUT, 'icons')
+LAUNCHER_JSON = os.path.join(REPO, 'launcher', 'GhostX.Launcher', 'Showcase', 'showcase.json')   # 런처 대문 전시 페이지 데이터
 
 PORTRAIT_CELL, ICON_CELL, ICON_ROWS_PER_SHEET = 128, 46, 11
 PORTRAIT_OUT = 128          # 초상은 업스케일 시트(×2)에서 잘라 128px 로 줄임
@@ -386,9 +390,120 @@ def main():
         f.write('\n'.join(L))
 
     # ---- 스토리.md
-    write_story()
+    story = write_story()
+
+    # ---- 런처 전시 페이지 데이터 (사용자 2026-11-29 최종: 전시 페이지 = 런처 창 왼쪽 대문 영역, UI = LAUNCH 의 WPF)
+    def wobj(wid):
+        return {'id': int(wid), 'name': wname(wid), 'family': int(wid[0]), 'icon': portrait(wid)}
+
+    def iobj(iid, cnt=None):
+        o = {'id': int(iid), 'name': item_name(iid), 'icon': item_icon(iid)}
+        if cnt is not None:
+            o['count'] = int(cnt)
+        return o
+
+    hero = json.loads(json.dumps(HERO))
+    hero['features'][0]['icons'] = [portrait(w) for w in ('20002', '30001', '50002')]   # 요괴병기 초상 3장 (리메이크ID → arm_assets 경유)
+    hero['features'][1]['image'] = mission_pic('1 3 0')     # 원작 미션 그림 칸 (미션 4)
+    hero['features'][2]['image'] = mission_pic('1 2 1')     # 원작 미션 그림 칸 (미션 9 요마의 날)
+    data = {
+        'version': 1,
+        'generator': 'tools/site/gen_showcase.py',
+        'asset_root': 'docs/showcase',   # 아래 그림 경로는 모두 리포 docs/showcase/ 기준 (런처 빌드가 리소스로 포함)
+        'hero': hero,
+        'families': [{'id': int(k), 'name': fams[k]} for k in sorted(fams)],
+        'changes': {'note': CHANGES_NOTE, 'highlights': CHANGES_HIGHLIGHTS, 'details': CHANGES_DETAILS, 'decided': CHANGES_DECIDED},
+        'phases': PHASES,
+        'combine': [{'a': wobj(r['a']), 'b': wobj(r['b']), 'result': wobj(r['result']), 'chance': int(r['chance'])}
+                    for r in sorted(c1, key=lambda r: (int(r['result']), int(r['a'])))],
+        'create': [{'weapon': wobj(r['weapon_id']), 'req_level': int(r['req_level']), 'seed': iobj(r['seed']),
+                    'materials': [iobj(*m.split('x')) for m in r['materials'].split()]}
+                   for r in sorted(m1, key=lambda r: (int(r['weapon_id'][0]), int(r['req_level']), int(r['weapon_id'])))],
+        'story': story,
+    }
+    for p in [hero['image'], hero['image_wide']] + list(hero['tiles'].values()) + list(hero['headers'].values()):
+        if not os.path.exists(os.path.join(OUT, p)):
+            fail(f'대문 그림이 없음: docs/showcase/{p} — 먼저 python -I -X utf8 tools/site/render_banners.py')
+    os.makedirs(os.path.dirname(LAUNCHER_JSON), exist_ok=True)
+    with open(LAUNCHER_JSON, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write('\n')
     print(f'아이콘 {len(MADE)}개 → {ICONS}')
-    print(f'출력: {os.path.join(OUT, "합성표.md")} · {os.path.join(OUT, "스토리.md")}')
+    print(f'출력: {os.path.join(OUT, "합성표.md")} · {os.path.join(OUT, "스토리.md")} · {LAUNCHER_JSON}')
+
+
+# ---------------------------------------------------------------- 손으로 쓴 문구 (근거: 메모리 · 08 · 09 결정 문서 · 15-요기석 문서 · feedback_checklist)
+# 화면 표기: 돈 = 원, 기력 = GP, 요괴병기 ("펫" 금지). 사실만.
+HERO = {
+    'image': 'img/launcher_hero.png',        # 런처 왼쪽 대문용 키 아트 (글자 없음 — 원작 로고 + 미션 연출 그림), 860×480 의 2배
+    'image_wide': 'img/hero.png',            # 글자 들어간 넓은 배너 (README 와 같음)
+    'tiles': {'combine': 'img/guide_combine.png', 'story': 'img/guide_story.png'},          # 합성표 · 스토리로 가는 타일 (430×210 의 2배)
+    'headers': {'combine': 'img/head_combine.png', 'story': 'img/head_story.png'},          # 합성표 · 스토리 화면 머리 그림 (880×220 의 2배)
+    'tag': 'REMAKE · PRIVATE SERVER',
+    'title': '요괴병기와 합체하라',
+    'lead': '그 시절 고스트X 를 Unity 로 다시 만들었다. 친구들만의 서버, 1차 오픈 — 원작 한국판 콘텐츠 전부.',
+    'meta': [{'label': 'PLATFORM', 'value': 'Windows'}, {'label': 'LEVEL', 'value': '1 – 49'},
+             {'label': 'MISSION', 'value': '45'}, {'label': '요괴병기', 'value': '101종'}],
+    'about': '옛 온라인 액션 게임 고스트X 를 Unity 로 다시 만든 친구들끼리의 서버입니다. 퀘스트 · 대사 · 조작 · 액션 타이밍 · 카메라는 원작 그대로, '
+             '그래픽만 새로 다듬었습니다. 직업은 없고, 장착한 요괴병기의 계열이 싸우는 방식을 정합니다.',
+    'features': [
+        {'no': '01', 'en': 'YOKAI WEAPON', 'title': '요괴병기 101종', 'text': '평소엔 곁에 떠 있다가 Tab 으로 합체. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열.'},
+        {'no': '02', 'en': 'ACTION', 'title': '원작 그대로의 손맛', 'text': '조작 · 액션 타이밍 · 카메라는 원작대로, 그래픽은 업스케일로 선명하게.'},
+        {'no': '03', 'en': 'MISSION', 'title': '미션 45개', 'text': '서울 지하수로에서 히말라야까지. 본편 29개와 미궁 16개, 파티로 함께.'},
+    ],
+    'keys': [{'key': '방향키', 'action': '이동 (8방향)'}, {'key': 'S', 'action': '점프 · 한 번 더 누르면 2단 점프'}, {'key': 'A', 'action': '공격'},
+             {'key': 'Tab', 'action': '요괴병기 합체'}, {'key': 'D', 'action': '대화 · 출구 · 조사'}, {'key': 'M', 'action': '미니맵'},
+             {'key': 'Esc', 'action': '이벤트 장면 건너뛰기'}],
+}
+CHANGES_NOTE = '리메이크에서 일부러 바꾼 것만 적었습니다. 여기 없는 것은 원작 그대로입니다. 화면 표기도 원작처럼 돈은 원, 기력은 GP.'
+CHANGES_HIGHLIGHTS = [   # 대문 8칸 — before = 원작, title = 리메이크 한마디, text = 설명
+    {'before': 'PvP 대전', 'title': 'BP 는 사냥으로', 'text': 'PvP 없음. 몬스터를 잡으면 BP 가 들어온다.'},
+    {'before': '캐시 상점', 'title': '결제 없음', 'text': '원작 캐시 물건은 BP 상점에서 BP 로.'},
+    {'before': '딱딱한 4·8방향', 'title': '부드러운 8방향', 'text': '회전 · 가속이 자연스럽게. 카메라는 원작 그대로.'},
+    {'before': '다가가면 자동 대화', 'title': 'D 로 대화', 'text': '「D 대화한다」 안내가 뜨면 D 를 눌러 대화창을 연다.'},
+    {'before': '화면 깜빡임', 'title': '페이드 전환', 'text': '마을 · 필드 이동은 천천히 어두워졌다 밝아진다.'},
+    {'before': '줄기 구분 없음', 'title': '[메인스토리]', 'text': '이야기 줄기 퀘스트 · 미션 제목 앞에 표시.', 'color': '#FF5CD6'},
+    {'before': '가방 확장', 'title': '가방 90칸', 'text': '창고도 90칸. 모든 캐릭터가 처음부터 30칸 × 3쪽.'},
+    {'before': '저해상도 그래픽', 'title': '선명한 그래픽', 'text': '업스케일 텍스처 · 외곽선, 글꼴은 도현체.'},
+]
+CHANGES_DETAILS = [      # 전체 표 — group 별 원작 → 리메이크
+    {'group': '운영 · 경제', 'rows': [
+        {'before': 'PvP 대전으로 BP 를 모음', 'after': 'PvP 없음. BP 는 몬스터 사냥으로 얻습니다. 몬스터마다 정해진 범위에서 랜덤, 보스는 더 많이.'},
+        {'before': '캐시(유료) 상점', 'after': '결제 없음. 원작 캐시 상점 물건(봉인 큐브 · 탈것 요괴병기 · 부활의 생령 등)은 BP 상점에서 BP 로.'},
+        {'before': '캐시로만 얻던 요괴병기', 'after': '게임 안에서 얻는 길(합성 · 진화 · BP 상점 · 드롭 · 퀘스트)을 붙였습니다.'},
+        {'before': '가방 · 창고 확장', 'after': '모든 캐릭터가 처음부터 가방 90칸 · 창고 90칸 (30칸 × 3쪽).'},
+        {'before': '치유 NPC 유료', 'after': '치유 무료 (HP · GP 가득).'}]},
+    {'group': '조작 · 화면', 'rows': [
+        {'before': '4 · 8방향 딱딱한 이동', 'after': '키보드 8방향 + 부드러운 회전 · 가속. 카메라는 원작 그대로, 패드는 지원하지 않습니다.'},
+        {'before': 'NPC 앞에 서면 자동으로 대화', 'after': '근처에 가면 「D 대화한다」 안내 → D 를 눌러야 대화창과 얼굴 카메라가 열립니다.'},
+        {'before': '맵 이동 때 화면이 확 깜빡임', 'after': '마을 · 필드 사이 이동은 천천히 어두워졌다가 새 맵 준비가 끝나면 밝아집니다. 던전 입장 · 귀환은 원작처럼 바로.'},
+        {'before': '퀘스트 목록에 줄기 구분 없음', 'after': '이야기 줄기 퀘스트 · 미션 제목 앞에 [메인스토리] 표시. 이야기 내용은 원작 그대로.'},
+        {'before': '이벤트 장면', 'after': '언제든 Esc 로 건너뛰기.'},
+        {'before': '고정된 창 · 작은 글자', 'after': '창 위쪽을 끌어 옮길 수 있고, 창 · 글자를 조금 크게. 장비 창에 요괴병기 칸, 시티맵에 던전 바로가기 버튼.'},
+        {'before': '게임 안 로그인 화면', 'after': '가입 · 로그인은 런처 창에서.'}]},
+    {'group': '그래픽', 'rows': [
+        {'before': '2007년 원작 그래픽', 'after': '동작은 원작, 그래픽은 개선. 원작 텍스처를 AI 로 업스케일(2 ~ 4배)하고 Unity(URP)로 선명한 외곽선 · 그림자. 원작의 진한 색감과 만화풍 명암은 그대로, 글꼴은 게임 전체 도현체.'}]},
+]
+CHANGES_DECIDED = {      # 원작 숫자가 클라에 없어 새로 정한 것
+    'title': '원작 숫자가 남아 있지 않아 새로 정한 것',
+    'text': '원작 서버 값이라 클라이언트에 없던 숫자들입니다. 플레이하면서 조정합니다.',
+    'items': ['스탯 포인트: 새 캐릭터는 힘 · 기 · 체 · 속 · 인 모두 10, 처음 포인트 5, 레벨업마다 +5. 능력치 초기화는 처음 1번 + 10레벨마다 1번.',
+              '경험치 표 · 몬스터 능력치, 미션 점수 · 결과 경험치, 아이템 강화 · 증폭옥 확률, 요괴병기 패시브 발동 확률.'],
+}
+PHASES = [
+    {'name': '1차 · 지금', 'content': '원작 한국판 콘텐츠 전부', 'scale': '미션 45 · 퀘스트 1,000여 개 · 요괴병기 101 · 맵 244 (섬 · 요괴왕의 탑 포함)', 'level': 'Lv 1 ~ 49'},
+    {'name': '2차 · 업데이트 예정', 'content': '중국판 「고스트X 얼티밋」 에만 나온 콘텐츠를 한국어로', 'scale': '사막도시 권역 2부 이야기 · 새 요괴병기 · 미궁', 'level': '레벨 상한 60',
+     'note': '겹치는 내용은 한국판 값을 씁니다. 중국판 전용 칭호는 넣지 않습니다.'},
+]
+STORY_INTRO = [
+    'X파크에 놀러 갔다가 폭발 사고에 휘말린 주인공은, 통제구역에서 말하는 요괴병기 셋 가운데 하나를 골라 데리고 나옵니다. '
+    '그 요괴병기와 계약해 처음으로 합체하고, 옥상에서 화이트 오로라의 루나 일행을 만나면서 이야기가 시작됩니다.',
+]
+STORY_TERMS = [
+    {'term': '화이트 오로라', 'text': '요괴들과 싸우는 단체. 상가 아래에 기지가 있고, 주인공은 이곳과 뜻을 같이하게 됩니다.'},
+    {'term': '요괴병기', 'text': '요혼을 큐브에 담아 연성 · 생성 · 합성으로 만드는 병기. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열. 평소엔 옆에 떠 있다가 합체하면 무기가 됩니다.'},
+    {'term': '무대', 'text': '서울(쇼핑타운 · 지하수로 · 공원 · 지하철 · 고스트코퍼레이션 · 유람선 · 시네마 타워 · 마천루 거리), 히말라야 기슭의 빼마 사원, 히말라야.'},
+]
 
 
 # 장 묶음: 원작 미션 번호 순서 (01.Rebuild/00.설계/10-메인스토리_미션_구분.md 의 1차 줄기 순서). 묶음 이름은 무대 · 레벨만 적음
@@ -416,18 +531,20 @@ def write_story():
     L = ['<!-- tools/site/gen_showcase.py 생성물 (data/missions.csv 원작 미션 소개 글) — 손으로 고치지 말 것 -->', '',
          '<p align="center"><img src="img/head_story.png" width="880" alt="대략적인 스토리 — 서울에서 빼마, 히말라야까지"></p>', '',
          '<p align="center"><sub><a href="../../README.md">← 처음으로</a> · 이야기는 원작 그대로 — 아래 인용은 원작 미션 정보 창의 소개 글입니다 · 미션 목록은 접어 두었습니다</sub></p>', '',
-         '## 시작', '',
-         'X파크에 놀러 갔다가 폭발 사고에 휘말린 주인공은, 통제구역에서 말하는 요괴병기 셋 가운데 하나를 골라 데리고 나옵니다.',
-         '그 요괴병기와 계약해 처음으로 **합체**하고, 옥상에서 화이트 오로라의 루나 일행을 만나면서 이야기가 시작됩니다.', '',
-         '- **화이트 오로라** — 요괴들과 싸우는 단체. 상가 아래에 기지가 있고, 주인공은 이곳과 뜻을 같이하게 됩니다.',
-         '- **요괴병기** — 요혼을 큐브에 담아 연성 · 생성 · 합성으로 만드는 병기. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열. 평소엔 옆에 떠 있다가 합체하면 무기가 됩니다.',
-         '- **무대** — 서울(쇼핑타운 · 지하수로 · 공원 · 지하철 · 고스트코퍼레이션 · 유람선 · 시네마 타워 · 마천루 거리), 히말라야 기슭의 빼마 사원, 히말라야.', '',
+         '## 시작', ''] + STORY_INTRO + [''] + [f'- **{t["term"]}** — {t["text"]}' for t in STORY_TERMS] + ['',
          '## 1부 (1차 · 한국판)', '',
          '본편 미션 1 ~ 29 와 미궁 미션 1001 ~ 1016. 게임 안에서는 이 줄기에 해당하는 퀘스트 · 미션 제목 앞에 **[메인스토리]** 가 붙습니다.', '']
+    chapters = []
     for title, lv, ids, lead in STORY_GROUPS:
         main = [i for i in ids if i < 1000]
         maze = [i for i in ids if i >= 1000]
         first, pic = ms[main[0]], ms[lead]
+        chapters.append({
+            'title': title, 'level': lv, 'range': f'미션 {main[0]} ~ {main[-1]}',
+            'image': mission_pic(pic['png']), 'image_mission': lead,
+            'lead': {'id': main[0], 'title': first['title'], 'text': dlg(first)},
+            'missions': [{'id': i, 'title': ms[i]['title'], 'level': int(ms[i]['level']), 'maze': i >= 1000, 'text': dlg(ms[i])}
+                         for i in main + maze]})
         L += [f'### {title}', '',
               '<table><tr>',
               f'<td width="250"><img src="{mission_pic(pic["png"])}" width="240" alt="원작 미션 {lead} 「{pic["title"]}」 그림"></td>',
@@ -451,6 +568,15 @@ def write_story():
         L += [f'> {dlg(m30)}', '', f'— 미션 30 「{m30["title"]}」 소개 글', '']
     with open(os.path.join(OUT, '스토리.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(L))
+    return {
+        'source': '원작 미션 정보 창 소개 글 (data/missions.csv dlg = 원작 list_mission) — 이야기는 원작 그대로',
+        'intro': STORY_INTRO, 'terms': STORY_TERMS,
+        'part1': {'title': '1부 (1차 · 한국판)', 'text': '본편 미션 1 ~ 29 와 미궁 미션 1001 ~ 1016. 게임 안에서는 이 줄기의 퀘스트 · 미션 제목 앞에 [메인스토리] 가 붙습니다.',
+                  'chapters': chapters},
+        'part2': {'title': '2부 (2차 업데이트 예정 · 중국판 「고스트X 얼티밋」 콘텐츠)',
+                  'text': '원작 한국판 서비스가 멈춘 뒤 중국판에만 추가된 이야기입니다. 2차 업데이트 때 한국어로 들어옵니다 (Lv 50 ~ 59, 사막도시 권역).',
+                  'quote': dlg(m30) if m30 else '', 'quote_from': f'미션 30 「{m30["title"]}」 소개 글' if m30 else ''},
+    }
 
 
 if __name__ == '__main__':

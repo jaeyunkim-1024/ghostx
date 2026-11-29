@@ -1,0 +1,601 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shell;
+
+namespace GhostX.Launcher;
+
+/// <summary>
+/// 런처 왼쪽 전시 영역 — 홈(대문 키 비주얼 · 소개 · 특징 · 조작 키 · 1차/2차) · 원작과 다른 점 · 요괴병기 합성표(검색 · 계열 필터 · 합성/생성) · 대략적인 스토리.
+/// 내용은 Showcase(showcase.json, 작업자 WEB 생성)를 그대로 그린다. 표 · 카드 위주라 화면은 코드로 만든다.
+/// </summary>
+public sealed class ShowcaseView
+{
+    readonly Grid _host;
+    readonly Showcase? _d;
+    readonly string? _error;
+    readonly UIElement?[] _pages = new UIElement?[4];
+    readonly List<RadioButton> _tabs = new();
+    static readonly string[] TabNames = { "홈", "원작과 다른 점", "요괴병기 합성표", "대략적인 스토리" };
+
+    // 합성표 상태
+    StackPanel? _combineList;
+    TextBlock? _combineCount;
+    string _query = "";
+    string _family = "";
+    bool _createMode;
+
+    public ShowcaseView(Grid host, StackPanel nav)
+    {
+        _host = host;
+        (_d, _error) = Showcase.Load();
+        if (_error != null) LauncherEnv.Error(_error);
+        for (int i = 0; i < TabNames.Length; i++)
+        {
+            int idx = i;
+            var tab = new RadioButton { Content = TabNames[i], GroupName = "nav", Style = Res<Style>("NavTab"), Height = 40 };
+            WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
+            tab.Checked += (_, _) => Show(idx);
+            _tabs.Add(tab);
+            nav.Children.Add(tab);
+        }
+        _tabs[0].IsChecked = true;
+    }
+
+    public void Show(int i)
+    {
+        if (_tabs[i].IsChecked != true) { _tabs[i].IsChecked = true; return; }
+        _pages[i] ??= _d == null ? ErrorPage() : i switch
+        {
+            0 => BuildHome(),
+            1 => BuildChanges(),
+            2 => BuildCombine(),
+            _ => BuildStory(),
+        };
+        _host.Children.Clear();
+        _host.Children.Add(_pages[i]!);
+        if (_pages[i] is ScrollViewer sv) sv.ScrollToTop();
+    }
+
+    // ================================================================ 공용
+
+    static T Res<T>(string key) => (T)Application.Current.FindResource(key);
+    static Brush B(string key) => Res<Brush>(key);
+    static FontFamily Font => Res<FontFamily>("GxFont");
+    static FontFamily Tech => Res<FontFamily>("GxTech");
+    static readonly Brush Orange = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x3D)));
+    static readonly Brush CardBg = Freeze(new SolidColorBrush(Color.FromArgb(0xF0, 0x0B, 0x10, 0x1A)));
+    static readonly Brush FieldBg = Freeze(new SolidColorBrush(Color.FromRgb(0x0E, 0x14, 0x22)));
+    static Brush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
+
+    static TextBlock Text(string s, double size = 15, string brush = "Text", bool wrap = true) => new()
+    {
+        Text = s,
+        FontSize = size,
+        Foreground = B(brush),
+        FontFamily = Font,
+        TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+        LineHeight = Math.Round(size * 1.5),
+    };
+
+    static TextBlock Kicker(string s, string brush = "Cyan") => new() { Text = s, FontFamily = Tech, FontSize = 11, Foreground = B(brush), Margin = new Thickness(0, 0, 0, 4) };
+
+    static StackPanel SectionTitle(string kicker, string title, double top = 30)
+    {
+        var p = new StackPanel { Margin = new Thickness(0, top, 0, 14) };
+        p.Children.Add(Kicker(kicker));
+        p.Children.Add(Text(title, 26));
+        p.Children.Add(new Border { Height = 3, Width = 56, HorizontalAlignment = HorizontalAlignment.Left, Background = B("NeonGrad"), Margin = new Thickness(0, 6, 0, 0) });
+        return p;
+    }
+
+    static ScrollViewer Scroll(UIElement content) => new()
+    {
+        Content = content,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Focusable = false,
+    };
+
+    static Image? Img(string rel, double width = double.NaN, double height = double.NaN)
+    {
+        var src = Showcase.Image(rel);
+        if (src == null) return null;
+        var img = new Image { Source = src, Stretch = Stretch.Uniform };
+        if (!double.IsNaN(width)) img.Width = width;
+        if (!double.IsNaN(height)) img.Height = height;
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        return img;
+    }
+
+    /// <summary>그림이 없으면 몰래 비우지 않고 빨간 글자로 표시</summary>
+    static UIElement ImgOrMissing(string rel, double width = double.NaN, double height = double.NaN) =>
+        (UIElement?)Img(rel, width, height) ?? Text($"그림 없음: {rel}", 11, "ErrorBrush");
+
+    static Border Card(UIElement child, Thickness? margin = null, Brush? border = null) => new()
+    {
+        Background = CardBg,
+        BorderBrush = border ?? B("Line"),
+        BorderThickness = new Thickness(1),
+        Padding = new Thickness(16, 14, 16, 14),
+        Margin = margin ?? new Thickness(0, 0, 0, 10),
+        Child = child,
+    };
+
+    static void Hover(Border c)
+    {
+        var normal = c.BorderBrush;
+        c.Cursor = Cursors.Hand;
+        c.MouseEnter += (_, _) => c.BorderBrush = B("Cyan");
+        c.MouseLeave += (_, _) => c.BorderBrush = normal;
+    }
+
+    static void Add(Grid g, UIElement e, int col, int row = 0) { Grid.SetColumn(e, col); Grid.SetRow(e, row); g.Children.Add(e); }
+
+    UIElement ErrorPage()
+    {
+        var p = new StackPanel { Margin = new Thickness(40), VerticalAlignment = VerticalAlignment.Center };
+        p.Children.Add(Text("전시 내용을 불러오지 못했습니다", 22, "ErrorBrush"));
+        p.Children.Add(Text(_error ?? "", 14, "Muted"));
+        return p;
+    }
+
+    // ================================================================ 홈
+
+    UIElement BuildHome()
+    {
+        var h = _d!.Hero;
+        var root = new StackPanel();
+
+        // ---- 대문: 키 비주얼(launcher_hero.png, 글자 없는 판) + 제목 · 문구 · 지표
+        var hero = new Grid { Height = 560, ClipToBounds = true };
+        var src = Showcase.Image(h.Image);
+        if (src != null)
+            hero.Background = new ImageBrush(src) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+        else
+            hero.Children.Add(Text($"그림 없음: {h.Image}", 13, "ErrorBrush"));
+        hero.Children.Add(new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new(Color.FromArgb(0x00, 0x05, 0x07, 0x0C), 0.45),
+                new(Color.FromArgb(0xF2, 0x05, 0x07, 0x0C), 1.0),
+            }, 90),
+        });
+        var over = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(40, 0, 40, 26) };
+        var title = new TextBlock { FontFamily = Font, FontSize = 46, Foreground = B("Text"), TextWrapping = TextWrapping.Wrap };
+        // 원작 문구 "요괴병기와 합체하라" 의 '합체' 강조 (WEB 대문 그림과 같은 표현)
+        var idx = h.Title.IndexOf("합체", StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            title.Inlines.Add(new Run(h.Title[..idx]));
+            title.Inlines.Add(new Run("합체") { Foreground = B("Lime") });
+            title.Inlines.Add(new Run(h.Title[(idx + 2)..]));
+        }
+        else title.Text = h.Title;
+        title.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 16, ShadowDepth = 0, Opacity = 0.9 };
+        over.Children.Add(title);
+        var lead = Text(h.Lead, 16, "Text"); lead.Margin = new Thickness(0, 8, 0, 0); lead.Opacity = 0.85; lead.MaxWidth = 620; lead.HorizontalAlignment = HorizontalAlignment.Left;
+        over.Children.Add(lead);
+        if (h.Meta.Count > 0)
+        {
+            var meta = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+            meta.Children.Add(new Border { Width = 10, Height = 10, Background = B("Lime"), Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center });
+            foreach (var m in h.Meta)
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 26, 4) };
+                sp.Children.Add(new TextBlock { Text = m.Label, FontFamily = Tech, FontSize = 11, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                sp.Children.Add(Text(m.Value, 17, "Text", wrap: false));
+                meta.Children.Add(sp);
+            }
+            over.Children.Add(meta);
+        }
+        hero.Children.Add(over);
+        root.Children.Add(hero);
+
+        var body = new StackPanel { Margin = new Thickness(36, 0, 36, 32) };
+        if (!string.IsNullOrWhiteSpace(h.About))
+        {
+            body.Children.Add(SectionTitle("ABOUT", "고스트X 리메이크"));
+            body.Children.Add(Text(h.About, 15, "Muted"));
+        }
+
+        // ---- 특징
+        if (h.Features.Count > 0)
+        {
+            body.Children.Add(SectionTitle("FEATURES", "이런 게임입니다"));
+            var grid = new UniformGrid { Columns = Math.Min(3, h.Features.Count), Margin = new Thickness(-5, 0, -5, 0) };
+            foreach (var f in h.Features)
+            {
+                var sp = new StackPanel();
+                var top = new DockPanel();
+                var no = new TextBlock { Text = f.No, FontFamily = Tech, FontSize = 13, Foreground = B("Muted") };
+                DockPanel.SetDock(no, Dock.Right);
+                top.Children.Add(no);
+                top.Children.Add(Kicker(f.En));
+                sp.Children.Add(top);
+                sp.Children.Add(Text(f.Title, 19));
+                if (!string.IsNullOrEmpty(f.Image))
+                {
+                    var img = Img(f.Image);
+                    if (img != null) { img.Margin = new Thickness(0, 8, 0, 4); img.MaxHeight = 110; img.HorizontalAlignment = HorizontalAlignment.Left; sp.Children.Add(img); }
+                    else sp.Children.Add(Text($"그림 없음: {f.Image}", 11, "ErrorBrush"));
+                }
+                if (f.Icons.Count > 0)
+                {
+                    var icons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
+                    foreach (var ic in f.Icons) { var e = ImgOrMissing(ic, 44, 44); if (e is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 6, 0); icons.Children.Add(e); }
+                    sp.Children.Add(icons);
+                }
+                sp.Children.Add(Text(f.Text, 13, "Muted"));
+                grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10)));
+            }
+            body.Children.Add(grid);
+        }
+
+        // ---- 바로 가기 (합성표 · 스토리 안내 그림)
+        var tiles = new UniformGrid { Columns = 2, Margin = new Thickness(-5, 10, -5, 0) };
+        foreach (var (key, tab) in new[] { ("combine", 2), ("story", 3) })
+        {
+            if (!h.Tiles.TryGetValue(key, out var rel)) continue;
+            var c = new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(1), Margin = new Thickness(5, 0, 5, 0), Child = ImgOrMissing(rel) };
+            Hover(c);
+            c.MouseLeftButtonUp += (_, _) => Show(tab);
+            tiles.Children.Add(c);
+        }
+        if (tiles.Children.Count > 0) body.Children.Add(tiles);
+
+        // ---- 조작 키
+        if (h.Keys.Count > 0)
+        {
+            body.Children.Add(SectionTitle("CONTROLS", "조작 키"));
+            var keys = new WrapPanel();
+            foreach (var k in h.Keys)
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 10), Width = 360 };
+                sp.Children.Add(new Border
+                {
+                    MinWidth = 64, Padding = new Thickness(10, 4, 10, 4), BorderBrush = B("Cyan"), BorderThickness = new Thickness(1, 1, 1, 3),
+                    Background = FieldBg, Child = new TextBlock { Text = k.Name, FontFamily = Font, FontSize = 15, Foreground = B("Cyan"), HorizontalAlignment = HorizontalAlignment.Center },
+                });
+                var a = Text(k.Action, 14, "Text"); a.VerticalAlignment = VerticalAlignment.Center; a.Margin = new Thickness(12, 0, 0, 0);
+                sp.Children.Add(a);
+                keys.Children.Add(sp);
+            }
+            body.Children.Add(keys);
+        }
+
+        // ---- 1차 · 2차
+        if (_d.Phases.Count > 0)
+        {
+            body.Children.Add(SectionTitle("ROADMAP", "1차 · 2차"));
+            var grid = new UniformGrid { Columns = _d.Phases.Count, Margin = new Thickness(-5, 0, -5, 0) };
+            for (int i = 0; i < _d.Phases.Count; i++)
+            {
+                var ph = _d.Phases[i];
+                var sp = new StackPanel();
+                sp.Children.Add(Kicker(ph.Level, i == 0 ? "Lime" : "Magenta"));
+                sp.Children.Add(Text(ph.Name, 20));
+                sp.Children.Add(Text(ph.Content, 15, "Text"));
+                var sc = Text(ph.Scale, 13, "Muted"); sc.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(sc);
+                if (!string.IsNullOrWhiteSpace(ph.Note)) { var n = Text(ph.Note, 12, "Muted"); n.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(n); }
+                grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10), i == 0 ? B("Lime") : null));
+            }
+            body.Children.Add(grid);
+        }
+        root.Children.Add(body);
+        return Scroll(root);
+    }
+
+    // ================================================================ 원작과 다른 점
+
+    UIElement BuildChanges()
+    {
+        var c = _d!.Changes;
+        var p = new StackPanel { Margin = new Thickness(36, 0, 36, 32) };
+        p.Children.Add(SectionTitle("ORIGINAL → REMAKE", "원작과 다른 점", 24));
+        if (!string.IsNullOrWhiteSpace(c.Note)) p.Children.Add(Text(c.Note, 15, "Muted"));
+
+        var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-5, 14, -5, 0) };
+        for (int i = 0; i < c.Highlights.Count; i++)
+        {
+            var hl = c.Highlights[i];
+            var accent = i % 2 == 0 ? "Cyan" : "Magenta";
+            var sp = new StackPanel();
+            sp.Children.Add(new Border { Height = 3, Width = 40, HorizontalAlignment = HorizontalAlignment.Left, Background = B(accent), Margin = new Thickness(0, 0, 0, 10) });
+            var top = new DockPanel();
+            var no = new TextBlock { Text = $"{i + 1:00}", FontFamily = Tech, FontSize = 13, Foreground = B("Muted") };
+            DockPanel.SetDock(no, Dock.Right);
+            top.Children.Add(no);
+            var orig = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("Muted") };
+            orig.Inlines.Add(new Run("원작  "));
+            orig.Inlines.Add(new Run(hl.Before) { TextDecorations = TextDecorations.Strikethrough, Foreground = Orange });
+            top.Children.Add(orig);
+            sp.Children.Add(top);
+            var t = Text(hl.Title, 23, accent); t.Margin = new Thickness(0, 4, 0, 2);
+            if (!string.IsNullOrWhiteSpace(hl.Color))
+            {
+                try { t.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hl.Color)); }
+                catch (FormatException) { LauncherEnv.Error($"전시 데이터 색 값이 잘못됨: {hl.Color} ({hl.Title})"); }
+            }
+            sp.Children.Add(t);
+            sp.Children.Add(Text(hl.Text, 14, "Muted"));
+            grid.Children.Add(Card(sp, new Thickness(5, 0, 5, 10)));
+        }
+        p.Children.Add(grid);
+
+        if (c.Details.Count > 0) p.Children.Add(SectionTitle("DETAILS", "바뀐 점 전체"));
+        foreach (var g in c.Details)
+        {
+            p.Children.Add(Text(g.Group, 18, "Text"));
+            var table = new Grid { Margin = new Thickness(0, 6, 0, 18) };
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.4, GridUnitType.Star) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.6, GridUnitType.Star) });
+            int r = 0;
+            void Row(string a, string b, bool head)
+            {
+                table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var bg = new Border
+                {
+                    Background = head ? new SolidColorBrush(Color.FromRgb(0x10, 0x18, 0x28)) : (r % 2 == 1 ? new SolidColorBrush(Color.FromArgb(0x70, 0x0B, 0x10, 0x1A)) : Brushes.Transparent),
+                    BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1),
+                };
+                Add(table, bg, 0, r); Grid.SetColumnSpan(bg, 2);
+                var ta = Text(a, head ? 13 : 14, head ? "Cyan" : "Muted"); ta.Margin = new Thickness(12, 9, 12, 9);
+                var tb = Text(b, head ? 13 : 14, head ? "Cyan" : "Text"); tb.Margin = new Thickness(12, 9, 12, 9);
+                Add(table, ta, 0, r); Add(table, tb, 1, r);
+                r++;
+            }
+            Row("원작", "리메이크", true);
+            foreach (var row in g.Rows) Row(row.Before, row.After, false);
+            p.Children.Add(table);
+        }
+
+        if (c.Decided != null)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Kicker("NEW NUMBERS", "Magenta"));
+            sp.Children.Add(Text(c.Decided.Title, 18));
+            sp.Children.Add(Text(c.Decided.Text, 14, "Muted"));
+            foreach (var it in c.Decided.Items) { var t = Text("·  " + it, 14, "Text"); t.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(t); }
+            p.Children.Add(Card(sp, new Thickness(0, 6, 0, 0), B("Magenta")));
+        }
+        return Scroll(p);
+    }
+
+    // ================================================================ 합성표
+
+    UIElement BuildCombine()
+    {
+        var root = new DockPanel();
+        var top = new StackPanel { Margin = new Thickness(24, 14, 24, 6) };
+        DockPanel.SetDock(top, Dock.Top);
+        var header = _d!.Hero.Headers.TryGetValue("combine", out var hc) ? Img(hc) : null;
+        if (header != null) { header.MaxHeight = 140; header.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(header); }
+        else top.Children.Add(SectionTitle("YOKAI WEAPON · COMBINE", "요괴병기 합성표", 4));
+
+        // 도구줄: 합성/생성 · 검색 · 개수
+        var bar = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var modes = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (label, create) in new[] { ($"합성 {_d.Combine.Count}", false), ($"생성 {_d.Create.Count}", true) })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "cmode", Style = Res<Style>("Chip"), IsChecked = create == _createMode };
+            rb.Checked += (_, _) => { _createMode = create; RefreshCombine(); };
+            modes.Children.Add(rb);
+        }
+        DockPanel.SetDock(modes, Dock.Left);
+        bar.Children.Add(modes);
+        _combineCount = new TextBlock { FontFamily = Font, FontSize = 13, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), MinWidth = 36 };
+        DockPanel.SetDock(_combineCount, Dock.Right);
+        bar.Children.Add(_combineCount);
+        var search = new TextBox { FontSize = 14, Height = 32, Margin = new Thickness(10, 0, 0, 0) };
+        var hint = new TextBlock { Text = "요괴병기 · 재료 이름으로 찾기", FontFamily = Font, FontSize = 14, Foreground = B("Muted"), IsHitTestVisible = false, Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        search.TextChanged += (_, _) => { _query = search.Text.Trim(); hint.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed; RefreshCombine(); };
+        var sg = new Grid();
+        sg.Children.Add(search);
+        sg.Children.Add(hint);
+        bar.Children.Add(sg);
+        top.Children.Add(bar);
+
+        var fams = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var all = new RadioButton { Content = "전체 계열", GroupName = "cfam", Style = Res<Style>("Chip"), IsChecked = true };
+        all.Checked += (_, _) => { _family = ""; RefreshCombine(); };
+        fams.Children.Add(all);
+        foreach (var f in _d.Families)
+        {
+            var id = f.Id;
+            var rb = new RadioButton { Content = f.Name, GroupName = "cfam", Style = Res<Style>("Chip") };
+            rb.Checked += (_, _) => { _family = id; RefreshCombine(); };
+            fams.Children.Add(rb);
+        }
+        top.Children.Add(fams);
+        root.Children.Add(top);
+
+        _combineList = new StackPanel { Margin = new Thickness(24, 4, 24, 24) };
+        root.Children.Add(Scroll(_combineList));
+        RefreshCombine();
+        return root;
+    }
+
+    bool Match(IEnumerable<string> names) =>
+        _query.Length == 0 || names.Any(n => n.Contains(_query, StringComparison.OrdinalIgnoreCase));
+
+    string FamilyName(string id) => _d!.Families.FirstOrDefault(f => f.Id == id)?.Name ?? "";
+
+    void RefreshCombine()
+    {
+        if (_combineList == null) return;
+        _combineList.Children.Clear();
+        int shown = 0;
+        if (!_createMode)
+        {
+            foreach (var r in _d!.Combine)
+            {
+                if (_family.Length > 0 && r.Result.Family != _family) continue;
+                if (!Match(new[] { r.A.Name, r.B.Name, r.Result.Name })) continue;
+                var g = new Grid();
+                foreach (var w in new[] { 3.0, 0.45, 3.0, 0.55, 3.4, 0.9 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
+                Add(g, WeaponCell(r.A, 40), 0);
+                Add(g, Sym("＋"), 1);
+                Add(g, WeaponCell(r.B, 40), 2);
+                Add(g, Sym("→"), 3);
+                Add(g, WeaponCell(r.Result, 52, true), 4);
+                var ch = Text($"{r.Chance}%", 14, r.Chance >= 100 ? "Lime" : "Magenta", wrap: false);
+                ch.VerticalAlignment = VerticalAlignment.Center; ch.HorizontalAlignment = HorizontalAlignment.Right;
+                Add(g, ch, 5);
+                _combineList.Children.Add(Card(g, new Thickness(0, 0, 0, 8)));
+                shown++;
+            }
+        }
+        else
+        {
+            foreach (var r in _d!.Create)
+            {
+                if (_family.Length > 0 && r.Weapon.Family != _family) continue;
+                if (!Match(new[] { r.Weapon.Name, r.Seed.Name }.Concat(r.Materials.Select(m => m.Name)))) continue;
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Add(g, WeaponCell(r.Weapon, 48, true), 0);
+                Add(g, new TextBlock { Text = $"Lv {r.ReqLevel}", FontFamily = Tech, FontSize = 13, Foreground = B("Lime"), VerticalAlignment = VerticalAlignment.Center }, 1);
+                var mats = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+                mats.Children.Add(ItemChip(r.Seed, true));
+                foreach (var m in r.Materials) mats.Children.Add(ItemChip(m, false));
+                Add(g, mats, 2);
+                _combineList.Children.Add(Card(g, new Thickness(0, 0, 0, 8)));
+                shown++;
+            }
+        }
+        if (shown == 0) _combineList.Children.Add(Text("찾는 조건에 맞는 항목이 없습니다.", 15, "Muted"));
+        if (_combineCount != null) _combineCount.Text = $"{shown}개";
+    }
+
+    static TextBlock Sym(string s) => new() { Text = s, FontSize = 18, Foreground = B("Cyan"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = Font };
+
+    UIElement WeaponCell(Showcase.Thing w, double size, bool strong = false)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var frame = new Border { Width = size + 6, Height = size + 6, BorderBrush = strong ? B("Cyan") : B("Line"), BorderThickness = new Thickness(1), Background = FieldBg, Child = ImgOrMissing(w.Icon, size, size) };
+        if (strong) frame.Effect = new DropShadowEffect { Color = Color.FromRgb(0x19, 0xF0, 0xFF), BlurRadius = 10, ShadowDepth = 0, Opacity = 0.5 };
+        sp.Children.Add(frame);
+        var txt = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0), MaxWidth = 130 };
+        txt.Children.Add(Text(w.Name, strong ? 15 : 14, "Text"));
+        var fam = FamilyName(w.Family);
+        if (fam.Length > 0) txt.Children.Add(new TextBlock { Text = fam, FontFamily = Font, FontSize = 11, Foreground = B("Muted") });
+        sp.Children.Add(txt);
+        return sp;
+    }
+
+    static UIElement ItemChip(Showcase.Thing it, bool seed)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(ImgOrMissing(it.Icon, 28, 28));
+        var t = Text(it.Name + (it.Count > 0 ? $" ×{it.Count}" : ""), 13, seed ? "Lime" : "Text", wrap: false);
+        t.VerticalAlignment = VerticalAlignment.Center;
+        t.Margin = new Thickness(6, 0, 0, 0);
+        sp.Children.Add(t);
+        return new Border
+        {
+            Child = sp,
+            Padding = new Thickness(4, 3, 8, 3),
+            Margin = new Thickness(0, 2, 6, 2),
+            BorderBrush = seed ? B("Lime") : B("Line"),
+            BorderThickness = new Thickness(1),
+            Background = FieldBg,
+            ToolTip = seed ? "GX-Seed — 가방에서 오른쪽 클릭해 도감에 등록" : null,
+        };
+    }
+
+    // ================================================================ 스토리
+
+    UIElement BuildStory()
+    {
+        var s = _d!.Story;
+        var p = new StackPanel { Margin = new Thickness(36, 14, 36, 32) };
+        var header = _d.Hero.Headers.TryGetValue("story", out var hs) ? Img(hs) : null;
+        if (header != null) { header.MaxHeight = 150; header.HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(header); }
+        else p.Children.Add(SectionTitle("STORY", "대략적인 스토리", 4));
+
+        p.Children.Add(SectionTitle("PROLOGUE", "시작"));
+        foreach (var para in s.Intro) { var t = Text(para, 15, "Text"); t.Margin = new Thickness(0, 0, 0, 10); p.Children.Add(t); }
+        if (s.Terms.Count > 0)
+        {
+            var terms = new StackPanel();
+            foreach (var term in s.Terms)
+            {
+                var tb = new TextBlock { FontFamily = Font, FontSize = 14, Foreground = B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), LineHeight = 21 };
+                tb.Inlines.Add(new Run(term.Name + "   ") { Foreground = B("Cyan"), FontSize = 15 });
+                tb.Inlines.Add(new Run(term.Text));
+                terms.Children.Add(tb);
+            }
+            p.Children.Add(Card(terms, new Thickness(0, 4, 0, 0)));
+        }
+
+        p.Children.Add(SectionTitle("PART 1", s.Part1.Title));
+        if (!string.IsNullOrWhiteSpace(s.Part1.Text)) { var t = Text(s.Part1.Text, 14, "Muted"); t.Margin = new Thickness(0, 0, 0, 12); p.Children.Add(t); }
+        for (int i = 0; i < s.Part1.Chapters.Count; i++)
+        {
+            var ch = s.Part1.Chapters[i];
+            var box = new StackPanel();
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(244) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Add(g, new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Child = ImgOrMissing(ch.Image, 230) }, 0);
+            var right = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
+            right.Children.Add(new TextBlock { Text = $"CHAPTER {i + 1:00}  ·  {ch.Level}  ·  {ch.Range}", FontFamily = Font, FontSize = 12, Foreground = B("Lime") });
+            right.Children.Add(Text(ch.Title, 21, "Text"));
+            if (ch.Lead != null)
+            {
+                var lt = Text($"미션 {ch.Lead.Id} 「{ch.Lead.Title}」", 15, "Cyan"); lt.Margin = new Thickness(0, 8, 0, 2); right.Children.Add(lt);
+                right.Children.Add(Text(ch.Lead.Text, 14, "Muted"));
+            }
+            Add(g, right, 1);
+            box.Children.Add(g);
+
+            var list = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
+            foreach (var m in ch.Missions)
+            {
+                var row = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+                var head = new TextBlock { FontFamily = Font, FontSize = 15, Foreground = B("Text"), TextWrapping = TextWrapping.Wrap };
+                head.Inlines.Add(new Run(m.Maze ? $"미궁 {m.Id}.  " : $"{m.Id}.  ") { Foreground = m.Maze ? B("Magenta") : B("Cyan") });
+                head.Inlines.Add(new Run(m.Title));
+                head.Inlines.Add(new Run($"    Lv {m.Level}") { Foreground = B("Muted"), FontSize = 13 });
+                row.Children.Add(head);
+                row.Children.Add(Text(m.Text, 13, "Muted"));
+                list.Children.Add(row);
+            }
+            int count = ch.Missions.Count;
+            var toggle = new Button { Style = Res<Style>("LinkButton"), Foreground = B("Cyan"), Content = $"▸ 이 장의 미션 {count}개 펼쳐 보기", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+            toggle.Click += (_, _) =>
+            {
+                var open = list.Visibility != Visibility.Visible;
+                list.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                toggle.Content = open ? $"▾ 미션 {count}개 접기" : $"▸ 이 장의 미션 {count}개 펼쳐 보기";
+            };
+            box.Children.Add(toggle);
+            box.Children.Add(list);
+            p.Children.Add(Card(box));
+        }
+
+        if (s.Part2 != null)
+        {
+            p.Children.Add(SectionTitle("PART 2", s.Part2.Title));
+            if (!string.IsNullOrWhiteSpace(s.Part2.Text)) p.Children.Add(Text(s.Part2.Text, 15, "Muted"));
+            if (!string.IsNullOrWhiteSpace(s.Part2.Quote))
+            {
+                var q = new StackPanel();
+                q.Children.Add(Text(s.Part2.Quote, 15, "Text"));
+                if (!string.IsNullOrWhiteSpace(s.Part2.QuoteFrom)) { var src = Text("— " + s.Part2.QuoteFrom, 13, "Muted"); src.Margin = new Thickness(0, 6, 0, 0); q.Children.Add(src); }
+                p.Children.Add(new Border { BorderBrush = B("Magenta"), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(14, 6, 6, 6), Margin = new Thickness(0, 12, 0, 0), Child = q });
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(s.Source)) { var t = Text(s.Source, 12, "Muted"); t.Margin = new Thickness(0, 24, 0, 0); p.Children.Add(t); }
+        return Scroll(p);
+    }
+}

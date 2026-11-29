@@ -12,8 +12,8 @@ namespace GhostX.EditorTools
     /// 릴리스(개발 빌드 아님) Windows 64bit 를 client/GhostXClient/Build/Windows/GhostX.exe 로 만든다 (Build/ 는 gitignore).
     /// - 씬 = Build Settings 의 켜진 씬 (GhostX/Client/씬 만들기 결과, 첫 씬 Boot)
     /// - StreamingAssets/data = 리포 data/*.csv 와 맞춘 뒤 빌드, 빌드 결과에 들어갔는지 확인
-    /// - 원작 시작화면 영상(StreamingAssets/GhostXVideo) 확인 — 런처 배경도 이 lobby.mp4 를 씀
-    /// - 빌드 폴더에 build_info.json(protocol = GxVersion.Protocol) → tools/dist/make_setup.ps1 이 version.json 으로 씀
+    /// - 원작 시작화면 영상(StreamingAssets/GhostXVideo) 확인 — 게임 시작화면이 씀
+    /// - 빌드 폴더에 build_info.json(protocol = GxVersion.Protocol) → tools/dist/make_release.ps1 이 game_manifest.json 으로 씀
     /// 개발 계정 Automation/config.json 은 프로젝트 폴더(Assets 밖)라 빌드에 안 들어가고, 릴리스 빌드는 LaunchAuth 가 읽지도 않는다(런처 토큰만).
     /// 실패하면 Console Error + 창, 결과 폴더는 쓰지 않은 것으로 본다.
     /// </summary>
@@ -105,7 +105,7 @@ namespace GhostX.EditorTools
             File.WriteAllText(Path.Combine(OutDir, "build_info.json"), JsonUtility.ToJson(info, true));
 
             var msg = $"Windows 배포 빌드 완료 ({sum.totalTime.TotalMinutes:0.0}분)\n{Path.Combine(OutDir, ExeName)}\n프로토콜 {info.protocol} · 씬 {info.scenes}개 · data {info.dataFiles}개\n\n" +
-                      "다음: PowerShell 에서 tools/dist/make_setup.ps1 → build/dist/GhostX_Setup.exe";
+                      "다음: PowerShell 에서 tools/dist/make_release.ps1 → build/dist/GhostXLauncher.exe + 게임 zip 조각 + game_manifest.json";
             Debug.Log("[GhostX] " + msg.Replace("\n", " "));
             GxDialog.DisplayDialog("GhostX Windows 배포 빌드", msg, "확인");
             EditorUtility.RevealInFinder(Path.Combine(OutDir, ExeName));

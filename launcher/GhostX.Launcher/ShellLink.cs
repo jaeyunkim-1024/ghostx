@@ -1,9 +1,9 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 
-namespace GhostX.Setup;
+namespace GhostX.Launcher;
 
 /// <summary>.lnk 바로가기 만들기 (Windows Shell IShellLinkW, 외부 라이브러리 없이)</summary>
 public static class ShellLink
