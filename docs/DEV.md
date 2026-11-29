@@ -57,6 +57,19 @@ python -I -X utf8 tools/site/gen_showcase.py
 python -I -X utf8 tools/dist/gen_icon.py
 ```
 
+## 이 PC 의 런처 · 게임에 반영 (원클릭 업데이트)
+
+바탕화면 `GhostX 업데이트.bat` 더블클릭 = `tools/dist/local_update.ps1`: Unity Windows 배포 빌드(메뉴와 같은 함수 · 모델 반입 검사) → `make_release.ps1 -Source local` → 설치된 런처 무인 설치/업데이트(`--silent-install`, 바로가기 다시 만듦) → `--update-game` → 런처 실행.
+Unity 에디터가 프로젝트를 열고 있으면 `client/GhostXClient/Logs/ExternalBuild/request.json` 으로 열린 에디터(`Editor/ExternalBuildRequest.cs`)가 빌드, 닫혀 있으면 batchmode. 서버(gx-game · API)는 건드리지 않음.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/dist/local_update.ps1                 # 기본: 빌드 → 패키징 → 업데이트 → 런처 실행
+powershell -ExecutionPolicy Bypass -File tools/dist/local_update.ps1 -SkipBuild      # 지금 Build/Windows 로 패키징 · 업데이트만
+powershell -ExecutionPolicy Bypass -File tools/dist/local_update.ps1 -Maps "11 12"   # 맵 일괄 조립 + 씬 만들기 뒤 빌드
+powershell -ExecutionPolicy Bypass -File tools/dist/local_update.ps1 -Scenes         # 씬 만들기 뒤 빌드
+# 로그: build/local_update/<시각>/ (local_update.log · unity_batch.log · make_release.log · launcher.log)
+```
+
 ## 규칙
 
 - 비밀값(.env, 키, 비밀번호)은 커밋하지 않는다.

@@ -18,7 +18,8 @@ namespace GhostX.Client.UI.Hud
     /// - 텍스쳐 품질: 끄면 텍스처 절반 해상도 (원작 = DXT1/DXT3 압축 선택)
     /// - 실루엣 표현 = 원작 silhouetteshader(윤곽선) 켜고 끄기 (exe 0x49cab2 → 0x887589, GX_Toon 윤곽선 패스)
     /// - 대상 정보바 표시 = 머리 위 이름표(Lv · 이름 · HP 막대) 전체 켜고 끄기 (exe 0x49cbca → 이름표 관리자 +0x1d0 → 그리기 0x6d3a90 첫 조건)
-    /// - 화면 최대화 · 해상도: [확인] 때 Screen.SetResolution (원작도 [확인] 때 적용)
+    /// - 화면 최대화 · 해상도: [확인] 때 Screen.SetResolution (원작도 [확인] 때 적용). 화면 최대화 = 전체 화면(체크) ↔ 창 모드(빈 칸) —
+    ///   QA 3-2 #24: Alt+Enter 로도 바꿈(SetFullscreen · GxDisplayMode, 저장), 런처 [창모드로 실행] 인자가 있는 실행은 인자 우선
     /// - 카메라 모드: 원작 옵션에 없는 리메이크 줄 (사용자 지시 — 원작 ` 키 모드 0→1→2 와 같은 전환)
     /// </summary>
     public static class OptHelpSettings
@@ -155,7 +156,11 @@ namespace GhostX.Client.UI.Hud
             Hook();
             GhostX.Client.Town.TownHud.OptTagsShown = v.Tag;
             QualitySettings.globalTextureMipmapLimit = v.Texture ? 0 : 1;
-            if (PlayerPrefs.GetInt(P + "saved", 0) != 0) ApplyScreen(v);   // 한 번도 [확인] 안 했으면 빌드 기본 화면 그대로
+            // 화면 모드 (QA 3-2 #23 · #24): 런처 [창모드로 실행] 인자가 있으면 그 실행은 인자 우선 — 저장값을 덮지 않음.
+            // 인자가 없으면 저장값(한 번도 안 바꿨으면 기본 전체 화면) — Unity 가 지난 실행(런처 창모드)의 창 모드를 기억해 와도 저장값으로 맞춤
+            if (GhostX.Client.GxDisplayMode.LaunchArgsOverride) { }
+            else if (PlayerPrefs.GetInt(P + "saved", 0) != 0) ApplyScreen(v);
+            else if (!Application.isEditor && (Screen.fullScreenMode == FullScreenMode.Windowed) == v.Full) ApplyScreen(v);   // 한 번도 안 바꿨고 모드가 같으면 빌드 기본 화면 그대로
             ApplyGraphics(v);
         }
 
@@ -179,9 +184,33 @@ namespace GhostX.Client.UI.Hud
 #endif
         }
 
+        /// <summary>
+        /// 창모드 ↔ 전체 화면만 바꿔 저장 + 적용 (QA 3-2 #24 — Alt+Enter, GxDisplayMode). 설정 창 "화면 최대화" 와 같은 값(gx.opt.full).
+        /// 설정 창이 열려 있으면 ScreenModeChanged 로 창의 값도 맞춤 (안 맞추면 [확인] 때 옛 값으로 되돌아감).
+        /// </summary>
+        public static void SetFullscreen(bool full, string by)
+        {
+            var v = Current;
+            v.Full = full;
+            PlayerPrefs.SetInt(P + "full", full ? 1 : 0);
+            PlayerPrefs.SetInt(P + "saved", 1);
+            PlayerPrefs.Save();
+            ApplyScreen(v);
+            ScreenModeChanged?.Invoke(full);
+            Debug.Log($"[GhostX] {by}: {(full ? "전체 화면" : "창 모드")} 로 바꿈 (저장 — 다음 실행 유지)");
+        }
+
+        /// <summary>Alt+Enter 로 화면 모드가 바뀜 (true = 전체 화면)</summary>
+        public static event System.Action<bool> ScreenModeChanged;
+
+        /// <summary>
+        /// 화면 적용. 전체 화면 = 고른 해상도(없으면 모니터 해상도), 창 모드 = 고른 해상도가 화면에 들어가면 그것 · 아니면 1600×900 부터 들어가는 크기
+        /// (QA 24 — 예전엔 해상도 0 이면 지금 화면 크기 그대로라 전체 화면 → 창 모드 때 모니터만 한 창이 됐음)
+        /// </summary>
         static void ApplyScreen(Values v)
         {
-            int w = v.ResW > 0 ? v.ResW : Screen.width, h = v.ResH > 0 ? v.ResH : Screen.height;
+            var s = v.Full ? GhostX.Client.GxDisplayMode.FullscreenSize(v.ResW, v.ResH) : GhostX.Client.GxDisplayMode.WindowedSize(v.ResW, v.ResH);
+            int w = s.x, h = s.y;
             var mode = v.Full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             if (Screen.width == w && Screen.height == h && Screen.fullScreenMode == mode) return;
             Screen.SetResolution(w, h, mode);

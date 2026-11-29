@@ -71,6 +71,15 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick(Id + "BTN_CANCEL", Cancel);
             _p.OnClick(Id + "BTN_CLOSE", Cancel);
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+
+            // QA 3-2 #24: 창이 열린 채 Alt+Enter 로 화면 모드를 바꾸면 "화면 최대화" 칸도 맞춤 ([확인] 때 옛 값으로 되돌리지 않게). 씬이 바뀌어 창이 떨어지면 구독 해제
+            Action<bool> onMode = null;
+            onMode = full =>
+            {
+                if (_layer.panel == null) { OptHelpSettings.ScreenModeChanged -= onMode; return; }
+                if (_edit != null && Visible) { _edit.Full = full; Refresh(); }
+            };
+            OptHelpSettings.ScreenModeChanged += onMode;
         }
 
         // ------------------------------------------------------------------ 열기 · 닫기

@@ -155,6 +155,11 @@
                             <Button x:Name="CancelDownloadButton" Style="{StaticResource LinkButton}" Margin="0,6,0,0" HorizontalAlignment="Left" Content="받기 멈춤 (다음에 이어받기)" Click="CancelDownload_Click" />
                         </StackPanel>
                         <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Height="64" FontSize="24" Margin="0,22,0,0" Content="게임 시작" Click="Start_Click" />
+                        <!-- QA 3-2 #23 창모드로 실행 (ONECLICK) — 값 기억 = LaunchSettings, 코드 MainWindow.WindowMode.cs -->
+                        <DockPanel Margin="0,12,0,0">
+                            <Button x:Name="WindowSizeButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="WindowSize_Click" />
+                            <CheckBox x:Name="WindowedCheck" VerticalAlignment="Center" Content="창모드로 실행" Click="WindowedCheck_Click" />
+                        </DockPanel>
                         <TextBlock x:Name="ReadyMsg" Margin="0,12,0,0" FontSize="14" TextWrapping="Wrap" MinHeight="20" />
                         <Button Style="{StaticResource LinkButton}" Margin="0,14,0,0" HorizontalAlignment="Left" Content="로그아웃" Click="Logout_Click" />
                     </StackPanel>

@@ -18,6 +18,8 @@ namespace GhostX.EditorTools
     /// - 빌드 폴더에 build_info.json(protocol = GxVersion.Protocol) → tools/dist/make_release.ps1 이 game_manifest.json 으로 씀
     /// 개발 계정 Automation/config.json 은 프로젝트 폴더(Assets 밖)라 빌드에 안 들어가고, 릴리스 빌드는 LaunchAuth 가 읽지도 않는다(런처 토큰만).
     /// 실패하면 Console Error + 창, 결과 폴더는 쓰지 않은 것으로 본다.
+    /// 창 없는 모드 Run(interactive: false) = 바탕화면 원클릭 업데이트(ExternalBuildRequest — 열린 에디터의 요청 파일 · batchmode)가 부름:
+    /// 같은 검사 · 같은 빌드, 확인 창 · 완료 창 · 탐색기 열기만 없음, 결과는 반환 문자열 + Console.
     /// </summary>
     public static class WindowsReleaseBuild
     {
@@ -27,45 +29,91 @@ namespace GhostX.EditorTools
         static string RepoDataDir => Path.GetFullPath(Path.Combine(ProjectDir, "..", "..", "data"));
         static readonly string[] RequiredVideos = { "logo.mp4", "GX2_rating.mp4", "lobby.mp4", "ghostx_gstar.mp4", "intro.mp4" };
 
+        /// <summary>지금 Run 이 창을 띄우는 모드인가 (Fail 이 창을 띄울지)</summary>
+        static bool s_interactive = true;
+        /// <summary>마지막 Fail 문구 (창 없는 모드 결과)</summary>
+        static string s_failMessage;
+
         [MenuItem("GhostX/Build/Windows 배포 빌드", priority = 1)]
-        public static void Build()
+        public static void Build() => Run(true, out _);
+
+        /// <summary>
+        /// 배포 빌드 본체 (메뉴 · 원클릭 업데이트 공용). interactive = false 면 창 없이: 저장 안 한 씬이 있으면 저장하지 않고 멈춤(몰래 저장 금지),
+        /// 확인 창 없이 바로 빌드, 완료 창 · 탐색기 없음. 반환 = 성공 여부, message = 결과 · 실패 이유(한글).
+        /// </summary>
+        public static bool Run(bool interactive, out string message)
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) { Fail("플레이 모드를 끄고 다시 실행하세요."); return; }
-            if (EditorApplication.isCompiling) { Fail("스크립트 컴파일이 끝난 뒤 다시 실행하세요."); return; }
-            if (!GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            s_interactive = interactive;
+            s_failMessage = null;
+            try
+            {
+                bool ok = RunInner(out message);
+                if (!ok && message == null) message = s_failMessage ?? "취소됨";
+                return ok;
+            }
+            finally { s_interactive = true; }
+        }
+
+        static bool RunInner(out string message)
+        {
+            message = null;
+            if (EditorApplication.isPlayingOrWillChangePlaymode) { Fail("플레이 모드를 끄고 다시 실행하세요."); return false; }
+            if (EditorApplication.isCompiling) { Fail("스크립트 컴파일이 끝난 뒤 다시 실행하세요."); return false; }
+            if (s_interactive)
+            {
+                if (!GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) { message = "씬 저장 확인에서 취소"; return false; }
+            }
+            else
+            {
+                var dirty = Enumerable.Range(0, UnityEditor.SceneManagement.EditorSceneManager.sceneCount)
+                    .Select(UnityEditor.SceneManagement.EditorSceneManager.GetSceneAt).Where(s => s.isDirty)
+                    .Select(s => string.IsNullOrEmpty(s.path) ? "(이름 없는 씬)" : s.path).ToArray();
+                if (dirty.Length > 0) { Fail("Unity 에 저장 안 한 씬 변경이 있습니다 — 저장(Ctrl+S)하거나 되돌린 뒤 다시 실행하세요: " + string.Join(", ", dirty)); return false; }
+            }
 
             // ---- 씬 ----
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-            if (scenes.Length == 0) { Fail("Build Settings 에 켜진 씬이 없습니다. 먼저 'GhostX/Client/씬 만들기' 를 실행하세요."); return; }
-            if (scenes[0] != ClientSceneBuilder.BootPath) { Fail($"첫 씬이 Boot 가 아닙니다 ({scenes[0]}). 'GhostX/Client/씬 만들기' 를 다시 실행하세요."); return; }
+            if (scenes.Length == 0) { Fail("Build Settings 에 켜진 씬이 없습니다. 먼저 'GhostX/Client/씬 만들기' 를 실행하세요."); return false; }
+            if (scenes[0] != ClientSceneBuilder.BootPath) { Fail($"첫 씬이 Boot 가 아닙니다 ({scenes[0]}). 'GhostX/Client/씬 만들기' 를 다시 실행하세요."); return false; }
             var missingScenes = scenes.Where(p => !File.Exists(Path.Combine(ProjectDir, p))).ToArray();
-            if (missingScenes.Length > 0) { Fail("Build Settings 의 씬 파일이 없습니다:\n" + string.Join("\n", missingScenes)); return; }
+            if (missingScenes.Length > 0) { Fail("Build Settings 의 씬 파일이 없습니다:\n" + string.Join("\n", missingScenes)); return false; }
 
             // ---- StreamingAssets ----
-            if (!SyncData(out var dataCount, out var err)) { Fail(err); return; }
+            if (!SyncData(out var dataCount, out var err)) { Fail(err); return false; }
             RenderProfileExporter.EnsureStreamingCopy();
             var videoDir = Path.Combine(Application.streamingAssetsPath, "GhostXVideo");
             var missingVideos = RequiredVideos.Where(v => !File.Exists(Path.Combine(videoDir, v))).ToArray();
             if (missingVideos.Length > 0)
             {
                 Fail($"원작 시작화면 영상이 없습니다: {string.Join(", ", missingVideos)}\n(python tools/ui/import_title_assets.py 로 반입 후 다시)");
-                return;
+                return false;
             }
             AssetDatabase.Refresh();
 
             // ---- 원작 모델 · 이펙트 반입 (QA 18): 빠진 것 자동 반입, 그래도 빠진 게 있으면 멈춤 — 배포 빌드에 초록 캡슐 몬스터가 들어가면 안 됨 ----
             // (data 동기화 뒤 — 요괴병기 모델 목록 WeaponLook 이 StreamingAssets/data/items.csv 를 읽음)
             var gate = ModelImportGate.EnsureAll("Windows 배포 빌드");
-            if (!gate.Ok) { Fail("원작 모델 · 이펙트가 빠져 있어 배포 빌드를 멈춥니다 (몬스터 캡슐 · 부품 없는 요괴병기 금지).\n" + gate.Summary()); return; }
-            if (!ScenesLinkCatalogs(scenes, out var linkErr)) { Fail(linkErr); return; }
+            if (!gate.Ok) { Fail("원작 모델 · 이펙트가 빠져 있어 배포 빌드를 멈춥니다 (몬스터 캡슐 · 부품 없는 요괴병기 금지).\n" + gate.Summary()); return false; }
+            if (!ScenesLinkCatalogs(scenes, out var linkErr)) { Fail(linkErr); return false; }
 
             // ---- 실행 아이콘 = 원작 클라이언트 아이콘 (QA 3-1 #1) ----
-            if (!ApplyAppIcon(out var iconErr)) { Fail(iconErr); return; }
+            if (!ApplyAppIcon(out var iconErr)) { Fail(iconErr); return false; }
 
-            if (!GxDialog.DisplayDialog("GhostX Windows 배포 빌드",
+            // ---- 창모드 ↔ 전체 화면 (QA 3-2 #24): Unity 기본 Alt+Enter 전환을 끄고 게임 코드(GxDisplayMode)가 처리 — 바꾼 모드 저장 · 창 크기 ----
+            if (PlayerSettings.allowFullscreenSwitch)
+            {
+                PlayerSettings.allowFullscreenSwitch = false;
+                AssetDatabase.SaveAssets();
+                Debug.Log("[GhostX] Player 설정 Allow Fullscreen Switch 끔 — Alt+Enter 는 게임(GxDisplayMode)이 처리 (QA 24)");
+            }
+
+            if (s_interactive && !GxDialog.DisplayDialog("GhostX Windows 배포 빌드",
                     $"릴리스 Windows 64bit 빌드를 만듭니다.\n씬 {scenes.Length}개 · data {dataCount}개\n{gate.Summary()}\n출력: {OutDir}\n\n(기존 출력 폴더는 지우고 새로 만듭니다. 몇 분 걸릴 수 있음)",
                     "빌드", "취소"))
-                return;
+            {
+                message = "확인 창에서 취소";
+                return false;
+            }
 
             // ---- 출력 폴더 비우기 (고정 경로 Build/Windows 만) ----
             try
@@ -76,7 +124,7 @@ namespace GhostX.EditorTools
             catch (Exception e)
             {
                 Fail($"출력 폴더를 비우지 못했습니다 (게임이 실행 중인지 확인): {OutDir}\n{e.Message}");
-                return;
+                return false;
             }
 
             var opts = new BuildPlayerOptions
@@ -93,16 +141,16 @@ namespace GhostX.EditorTools
             if (sum.result != BuildResult.Succeeded)
             {
                 Fail($"빌드 실패: {ResultText(sum.result)} (오류 {sum.totalErrors}개). Console 의 빌드 오류를 확인하세요.");
-                return;
+                return false;
             }
 
             // ---- 결과 확인 ----
             var dataOut = Path.Combine(OutDir, "GhostX_Data", "StreamingAssets");
             var outCsv = Directory.Exists(Path.Combine(dataOut, "data")) ? Directory.GetFiles(Path.Combine(dataOut, "data"), "*.csv").Length : 0;
-            if (!File.Exists(Path.Combine(OutDir, ExeName))) { Fail($"빌드는 성공으로 나왔지만 {ExeName} 이 없습니다: {OutDir}"); return; }
-            if (outCsv < dataCount) { Fail($"빌드 결과의 StreamingAssets/data 가 모자랍니다 ({outCsv}/{dataCount}): {dataOut}"); return; }
-            if (!File.Exists(Path.Combine(dataOut, "GhostXVideo", "lobby.mp4"))) { Fail($"빌드 결과에 원작 시작화면 영상이 없습니다: {dataOut}\\GhostXVideo"); return; }
-            if (Directory.Exists(Path.Combine(OutDir, "Automation"))) { Fail("빌드 폴더에 Automation(개발 계정) 폴더가 있습니다 — 배포 금지. 지우고 다시 빌드하세요."); return; }
+            if (!File.Exists(Path.Combine(OutDir, ExeName))) { Fail($"빌드는 성공으로 나왔지만 {ExeName} 이 없습니다: {OutDir}"); return false; }
+            if (outCsv < dataCount) { Fail($"빌드 결과의 StreamingAssets/data 가 모자랍니다 ({outCsv}/{dataCount}): {dataOut}"); return false; }
+            if (!File.Exists(Path.Combine(dataOut, "GhostXVideo", "lobby.mp4"))) { Fail($"빌드 결과에 원작 시작화면 영상이 없습니다: {dataOut}\\GhostXVideo"); return false; }
+            if (Directory.Exists(Path.Combine(OutDir, "Automation"))) { Fail("빌드 폴더에 Automation(개발 계정) 폴더가 있습니다 — 배포 금지. 지우고 다시 빌드하세요."); return false; }
 
             var info = new BuildInfo
             {
@@ -116,10 +164,16 @@ namespace GhostX.EditorTools
             File.WriteAllText(Path.Combine(OutDir, "build_info.json"), JsonUtility.ToJson(info, true));
 
             var msg = $"Windows 배포 빌드 완료 ({sum.totalTime.TotalMinutes:0.0}분)\n{Path.Combine(OutDir, ExeName)}\n프로토콜 {info.protocol} · 씬 {info.scenes}개 · data {info.dataFiles}개\n\n" +
-                      "다음: PowerShell 에서 tools/dist/make_release.ps1 → build/dist/GhostXLauncher.exe + 게임 zip 조각 + game_manifest.json";
+                      "다음: PowerShell 에서 tools/dist/make_release.ps1 → build/dist/GhostXLauncher.exe + 게임 zip 조각 + game_manifest.json\n" +
+                      "(바탕화면 'GhostX 업데이트.bat' = 이 빌드 → make_release → 설치된 런처 · 게임 반영까지 한 번에)";
             Debug.Log("[GhostX] " + msg.Replace("\n", " "));
-            GxDialog.DisplayDialog("GhostX Windows 배포 빌드", msg, "확인");
-            EditorUtility.RevealInFinder(Path.Combine(OutDir, ExeName));
+            message = $"Windows 배포 빌드 완료 ({sum.totalTime.TotalMinutes:0.0}분) · 프로토콜 {info.protocol} · 씬 {info.scenes}개 · data {info.dataFiles}개 · {info.sizeMB}MB · {Path.Combine(OutDir, ExeName)}";
+            if (s_interactive)
+            {
+                GxDialog.DisplayDialog("GhostX Windows 배포 빌드", msg, "확인");
+                EditorUtility.RevealInFinder(Path.Combine(OutDir, ExeName));
+            }
+            return true;
         }
 
         [Serializable]
@@ -234,8 +288,9 @@ namespace GhostX.EditorTools
 
         static void Fail(string message)
         {
-            Debug.LogError("[GhostX] Windows 배포 빌드: " + message.Replace("\n", " "));
-            GxDialog.DisplayDialog("GhostX Windows 배포 빌드", message, "확인");
+            s_failMessage = message.Replace("\n", " ");
+            Debug.LogError("[GhostX] Windows 배포 빌드: " + s_failMessage);
+            if (s_interactive) GxDialog.DisplayDialog("GhostX Windows 배포 빌드", message, "확인");
         }
     }
 }

@@ -185,9 +185,13 @@ namespace GhostX.EditorTools
             return ids.Where(seen.Add).ToList();
         }
 
+        /// <summary>마지막 Run 의 실패 맵 수 (-1 = 조립 전에 멈춤). 바탕화면 원클릭 업데이트(ExternalBuildRequest)가 실패면 빌드 전에 멈추려고 읽음</summary>
+        public static int LastFailed { get; private set; }
+
         /// <summary>목록을 차례로 조립하고 결과표(한글)를 Console·Logs/map_batch_*.txt 에 남긴다. 결과표 문자열을 돌려줌</summary>
         public static string Run(IList<int> ids, bool skipAssembled)
         {
+            LastFailed = -1;
             var work = LookdevSampleImporter.FindWorkspaceRoot();
             if (work == null)
             {
@@ -289,6 +293,7 @@ namespace GhostX.EditorTools
             catch (Exception e) { Debug.LogError($"[GhostX] 맵 일괄 조립: 결과 파일을 쓰지 못함 — {e.Message}"); }
 
             int failed = rows.Count(r => r.Status == "실패");
+            LastFailed = failed + (cancelled ? ids.Count - rows.Count : 0);   // 취소로 조립 안 한 맵도 실패로 셈
             if (failed > 0) Debug.LogError($"[GhostX] 맵 일괄 조립: 실패 {failed}개 — 아래 결과표의 사유 확인\n{text}");
             else Debug.Log($"[GhostX] 맵 일괄 조립 완료\n{text}");
             GxDialog.DisplayDialog("GhostX 맵 일괄 조립",

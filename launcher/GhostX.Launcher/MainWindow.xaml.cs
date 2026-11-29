@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         _codeTimer.Tick += (_, _) => TickCodeCooldown();
         Loaded += async (_, _) => await OnLoadedAsync();
         UpdateVersionText();
+        InitWindowMode();   // QA 3-2 #23 [창모드로 실행] (MainWindow.WindowMode.cs)
     }
 
     async Task OnLoadedAsync()
@@ -583,11 +584,13 @@ public partial class MainWindow : Window
             psi.ArgumentList.Add(r.Value!.AccessToken);
             psi.ArgumentList.Add("-api");
             psi.ArgumentList.Add(_cfg.ApiBase);
+            var screenArgs = LaunchSettings.GameArgs(_launch).ToList();   // QA 3-2 #23 창모드로 실행 → Unity 화면 인자 (그 실행은 인자 우선)
+            foreach (var a in screenArgs) psi.ArgumentList.Add(a);
             var p = Process.Start(psi) ?? throw new InvalidOperationException("Process.Start 가 null 을 돌려줌");
             var started = DateTime.Now;
             p.EnableRaisingEvents = true;
             p.Exited += (_, _) => Dispatcher.BeginInvoke(() => OnGameExited(p, started));
-            LauncherEnv.Info($"게임 실행: {exe} (pid {p.Id}, 빌드 {installed.Build}, API {_cfg.ApiBase})");
+            LauncherEnv.Info($"게임 실행: {exe} (pid {p.Id}, 빌드 {installed.Build}, API {_cfg.ApiBase}, 화면 {(screenArgs.Count > 0 ? string.Join(' ', screenArgs) : "게임 저장값")})");
             Say(ReadyMsg, "게임을 실행했습니다.", InfoBrush);
             WindowState = WindowState.Minimized;
         }
