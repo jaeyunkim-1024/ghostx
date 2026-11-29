@@ -21,3 +21,5 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 |------|------|
 | `001_init.sql` | account, email_verification, character(직업 없음 · gender), character_item/skill/quickslot, item_log, admin_account, server_command, live_override |
 | `002_character_soft_delete.sql` | 삭제된 캐릭터가 슬롯·이름을 막지 않게: slot·name NULL 허용(삭제 시 slot NULL, 이름은 7일 뒤 NULL) |
+| `024_feedback_board.sql` | 런처 「피드백」 게시판(전시 피드백 W7): feedback_post · feedback_comment (작성자 account_id, 물리 삭제 · 글 삭제 시 댓글 CASCADE) — API `/feedback` |
+| `025_invite_code.sql` | 초대 코드 가입(전시 피드백 W10): invite_code(code · max_uses · used_count · expires_at · disabled · note) + account.invite_code. 코드는 DB 에 직접 INSERT(시드 없음) |

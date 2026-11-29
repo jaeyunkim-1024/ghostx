@@ -164,7 +164,7 @@ namespace GhostX.Client.UI.Hud
                     {
                         // 막힘 표시(SetDim): 원작 4번째 칸이 빈 그림인 단추가 많아(base_02 등) 보통 칸을 어둡게 칠함. 눌림 처리는 그대로 (막힌 단추를 눌러 안내 문구)
                         bool dim = _dim.Contains(id);
-                        var s = dim ? states[0] : states[down && over ? 2 : over ? 1 : 0] ?? states[0];
+                        var s = dim ? states[0] : states[(down && over) || _held.Contains(id) ? 2 : over ? 1 : 0] ?? states[0];   // _held = 눌린 채 둔 탭 (OriginalPanel.Held.cs, QA-27)
                         Image(b, s);
                         b.style.unityBackgroundImageTintColor = dim ? new Color(0.42f, 0.42f, 0.42f, 0.85f) : Color.white;
                     }

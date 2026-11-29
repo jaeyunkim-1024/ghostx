@@ -109,7 +109,10 @@ namespace GhostX.Client.Town
             var log = QLog;
             var kb = Keyboard.current;
             bool typing = Hud != null && Hud.IsTyping;
-            if (kb != null && !typing && kb.lKey.wasPressedThisFrame && !_questDlg.Visible) _questPhone.Toggle();   // 원작 도움말 "퀘스트 L" (추정: 휴대폰 퀘스트 창)
+            // QA-25 「퀘스트 진행 창 : Ctrl + L」 = 진행창 켜고 끄기 (원작 중국판 exe 0x474a5e~0x474a9c: Ctrl 이 눌린 채 L → +0x84 진행창(progressQuest.xml) 보임 반대로)
+            bool ctrlL = kb != null && !typing && kb.lKey.wasPressedThisFrame && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (ctrlL) Hud?.Original?.ToggleQuest();
+            else if (kb != null && !typing && (kb.lKey.wasPressedThisFrame || kb.endKey.wasPressedThisFrame) && !_questDlg.Visible) _questPhone.Toggle();   // 원작 도움말 "퀘스트 창 : L / End" (추정: 휴대폰 퀘스트 창)
 
             // 진행창 · NPC 표시는 기록·레벨이 바뀔 때만 다시
             if (log.Version != _questDrawn || S.Level != _questDrawnLevel) DrawQuestProgress(log);

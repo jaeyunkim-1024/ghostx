@@ -51,6 +51,11 @@ python -I -X utf8 tools/site/gen_showcase.py
 #    같이 갱신: 런처 전시 화면과 같은 로컬 HTML 미리보기 ../../01.Rebuild/00.설계/전시페이지_미리보기.html (브라우저로 열어 피드백)
 #    전시 화면 색 = launcher/GhostX.Launcher/App.xaml 의 CS* 색 한 곳 (미리보기도 거기서 읽음). 화면 배치를 바꾸면
 #    ShowcaseView.cs 와 tools/site/gen_showcase_preview.py 를 같이 고칠 것. 미리보기만 다시: python -I -X utf8 tools/site/gen_showcase_preview.py
+#    탭 7개: 홈 · 요괴병기 도감(dogam) · 요괴병기 합성표 · 대략적인 스토리 · 재화 · 상점(currency · shops) · 실행 사양 · 피드백(로그인 회원 게시판 — API /feedback).
+#    글자 크기 = 코드 숫자(기준값) × ShowcaseView.FontScale 1.25 (미리보기 FS 같은 값) — 크기를 바꿀 땐 배율 하나만 고치면 런처 · HTML 같이 바뀜
+#    (App.xaml 의 전시용 스타일 NavTab · Chip · SBox · SArea · SLinkButton · SPrimary · SSecondary 는 배율 적용된 값을 직접 적음).
+#    도감 · 상점 숫자는 data/*.csv(weapon_levels · weapon_skills · skills · arm_create/combine · drops · npc_shops · quest_rewards · missions · npc_exchanges · monsters) 와
+#    서버 규칙 상수(CityZones.FlightFare · SocialRules)를 생성기가 읽음 — 손으로 적지 않음, 1차(phase 1 · 한국판 NPC)만.
 
 # 3) 실행 아이콘 = 원작 고스트X 클라이언트 아이콘 (99.AS-IS Client 의 원작 exe 아이콘 리소스를 읽기만 함)
 #    → launcher/Art/ghostx.ico (런처 exe · 창 · 바로가기 · 제거 항목) + client/.../Art/OriginalUI/AppIcon/*.png (Unity 배포 빌드 메뉴가 게임 exe 아이콘으로)

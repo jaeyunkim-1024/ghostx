@@ -153,7 +153,8 @@ namespace GhostX.Client.Town
             _hpWarn?.Tick(S.Hp, S.MaxHp, S.Dead || (Hud != null && Hud.DeathPopupOpen) || _evolveScene != null, dt);
             var mk = Keyboard.current;
             // M = 미니맵 켜고 끄기 (원작 keyinfo M, exe 0x474b32). 입력칸 · 전체 화면 창 중엔 안 받음
-            if (mk != null && mk.mKey.wasPressedThisFrame && !MapUiOpen && (Hud == null || !Hud.IsTyping) && (_inv == null || !_inv.Typing))
+            // + Page Down (한국판 도움말 1-2 「미니맵 : M / Page Down」, QA-25)
+            if (mk != null && (mk.mKey.wasPressedThisFrame || mk.pageDownKey.wasPressedThisFrame) && !MapUiOpen && (Hud == null || !Hud.IsTyping) && (_inv == null || !_inv.Typing))
                 Hud?.Original?.ToggleMinimap();
             if (!MapUiOpen) return;
             if (MissionRankingOpen) return;   // 미션 정보 창에서 연 랭킹 창이 위 — ESC 는 그 창이 받음 (TownController.Mission.cs)

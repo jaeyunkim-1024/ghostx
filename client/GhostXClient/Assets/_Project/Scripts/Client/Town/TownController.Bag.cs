@@ -46,7 +46,7 @@ namespace GhostX.Client.Town
             if (kb != null && !typing)
             {
                 // 원작 keyinfo Y = "Attribute" 캐릭터 정보 (23-원작_UI_창.md 키 표)
-                if (kb.yKey.wasPressedThisFrame) _charInfo?.Toggle();
+                if (kb.yKey.wasPressedThisFrame || kb.deleteKey.wasPressedThisFrame) _charInfo?.Toggle();   // + Delete (한국판 도움말 1-2 「캐릭터 정보 : Y / Delete」, QA-25)
                 if (kb.escapeKey.wasPressedThisFrame && _charInfo != null && _charInfo.Visible) _charInfo.SetVisible(false);
             }
             // 장비·HP·레벨이 바뀌면 다시 그림 (열려 있을 때만, 0.2초마다 — 글자·아이콘 몇 개)

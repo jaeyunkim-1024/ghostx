@@ -159,6 +159,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!_p.Loaded) { Debug.LogError("[GhostX] 퀘스트 대화창을 열 수 없음 (dlg.xml 반입 안 됨)"); return; }
             _q = q; _npcId = npcId; _mode = mode;
+            _keyOpenFrame = Time.frameCount;   // 연 Enter · D 가 같은 프레임에 넘김으로 먹히지 않게 (QA-25)
             _pages = new List<QuestPageDef>(q.Pages(kind));
             _rewardPage = rewardPage;
             _pageNo = 0;
@@ -285,12 +286,23 @@ namespace GhostX.Client.UI.Hud
             Close();
         }
 
-        /// <summary>ESC = 닫기 (NPC 대화창과 같게)</summary>
+        /// <summary>ESC = 닫기 (NPC 대화창과 같게). QA-25 「퀘스트 확인 : Enter」 — Enter · D = [다음] / [수락] / [확인]</summary>
         public void Tick()
         {
             if (!Visible) return;
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame) Close();
+            if (kb == null) return;
+            if (kb.escapeKey.wasPressedThisFrame) { Close(); return; }
+            // 원작 대화창 키 0x711fb0: Enter(0xd) · D(key_ensure) → [다음](0x1651) · [확인](0x164f). 마지막 쪽 [수락]도 Enter 로 (한국판 도움말 「퀘스트 확인」 — 추정)
+            bool ok = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
+            if (!ok || Time.frameCount == _keyOpenFrame || Time.frameCount == NpcDialogPanel.KeyEnterFrame) return;
+            NpcDialogPanel.KeyEnterFrame = Time.frameCount;
+            GxAudio.Play("ui_btn_01");
+            if (_pageNo < PageCount - 1) { _pageNo++; Show(); }
+            else if (_mode == Mode.Offer) { if (_q != null) OnAccept?.Invoke(_q, _npcId); }
+            else Ok();
         }
+
+        int _keyOpenFrame = -1;
     }
 }

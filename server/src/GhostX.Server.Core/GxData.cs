@@ -52,6 +52,8 @@ public static class GxData
                 X0 = r.GetProperty("x0").GetSingle(), X1 = r.GetProperty("x1").GetSingle(),
                 Z0 = r.GetProperty("z0").GetSingle(), Z1 = r.GetProperty("z1").GetSingle(),
                 Code = r.GetProperty("code").GetInt32(),
+                // 원작 바닥 높이 (rangelist 다섯 번째 값) — 칸 높이 조건 (QA-21, 원작 0x558e60). 없는 json 은 조건 없음
+                Floor = r.TryGetProperty("slope", out var fl) ? fl.GetSingle() : float.NegativeInfinity,
             });
         // 원작 출구 표지 route (exits[].route.toMap, tools/maps/export_map_walk.py) → 같은 코드의 출구 사각형 목적지 (원작 우선, 04-포털_맵_표지.md)
         if (root.TryGetProperty("exits", out var exits) && exits.ValueKind == System.Text.Json.JsonValueKind.Array)
@@ -92,7 +94,40 @@ public static class GxData
                     MinZ = Math.Min(min[2].GetSingle(), max[2].GetSingle()), MaxZ = Math.Max(min[2].GetSingle(), max[2].GetSingle()),
                 });
             }
+        // QA-26: 원작 tpglist 판정 개체 (export_map_walk.tpg_judge) — 사다리 · 숨은 판정 상자 · 경사로. 없는 json 은 빈 목록
+        if (root.TryGetProperty("ladders", out var ls) && ls.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var l in ls.EnumerateArray())
+            {
+                var b = WalkBox(l);
+                area.Ladders.Add(new WalkArea.Ladder
+                {
+                    MinX = b.MinX, MaxX = b.MaxX, MinY = b.MinY, MaxY = b.MaxY, MinZ = b.MinZ, MaxZ = b.MaxZ,
+                    Rot = l.TryGetProperty("rot", out var rot) ? rot.GetInt32() : 0,
+                });
+            }
+        if (root.TryGetProperty("stands", out var ss) && ss.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var s in ss.EnumerateArray()) area.Stands.Add(WalkBox(s));
+        if (root.TryGetProperty("slopes", out var sl) && sl.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var s in sl.EnumerateArray())
+                area.Slopes.Add(new WalkArea.Slope
+                {
+                    Box = WalkBox(s),
+                    AxisZ = s.TryGetProperty("axis", out var ax) && ax.GetString() == "z",
+                    YAtMin = s.GetProperty("yAtMin").GetSingle(),
+                    YAtMax = s.GetProperty("yAtMax").GetSingle(),
+                });
         return area;
+    }
+
+    static WalkArea.Box WalkBox(System.Text.Json.JsonElement e)
+    {
+        var min = e.GetProperty("min"); var max = e.GetProperty("max");
+        return new WalkArea.Box
+        {
+            MinX = Math.Min(min[0].GetSingle(), max[0].GetSingle()), MaxX = Math.Max(min[0].GetSingle(), max[0].GetSingle()),
+            MinY = Math.Min(min[1].GetSingle(), max[1].GetSingle()), MaxY = Math.Max(min[1].GetSingle(), max[1].GetSingle()),
+            MinZ = Math.Min(min[2].GetSingle(), max[2].GetSingle()), MaxZ = Math.Max(min[2].GetSingle(), max[2].GetSingle()),
+        };
     }
 
     /// <summary>읽고 검증까지 (오류가 있으면 예외 — 서버 시작 중단)</summary>

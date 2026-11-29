@@ -17,6 +17,7 @@
 | `spawns.csv` | 맵별 몬스터 배치 구역 |
 | `map_routes.csv` | 원작 맵 출구 표지(이름·위치) — `tools/maps/export_map_routes.py` 로 생성, 클라 표시 전용 (dataVersion 해시 밖, 서버 안 읽음) |
 | `arm_assets.csv` | 요괴병기 에셋 매핑 (리메이크 ID → 출처 → 원작 ID → 모델·부착·초상) — `tools/data/gen_arm_assets.py` 로 생성, 검사 `tools/data/check_arm_assets.py`, 클라 표시 전용 (dataVersion 해시 밖) |
+| `arm_dogam.csv` | J 요괴병기 도감 창 「얻는 법」 (QA-27) — 도감 data.js remake.detail, 1차 101종. `tools/data/gen_arm_dogam.py` 로 생성, 클라 표시 전용 (dataVersion 해시 밖) |
 | `skill_assets.csv` | 스킬 아이콘 에셋 매핑 (리메이크 ID → 출처 → 원작 ID → 아이콘 시트·칸, 56×50·시트당 20줄) — `tools/data/gen_skill_assets.py` 로 생성, 검사 `tools/data/check_arm_assets.py`, 클라 표시 전용 (dataVersion 해시 밖) |
 | `cubes.csv` | 큐브 (원작 list_cube.xml): 채울 요혼 양·결과 후보 5칸·원작 출처·아이콘 칸 — 검사 `tools/data/check_cube_assets.py` |
 | `weapon_levels.csv` | 요괴병기 레벨·성장: 얻었을 때 레벨(원작 list_arm level)·힘기체속인 stat/statplus·진화(표만)·정보창 코드·타입 — `tools/data/gen_weapon_levels.py` 로 생성 (근거 `01.Rebuild/03.원작_동작_분석/16-요괴병기_경험치_레벨.md`) |

@@ -29,6 +29,10 @@ namespace GhostX.Shared.Api
         public const string MailFailed = "mail_failed";
         /// <summary>원작 s_01798 "크루에 소속된 캐릭터는 삭제할 수 없습니다." (26-거래_친구_마켓_크루.md §7)</summary>
         public const string CrewMember = "crew_member";
+        /// <summary>초대 코드 없음 · 틀림 · 막힘 (어느 쪽인지 밝히지 않음) — 마이그레이션 025</summary>
+        public const string InviteInvalid = "invite_invalid";
+        public const string InviteExpired = "invite_expired";
+        public const string InviteUsedUp = "invite_used_up";
     }
 
     // ---- 가입·로그인 ----
@@ -36,10 +40,14 @@ namespace GhostX.Shared.Api
     public sealed class EmailCodeRequest
     {
         public string Email { get; set; } = "";
+        /// <summary>초대 코드 (2026-11-29 BOARD · 전시 피드백 W10 — 친구만 가입, 메일 보내기 전에 검사). 마이그레이션 025</summary>
+        public string InviteCode { get; set; } = "";
     }
 
     public sealed class RegisterRequest
     {
+        /// <summary>초대 코드 (필수, 가입 성공 때 사용 횟수 +1). 마이그레이션 025</summary>
+        public string InviteCode { get; set; } = "";
         public string Email { get; set; } = "";
         public string Code { get; set; } = "";
         public string Password { get; set; } = "";

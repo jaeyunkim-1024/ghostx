@@ -8,7 +8,8 @@ namespace GhostX.Client.View
 {
     /// <summary>대기·달리기는 반복, 나머지는 한 번 재생 (사망은 마지막 자세 유지)</summary>
     public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die, JumpUp, Fall, Land, JumpAttack, ArmedIdle, ArmedRun, Summon, Unsummon, Combo2, Combo3, Combo4, JumpCombo2, JumpCombo3, Hit2, Hit3, Hit4, MountHit1, MountHit2, MountHit3, MountHit4, ArmedReady, Fall2, Land2, MonWarMode, MonSign1, MonSign2, MonSign3, MonSign4, MonSign5, MonAtk2, MonAtk3, MonAtk4, MonAtk5, MonKb,
-        JumpUp2, MountJumpUp, MountJumpUp2, MountFall, MountFall2, MountLand, MountLand2 }
+        JumpUp2, MountJumpUp, MountJumpUp2, MountFall, MountFall2, MountLand, MountLand2,
+        Dash, Emote1, Emote2, Emote3, Emote4, MountEmote1, MountEmote2, MountEmote3, MountEmote4 }
 
     /// <summary>
     /// 원작 glb 클립 이름에서 동작을 고른다 (룩뎁 LookdevAnimPlayer 와 같은 규칙, 런타임 공용).
@@ -84,6 +85,17 @@ namespace GhostX.Client.View
             { AnimKind.MonKb, new[] { "KB" } },
             // 사망: 보스 MA_DIE, 몬스터 MA_KO, 캐릭터 CA_KO_1
             { AnimKind.Die,     new[] { "DIE", "KO", "KO_1" } },
+            // QA-25 대쉬 이동 CA_X_DASH (세검 · 이도 · 대검 · 너클만 — 탑승 c1000 4/c2000 4 세트엔 없음, 원작도 계열 4 는 대쉬 안 함 0x41ef55)
+            { AnimKind.Dash,    new[] { "X_DASH" } },
+            // QA-25 감정 표현 F5~F8 (원작 0x420fe0: CA_HI · CA_THANKS · CA_HAPPY · CA_SORRY, 탑승 합체 중 _4 판 — 0x4181a0 이 바꿈)
+            { AnimKind.Emote1,  new[] { "HI" } },
+            { AnimKind.Emote2,  new[] { "THANKS" } },
+            { AnimKind.Emote3,  new[] { "HAPPY" } },
+            { AnimKind.Emote4,  new[] { "SORRY" } },
+            { AnimKind.MountEmote1, new[] { "HI_4" } },
+            { AnimKind.MountEmote2, new[] { "THANKS_4" } },
+            { AnimKind.MountEmote3, new[] { "HAPPY_4" } },
+            { AnimKind.MountEmote4, new[] { "SORRY_4" } },
         };
 
         /// <summary>찾는 클립이 없을 때 대신 쓸 동작</summary>
@@ -127,6 +139,10 @@ namespace GhostX.Client.View
             { AnimKind.MonAtk4, AnimKind.Attack },
             { AnimKind.MonAtk5, AnimKind.Attack },
             { AnimKind.MonKb, AnimKind.Hit },
+            { AnimKind.MountEmote1, AnimKind.Emote1 },
+            { AnimKind.MountEmote2, AnimKind.Emote2 },
+            { AnimKind.MountEmote3, AnimKind.Emote3 },
+            { AnimKind.MountEmote4, AnimKind.Emote4 },
         };
 
         static readonly Regex CharSource = new Regex(@"^c\d+_", RegexOptions.Compiled);

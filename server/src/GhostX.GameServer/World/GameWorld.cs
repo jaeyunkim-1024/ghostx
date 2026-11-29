@@ -87,12 +87,13 @@ public sealed partial class GameWorld : IHostedService
         && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z));
 
     /// <summary>
-    /// 내 캐릭터 이동 검증 = 원작 keepout 높이 규칙 (0x68adc0 — 발 높이가 상자 MinY − 0.8 ~ MaxY − 0.3 일 때만 벽, 클라 MapWalkArea 와 같은 Shared 함수).
-    /// 튜토리얼 keepout 예외(C1)는 없앰 — 턱은 점프로만 오르고 위층 건물은 막힘 (QA-T 2026-11-29, QA #7 · #8)
+    /// 내 캐릭터 이동 검증 (지난 자리 → 새 자리) = 원작 keepout 높이 규칙 (0x68adc0 — 발 높이가 상자 MinY − 0.8 ~ MaxY − 0.3 일 때만 벽, QA-T 2026-11-29 · QA #7 · #8:
+    /// 튜토리얼 keepout 예외 없음 — 턱은 점프로만 오르고 위층 건물은 막힘) + 칸 높이 조건 (QA-21, 원작 사각형 찾기 0x558e60 — 발 ≥ 그 칸 바닥 − 0.32, 탑승 0.82).
+    /// 클라 MapWalkArea.Slide 와 같은 Shared 규칙 (WalkArea.PathWalkable — 10Hz 사이 칸 경계마다). 탑승 한도는 계열 4 면 합체 여부와 상관없이 (클라 합체 상태가 서버보다 먼저 바뀌어도 서버가 더 막지 않게)
     /// </summary>
-    bool Walkable(int mapId, float x, float z, float feetY) =>
+    bool Walkable(Player p, float x, float z, float feetY) =>
         float.IsFinite(x) && float.IsFinite(z) && float.IsFinite(feetY) && Math.Abs(x) <= MapHalfSize && Math.Abs(z) <= MapHalfSize
-        && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z, feetY));
+        && (!_walk.TryGetValue(p.Room.MapId, out var a) || a.PathWalkable(p.X, p.Z, x, z, feetY, p.FamilyId == 4));
 
     public uint Tick => _tick;
     /// <summary>테스트·상태 확인용 (로직 스레드 밖에서 읽으면 근사값)</summary>
@@ -381,6 +382,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_Chat c:
                 OnChat(p, c);
                 break;
+            case C2S_Emote em: OnEmote(p, em); break;   // 감정 표현 F5~F8 (GameWorld.Emote.cs, QA-25)
             case C2S_PartyInvite pi: OnPartyInvite(p, pi.TargetId); break;
             case C2S_PartyAnswer pa: OnPartyAnswer(p, pa.InviterId, pa.Accept); break;
             case C2S_PartyLeave:
@@ -618,9 +620,11 @@ public sealed partial class GameWorld : IHostedService
         var dx = m.X - p.X; var dz = m.Z - p.Z;
         var dist = MathF.Sqrt(dx * dx + dz * dz);
         var allowed = p.MoveSpeed * (float)elapsed * MoveTolerance + MoveSlack;
+        // 대쉬 이동(원작 0x421e70: 달리기 속도 +0x1f44 × 2) — 대쉬 중이거나 대쉬가 막 끝난 묶음은 2배까지 (QA-25)
+        if (m.State == MoveState.Dash || p.State == MoveState.Dash) allowed = p.MoveSpeed * DashSpeedMul * (float)elapsed * MoveTolerance + MoveSlack;
 
-        // 속도 검사 + 원작 맵 판정(rangelist 안, 발 높이에서 벽인 keepout 밖 — L2 · 원작 0x68adc0, QA-T)
-        bool valid = dist <= allowed && Walkable(p.Room.MapId, m.X, m.Z, m.Y);
+        // 속도 검사 + 원작 맵 판정(rangelist 안, 발 높이에서 벽인 keepout 밖 — L2 · 원작 0x68adc0, QA-T · 높은 칸은 발 ≥ 바닥 − 0.32 — 원작 0x558e60, QA-21)
+        bool valid = dist <= allowed && Walkable(p, m.X, m.Z, m.Y);
         if (!valid)
         {
             p.Session.Send(new S2C_MoveCorrect { Seq = m.Seq, X = p.X, Z = p.Z });

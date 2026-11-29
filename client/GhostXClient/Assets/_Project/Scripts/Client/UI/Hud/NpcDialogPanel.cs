@@ -170,6 +170,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!_p.Loaded) { Debug.LogError("[GhostX] 대화창을 열 수 없음 (dlg.xml 반입 안 됨)"); return; }
             _npc = npc; _level = level;
+            _keyOpenFrame = Time.frameCount;   // 연 D 가 같은 프레임에 선택으로 먹히지 않게 (QA-25)
             _layer.style.display = DisplayStyle.Flex;
             _layer.BringToFront();
             ShowMenu();
@@ -209,6 +210,7 @@ namespace GhostX.Client.UI.Hud
                 foreach (var x in Exchanges(_npc))
                     if (x.LevelOk(_level)) _list.Add(ExchangeRow(x));
             _list.scrollOffset = Vector2.zero;
+            _keySel = -1;   // 원작 0x70d8f0: 목록을 새로 채우면 고른 줄 −1 (QA-25)
         }
 
         VisualElement ExchangeRow(NpcExchangeDef x)
@@ -220,6 +222,7 @@ namespace GhostX.Client.UI.Hud
             l.style.fontSize = 14; l.style.color = Color.white; l.style.unityTextAlign = TextAnchor.MiddleLeft;
             l.style.paddingLeft = 4; l.style.marginTop = 0; l.style.marginBottom = 0;
             row.Add(l);
+            row.userData = (Action)(() => { GxAudio.Play("ui_btn_01"); ShowExchange(x); });   // 키보드 고르기 (QA-25 KeyNav)
             row.RegisterCallback<PointerEnterEvent>(_ => { if (_over != null) row.style.backgroundImage = new StyleBackground(_over); });
             row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundImage = new StyleBackground(StyleKeyword.None));
             row.RegisterCallback<PointerDownEvent>(e =>
@@ -271,6 +274,12 @@ namespace GhostX.Client.UI.Hud
             l.style.paddingLeft = 4; l.style.marginTop = 0; l.style.marginBottom = 0;
             row.Add(l);
             if (!works) row.style.opacity = 0.4f;   // 리메이크에 아직 없는 기능 (요괴병기창고 등)
+            else row.userData = (Action)(() =>   // 키보드 고르기 (QA-25 KeyNav) — 아래 누름과 같은 동작
+            {
+                GxAudio.Play("ui_btn_01");
+                if (d.Kind == "talk") { _talk = d; _pageNo = 0; ShowPage(); }
+                else OnChoose?.Invoke(_npc, d);
+            });
             row.RegisterCallback<PointerEnterEvent>(_ => { if (works && _over != null) row.style.backgroundImage = new StyleBackground(_over); });
             row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundImage = new StyleBackground(StyleKeyword.None));
             row.RegisterCallback<PointerDownEvent>(e =>
@@ -295,6 +304,7 @@ namespace GhostX.Client.UI.Hud
             l.style.fontSize = 14; l.style.color = Color.white; l.style.unityTextAlign = TextAnchor.MiddleLeft;
             l.style.paddingLeft = 4; l.style.marginTop = 0; l.style.marginBottom = 0;
             row.Add(l);
+            row.userData = (Action)(() => { GxAudio.Play("ui_btn_01"); act?.Invoke(); });   // 키보드 고르기 (QA-25 KeyNav)
             row.RegisterCallback<PointerEnterEvent>(_ => { if (_over != null) row.style.backgroundImage = new StyleBackground(_over); });
             row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundImage = new StyleBackground(StyleKeyword.None));
             row.RegisterCallback<PointerDownEvent>(e =>
@@ -338,12 +348,53 @@ namespace GhostX.Client.UI.Hud
             return s.Replace("[nl]", " ");
         }
 
-        /// <summary>ESC = 닫기 (원작 키 처리는 못 찾음 — 다른 창과 같게, 추정)</summary>
+        /// <summary>ESC = 닫기 (원작 0x7120bd Esc). QA-25: ↑↓(Ctrl 같이 눌러도 됨) = 선택지 이동, Enter · D = 고르기 / 다음 / 확인 / 수락</summary>
         public void Tick()
         {
             if (!Visible) return;
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame) Close();
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) { Close(); return; }
+            if (kb != null) KeyNav(kb);
+        }
+
+        // ---- QA-25 키보드 (한국판 도움말 1-2 「NPC 대화 목록 이동 : Ctrl + ↑↓ (방향키)」 · 「퀘스트 확인 : Enter」)
+        //   원작 대화창 키 0x711fb0: 위 키(keymap 0) = 고른 줄 −1(0보다 클 때), 아래 키(keymap 1) = +1(마지막 전까지), Enter(0xd) · D(key_ensure) = 고르기,
+        //   쪽 화면이면 [다음](0x1651) · [확인](0x164f) 누름 (0x7122f7 · 0x712313). Ctrl 은 이동 입력을 막는 키(0x4e9559)라 같이 눌러도 됨
+        int _keySel = -1;
+        int _keyOpenFrame = -1;
+        /// <summary>대화창(NPC · 퀘스트)이 Enter · D 를 먹은 프레임 — 그 프레임과 다음 프레임엔 채팅 입력을 열지 않음 (TownHud.EnterTaken)</summary>
+        public static int KeyEnterFrame = -10;
+
+        void KeyNav(Keyboard kb)
+        {
+            bool menu = _list.style.display == DisplayStyle.Flex;
+            if (menu && (kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame))
+            {
+                var rows = new List<VisualElement>();
+                foreach (var c in _list.contentContainer.Children()) if (c.userData is Action) rows.Add(c);
+                if (rows.Count == 0) return;
+                if (kb.upArrowKey.wasPressedThisFrame) { if (_keySel > 0) _keySel--; }
+                else if (_keySel < rows.Count - 1) _keySel++;
+                if (_keySel < 0) return;
+                foreach (var r in rows) r.style.backgroundImage = new StyleBackground(StyleKeyword.None);
+                if (_over != null) rows[_keySel].style.backgroundImage = new StyleBackground(_over);
+                _list.ScrollTo(rows[_keySel]);
+                return;
+            }
+            bool ok = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
+            if (!ok || Time.frameCount == _keyOpenFrame) return;
+            KeyEnterFrame = Time.frameCount;
+            if (menu)
+            {
+                var rows = new List<VisualElement>();
+                foreach (var c in _list.contentContainer.Children()) if (c.userData is Action) rows.Add(c);
+                if (_keySel >= 0 && _keySel < rows.Count) ((Action)rows[_keySel].userData).Invoke();
+                return;
+            }
+            GxAudio.Play("ui_btn_01");
+            if (_exch != null) { var x = _exch; ShowMenu(); OnExchange?.Invoke(_npc, x); return; }   // [수락]
+            if (_talk != null && _pageNo < _talk.Pages.Count - 1) { _pageNo++; ShowPage(); return; }   // [다음]
+            ShowMenu();   // [확인]
         }
     }
 }

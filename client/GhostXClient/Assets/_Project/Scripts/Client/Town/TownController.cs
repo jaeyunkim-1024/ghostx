@@ -128,6 +128,7 @@ namespace GhostX.Client.Town
             InitOption();      // ESC 시스템 메뉴 · 설정 창 · 도움말 F1 (TownController.Option.cs) — 다른 창보다 위
             InitTutorial();    // 튜토리얼 X파크 11~14 (TownController.Tutorial.cs — C1)
             if (_tut) gameObject.AddComponent<TutorialHost>().Tick = UpdateTutorial;
+            InitLadder();      // 원작 사다리 전 맵 (TownController.Ladder.cs — QA-26)
 
             foreach (var e in enter.Entities) Spawn(e);
 
@@ -225,6 +226,7 @@ namespace GhostX.Client.Town
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
                     if (HandleTutorial(msg)) break;   // 튜토리얼 고르기 결과 (TownController.Tutorial.cs — C1)
+                    if (HandleKeys(msg)) break;       // 감정 표현 S2C_Emote (TownController.Keys.cs — QA-25)
                     if (HandleMapUi(msg)) break;   // 시티맵 · 미션 기록 보기 (TownController.MapUi.cs, 소비 안 함)
                     if (HandleMission(msg)) break;     // 미션 입장 · 결과 · 랭킹 · 파티원 부활 (TownController.Mission.cs)
                     if (HandleSocial(msg)) break;      // 거래 · 친구 · 쪽지 · 마켓 · 크루 · 귓속말 실패 (TownController.Social.cs)

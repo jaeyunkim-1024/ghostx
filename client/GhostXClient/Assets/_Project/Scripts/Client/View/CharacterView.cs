@@ -10,7 +10,7 @@ namespace GhostX.Client.View
     /// 없으면 캡슐. GX_Toon 머티리얼, 반복 동작(대기·달리기) + 한 번 동작(공격·피격·사망).
     /// 위치·회전은 LocalPlayer / RemoteEntity 가 이 오브젝트(루트)에 준다. 클릭 선택용 트리거 콜라이더를 단다.
     /// </summary>
-    public sealed class CharacterView : MonoBehaviour
+    public sealed partial class CharacterView : MonoBehaviour   // partial: 대쉬 · 감정 표현 = CharacterView.Keys.cs (QA-25)
     {
         public long EntityId;
         public string DisplayName;
@@ -505,6 +505,7 @@ namespace GhostX.Client.View
                 if (s != MoveState.Jump && s != MoveState.Jump2) { _state = s; _loopKind = s == MoveState.Run ? AnimKind.Run : AnimKind.Idle; }
                 return;
             }
+            if (SetStateDash(s)) return;   // 대쉬 (CharacterView.Keys.cs, QA-25)
             if (s == MoveState.Jump)
             {
                 if (_state != MoveState.Jump && _state != MoveState.Jump2) StartHop();
@@ -658,7 +659,7 @@ namespace GhostX.Client.View
         /// <summary>지금 공격 내딛기 속도 (m/s, 앞 방향). 내딛는 구간이 아니면 0</summary>
         public float LungeSpeedNow => IsAttacking && ((Time.time >= _lungeFrom && Time.time < _lungeTo) || InSkillSegment()) ? _lungeSpeed : 0f;
 
-        void EndAttack() { _attacking = false; _skillCasting = false; _lungeTo = 0f; _skillSegs = null; }
+        void EndAttack() { _attacking = false; _skillCasting = false; _lungeTo = 0f; _skillSegs = null; _dashing = false; }
 
         bool _skillCasting;
         /// <summary>스킬 동작 중 (방향키·점프 입력 무시 — LocalPlayer)</summary>
@@ -812,7 +813,7 @@ namespace GhostX.Client.View
         /// 0x12·0x13·0x1b·합체(0x1d)면 피격 동작·상태 변경 없이 숫자·몸 빨강(0x417850)만 내고 끝 (0x429a00) — 스킬 동작·이펙트·타격은 끝까지 진행.
         /// 이 동안엔 치명 피격 critical 폭발(0x429c3b~)도 건너뜀
         /// </summary>
-        public bool HitArmor => Kind == EntityKind.Player && !_dead && (IsTransforming || IsAttacking || (IsJumping && _airHold));
+        public bool HitArmor => Kind == EntityKind.Player && !_dead && (IsTransforming || (IsAttacking && !_dashing) || (IsJumping && _airHold));   // 대쉬(0x1a)는 슈퍼아머 목록에 없음 (QA-25)
 
         /// <summary>스킬 중 보통 피격으로 예약된 피격 동작 — 스킬 동작이 끝나면 한 번 (원작 +0x1fac = 1 → 0x422ed0 이 CA_ATKD)</summary>
         bool _hitQueued;
@@ -912,6 +913,7 @@ namespace GhostX.Client.View
         public bool JumpPressed()
         {
             if (_dead || IsTransforming) return false;
+            if (SeizeHolding) return false;   // QA-27 너클 잡은 동안 점프 없음 (원작 0x41f0d5 — CharacterView.DashAttack.cs)
             if (!IsJumping) { StartHop(); _state = MoveState.Jump; return IsJumping; }
             if (!CanSecondJump) return false;
             StartSecondJump();

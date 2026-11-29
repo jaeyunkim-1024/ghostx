@@ -406,6 +406,14 @@ def main():
             o['count'] = int(cnt)
         return o
 
+    # ---- 요괴병기 도감 · 재화/상점 탭 (전시 피드백 W9 · W8, 2026-11-29 BOARD) — 숫자는 전부 data/*.csv 그대로
+    ctx = {'items': items, 'arm_items': arm_items, 'fams': fams, 'combine': c1, 'create': create, 'phase1': phase1,
+           'wname': wname, 'portrait': portrait, 'item_name': item_name, 'item_icon': item_icon}
+    dogam = dogam_block(ctx)
+    shops = shops_block(ctx)
+    currency = currency_block(shops)
+    print(f'도감 {len(dogam)}종 · 상점 {len(shops)}곳 (품목 {sum(len(s["items"]) for s in shops)}줄)')
+
     hero = json.loads(json.dumps(HERO))
     data = {
         'version': 1,
@@ -421,6 +429,9 @@ def main():
                     'materials': [iobj(*m.split('x')) for m in r['materials'].split()]}
                    for r in sorted(m1, key=lambda r: (int(r['weapon_id'][0]), int(r['req_level']), int(r['weapon_id'])))],
         'story': story,
+        'dogam': dogam,           # 요괴병기 도감 탭 (전시 피드백 W9)
+        'currency': currency,     # 재화 · 상점 탭 위쪽 — 원 · BP · GP (전시 피드백 W8)
+        'shops': shops,           # 재화 · 상점 탭 — NPC 상점별 판매 목록 (전시 피드백 W8)
         'specs': specs_block(),   # 실행 사양 탭 (QA 3-1 #2)
     }
     for p in [hero['image'], hero['image_wide']] + list(hero['tiles'].values()) + list(hero['headers'].values()):
@@ -445,6 +456,211 @@ def write_preview_html(data):
     mod.write_preview(data)
 
 
+# ---------------------------------------------------------------- 요괴병기 도감 (전시 피드백 W9) · 재화 · 상점 (W8)
+# 근거 = data/*.csv (생성기 산출물 — 원작 list_arm · 도감 data.js · 확정 결정이 이미 들어 있음). 1차(phase 1)만. 숫자를 새로 만들지 않음.
+SKILL_KEYS = 'QWERZXCV'                      # weapon_skills.csv slot 1~8 (원작 list_arm skill 8칸)
+STAT_NAMES = ['힘', '기', '체', '속', '인']    # weapon_levels.csv stat 순서 (원작 정보창)
+KIND_NAMES = {'seed': 'GX-Seed', 'cube': '큐브', 'soul': '요혼', 'costume': '의상', 'gear': '장비', 'material': '재료',
+              'consumable': '소비', 'etc': '기타', 'weapon': '요괴병기', 'armor': '장비', 'accessory': '장비', 'revive': '소비'}
+SHOP_LABEL = {'gold': '상점', 'bp': 'BP상점'}   # 원작 NPC 대화 선택지 [상점] · [BP상점] (npc_shops.csv code 주석)
+
+
+def _lst(names, limit):
+    names = list(dict.fromkeys(names))
+    return ' · '.join(names[:limit]) + (f' 외 {len(names) - limit}' if len(names) > limit else '')
+
+
+def dogam_block(ctx):
+    items, arm_items, phase1, wname = ctx['items'], ctx['arm_items'], ctx['phase1'], ctx['wname']
+    levels = {r['weapon_id']: r for r in rd('weapon_levels.csv')}
+    skills = {r['id']: r for r in rd('skills.csv')}
+    wskills = {}
+    for r in rd('weapon_skills.csv'):
+        wskills.setdefault(r['weapon_id'], []).append(r)
+    create = {r['weapon_id']: r for r in ctx['create']}
+    monsters = {r['id']: r for r in rd('monsters.csv') if r['phase'] == '1'}
+    npcs = {r['id']: r for r in rd('npcs.csv')}
+    maps = {r['id']: r['name'] for r in rd('maps.csv')}
+    quests = {r['id']: r for r in rd('quests.csv') if r['phase'] == '1'}
+    missions = [r for r in rd('missions.csv') if r['phase'] == '1']
+    drops, shops, qrew, exch = {}, {}, {}, {}
+    for r in rd('drops.csv'):
+        if r['monster_id'] in monsters:
+            drops.setdefault(r['item_id'], []).append(r['monster_id'])
+    for r in rd('npc_shops.csv'):
+        shops.setdefault(r['item_id'], []).append(r)
+    for r in rd('quest_rewards.csv'):
+        if r['quest'] in quests:
+            qrew.setdefault(r['item'], []).append(r['quest'])
+    for r in rd('npc_exchanges.csv'):
+        exch.setdefault(r['reward'], []).append(r)
+
+    def mob(mid):
+        m = monsters[mid]
+        return f'{m["name"]}{" (보스)" if m["boss"] == "1" else ""} Lv {m["level"]}'
+
+    def npc_at(nid):
+        n = npcs.get(nid)
+        if not n:
+            fail(f'상점 NPC {nid} 가 npcs.csv 에 없음')
+        return f'{n["name"]} ({maps.get(n["map"], "맵 " + n["map"])})'
+
+    out = []
+    weapons = sorted((w for w in items.values() if phase1(w['id'])), key=lambda w: int(w['id']))
+    for w in weapons:
+        wid = w['id']
+        lv = levels.get(wid)
+        if not lv:
+            fail(f'요괴병기 {wid} {w["name"]} 가 weapon_levels.csv 에 없음')
+        cr = create.get(wid)
+        seed = cr['seed'] if cr else None
+        get = []
+        if cr:
+            mats = [m.split('x') for m in cr['materials'].split()]
+            get.append({'how': '생성', 'text': f'Lv {cr["req_level"]} 부터 · GX-Seed 「{ctx["item_name"](seed)}」 를 도감에 등록하고 재료 '
+                        + ', '.join(f'{ctx["item_name"](i)} ×{n}' for i, n in mats), 'tab': 'create'})
+        for r in ctx['combine']:
+            if r['result'] == wid:
+                get.append({'how': '합성', 'text': f'{wname(r["a"])} ＋ {wname(r["b"])} ({r["chance"]}%)', 'tab': 'combine'})
+        for o in weapons:
+            ol = levels.get(o['id'])
+            if ol and ol['evolve_to'] == wid:
+                get.append({'how': '진화', 'text': f'{o["name"]} 이(가) 요괴병기 Lv {ol["evolve_level"]} 에 진화', 'weapon': int(o['id'])})
+        for iid, what in ((wid, '요괴병기'), (seed, 'GX-Seed')):
+            if not iid:
+                continue
+            if iid in drops:
+                get.append({'how': f'{what} 드롭', 'text': _lst([mob(m) for m in sorted(drops[iid], key=lambda m: (int(monsters[m]['level']), int(m)))], 6)})
+            for s in shops.get(iid, []):
+                unit = 'BP' if s['currency'] == 'bp' else '원'
+                get.append({'how': f'{what} {SHOP_LABEL[s["currency"]]}', 'text': f'{npc_at(s["npc"])} · {int(s["price"]):,} {unit}'})
+            if iid in qrew:
+                get.append({'how': f'{what} 퀘스트 보상', 'text': _lst([f'「{quests[q]["title"]}」' for q in qrew[iid]], 4)})
+            for m in missions:
+                toks = [t.split()[0] for t in m['rewards'].split(';') if t.strip()]
+                if iid in toks:
+                    get.append({'how': f'{what} 미션 보상', 'text': f'미션 {m["id"]} 「{m["title"]}」 퍼펙트 클리어'})
+            for e in exch.get(iid, []):
+                get.append({'how': f'{what} 교환', 'text': f'{npc_at(e["npc"])} · [아이템교환] Lv {e["lv_min"]}~{e["lv_max"]} · 재료 '
+                            + ', '.join(f'{ctx["item_name"](q.split(":")[0])} ×{q.split(":")[1]}' for q in e['req'].split(';') if q)})
+        ev = None
+        if lv['evolve_to'] and lv['evolve_to'] != '0':
+            to = lv['evolve_to']
+            ev = {'id': int(to), 'name': items[to]['name'] if to in items else '', 'level': int(lv['evolve_level'] or 0), 'phase1': phase1(to)}
+        sk = []
+        for r in sorted(wskills.get(wid, []), key=lambda r: int(r['slot'])):
+            s = skills.get(r['skill_id'])
+            if not s:
+                fail(f'요괴병기 {wid} 스킬 {r["skill_id"]} 가 skills.csv 에 없음')
+            sk.append({'key': SKILL_KEYS[int(r['slot']) - 1], 'name': s['name'], 'gp': int(float(s['mp'] or 0)), 'cooldown': float(s['cooldown'] or 0)})
+        used = [{'with': wname(r['b'] if r['a'] == wid else r['a']), 'result': wname(r['result'])}
+                for r in ctx['combine'] if wid in (r['a'], r['b'])]
+        out.append({
+            'id': int(wid), 'name': w['name'], 'code': lv['code'], 'type': lv['type'], 'family': int(wid[0]),
+            'icon': ctx['portrait'](wid), 'atk': int(w['atk']), 'def': int(w['def']), 'base_level': int(lv['base_level']),
+            'req_level': int(cr['req_level']) if cr else 0,
+            'stat': [{'name': n, 'value': int(v)} for n, v in zip(STAT_NAMES, lv['stat'].split())],
+            'desc': (cr['comment'] if cr else '').strip(), 'skills': sk, 'evolve_to': ev, 'get': get, 'used_in': used,
+        })
+    return out
+
+
+def shops_block(ctx):
+    items, arm_items = ctx['items'], ctx['arm_items']
+    npcs = {r['id']: r for r in rd('npcs.csv')}
+    maps = {r['id']: r['name'] for r in rd('maps.csv')}
+    seed_weapon = {r['seed']: r['weapon_id'] for r in ctx['create']}
+    out, idx, skipped = [], {}, 0
+    for r in rd('npc_shops.csv'):
+        n = npcs.get(r['npc'])
+        if not n:
+            fail(f'상점 NPC {r["npc"]} 가 npcs.csv 에 없음')
+        if n['origin'] != 'KR':           # 1차 = 한국판 NPC (중국판 NPC 는 2차)
+            skipped += 1
+            continue
+        iid = r['item_id']
+        it = items.get(iid) or arm_items.get(iid)
+        if not it:
+            fail(f'상점 품목 {iid} 가 items.csv · arm_items.csv 에 없음')
+        ph = it.get('phase') or (items.get(seed_weapon.get(iid, ''), {}).get('phase') if it['type'] == 'seed' else '1')
+        if ph != '1':
+            skipped += 1
+            continue
+        key = (r['npc'], r['code'], r['currency'])
+        if key not in idx:
+            idx[key] = len(out)
+            out.append({'npc': int(r['npc']), 'name': n['name'], 'map': maps.get(n['map'], f'맵 {n["map"]}'), 'currency': r['currency'],
+                        'label': SHOP_LABEL[r['currency']], 'items': []})
+        out[idx[key]]['items'].append({'id': int(iid), 'name': ctx['item_name'](iid), 'icon': ctx['item_icon'](iid),
+                                       'kind': KIND_NAMES.get(it['type'], it['type']), 'price': int(r['price'])})
+    if skipped:
+        print(f'  상점: 1차가 아닌 품목 {skipped}줄 뺌')
+    # 칩 이름: 같은 이름 NPC 가 두 곳에 있으면(제노바 — 루나 연구소 · 빼마 내부 회랑) 위치를 붙여 구분
+    for s in out:
+        dup = len({x['npc'] for x in out if x['name'] == s['name']}) > 1
+        s['chip'] = f'{s["name"]}({s["map"]}) · {s["label"]}' if dup else f'{s["name"]} · {s["label"]}'
+    return out
+
+
+def currency_block(shops):
+    """원 · BP · GP 안내 (화면 표기 = 원작 용어 그대로 — 메모리 project-currency-gp · project-bp-from-hunting).
+    범위 숫자는 monsters.csv · quests.csv · npc_shops.csv, 요금은 서버 규칙 C# 상수를 읽어 씀 (지어내지 않음 — 못 읽으면 오류로 멈춤)."""
+    import re
+    shared = os.path.join(REPO, 'server', 'src', 'GhostX.Shared')
+
+    def const(rel, name):
+        src = open(os.path.join(shared, rel), encoding='utf-8').read()
+        m = re.search(rf'\b{name}\s*=\s*([\d_]+)', src)
+        if not m:
+            fail(f'서버 규칙 상수 {name} 를 {rel} 에서 못 읽음')
+        return int(m.group(1).replace('_', ''))
+
+    flight = const('Data/CityZones.cs', 'FlightFare')
+    contract = const('Rules/SocialRules.cs', 'MarketContractFee')
+    mfee = const('Rules/SocialRules.cs', 'MarketFeePercent')
+    crew = const('Rules/SocialRules.cs', 'CrewCreateFee')
+    ms = [m for m in rd('monsters.csv') if m['phase'] == '1']
+
+    def rng(group, lo, hi):
+        g = sorted(group, key=lambda m: (int(m['level']), int(m['id'])))
+        a, b = g[0], g[-1]
+
+        def span(m):
+            x, y = int(m[lo]), int(m[hi])
+            return f'{x}' if x == y else f'{x}~{y}'
+        return (int(a['level']), span(a), ''), (int(b['level']), span(b), '')
+    normal = [m for m in ms if m['boss'] != '1']
+    boss = [m for m in ms if m['boss'] == '1']
+    (gl1, g1, _), (gl2, g2, _) = rng(normal, 'gold_min', 'gold_max')
+    (bl1, b1, _), (bl2, b2, _) = rng(normal, 'bp_min', 'bp_max')
+    (kl1, k1, _), (kl2, k2, _) = rng(boss, 'bp_min', 'bp_max')
+    qmoney = [int(q['money']) for q in rd('quests.csv') if q['phase'] == '1' and q['money'] not in ('', '0')]
+    gold_items = sum(len(s['items']) for s in shops if s['currency'] == 'gold')
+    bp_items = sum(len(s['items']) for s in shops if s['currency'] == 'bp')
+    gold_npcs = _lst([s['name'] for s in shops if s['currency'] == 'gold'], 9)
+    bp_npcs = _lst([s['name'] for s in shops if s['currency'] == 'bp'], 9)
+    bpshop = [r for r in rd('tuning.csv') if r['key'].startswith('bpshop.')]
+    cash_names = _lst([r['note'].split(' (')[0] for r in bpshop], 6)
+    return {
+        'note': '게임 안 화면 표기는 원작 그대로 — 화폐 「원」, 상점 포인트 「BP」, 기력 「GP」. 현금 결제(캐시)는 없습니다.',
+        'cards': [
+            {'name': '원', 'kicker': 'MONEY', 'brush': 'SLime', 'what': '게임 화폐. 가방 아래 「원」 칸에 쉼표로 표시됩니다.',
+             'earn': [f'몬스터를 잡으면 몬스터마다 정해진 원 (일반 Lv {gl1} {g1}원 → Lv {gl2} {g2}원)',
+                      f'퀘스트 보상 (1차 퀘스트 {len(qmoney)}개, 최대 {max(qmoney):,}원)' if qmoney else '퀘스트 보상',
+                      f'마켓에 올린 물건이 팔리면 (수수료 {mfee}%)'],
+             'spend': [f'NPC [상점] 물건 {gold_items}가지 — {gold_npcs}',
+                       f'마켓 구매 · 마켓 계약 {contract:,}원', f'시티맵 비행 {flight:,}원', f'크루 만들기 {crew:,}원',
+                       '요괴병기 은행 칸 늘리기 · 소마 분리']},
+            {'name': 'BP', 'kicker': 'POINT', 'brush': 'SCyan', 'what': '상점 포인트. 원작의 대전(PvP) 포인트 자리 — 리메이크엔 PvP 가 없어 사냥으로 얻습니다.',
+             'earn': [f'몬스터를 잡을 때마다 몬스터별 최소~최대 사이에서 랜덤 (일반 Lv {bl1} {b1} → Lv {bl2} {b2} BP)',
+                      f'보스는 더 많이 (Lv {kl1} {k1} → Lv {kl2} {k2} BP)',
+                      '파티 사냥은 경험치를 받는 사람마다 각자 따로 굴림 (나누지 않음)'],
+             'spend': [f'NPC [BP상점] 물건 {bp_items}가지 — {bp_npcs} (GX-Seed · 큐브 · 장비 · 의상 등)',
+                       f'원작 캐시 상품도 BP상점에서: {cash_names} (원작 캐시 값 × 2 BP)']},
+            {'name': 'GP', 'kicker': 'ENERGY', 'brush': 'SMagenta', 'what': '기력 — 화폐가 아닙니다. HUD 의 HP · GP 막대 중 GP.',
+             'earn': ['시간이 지나거나 물약으로 회복'], 'spend': ['요괴병기 스킬을 쓸 때 (스킬마다 GP 값 — 도감 탭 스킬 칸)']},
+        ],
+    }
 # ---------------------------------------------------------------- 손으로 쓴 문구 (근거: 메모리 · 08 · 09 결정 문서 · 15-요기석 문서 · feedback_checklist)
 # 화면 표기: 돈 = 원, 기력 = GP, 요괴병기 ("펫" 금지). 사실만.
 COPYRIGHT = '우주최강개발자 밤새서배포함 김재윤 만듬.'          # 사용자 문구 그대로 (전시 피드백 W4) — README 맨 아래와 같음

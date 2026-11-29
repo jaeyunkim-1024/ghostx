@@ -8,6 +8,7 @@ namespace GhostX.Shared.Data
     /// 자료 = data/maps/map_&lt;id&gt;_walk.json (형식은 data/maps/README.md). 좌표는 게임 좌표(x,z).
     /// 규칙: 걷는 곳 = 사각형(출구 포함) 하나 안 그리고 keepout 상자(x·z) 안이 아님.
     /// 내 캐릭터 이동은 높이까지 봄 (QA-T 2026-11-29, 원작 0x68adc0): 상자는 발 높이가 MinY − 0.8 ~ MaxY − 0.3 일 때만 벽 → IsWalkable(x, z, feetY).
+    /// 다른 칸으로 옮겨 갈 때는 칸 높이 조건도 봄 (QA-21, 원작 사각형 찾기 0x558e60): 발 ≥ 그 칸 원작 바닥 − 0.32 → IsWalkable(x, z, feetY, fromX, fromZ) · 서버 PathWalkable.
     /// 서버·클라 공용 — JSON 읽기는 각자(서버 System.Text.Json, 클라 Newtonsoft) 하고 이 클래스에 넣는다.
     /// </summary>
     public sealed class WalkArea
@@ -32,6 +33,12 @@ namespace GhostX.Shared.Data
             /// </summary>
             public List<int> RouteAlt { get; } = new List<int>();
 
+            /// <summary>
+            /// 원작 바닥 높이 (rangelist 다섯 번째 값 — walk json "slope", 클라 Rect2.Slope. 이름과 달리 기울기 아님, 06-카메라 §9-4).
+            /// 이 칸으로 옮겨 갈 때 발 높이 조건 (QA-21, 원작 사각형 찾기 0x558e60) — 모르면 −∞ (조건 없음)
+            /// </summary>
+            public float Floor { get; set; } = float.NegativeInfinity;
+
             public bool Contains(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
         }
 
@@ -54,10 +61,66 @@ namespace GhostX.Shared.Data
             public bool BlocksAt(float feetY) => feetY >= MinY - KeepoutBelow && feetY <= MaxY - KeepoutTopMargin;
         }
 
+        /// <summary>
+        /// 원작 tpglist 종류 2 사다리 판정 개체 (QA-26 2026-11-29 — walk json "ladders", 클라 MapWalkArea.Ladders). 게임 좌표 월드 상자(원작 0x5fe860 모델 정점 상자) + 회전 y &gt;&gt; 13 (0 · 2 · 6 — 원작 0x545162).
+        /// 잡기 · 오르기 규칙은 Rules.LadderClimb.Test (원작 0x5450f0 · 0x415d20)
+        /// </summary>
+        public sealed class Ladder
+        {
+            public float MinX { get; set; }
+            public float MaxX { get; set; }
+            public float MinY { get; set; }
+            public float MaxY { get; set; }
+            public float MinZ { get; set; }
+            public float MaxZ { get; set; }
+            /// <summary>원작 회전 y ÷ 8192 (0 쪽으로 자름) — 0 = 원작 −z 쪽에서 잡음 · 2 = 원작 −x 쪽 · 6 = 원작 +x 쪽</summary>
+            public int Rot { get; set; }
+        }
+
+        /// <summary>
+        /// 원작 tpglist 종류 3 경사로 판정 개체 (QA-26 — walk json "slopes"). 원작 0x544e00: 상자 xz 안이면 높이 = 상자 대각선 (회전 y == 0x4000 이면 z 축, 아니면 x 축 · 회전 z 부호로 높은 쪽).
+        /// 게임 좌표 상자 + 축 + 그 축 최소 · 최대 끝 높이 (export_map_walk.tpg_judge 가 원작 규칙으로 정해 둠)
+        /// </summary>
+        public sealed class Slope
+        {
+            public Box Box { get; set; } = new Box();
+            public bool AxisZ { get; set; }
+            public float YAtMin { get; set; }
+            public float YAtMax { get; set; }
+
+            /// <summary>상자 xz 안 점의 경사로 높이 (원작 0x544efc~0x544f28: 기울기 × 축 값 + 절편)</summary>
+            public float HeightAt(float x, float z)
+            {
+                float c = AxisZ ? z : x, c0 = AxisZ ? Box.MinZ : Box.MinX, c1 = AxisZ ? Box.MaxZ : Box.MaxX;
+                float t = c1 - c0 > 1e-6f ? (c - c0) / (c1 - c0) : 0f;
+                return YAtMin + (YAtMax - YAtMin) * t;
+            }
+        }
+
+        /// <summary>원작 0x544f40 · 0x547030: 판정 상자 윗면에서 발이 ± 이 값 안이면 윗면에 섬 ([0x83ea58] = −0.3 · [0x838a24] = 0.3)</summary>
+        public const float TpgSnap = 0.3f;
+        /// <summary>
+        /// 땅이 발보다 이만큼 넘게 갑자기 낮아지면 칸 바닥 받침을 봄 (SupportFloor) — 클라 LocalPlayer.DropFallMin(낙하 시작) 과 같은 0.6 (MapAssembler.WalkStepMax).
+        /// 이어진 지형(눈 지형 233 · 245 · 246 — 메시가 원작 바닥보다 0.3~0.8m 낮은 곳)은 한 프레임에 이만큼 안 떨어져 메시를 그대로 따라감
+        /// </summary>
+        public const float SupportDrop = 0.6f;
+
         /// <summary>원작 0x68adc0: 발이 상자 바닥보다 이만큼 아래까지 벽 (fsub [0x838a5c] = 0.8)</summary>
         public const float KeepoutBelow = 0.8f;
         /// <summary>원작 0x68adc0: 발이 상자 윗면 − 이 값보다 높으면 벽이 아님 = 올라섬 (fsub [0x838a24] = 0.3)</summary>
         public const float KeepoutTopMargin = 0.3f;
+
+        /// <summary>
+        /// 다른 칸으로 옮겨 갈 때 발 높이 한도 (QA-21) — 원작 중국판 hmzy.exe 사각형 찾기 0x558e60 의 높이 조건:
+        /// 칸(rangelist 순서) 중 x·z 안이고 <c>정수(발 × 100) ≥ 정수(바닥 × 100) − 32</c> 인 칸만 들어감 (0x559239~0x55925f, [0x83a154] = 100, sub 0x20).
+        /// 같은 함수의 본인 캐릭터 갈래(0x5591ae~0x5591df)는 반올림(발 × 100) ≥ 반올림(바닥 × 100)(한도 0) 이지만, 원작 발 높이는 칸 바닥 · 판정 개체에서 오고
+        /// 리메이크 발 높이는 메시 바닥 콜라이더라 원작 바닥 값과 몇 cm ~ 0.31m 다름(216 경사로 끝 9.07 ↔ 9.38 · 121 경사로 0.74 ↔ 0.85 · 120 바닥 −0.02 ↔ 0)
+        /// → 같은 함수의 서버에서 온 캐릭터 갈래 한도 0.32 를 씀 (게임 맵 446 조사: 한도 0 이면 이어진 바닥 601걸음이 막힘 — 0.32 면 8, 110 다리 홈).
+        /// 그보다 높은 칸은 걸어서 못 들어가고 점프로 발이 바닥 − 0.32 를 넘을 때 들어감 · 낮은 칸(뛰어내리기 QA 17)은 늘 들어감
+        /// </summary>
+        public const float RectFloorSlack = 0.32f;
+        /// <summary>탑승 합체(계열 4 · 합체 중, 원작 0x432460 · 0x446fe0 == 4) 한도: <c>정수(발 × 100 + 50) ≥ 정수(바닥 × 100) − 32</c> = 0.82 (0x559204~0x559230, [0x83c318] = 50)</summary>
+        public const float RectFloorSlackRide = 0.82f;
 
         public int MapId { get; }
         public List<Rect> Rects { get; }
@@ -70,6 +133,16 @@ namespace GhostX.Shared.Data
         public List<Box> Keepouts3D { get; } = new List<Box>();
 
         List<Box> Boxes3D => Keepouts3D.Count > 0 ? Keepouts3D : Keepouts;
+
+        /// <summary>원작 tpglist 종류 2 사다리 (QA-26 — walk json "ladders"). 원작 0x558ab0 처럼 이 순서로 보고 처음 잡힌 사다리</summary>
+        public List<Ladder> Ladders { get; } = new List<Ladder>();
+        /// <summary>
+        /// 원작 tpglist 종류 1 · 4 판정 상자 중 **원작 투명도 0 (안 보이는 판정 개체)** (QA-26 — walk json "stands"): 윗면 ± 0.3 에 섬 (원작 0x544f40).
+        /// 보이는 개체는 맵 조립 바닥 콜라이더(보이는 면)가 받침 — 숨은 판정 상자만 리메이크에 면이 없어 이 자료로 (184 수련의 방 6 · 12 · 18m 단 · 147 위층 11.4 · 148 지붕 · 156 헬기착륙장)
+        /// </summary>
+        public List<Box> Stands { get; } = new List<Box>();
+        /// <summary>원작 tpglist 종류 3 경사로 (QA-26 — walk json "slopes", 숨은 것 포함 — 147 위층 숨은 경사로)</summary>
+        public List<Slope> Slopes { get; } = new List<Slope>();
 
         public WalkArea(int mapId, List<Rect> rects, List<Box> keepouts)
         {
@@ -89,13 +162,94 @@ namespace GhostX.Shared.Data
         /// <summary>
         /// 높이 판정 (원작 keepout = 3D 상자, 0x68adc0): 사각형 안 && 발 높이 feetY 에서 벽인 상자(Box.BlocksAt) 밖.
         /// 내 캐릭터 이동 — 클라 MapWalkArea(발 = 바닥 + 점프 높이)와 서버 이동 검증(C2S_Move.Y)이 같은 이 함수를 씀.
-        /// 턱 상자는 땅에선 벽, 점프로 발이 윗면 − 0.3 을 넘으면 들어가 위에 올라섬 · 위층 상자는 사다리로 올라간 뒤 위를 걸음
+        /// 턱 상자는 땅에선 벽, 점프로 발이 윗면 − 0.3 을 넘으면 들어가 위에 올라섬 · 위층 상자는 사다리로 올라간 뒤 위를 걸음.
+        /// 제자리 판정(from = 그 자리)이라 칸 높이 조건은 늘 통과 — 이동은 from 이 있는 아래 함수로 (QA-21)
         /// </summary>
-        public bool IsWalkable(float x, float z, float feetY)
+        public bool IsWalkable(float x, float z, float feetY) => IsWalkable(x, z, feetY, x, z);
+
+        /// <summary>
+        /// 내 캐릭터 이동 판정 (fromX, fromZ → x, z): 위 높이 판정 + 칸 높이 조건 (QA-21, 원작 사각형 찾기 0x558e60 — RectAllows).
+        /// 클라 MapWalkArea.Slide(from = 지난 프레임 자리) · 서버 이동 검증(PathWalkable) 이 같은 이 함수를 씀. ride = 탑승 합체 중(계열 4)
+        /// </summary>
+        public bool IsWalkable(float x, float z, float feetY, float fromX, float fromZ, bool ride = false)
         {
             foreach (var k in Boxes3D) if (k.Contains(x, z) && k.BlocksAt(feetY)) return false;
+            return RectAllows(x, z, feetY, fromX, fromZ, ride);
+        }
+
+        /// <summary>
+        /// 칸 높이 조건 (QA-21): (x, z) 를 덮는 칸 중 바닥 ≤ 한계(RectEnterLimit) 인 칸이 있으면 들어감 — 칸 밖이면 false.
+        /// 원작 0x558e60: 지금 칸 안이면 그대로(0x558fcf~0x55902f), 다른 칸은 발 ≥ 바닥 − 0.32 일 때만 그 칸으로(0x559239) — 아니면 지금 칸 경계에 막힘(자리 설정 0x68b140 이 지금 칸 상자 안으로 자름)
+        /// </summary>
+        public bool RectAllows(float x, float z, float feetY, float fromX, float fromZ, bool ride = false)
+        {
+            float limit = RectEnterLimit(fromX, fromZ, feetY, ride);
+            foreach (var r in Rects) if (r.Contains(x, z) && r.Floor <= limit) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 들어갈 수 있는 칸 바닥의 한계 = max(발, from 을 덮는 칸 최저 바닥 − 한도) + 한도.
+        /// 발이 지금 서 있는 칸 바닥보다 한도 넘게 낮을 때(리메이크 메시 바닥이 원작 바닥보다 낮은 곳 — 눈 지형 233 −0.79 · 104 다리 끝 · 다리 홈 110)는
+        /// 원작처럼 "지금 칸" 바닥에 선 것으로 봄 → 그 칸 · 같은 높이 칸 안에서는 움직임(원작 지금 칸 유지 0x558fcf). 겹친 두 층(낮은 칸 ∩ 높은 칸)에서는 낮은 칸 기준 — 높은 칸 밑으로 걸어 들어가지 않음
+        /// </summary>
+        public float RectEnterLimit(float fromX, float fromZ, float feetY, bool ride = false)
+        {
+            float slack = ride ? RectFloorSlackRide : RectFloorSlack;
+            float minFrom = float.PositiveInfinity;
+            foreach (var r in Rects) if (r.Contains(fromX, fromZ) && r.Floor < minFrom) minFrom = r.Floor;
+            float h = float.IsPositiveInfinity(minFrom) ? feetY : Math.Max(feetY, minFrom - slack);
+            return h + slack;
+        }
+
+        /// <summary>
+        /// from → (x, z) 가 발 높이 덕에 들어간 칸 경계인지 (발이 아무리 낮아도 들어가는 칸이 없음 = 점프 · 계단으로 높은 칸에 올라섬).
+        /// 클라가 이 순간 자리 · 발 높이를 바로 서버에 보냄 (서버는 10Hz 묶음의 마지막 발 높이만 봄 — 착지 뒤 발이 낮아져도 경계를 넘은 순간 값으로 검사)
+        /// </summary>
+        public bool ClimbsInto(float fromX, float fromZ, float x, float z, bool ride = false) =>
+            !RectAllows(x, z, float.NegativeInfinity, fromX, fromZ, ride) && RectAllows(x, z, float.PositiveInfinity, fromX, fromZ, ride);
+
+        /// <summary>
+        /// 서버 이동 검증 (C2S_Move — 지난 자리 from → 새 자리, 발 높이 feetY): 새 자리 = IsWalkable 높이 판정(keepout 3D) + 칸 안,
+        /// 그리고 그 사이 0.25m 간격 점마다 칸 높이 조건(RectAllows, from = 바로 앞 점). 클라는 프레임마다 지난 프레임 자리로 같은 조건을 봄 —
+        /// 10Hz 사이에 여러 칸을 지나도 경계마다 같은 조건 (중간 점의 keepout · 칸 밖은 보지 않음: 클라가 벽을 따라 미끄러진 길은 직선이 아님)
+        /// </summary>
+        public bool PathWalkable(float fromX, float fromZ, float x, float z, float feetY, bool ride = false)
+        {
+            foreach (var k in Boxes3D) if (k.Contains(x, z) && k.BlocksAt(feetY)) return false;
+            float dx = x - fromX, dz = z - fromZ;
+            float len = (float)Math.Sqrt(dx * dx + dz * dz);
+            int n = Math.Max(1, (int)Math.Ceiling(len / PathStep));
+            float ax = fromX, az = fromZ;
+            for (int i = 1; i <= n; i++)
+            {
+                float t = (float)i / n, bx = fromX + dx * t, bz = fromZ + dz * t;
+                if (i < n && !InAnyRect(bx, bz)) continue;   // 칸 밖 중간 점(모서리를 돈 길) — 다음 칸 안 점을 같은 from 으로 봄
+                if (!RectAllows(bx, bz, feetY, ax, az, ride)) return false;
+                ax = bx; az = bz;
+            }
+            return true;
+        }
+
+        /// <summary>서버 이동 검증 경로 점 간격 (m)</summary>
+        public const float PathStep = 0.25f;
+
+        bool InAnyRect(float x, float z)
+        {
             foreach (var r in Rects) if (r.Contains(x, z)) return true;
             return false;
+        }
+
+        /// <summary>
+        /// 발 높이 feetY 로 (x, z) 에 설 때 원작 칸 바닥 = 들어갈 수 있는 칸(RectEnterLimit, from = 그 자리) 중 가장 높은 바닥 (칸 밖이면 −∞).
+        /// 클라 내 캐릭터가 발밑 바닥 콜라이더를 못 찾았을 때 위로 튀는 바닥(30m 위에서 다시 쏜 레이)의 상한 · 대신 설 높이 (QA-21)
+        /// </summary>
+        public float StandFloor(float x, float z, float feetY, bool ride = false)
+        {
+            float limit = RectEnterLimit(x, z, feetY, ride);
+            float best = float.NegativeInfinity;
+            foreach (var r in Rects) if (r.Contains(x, z) && r.Floor <= limit && r.Floor > best) best = r.Floor;
+            return best;
         }
 
         /// <summary>
@@ -109,6 +263,50 @@ namespace GhostX.Shared.Data
             foreach (var k in Boxes3D)
                 if (k.Contains(x, z) && feetY >= k.MaxY - KeepoutTopMargin && k.MaxY > best) best = k.MaxY;
             return best;
+        }
+
+        /// <summary>
+        /// 원작 tpglist 판정 개체 바닥 (QA-26, 발 높이 feetY 기준, 없으면 −∞):
+        /// 숨은 판정 상자(Stands) 윗면 — 상자 xz 안 && 윗면 ≤ 발 + 0.3 (원작 0x544f40: 발이 윗면 ± 0.3 이면 윗면에 섬 · 낙하 중 그 띠를 지나면 착지) ·
+        /// 경사로(Slopes) — 상자 xz 안 && 그 자리 경사로 높이 ≤ 발 + 0.3 (원작 0x544e00 은 상자 높이 안이면 옆에서 들어와도 경사로 높이로 올림 —
+        /// 리메이크는 경사로 높이가 발보다 0.3 넘게 높은 옆면에선 안 올림: 보이는 경사로 옆을 지나다 튀어 오르지 않게, 아래 끝 · 같은 높이에서 이어 오르는 길은 원작과 같음)
+        /// </summary>
+        public float TpgFloor(float x, float z, float feetY)
+        {
+            float best = float.NegativeInfinity;
+            foreach (var b in Stands)
+                if (b.Contains(x, z) && b.MaxY <= feetY + TpgSnap && b.MaxY > best) best = b.MaxY;
+            foreach (var s in Slopes)
+            {
+                if (!s.Box.Contains(x, z)) continue;
+                float h = s.HeightAt(x, z);
+                if (h <= feetY + TpgSnap && h > best) best = h;
+            }
+            return best;
+        }
+
+        /// <summary>숨은 바닥 = max(keepout 상자 윗면 KeepoutFloor, 원작 판정 개체 TpgFloor) — 클라가 보이는 바닥 콜라이더보다 0.3m 넘게 높을 때만 이 높이에 섬 (LocalPlayer.GroundFor)</summary>
+        public float HiddenFloor(float x, float z, float feetY) => Math.Max(KeepoutFloor(x, z, feetY), TpgFloor(x, z, feetY));
+
+        /// <summary>
+        /// 칸 바닥 받침 (QA-26 — 원작 낙하 0x415880 끝 0x415b38~0x415bbc: 발 &lt; 지금 사각형 바닥이면 발 = 바닥 → 원작 캐릭터는 지금 칸 바닥 밑으로 안 떨어짐).
+        /// 땅 groundY(보이는 바닥 콜라이더)가 발보다 0.6m 넘게 낮고(SupportDrop — 홈 · 구멍 · 칸 끝 너머 허공) 그 높이가 (x, z) 를 덮는 어느 칸 바닥과도 0.32m 넘게 다르면
+        /// (= 떨어질 아래 칸이 없음, QA 17 "아래가 걷는 칸 밖이면 막힘" 과 같은 뜻) 지금 칸 바닥(StandFloor)에 섬. 아래에 걷는 칸이 있으면(건물 가장자리 → 거리) 그대로 떨어짐 (QA 17).
+        /// 110 · 60110 다리 홈(메시 2.9 ↔ 칸 4.0) · 149 지붕 끝 출구 칸(37.38) · 칸 끝이 메시보다 조금 긴 다리 끝 — 원작처럼 칸 높이로 받침
+        /// </summary>
+        public float SupportFloor(float x, float z, float feetY, float groundY, bool ride = false)
+        {
+            if (feetY - groundY <= SupportDrop) return groundY;
+            bool any = false;
+            foreach (var r in Rects)
+            {
+                if (!r.Contains(x, z)) continue;
+                any = true;
+                if (Math.Abs(groundY - r.Floor) <= RectFloorSlack) return groundY;
+            }
+            if (!any) return groundY;
+            float sf = StandFloor(x, z, feetY, ride);
+            return sf > groundY ? sf : groundY;
         }
 
         /// <summary>
@@ -129,11 +327,12 @@ namespace GhostX.Shared.Data
 
         /// <summary>
         /// 발 높이 feetY 에서 벽인 상자 안에 있으면 옆면 밖으로 (원작 0x68adc0 — x·z 중 가까운 면으로 옮김).
-        /// 리메이크: 가까운 면부터 보고 옮긴 자리가 걸을 수 있는 곳(IsWalkable(x, z, feetY))인 면으로. 옮겼으면 true
+        /// 리메이크: 가까운 면부터 보고 옮긴 자리가 걸을 수 있는 곳(IsWalkable(x, z, feetY, 지금 자리) — 칸 높이 조건 포함, QA-21)인 면으로. 옮겼으면 true
         /// </summary>
-        public bool PushOut(ref float x, ref float z, float feetY)
+        public bool PushOut(ref float x, ref float z, float feetY, bool ride = false)
         {
             bool moved = false;
+            float ox = x, oz = z;
             foreach (var k in Boxes3D)
             {
                 if (!k.Contains(x, z) || !k.BlocksAt(feetY)) continue;
@@ -146,7 +345,7 @@ namespace GhostX.Shared.Data
                 Array.Sort(cand, (a, b) => a.d.CompareTo(b.d));
                 foreach (var c in cand)
                 {
-                    if (!IsWalkable(c.x, c.z, feetY)) continue;
+                    if (!IsWalkable(c.x, c.z, feetY, ox, oz, ride)) continue;
                     x = c.x; z = c.z; moved = true;
                     break;
                 }

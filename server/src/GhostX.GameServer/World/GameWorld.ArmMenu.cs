@@ -84,6 +84,8 @@ public sealed partial class GameWorld
 
     void OnArmMenuOpen(Player p, C2S_ArmMenuOpen m)
     {
+        // QA-27 J 요괴병기 도감 창(원작 pet_view.xml — 어디서나 J): NpcId 0 = 도감(등록 목록)만 읽기. NPC 곁 검사 없음, 메뉴 동작(생성 등)은 그대로 NPC 곁에서만
+        if (m.NpcId == 0) { LoadArmInfo(p, info => p.Session.Send(new S2C_ArmInfo { BankSlots = info.BankSlots, Dogam = info.Dogam.OrderBy(x => x).ToList() })); return; }
         if (!ArmNpcOk(p, m.NpcId, "petmenu") && !ArmNpcOk(p, m.NpcId, "petbank")) { ArmFail(p, ArmAction.Move, ArmCode.TooFar); return; }
         LoadArmInfo(p, info => p.Session.Send(new S2C_ArmInfo { BankSlots = info.BankSlots, Dogam = info.Dogam.OrderBy(x => x).ToList() }));
     }

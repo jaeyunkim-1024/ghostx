@@ -81,6 +81,7 @@ namespace GhostX.Client.Town
             _armMenu.Handle(msg);
             if (msg is S2C_ArmInfo info && _bankAskPending != null) { var n = _bankAskPending; _bankAskPending = null; ShowBankAsk(n, info.BankSlots); }
             if (msg is S2C_ArmResult rr && rr.Action == ArmAction.Seed) _inv?.Refresh(S);
+            if (msg is S2C_ArmInfo || (msg is S2C_ArmResult r2 && r2.Action == ArmAction.Seed)) DogamChanged();   // QA-27 J 도감 창 (TownController.Dogam.cs)
             return true;
         }
 
@@ -90,6 +91,6 @@ namespace GhostX.Client.Town
             _bankAsk?.Tick();
         }
 
-        void ArmMenuInventoryChanged() => _armMenu?.InventoryChanged();
+        void ArmMenuInventoryChanged() { _armMenu?.InventoryChanged(); DogamChanged(); }   // + J 도감 창 줄 색(재료) (QA-27)
     }
 }

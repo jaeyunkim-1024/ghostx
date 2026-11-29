@@ -42,7 +42,7 @@ namespace GhostX.Client.Town
             {
                 _weaponHud = new WeaponExpHud(orig.Userbar) { OnEvolveClick = RequestEvolve };
                 // 요괴병기 속성 창: G (원작 keyinfo) · 휴대폰 메뉴 PETINFO
-                _weaponInfo = new WeaponInfoPanel(Hud.UiRoot, slot => S?.Equipped(slot));
+                _weaponInfo = new WeaponInfoPanel(Hud.UiRoot, slot => S?.Equipped(slot)) { OnPetView = ToggleDogam };   // [도감] 단추 = J 도감 창 (QA-27)
                 orig.OnPetInfo = () => _weaponInfo.Toggle();   // 단추 등록은 OriginalHud 한 곳 (예전엔 "아직 없습니다" 알림도 같이 떴음)
             }
             else if (Hud != null) Debug.LogError("[GhostX] 원작 HUD 가 없어 요괴병기 LV·경험치 고리·속성 창을 못 그림");
@@ -56,7 +56,7 @@ namespace GhostX.Client.Town
         {
             if (_weaponInfo == null) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.gKey.wasPressedThisFrame && !(Hud != null && Hud.IsTyping)) _weaponInfo.Toggle();
+            if (kb != null && ((kb.gKey.wasPressedThisFrame && !kb.ctrlKey.isPressed) || kb.homeKey.wasPressedThisFrame) && !(Hud != null && Hud.IsTyping)) _weaponInfo.Toggle();   // Ctrl+G = 채팅 크루 보기 탭 (QA-27)   // + Home (한국판 도움말 1-2 「요괴병기 정보 : G / Home」, QA-25)
             if (!_weaponInfo.Visible) return;
             var root = Hud.UiRoot;
             float w = root.layout.width, h = root.layout.height;

@@ -50,7 +50,7 @@ namespace GhostX.Client.Town
             {
                 var prev = _me.InputBlocked;
                 _me.InputBlocked = () => _tutLock || (prev != null && prev());
-                _me.ExternalMove = () => _climbing;   // 사다리 중엔 이동 · 높이를 여기서 (UpdateLadder)
+                // 사다리 중 이동 · 높이 = TownController.Ladder.cs InitLadder 가 ExternalMove 를 붙임 (QA-26 전 맵)
             }
             // 고르기 전에는 옆에 떠 있는 요괴병기가 없음 (원작: 통제구역에서 처음 데리고 나감 — es2)
             if (!TutChosen && _meView != null) _meView.SetWeapon(0, 0, WeaponCatalog);
@@ -113,8 +113,7 @@ namespace GhostX.Client.Town
         {
             if (!_tut || _me == null || S == null) return;
             _tutGuide?.Tick(dt);
-            UpdateTutorialChoose();
-            UpdateLadder(dt);
+            UpdateTutorialChoose();   // 사다리는 LadderHost (TownController.Ladder.cs — QA-26)
             if (_tutIdx >= _tutScript.Count) return;
             var ev = _tutScript[_tutIdx];
             if (!_tutStarted)
@@ -288,93 +287,7 @@ namespace GhostX.Client.Town
         /// <summary>Tab 합체: 요괴병기를 고르기 전엔 없음</summary>
         bool TutorialArmBlocked() => _tut && !TutChosen;
 
-        // ------------------------------------------------------------------ 사다리 (맵 11 — 원작 판정 개체 131 f_sadali_01, tpglist 종류 2. QA-T 2026-11-29 원작대로 다시)
-
-        // 상태는 Shared LadderClimb (서버 시험 LadderDropTests 가 같은 코드로 사다리 → 꼭대기 → 위층 → 문 2014 를 시뮬레이션 — QA-M 2026-11-29, QA #11)
-        readonly LadderClimb _ladder = new LadderClimb();
-        /// <summary>사다리에 매달림 · 올라서는 동작 중 = LocalPlayer 이동 · 높이를 여기서 (ExternalMove)</summary>
-        bool _climbing => _ladder.Busy;
-        bool _ladderGuide3Shown;
-
-        /// <summary>
-        /// 원작 그대로 (중국판 exe — TutorialRules.LadderTest · LadderClimb 주석): 땅에서 움직이다 사다리 판정 상자(사다리 앞 1m 까지) 안에 들어가면 잡음 →
-        /// 사다리 앞(원작 x maxX − 0.6)에 붙어 사다리 쪽(270°)을 봄. ↑ = 오름 · ↓ = 내림 1.0 m/초(입력 없으면 그 자세로 멈춤),
-        /// 위 끝(정수(maxY) − 1.6 = 6.4)을 넘으면 y 8 · x maxX − 0.3 에서 CA_HANG2JUMP — **동작 동안은 이동 · 사다리 잡기 없음(원작 상태 0xa)**,
-        /// 끝나면 바라보는 쪽으로 0.32m(원작 동작 끝 처리 0x41b3c0) = 원작 x 31.10 (잡기 상자 밖 · 위층 사각형 2014 안) → 위층 건물 상자 윗면 7.65 에 서고 대기.
-        /// (QA #11: 예전엔 동작을 틀자마자 놓아 x 30.78 = 아직 잡기 상자 안 → → 를 누르면 다시 잡혀 허공에 매달림)
-        /// 아래 끝(minY + 0.5)에서 0.62 물러나 낙하(CA_FALL1). 위층에서 사다리 쪽으로 걸어 들어가면 y = maxY − 1.4 에서 잡음(점프로 뛰어내리면 안 잡음 — QA #17).
-        /// 안내: 오르기 시작 「위쪽(↑)으로 올라가세요」(3), 올라서면 「오른쪽(→)으로 사다리에서 내리세요」(4) (중국판 tyro.png 칸 3 · 4).
-        /// 높이는 클라, 서버는 x·z + 발 높이(C2S_Move.Y)를 같은 keepout 높이 규칙으로 봄.
-        /// </summary>
-        void UpdateLadder(float dt)
-        {
-            if (_mapId != TutorialRules.Hall1 || _meView == null || _me == null) return;
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb == null) return;
-            var t = _meView.transform;
-            var p = t.position;
-            bool typing = _me.InputBlocked != null && _me.InputBlocked();   // 채팅 입력 · 대화창 등 이동 잠금이면 방향키를 사다리에도 안 씀
-            bool up = !typing && kb.upArrowKey.isPressed, down = !typing && kb.downArrowKey.isPressed;
-            bool mounted = _meView.WeaponFamily == 4 && _meView.Armed;
-            float x = p.x, y = p.y, z = p.z;
-            if (_ladder.State == LadderClimb.Phase.Top)
-            {
-                // 올라서는 동작(CA_HANG2JUMP) 중 — 원작 상태 0xa: 이동 · 잡기 없음. 끝나면 앞으로 0.32m 옮기고 놓음 (LocalPlayer 가 위층 바닥 7.65 에 세움)
-                if (S.Dead || _meView.IsDead) { _ladder.Reset(); return; }
-                if (!_ladder.TickTop(dt, ref x, ref z, mounted)) return;
-                t.position = new Vector3(x, y, z);
-                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 올라서기 끝, 위층에 섬 ({x:0.00}, {y:0.00}, {z:0.00})");
-                _me.QueueSync(0.05f);   // 바뀐 x·z · 발 높이를 바로 서버에
-                return;
-            }
-            if (!_ladder.Busy)
-            {
-                // 원작 0x415010: 땅에서 움직일 때(0x1f78)만 판정 상자를 봄 — 점프 · 잠금 · 장면 · 죽음이면 안 잡음
-                if (_tutLock || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsDead) return;
-                bool moving = !typing && (up || down || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed);
-                if (!_ladder.TryGrab(ref x, ref y, ref z, moving, !_meView.IsJumping, mounted, down && !up ? -1 : 1, out float yaw)) return;
-                _ladderGuide3Shown = false;
-                t.SetPositionAndRotation(new Vector3(x, y, z), CharacterView.DirToRotation(yaw));   // 원작 방향 6 = 270° (사다리 쪽 = 원작 +x)
-                _meView.PlayClimb(_ladder.Dir < 0, !(up || down));
-                Debug.Log($"[GhostX] 튜토리얼 사다리 잡음 ({x:0.00}, {y:0.00}, {z:0.00}) · 방향 {yaw:0}°");
-                return;
-            }
-            if (S.Dead || _meView.IsDead) { _ladder.Reset(); _meView.EndClimb(); return; }
-            // 원작 0x415d20: 이동 벡터 z(↑ +1 · ↓ −1)만 오르내림, 탑승 합체면 2.4배. 입력이 없으면 방향 값은 그대로 1 이고 자리 · 동작 멈춤
-            float vy = up && !down ? 1f : down && !up ? -1f : 0f;
-            var step = _ladder.Climb(ref x, ref y, ref z, vy, dt, mounted);
-            if (step == LadderClimb.Step.Hold) { _meView.PlayClimb(_ladder.Dir < 0, true); return; }   // 0x415f01: 속도 0 이면 아무것도 안 함
-            if (step == LadderClimb.Step.Climb)
-            {
-                t.position = new Vector3(x, y, z);
-                _meView.PlayClimb(vy < 0f, false);
-                if (!_ladderGuide3Shown && vy > 0f) { _ladderGuide3Shown = true; TutGuide(3); }
-                return;
-            }
-            var at = new Vector3(x, y, z);
-            if (step == LadderClimb.Step.ReachTop)
-            {
-                // 위 끝 (0x415f23 → 0x422030 CA_HANG2JUMP): y 8 · x maxX − 0.3 에서 올라서는 동작 — 끝날 때까지 Top (위 분기)
-                t.position = at;
-                float len = _meView.PlayClimbTop();
-                _ladder.BeginTop(len);
-                TutGuide(4);
-                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 올라서는 동작 {len:0.00}초 ({at.x:0.00}, {at.y:0.00}, {at.z:0.00})");
-                return;
-            }
-            if (step == LadderClimb.Step.ReleaseBottom)
-            {
-                // 아래 끝 (0x415efa → 0x4223b0 CA_FALL1): 0.62 물러나 떨어짐 — 루트는 바닥에, 모델은 지금 높이에서 낙하
-                float ground = GroundHeight.TrySample(at.x, at.z, at.y + 0.35f, 30f, out var gy) ? gy : at.y;
-                var area = MapWalkArea.Current;
-                if (area != null) ground = Mathf.Max(ground, area.KeepoutFloor(at.x, at.z, at.y));
-                t.position = new Vector3(at.x, ground, at.z);
-                _meView.EndClimb();
-                _meView.StartDrop(at.y - ground);
-                Debug.Log($"[GhostX] 튜토리얼 사다리 아래 끝 — 놓고 떨어짐 ({at.x:0.00}, {at.y:0.00} → {ground:0.00}, {at.z:0.00})");
-            }
-            _me.QueueSync(0.05f);   // 바뀐 x·z · 발 높이를 바로 서버에
-        }
+        // ------------------------------------------------------------------ 사다리 → TownController.Ladder.cs (QA-26: 맵 11 만 보던 사다리를 전 맵 원작 사다리로 — 안내 3 · 4 는 거기서 _tut 일 때)
 
         // ------------------------------------------------------------------ 통제구역 고르기
 

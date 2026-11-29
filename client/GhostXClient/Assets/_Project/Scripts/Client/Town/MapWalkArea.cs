@@ -31,8 +31,36 @@ namespace GhostX.Client.Town
             public bool ContainsXZ(float x, float z) => x >= Min.x && x <= Max.x && z >= Min.z && z <= Max.z;
         }
 
+        /// <summary>원작 tpglist 종류 2 사다리 (QA-26 — export_map_walk "ladders", 게임 좌표 월드 상자 + 원작 회전 y ÷ 8192)</summary>
+        [Serializable]
+        public struct LadderBox
+        {
+            public Vector3 Min, Max;
+            public int Rot;
+        }
+
+        /// <summary>원작 tpglist 종류 3 경사로 (QA-26 — export_map_walk "slopes"): 게임 좌표 상자 · 축(z 면 true) · 그 축 최소 · 최대 끝 높이</summary>
+        [Serializable]
+        public struct SlopeBox
+        {
+            public Vector3 Min, Max;
+            public bool AxisZ;
+            public float YAtMin, YAtMax;
+        }
+
         public int MapId;
         public List<Rect2> Rects = new List<Rect2>();
+        /// <summary>
+        /// 원작 tpglist 판정 개체를 넣은 조립인지 (QA-26). false = 그 전에 조립된 프리팹 → 사다리 · 숨은 판정 상자 · 경사로가 없어 Error 한 번 (맵 다시 조립).
+        /// 판정 개체가 하나도 없는 맵도 조립 때 true
+        /// </summary>
+        public bool TpgJudged;
+        /// <summary>원작 사다리 (tpglist 종류 2 — 원작 0x5450f0, Shared WalkArea.Ladders)</summary>
+        public List<LadderBox> Ladders = new List<LadderBox>();
+        /// <summary>원작 숨은(투명도 0) 판정 상자 (tpglist 종류 1 · 4 — 윗면 ± 0.3 에 섬, 원작 0x544f40, Shared WalkArea.Stands)</summary>
+        public List<Box> Stands = new List<Box>();
+        /// <summary>원작 경사로 판정 (tpglist 종류 3 — 원작 0x544e00, Shared WalkArea.Slopes)</summary>
+        public List<SlopeBox> Slopes = new List<SlopeBox>();
         /// <summary>평면 판정용 상자 (C4: 겹친 사각형 바닥의 몸 높이와 겹치는 것만 사각형 안쪽으로 자름 — export_map_walk "keepouts")</summary>
         public List<Box> Keepouts = new List<Box>();
         /// <summary>
@@ -61,7 +89,7 @@ namespace GhostX.Client.Town
                 if (_shared != null) return _shared;
                 var rects = new List<GhostX.Shared.Data.WalkArea.Rect>(Rects.Count);
                 foreach (var r in Rects)
-                    rects.Add(new GhostX.Shared.Data.WalkArea.Rect { X0 = r.X0, X1 = r.X1, Z0 = r.Z0, Z1 = r.Z1, Code = r.Code });
+                    rects.Add(new GhostX.Shared.Data.WalkArea.Rect { X0 = r.X0, X1 = r.X1, Z0 = r.Z0, Z1 = r.Z1, Code = r.Code, Floor = r.Slope });   // Floor = 원작 바닥 — 칸 높이 조건 (QA-21)
                 // 튜토리얼 keepout 예외(C1)는 없앰 — 원작 keepout = 높이 있는 3D 상자 (QA-T 2026-11-29, 서버 Walkable 과 같은 Shared 규칙)
                 var boxes = new List<GhostX.Shared.Data.WalkArea.Box>(Keepouts.Count);
                 foreach (var b in Keepouts) boxes.Add(ToShared(b));
@@ -70,11 +98,29 @@ namespace GhostX.Client.Town
                 if (Keepouts3D.Count == 0 && Keepouts.Count > 0 && s_no3dLogged.Add(MapId))
                     Debug.LogError($"[GhostX] 맵 {MapId}: 원작 keepout 상자(Keepouts3D)가 프리팹에 없음 — 이 기능 전에 조립된 맵이라 높이 판정이 잘린 상자로 동작 (위층 밑 · 상자 위 서기가 원작과 다를 수 있음). "
                                    + "GhostX/Map/맵 일괄 조립 으로 이 맵을 다시 조립하세요.");
+                // QA-26: 원작 tpglist 판정 개체 (사다리 · 숨은 판정 상자 · 경사로) — 서버 walk json 과 같은 자료
+                foreach (var l in Ladders)
+                {
+                    var b = ToShared(new Box { Min = l.Min, Max = l.Max });
+                    _shared.Ladders.Add(new GhostX.Shared.Data.WalkArea.Ladder { MinX = b.MinX, MaxX = b.MaxX, MinY = b.MinY, MaxY = b.MaxY, MinZ = b.MinZ, MaxZ = b.MaxZ, Rot = l.Rot });
+                }
+                foreach (var b in Stands) _shared.Stands.Add(ToShared(b));
+                foreach (var s in Slopes)
+                    _shared.Slopes.Add(new GhostX.Shared.Data.WalkArea.Slope { Box = ToShared(new Box { Min = s.Min, Max = s.Max }), AxisZ = s.AxisZ, YAtMin = s.YAtMin, YAtMax = s.YAtMax });
+                if (!TpgJudged && Rects.Count > 0 && s_noTpgLogged.Add(MapId))
+                {
+                    // 튜토리얼 맵 11 은 사다리가 없으면 진행이 막혀 원작 판정 상자 상수(TutorialRules — 같은 원작 값)로 사다리 하나를 넣음 (Error 와 함께, 몰래 아님)
+                    if (MapId == GhostX.Shared.Rules.TutorialRules.Hall1) _shared.Ladders.Add(GhostX.Shared.Rules.TutorialRules.Hall1Ladder());
+                    Debug.LogError($"[GhostX] 맵 {MapId}: 원작 판정 개체(tpglist — 사다리 · 숨은 판정 상자 · 경사로)가 프리팹에 없음 — QA-26 전에 조립된 맵이라 사다리 · 숨은 발판 · 숨은 경사로가 없음"
+                                   + (MapId == GhostX.Shared.Rules.TutorialRules.Hall1 ? " (튜토리얼 사다리만 TutorialRules 원작 상자로 넣음)" : "")
+                                   + ". GhostX/Map/맵 일괄 조립 으로 이 맵을 다시 조립하세요.");
+                }
                 return _shared;
             }
         }
 
         static readonly HashSet<int> s_no3dLogged = new HashSet<int>();
+        static readonly HashSet<int> s_noTpgLogged = new HashSet<int>();
 
         static GhostX.Shared.Data.WalkArea.Box ToShared(Box b) => new GhostX.Shared.Data.WalkArea.Box
         {
@@ -95,15 +141,24 @@ namespace GhostX.Client.Town
         /// <summary>keepout 상자 윗면 바닥 (발 높이 기준, 없으면 −∞) — Shared WalkArea.KeepoutFloor</summary>
         public float KeepoutFloor(float x, float z, float feetY) => Rects.Count == 0 ? float.NegativeInfinity : Shared.KeepoutFloor(x, z, feetY);
 
+        /// <summary>숨은 바닥 = max(keepout 윗면, 원작 판정 개체 — 숨은 판정 상자 윗면 · 경사로) (발 높이 기준, 없으면 −∞) — Shared WalkArea.HiddenFloor (QA-26)</summary>
+        public float HiddenFloor(float x, float z, float feetY) => Rects.Count == 0 ? float.NegativeInfinity : Shared.HiddenFloor(x, z, feetY);
+
+        /// <summary>칸 바닥 받침 (원작 0x415b38 — 홈 · 구멍 · 칸 끝 너머로 안 빠짐, 아래 걷는 칸이 있으면 떨어짐) — Shared WalkArea.SupportFloor (QA-26)</summary>
+        public float SupportFloor(float x, float z, float feetY, float groundY, bool ride) => Rects.Count == 0 ? groundY : Shared.SupportFloor(x, z, feetY, groundY, ride);
+
+        /// <summary>원작 사다리 목록 (Shared WalkArea.Ladders — 사다리가 없으면 빈 목록)</summary>
+        public System.Collections.Generic.IReadOnlyList<GhostX.Shared.Data.WalkArea.Ladder> LadderList => Shared.Ladders;
+
         /// <summary>입장 · 도착 자리에서 설 높이 (상자 안이면 그 윗면) — Shared WalkArea.StandHeight</summary>
         public float StandHeight(float x, float z, float groundY) => Rects.Count == 0 ? groundY : Shared.StandHeight(x, z, groundY);
 
         /// <summary>발 높이에서 벽인 상자 안이면 옆면 밖으로 (Shared WalkArea.PushOut — 원작 0x68adc0). 옮겼으면 true</summary>
-        public bool PushOut(ref Vector3 p, float feetY)
+        public bool PushOut(ref Vector3 p, float feetY, bool ride = false)
         {
             if (Rects.Count == 0) return false;
             float x = p.x, z = p.z;
-            if (!Shared.PushOut(ref x, ref z, feetY)) return false;
+            if (!Shared.PushOut(ref x, ref z, feetY, ride)) return false;
             p.x = x; p.z = z;
             return true;
         }
@@ -117,12 +172,25 @@ namespace GhostX.Client.Town
             return new Vector3(from.x, to.y, from.z);
         }
 
-        /// <summary>from→to 이동을 높이 규칙(발 높이 feetY)으로 — 내 캐릭터 (LocalPlayer). 막히면 축 하나씩 미끄러지기</summary>
-        public Vector3 Slide(Vector3 from, Vector3 to, float feetY)
+        /// <summary>
+        /// 서버 이동 검증과 같은 이동 판정 (Shared WalkArea.IsWalkable(x, z, feetY, fromX, fromZ, ride)): 위 높이 규칙 + 다른 칸으로 옮겨 갈 때 칸 높이 조건
+        /// (QA-21, 원작 사각형 찾기 0x558e60 — 발 ≥ 그 칸 원작 바닥 − 0.32, 탑승 합체 0.82). 걸어서는 높은 칸에 못 들어가고 점프로 발이 넘으면 들어감, 낮은 칸은 늘 들어감(QA 17)
+        /// </summary>
+        public bool IsWalkable(float x, float z, float feetY, float fromX, float fromZ, bool ride) =>
+            Rects.Count == 0 || Shared.IsWalkable(x, z, feetY, fromX, fromZ, ride);
+
+        /// <summary>from → (x, z) 가 발 높이 덕에 높은 칸으로 들어간 경계인지 (Shared WalkArea.ClimbsInto) — LocalPlayer 가 그 순간 서버에 바로 알림</summary>
+        public bool ClimbsInto(Vector3 from, Vector3 to, bool ride) => Rects.Count > 0 && Shared.ClimbsInto(from.x, from.z, to.x, to.z, ride);
+
+        /// <summary>발 높이로 그 자리에 설 원작 칸 바닥 (Shared WalkArea.StandFloor, 칸 밖 · 판정 자료 없음 = −∞) — 발밑 콜라이더가 없을 때 위로 튀는 바닥의 상한 (QA-21)</summary>
+        public float StandFloor(float x, float z, float feetY, bool ride) => Rects.Count == 0 ? float.NegativeInfinity : Shared.StandFloor(x, z, feetY, ride);
+
+        /// <summary>from→to 이동을 높이 규칙(발 높이 feetY) · 칸 높이 조건(QA-21)으로 — 내 캐릭터 (LocalPlayer). 막히면 축 하나씩 미끄러지기</summary>
+        public Vector3 Slide(Vector3 from, Vector3 to, float feetY, bool ride = false)
         {
-            if (IsWalkable(to.x, to.z, feetY)) return to;
-            if (IsWalkable(to.x, from.z, feetY)) return new Vector3(to.x, to.y, from.z);
-            if (IsWalkable(from.x, to.z, feetY)) return new Vector3(from.x, to.y, to.z);
+            if (IsWalkable(to.x, to.z, feetY, from.x, from.z, ride)) return to;
+            if (IsWalkable(to.x, from.z, feetY, from.x, from.z, ride)) return new Vector3(to.x, to.y, from.z);
+            if (IsWalkable(from.x, to.z, feetY, from.x, from.z, ride)) return new Vector3(from.x, to.y, to.z);
             return new Vector3(from.x, to.y, from.z);
         }
 

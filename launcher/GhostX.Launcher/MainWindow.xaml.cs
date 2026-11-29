@@ -23,6 +23,23 @@ public partial class MainWindow : Window
         public string Email = "";
         public string Password = "";
         public string Name = "";
+        public string Token = "";            // 피드백 게시판(전시 피드백 W7)용 액세스 토큰 — 1시간짜리라 55분 지나면 다시 로그인
+        public DateTime TokenAt;
+    }
+
+    ShowcaseView? _showcase;
+
+    /// <summary>전시 「피드백」 탭이 부르는 토큰 (로그인 안 했으면 null, 오래됐으면 저장된 이메일 · 비밀번호로 새로 받음)</summary>
+    async Task<string?> FeedbackTokenAsync()
+    {
+        var s = _session;
+        if (s == null || _api == null) return null;
+        if (s.Token.Length > 0 && DateTime.UtcNow - s.TokenAt < TimeSpan.FromMinutes(55)) return s.Token;
+        var r = await _api.LoginAsync(s.Email, s.Password);
+        if (!r.Ok) { LauncherEnv.Error($"피드백 게시판 로그인 갱신 실패: {r.Message}"); return null; }
+        s.Token = r.Value!.AccessToken;
+        s.TokenAt = DateTime.UtcNow;
+        return s.Token;
     }
 
     /// <summary>Unity 플레이어 로그 (ProjectSettings companyName/productName 기준: DefaultCompany/GhostXClient)</summary>
@@ -57,7 +74,7 @@ public partial class MainWindow : Window
         if (_cfgError != null) LauncherEnv.Error(_cfgError);
         if (_cfg != null) _api = LauncherApi.Create(_cfg.ApiBase);
 
-        _ = new ShowcaseView(ShowcaseHost, NavBar);
+        _showcase = new ShowcaseView(ShowcaseHost, NavBar, _api, FeedbackTokenAsync);
         _healthTimer.Tick += async (_, _) => await RefreshHealthAsync();
         _codeTimer.Tick += (_, _) => TickCodeCooldown();
         Loaded += async (_, _) => await OnLoadedAsync();
@@ -294,7 +311,7 @@ public partial class MainWindow : Window
         }
         LauncherEnv.Info($"로그인 성공: {email}");
         SavedLogin.Save(email, remember, pw);
-        await EnterReadyAsync(new Session { Email = email, Password = pw, Name = r.Value!.Name }, "");
+        await EnterReadyAsync(new Session { Email = email, Password = pw, Name = r.Value!.Name, Token = r.Value.AccessToken, TokenAt = DateTime.UtcNow }, "");
     }
 
     async Task EnterReadyAsync(Session s, string notice)
@@ -305,6 +322,7 @@ public partial class MainWindow : Window
         WelcomeEmail.Text = s.Email;
         Say(ReadyMsg, notice, InfoBrush);
         ShowPanel(ReadyPanel);
+        _showcase?.SetSignedIn(s.Name);   // 전시 「피드백」 탭 — 로그인 회원 화면으로
         await CheckGameAsync(autoDownload: true);
     }
 
@@ -313,6 +331,7 @@ public partial class MainWindow : Window
         if (_game == GameState.Downloading) { Say(ReadyMsg, "게임을 받는 중입니다. 먼저 받기를 멈춰 주세요.", BadBrush); return; }
         LauncherEnv.Info($"로그아웃: {_session?.Email}");
         _session = null;
+        _showcase?.SetSignedIn(null);     // 전시 「피드백」 탭 — 로그인 안내로
         SavedLogin.ForgetPassword();
         LoginPassword.Clear();
         RememberCheck.IsChecked = false;
@@ -326,7 +345,7 @@ public partial class MainWindow : Window
     {
         if (SignupEmail.Text.Length == 0) SignupEmail.Text = LoginEmail.Text.Trim();
         ShowPanel(SignupPanel);
-        SignupEmail.Focus();
+        SignupInvite.Focus();   // 초대 코드가 첫 칸 (전시 피드백 W10)
     }
 
     void ShowLogin_Click(object sender, RoutedEventArgs e) => ShowPanel(LoginPanel);
@@ -335,10 +354,12 @@ public partial class MainWindow : Window
     {
         if (_api == null || _busy) return;
         var email = InputRules.NormalizeEmail(SignupEmail.Text);
+        var invite = InputRules.NormalizeInvite(SignupInvite.Text);   // 전시 피드백 W10 — 메일 보내기 전에 서버가 초대 코드 검사
+        if (InputRules.CheckInvite(invite) is { } ierr) { Say(SignupMsg, ierr, BadBrush); SignupInvite.Focus(); return; }
         if (InputRules.CheckEmail(email) is { } err) { Say(SignupMsg, err, BadBrush); SignupEmail.Focus(); return; }
         SetBusy(true);
         Say(SignupMsg, "인증 코드를 보내는 중…", InfoBrush);
-        var r = await _api.EmailCodeAsync(email);
+        var r = await _api.EmailCodeAsync(email, invite);
         SetBusy(false);
         if (!r.Ok)
         {
@@ -381,13 +402,14 @@ public partial class MainWindow : Window
         var code = SignupCode.Text.Trim();
         var name = SignupName.Text.Trim();
         var pw = SignupPassword.Password;
-        var err = InputRules.CheckEmail(email) ?? InputRules.CheckCode(code) ?? InputRules.CheckAccountName(name) ?? InputRules.CheckPassword(pw);
+        var invite = InputRules.NormalizeInvite(SignupInvite.Text);
+        var err = InputRules.CheckInvite(invite) ?? InputRules.CheckEmail(email) ?? InputRules.CheckCode(code) ?? InputRules.CheckAccountName(name) ?? InputRules.CheckPassword(pw);
         if (err == null && pw != SignupPassword2.Password) err = "비밀번호 확인이 일치하지 않습니다.";
         if (err != null) { Say(SignupMsg, err, BadBrush); return; }
 
         SetBusy(true);
         Say(SignupMsg, "가입 중…", InfoBrush);
-        var r = await _api.RegisterAsync(email, code, pw, name);
+        var r = await _api.RegisterAsync(invite, email, code, pw, name);
         SetBusy(false);
         if (!r.Ok)
         {
@@ -399,7 +421,7 @@ public partial class MainWindow : Window
         LoginEmail.Text = email;
         SavedLogin.Save(email, RememberCheck.IsChecked == true, pw);
         SignupCode.Clear(); SignupPassword.Clear(); SignupPassword2.Clear();
-        await EnterReadyAsync(new Session { Email = email, Password = pw, Name = r.Value!.Name }, "가입이 완료됐습니다.");
+        await EnterReadyAsync(new Session { Email = email, Password = pw, Name = r.Value!.Name, Token = r.Value.AccessToken, TokenAt = DateTime.UtcNow }, "가입이 완료됐습니다.");
     }
 
     // ================= 게임 받기 · 업데이트 =================

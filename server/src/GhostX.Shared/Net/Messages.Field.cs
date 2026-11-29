@@ -10,8 +10,9 @@ namespace GhostX.Shared.Net
     /// <summary>
     /// Jump = 원작 점프(키 S). 서버는 평면 x·z 만 보고 높이는 클라 연출.
     /// Jump2 = 공중에서 S 한 번 더 = 원작 2단 점프 (중국판 exe 점프 패킷 0xbbd 의 점프 종류 1 — 남에게도 2단으로 보임, 01.Rebuild/03.원작_동작_분석/33-2단_점프.md)
+    /// Dash = 방향키 같은 쪽 두 번(0.2초 안) = 원작 대쉬 이동 CA_X_DASH (중국판 exe 이동 패킷 종류 2 → 0x421e70, 달리기 속도 × 2 — QA-25, 01.Rebuild/03.원작_동작_분석/37-조작법_키_대조.md §3)
     /// </summary>
-    public enum MoveState : byte { Idle = 0, Run = 1, Jump = 2, Jump2 = 3 }
+    public enum MoveState : byte { Idle = 0, Run = 1, Jump = 2, Jump2 = 3, Dash = 4 }
 
     /// <summary>룸에 보이는 개체 하나 (EnterMap 의 주변 목록, EntitySpawn)</summary>
     [MemoryPackable]

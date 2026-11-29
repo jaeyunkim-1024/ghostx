@@ -28,7 +28,7 @@
                 <Border Grid.Row="0" Background="{StaticResource SPage}" BorderBrush="{StaticResource SLine}" BorderThickness="0,0,0,1">
                     <DockPanel LastChildFill="False">
                         <Image DockPanel.Dock="Left" Source="pack://application:,,,/Art/ghostx.ico" Width="22" Height="22" Margin="14,0,8,0" />
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="17" Margin="0,1,22,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
+                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="21" Margin="0,1,16,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
                         <StackPanel x:Name="NavBar" DockPanel.Dock="Left" Orientation="Horizontal" />
                     </DockPanel>
                 </Border>
@@ -101,6 +101,9 @@
                     <StackPanel x:Name="SignupPanel" VerticalAlignment="Center" Visibility="Collapsed">
                         <TextBlock FontSize="28" Text="회원가입" />
                         <Rectangle Height="3" Width="56" HorizontalAlignment="Left" Fill="{StaticResource NeonGrad}" Margin="0,6,0,2" />
+                        <!-- 초대 코드 가입 (전시 피드백 W10, 마이그레이션 025) — 첫 칸 -->
+                        <TextBlock Style="{StaticResource Label}" Text="초대 코드 — 친구에게 받은 초대 코드를 넣으세요" />
+                        <TextBox x:Name="SignupInvite" MaxLength="32" CharacterCasing="Upper" />
                         <TextBlock Style="{StaticResource Label}" Text="이메일" />
                         <Grid>
                             <Grid.ColumnDefinitions>

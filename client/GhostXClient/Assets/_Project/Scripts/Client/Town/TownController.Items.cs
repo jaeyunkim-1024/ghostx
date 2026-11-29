@@ -79,7 +79,7 @@ namespace GhostX.Client.Town
             if (kb != null && !typing)
             {
                 // 원작 keyinfo: B 가방, D 실행(출구), 1~4 아이템 퀵. 드롭 줍기 키는 원작에 없음 (근접 자동)
-                if (kb.bKey.wasPressedThisFrame) _inv?.Toggle();
+                if (kb.bKey.wasPressedThisFrame || kb.pageUpKey.wasPressedThisFrame) _inv?.Toggle();   // 한국판 도움말 1-2 「인벤토리 : B / Page Up」 (QA-25)
                 // 합체·해제 동작 중: Tab 재입력·D(출구)·아이템 퀵 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d). 가방 창(B)은 화면 조작이라 그대로
                 bool transforming = _meView != null && _meView.IsTransforming;
                 if (kb.tabKey.wasPressedThisFrame && !S.Dead && !transforming) ToggleArmed();   // 원작 keyinfo key_fettle = Tab "Switch state"

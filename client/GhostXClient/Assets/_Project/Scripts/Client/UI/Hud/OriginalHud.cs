@@ -31,7 +31,7 @@ namespace GhostX.Client.UI.Hud
 
         public Action<string> OnNotice;
         public Action OnChatChannelToggle;
-        public Action<bool> OnChatFilter;   // true = 파티만 보기
+        public Action<int> OnChatFilter;   // 보기 탭 ChatViewAll · Party · Crew · Whisper (QA-27)
         /// <summary>메뉴 단추줄 맨 끝(원작 ID 는 BTN_OPTION 이지만 그림은 가방 — Ghost-x_ic2.png 191,115) → 가방 창 (B 키와 같음)</summary>
         public Action OnBag;
         /// <summary>메뉴 단추 PETINFO(요괴병기 그림) → 요괴병기 속성 창 (G 키와 같음, 원작 keyinfo G "Nanobot Attribute" · 휴대폰 메뉴 PETINFO)</summary>
@@ -68,7 +68,7 @@ namespace GhostX.Client.UI.Hud
         };
         static readonly string[] ChatHide =
         {
-            "ID_CHAT_SPR_REVISION", "ID_CHAT_BTN_SHOWGUILD", "ID_CHAT_BTN_SHOWWISP", "ID_CHAT_SPR_OPTIONBOTTOM",
+            "ID_CHAT_SPR_REVISION", "ID_CHAT_SPR_OPTIONBOTTOM",   // QA-27: 크루 · 귓속말 보기 탭(SHOWGUILD · SHOWWISP)은 원작대로 보임
             "ID_CHAT_SPR_OPTIONTOP", "ID_CHAT_BTN_OPTIONWHISPER", "ID_CHAT_BTN_OPTIONALL", "ID_CHAT_BTN_OPTIONPARTY",
             "ID_CHAT_BTN_OPTIONGUILD", "ID_CHAT_SPR_CHARTOGGLE", "ID_CHAT_BTN_MODE", "ID_CHAT_BTN_MIN", "ID_CHAT_BTN_MAX",
         };
@@ -164,11 +164,10 @@ namespace GhostX.Client.UI.Hud
             _skillTip.style.display = DisplayStyle.None;
             Skill.Root.Add(_skillTip);
 
-            // ---- 채팅: 원작 탭 = 전체보기 / 파티 (길드·귓속말은 이 게임에 없음)
-            Chat.SetText("ID_CHAT_TXT_SHOWMODE", "전체보기");
+            // ---- 채팅: 원작 보기 탭 4개 = 전체 · 파티 · 크루 · 귓속말 (QA-27 — 중국판 exe 0x7356c0 단추 0x7e4~0x7e7)
             Chat.SetText("ID_CHAT_TXT_OPTION", "[전체채팅]");
-            Chat.OnClick("ID_CHAT_BTN_SHOWALL", () => { Chat.SetText("ID_CHAT_TXT_SHOWMODE", "전체보기"); OnChatFilter?.Invoke(false); });
-            Chat.OnClick("ID_CHAT_BTN_SHOWPARTY", () => { Chat.SetText("ID_CHAT_TXT_SHOWMODE", "파티보기"); OnChatFilter?.Invoke(true); });
+            for (int i = 0; i < ChatTabIds.Length; i++) { int mode = i; Chat.OnClick(ChatTabIds[i], () => ChatShowMode(mode)); }
+            ChatShowMode(ChatViewAll);
             Chat.OnClick("ID_CHAT_BTN_OPTION", () => OnChatChannelToggle?.Invoke());
             var log = ChatLog;
             if (log != null) { log.style.fontSize = 12; log.pickingMode = PickingMode.Position; }
@@ -224,6 +223,27 @@ namespace GhostX.Client.UI.Hud
         {
             _questOn = on;
             Quest.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>채팅 보기 탭 (단추 0x7e4~0x7e7 순서 = 원작 chat.xml SHOWALL · SHOWPARTY · SHOWGUILD · SHOWWISP)</summary>
+        public const int ChatViewAll = 0, ChatViewParty = 1, ChatViewCrew = 2, ChatViewWhisper = 3;
+        static readonly string[] ChatTabIds = { "ID_CHAT_BTN_SHOWALL", "ID_CHAT_BTN_SHOWPARTY", "ID_CHAT_BTN_SHOWGUILD", "ID_CHAT_BTN_SHOWWISP" };
+        /// <summary>보기 탭 글 · 색 (중국판 exe 0x735793~0x7359d8: s_00080 「전체보기」 흰색 · s_00083 「파티채팅」 0xff00ff00 · s_00081 「크루채팅」 0xfffdba1b · s_00082 「귓속말」 0xffff68b4)</summary>
+        static readonly string[] ChatTabText = { "전체보기", "파티채팅", "크루채팅", "귓속말" };
+        static readonly Color[] ChatTabColor = { Color.white, new Color(0f, 1f, 0f), new Color(0xfd / 255f, 0xba / 255f, 0x1b / 255f), new Color(1f, 0x68 / 255f, 0xb4 / 255f) };
+
+        /// <summary>
+        /// 채팅 보기 탭 — 전체 · 파티 · 크루 · 귓속말 (탭 단추 · 도움말 5-1 Ctrl+A / Ctrl+P / Ctrl+G / Ctrl+W — 원작 0x47346c · 0x4733ce · 0x47341d · 0x4734bb → 0x7356c0).
+        /// 원작: 지금 탭 단추는 눌린 그림으로 남고 나머지는 풀림(+0x9c = 0), 탭마다 따로 모은 기록 목록을 보임 (+0x174 · 0x180 · 0x18c · 0x198)
+        /// </summary>
+        public void ChatShowMode(int mode)
+        {
+            mode = Mathf.Clamp(mode, ChatViewAll, ChatViewWhisper);
+            Chat.SetText("ID_CHAT_TXT_SHOWMODE", ChatTabText[mode]);
+            var l = Chat.Get<Label>("ID_CHAT_TXT_SHOWMODE");
+            if (l != null) l.style.color = ChatTabColor[mode];
+            for (int i = 0; i < ChatTabIds.Length; i++) Chat.SetHeld(ChatTabIds[i], i == mode);
+            OnChatFilter?.Invoke(mode);
         }
 
         /// <summary>퀘스트 진행창 켜고 끄기 — 휴대폰 퀘스트 창 [진행창] 단추 (원작 STAGEMAP 0x480d2e, PARTYQ 22 문서 §13)</summary>

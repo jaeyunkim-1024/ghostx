@@ -10,10 +10,14 @@
   - 그림 = 리포 docs/showcase/{img,icons} 를 상대 경로로, 글꼴 = 인게임과 같은 클라 Fonts 폴더 도현체 하나
     (없는 글자는 인게임처럼 Pretendard, 영문 장식 글꼴 없음 — 전시 피드백 W5) (외부 CDN 없음 → 더블클릭으로 열림).
   - 오른쪽 로그인 패널은 모양만(입력 · 버튼 동작 없음) — 전시 영역과의 경계 · 어울림을 같이 보려고 둠.
-  - 주소 뒤 #tab=1&s=50&q=블루&mode=create&fam=대검 로 탭 · 스크롤(%) · 검색 · 합성/생성 · 계열을 바로 고름 (캡처 · 비교용).
+  - 주소 뒤 #tab=2&s=50&q=블루&mode=create&fam=대검 로 탭 · 스크롤(%) · 검색 · 합성/생성 · 계열을 바로 고름 (캡처 · 비교용).
+    도감 상세 = #tab=1&w=10002, 상점 = #tab=4&shop=2 (상점 순번, -1 = 전체), 피드백 = #tab=6&fb=post|form|out (기본 목록).
+  - 글자 크기 = 템플릿 숫자(예전 기준) × FS 1.25 (전시 피드백 W6 — 런처 ShowcaseView.FontScale 과 같은 값 · 같은 반올림).
+  - 탭 7개: 홈 · 요괴병기 도감(W9) · 요괴병기 합성표 · 대략적인 스토리 · 재화 · 상점(W8) · 실행 사양 · 피드백(W7 — 가짜 예시 글, 동작 없음).
 ShowcaseView.cs 의 화면을 바꾸면 이 파일의 같은 부분도 같이 고칠 것 (각 함수 이름을 C# 과 같게 둠).
 """
 import json
+import math
 import os
 import re
 import sys
@@ -65,6 +69,24 @@ def rel_url(path, out_dir):
     return urllib.parse.quote(r, safe='/.:-_')
 
 
+FS = 1.25   # 전시 글자 배율 (전시 피드백 W6) = ShowcaseView.FontScale — 템플릿 숫자는 예전 기준값, 아래 scale_px 와 JS fs() 가 같은 반올림으로 키움
+
+
+def _round(x):
+    return int(math.floor(x + 0.5))      # JS Math.round · C# MidpointRounding.AwayFromZero 와 같음 (양수)
+
+
+def scale_px(seg):
+    """CSS · 인라인 style 의 font-size / line-height px 를 FS 배로 (왼쪽 전시 영역만 — 오른쪽 로그인 패널은 런처도 그대로)"""
+    return re.sub(r'((?:font-size|line-height):\s*)(\d+)px', lambda m: f'{m.group(1)}{_round(int(m.group(2)) * FS)}px', seg)
+
+
+def scaled_template():
+    i = TEMPLATE.index('/* ---------- 오른쪽 패널')
+    j = TEMPLATE.index('</style>')
+    return scale_px(TEMPLATE[:i]) + TEMPLATE[i:j] + scale_px(TEMPLATE[j:]).replace('@FS@', repr(FS))
+
+
 def write_preview(data=None, out=DEFAULT_OUT):
     if data is None:
         if not os.path.exists(SHOWCASE_JSON):
@@ -80,7 +102,7 @@ def write_preview(data=None, out=DEFAULT_OUT):
     icon = rel_url(ICON, out_dir)
     css_vars = '\n'.join(f'  --{k}: {v};' for k, v in sorted(cols.items()))
     blob = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')
-    html = (TEMPLATE
+    html = (scaled_template()
             .replace('/*@VARS@*/', css_vars)
             .replace('@FONT_DO@', font_do).replace('@FONT_PRE@', font_pre).replace('@ICON@', icon)
             .replace('@ASSET@', asset_url)
@@ -112,8 +134,8 @@ img { display: block; }
 .left { flex: 1; min-width: 0; background: var(--CSPage); color: var(--CSInk); display: flex; flex-direction: column; }
 .nav { height: 40px; flex: none; display: flex; align-items: stretch; border-bottom: 1px solid var(--CSLine); }
 .nav .ico { width: 22px; height: 22px; margin: 9px 8px 0 14px; }
-.nav .brand { font-size: 17px; margin: 1px 22px 0 0; align-self: center; color: var(--CSInk); }
-.nav .tab { font-size: 15px; color: var(--CSMuted); padding: 2px 14px 0; margin-right: 4px; cursor: pointer; display: flex; align-items: center; position: relative; user-select: none; }
+.nav .brand { font-size: 17px; margin: 1px 16px 0 0; align-self: center; color: var(--CSInk); white-space: nowrap; }
+.nav .tab { font-size: 15px; color: var(--CSMuted); padding: 2px 11px 0; margin-right: 4px; white-space: nowrap; cursor: pointer; display: flex; align-items: center; position: relative; user-select: none; }
 .nav .tab:hover { color: var(--CSInk); }
 .nav .tab.on { color: var(--CSInk); }
 .nav .tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--CSCyan); }
@@ -149,7 +171,7 @@ img { display: block; }
 .tile:hover { border-color: var(--CSCyan); }
 .tile img { width: 100%; }
 .keys { display: flex; flex-wrap: wrap; }
-.key { width: 360px; display: flex; align-items: center; margin: 0 18px 10px 0; }
+.key { width: 370px; display: flex; align-items: center; margin: 0 18px 10px 0; }
 .cap { min-width: 64px; padding: 4px 10px; border: 1px solid var(--CSEdge); border-bottom-width: 3px; background: var(--CSSub); font-size: 15px; text-align: center; color: var(--CSInk); line-height: 20px; }
 .key .act { font-size: 14px; margin-left: 12px; line-height: 21px; color: var(--CSInk); }
 
@@ -161,26 +183,28 @@ img { display: block; }
 .cmb .list { flex: 1; min-height: 0; }
 .cmb .list .in { margin: 4px 24px 24px; }
 .toolbar { display: flex; align-items: center; margin-top: 12px; }
-.chip { font-size: 14px; color: var(--CSInk2); background: var(--CSPage); border: 1px solid var(--CSEdge); padding: 5px 12px; margin-right: 6px; cursor: pointer; user-select: none; line-height: 18px; }
+.chip { font-size: 14px; color: var(--CSInk2); background: var(--CSPage); border: 1px solid var(--CSEdge); padding: 5px 12px; margin: 0 6px 6px 0; cursor: pointer; user-select: none; line-height: 18px; white-space: nowrap; }
+.toolbar .chip { margin-bottom: 0; }
 .chip:hover { border-color: var(--CSCyan); background: var(--CSCyanTint); }
 .chip.on { background: var(--CSCyan); border-color: var(--CSCyan); color: var(--CSPage); }
-.search { flex: 1; height: 32px; margin-left: 10px; font-family: inherit; font-size: 14px; color: var(--CSInk); background: var(--CSPage); border: 1px solid var(--CSEdge); padding: 0 12px; outline: none; }
+.search { flex: 1; min-width: 0; height: 38px; margin-left: 10px; font-family: inherit; font-size: 14px; color: var(--CSInk); background: var(--CSPage); border: 1px solid var(--CSEdge); padding: 0 12px; outline: none; }
 .search:hover { border-color: var(--CSCyan); }
 .search:focus { border: 2px solid var(--CSCyan); padding: 0 11px; }
 .search::placeholder { color: var(--CSMuted); opacity: 1; }
-.count { font-size: 13px; color: var(--CSMuted); margin-left: 10px; min-width: 36px; }
+.count { font-size: 13px; color: var(--CSMuted); margin-left: 10px; min-width: 44px; white-space: nowrap; }
 .fams { display: flex; flex-wrap: wrap; margin-top: 10px; }
 .crow { display: grid; grid-template-columns: 3fr .45fr 3fr .55fr 3.4fr .9fr; align-items: center; }
 .wcell { display: flex; align-items: center; }
 .frame { border: 1px solid var(--CSLine); background: var(--CSSub); display: flex; align-items: center; justify-content: center; flex: none; }
 .frame.strong { border: 2px solid var(--CSCyan); }
-.wtxt { margin: 0 4px 0 8px; max-width: 130px; }
+.wcell.tolink { cursor: pointer; }
+.wtxt { margin: 0 4px 0 8px; max-width: 150px; }
 .wtxt .nm { font-size: 14px; line-height: 21px; color: var(--CSInk); }
 .wtxt .nm.s { font-size: 15px; line-height: 23px; }
 .wtxt .fm { font-size: 11px; color: var(--CSMuted); }
 .sym { font-size: 18px; color: var(--CSCyan); text-align: center; }
 .chance { font-size: 14px; text-align: right; white-space: nowrap; }
-.mrow { display: grid; grid-template-columns: 200px 62px 1fr; align-items: center; }
+.mrow { display: grid; grid-template-columns: 220px 72px 1fr; align-items: center; }
 .lv { font-size: 15px; color: var(--CSLime); }
 .mats { display: flex; flex-wrap: wrap; align-items: center; }
 .ichip { display: flex; align-items: center; padding: 3px 8px 3px 4px; margin: 2px 6px 2px 0; border: 1px solid var(--CSLine); background: var(--CSSub); }
@@ -206,6 +230,47 @@ img { display: block; }
 .spec .cells { display: grid; }
 .spec .v { font-size: 14px; line-height: 21px; padding: 10px 12px 4px; color: var(--CSInk); }
 .spec .basis { font-size: 12px; line-height: 18px; color: var(--CSMuted); padding: 0 12px 10px; grid-column: 1 / -1; }
+
+/* 공용: 상세 작은 머리 · 글자 버튼 · 버튼 (App.xaml SLinkButton · SPrimary · SSecondary) */
+.subhead { border-bottom: 1px solid var(--CSLine); margin: 22px 0 10px; padding-bottom: 6px; }
+.lbtn { font-size: 14px; color: var(--CSCyan); cursor: pointer; user-select: none; display: inline-block; }
+.lbtn:hover { color: var(--CSInk); text-decoration: underline; }
+.btn { font-size: 14px; line-height: 21px; padding: 6px 16px; border: 1px solid var(--CSCyan); background: var(--CSCyan); color: var(--CSPage); cursor: pointer; user-select: none; display: inline-block; white-space: nowrap; }
+.btn.second { background: var(--CSPage); color: var(--CSInk2); border-color: var(--CSEdge); }
+.btn.danger { background: var(--CSPage); color: var(--CSError); border-color: var(--CSError); }
+.btn.off { opacity: .45; cursor: default; }
+.capk { min-width: 64px; padding: 4px 10px; border: 1px solid var(--CSEdge); border-bottom-width: 3px; background: var(--CSSub); font-size: 15px; line-height: 20px; text-align: center; color: var(--CSInk); }
+
+/* 요괴병기 도감 (W9) */
+.dwrap { display: flex; flex-wrap: wrap; margin: 4px 14px 24px 24px; }
+.dcard { width: 180px; margin: 0 10px 10px 0; padding: 12px 8px 10px; border: 1px solid var(--CSLine); background: var(--CSPage); cursor: pointer; text-align: center; }
+.dcard:hover { border-color: var(--CSCyan); }
+.dcard .pf { width: 86px; height: 86px; margin: 0 auto; border: 1px solid var(--CSLine); background: var(--CSSub); display: flex; align-items: center; justify-content: center; }
+.dhead { display: grid; grid-template-columns: 150px 1fr; }
+.dhead .pf { width: 136px; height: 136px; border: 2px solid var(--CSCyan); background: var(--CSSub); display: flex; align-items: center; justify-content: center; }
+.stats { display: flex; flex-wrap: wrap; }
+.stat { min-width: 72px; padding: 8px 10px; margin: 0 8px 8px 0; background: var(--CSSub); border: 1px solid var(--CSLine); }
+.skills { display: flex; flex-wrap: wrap; }
+.skill { width: 380px; display: flex; align-items: center; margin: 0 8px 8px 0; }
+.gets { display: grid; grid-template-columns: 170px 1fr; }
+
+/* 재화 · 상점 (W8) */
+.ccard { border: 1px solid var(--CSLine); padding: 12px 16px 14px; margin-bottom: 10px; background: var(--CSPage); }
+.ccard .in { border-left: 3px solid; padding-left: 14px; }
+.ccols { display: grid; grid-template-columns: 1fr 18px 1fr; margin-top: 10px; }
+.swrap { display: flex; flex-wrap: wrap; }
+.srow { width: 374px; margin: 0 8px 8px 0; padding: 6px 12px 6px 8px; border: 1px solid var(--CSLine); background: var(--CSPage); display: grid; grid-template-columns: 58px 1fr auto; align-items: center; }
+.srow .pf { width: 50px; height: 50px; border: 1px solid var(--CSLine); background: var(--CSSub); display: flex; align-items: center; justify-content: center; }
+
+/* 피드백 게시판 (W7 — 미리보기는 가짜 예시, 동작 없음) */
+.fbtable { display: grid; grid-template-columns: 70px 1fr 140px 150px; }
+.fbtable > div { padding: 10px; border-bottom: 1px solid var(--CSLine); display: flex; align-items: center; }
+.fbtable .h { background: var(--CSHead); }
+.fbtable .c { justify-content: center; text-align: center; }
+.fbtable .r { cursor: pointer; }
+.fbhead { border-top: 2px solid var(--CSInk); border-bottom: 1px solid var(--CSInk); background: var(--CSHead); padding: 12px 4px; }
+.fbbox { border: 1px solid var(--CSEdge); background: var(--CSPage); }
+.pvnote { font-size: 12px; line-height: 18px; color: var(--CSMagenta); border: 1px dashed var(--CSMagenta); padding: 6px 10px; margin: 0 0 12px; }
 
 /* ---------- 오른쪽 패널 (모양만, 어두운 테마) ---------- */
 .right { width: 430px; flex: none; background: var(--CBg); color: var(--CText); position: relative; display: flex; flex-direction: column; border-left: 1px solid #22324A; }
@@ -259,16 +324,25 @@ img { display: block; }
 'use strict';
 const D = JSON.parse(document.getElementById('data').textContent);
 const A = '@ASSET@/';
-const TABS = ['홈', '요괴병기 합성표', '대략적인 스토리', '실행 사양'];   // 원작과 다른 점 탭은 전시 피드백 W2 로 삭제
-const TAB_COMBINE = 1, TAB_STORY = 2;
+// 원작과 다른 점 탭은 전시 피드백 W2 로 삭제, 도감(W9) · 재화 · 상점(W8) · 피드백(W7) 추가
+const TABS = ['홈', '요괴병기 도감', '요괴병기 합성표', '대략적인 스토리', '재화 · 상점', '실행 사양', '피드백'];
+const TAB_DOGAM = 1, TAB_COMBINE = 2, TAB_STORY = 3, TAB_SHOPS = 4, TAB_SPECS = 5, TAB_FEEDBACK = 6;
+const FS = @FS@;   // 전시 글자 배율 (W6) = ShowcaseView.FontScale
+function fs(n) { return Math.round(n * FS); }
 const pages = [];
 const nav = document.getElementById('nav'), host = document.getElementById('host');
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function css(e, s) { e.style.cssText += s; return e; }
 function add(p, ...cs) { cs.forEach(c => c && p.appendChild(c)); return p; }
-// Text(s, size, brush) — WPF LineHeight = round(size * 1.5)
-function Text(s, size = 15, brush = 'CSInk') { return css(el('div', 't', s), `font-size:${size}px;line-height:${Math.round(size * 1.5)}px;color:var(--${brush})`); }
+// Text(s, size, brush) — size = 기준 크기 → fs, WPF LineHeight = round(실제 크기 × 1.5)
+function Text(s, size = 15, brush = 'CSInk') { const f = fs(size); return css(el('div', 't', s), `font-size:${f}px;line-height:${Math.round(f * 1.5)}px;color:var(--${brush})`); }
+function Label(s, size, brush) { return css(el('div', null, s), `font-size:${fs(size)}px;color:var(--${brush});white-space:nowrap`); }
+function SubHead(title, top = 22) { const h = css(el('div', 'subhead'), `margin-top:${top}px`); add(h, Text(title, 17, 'CSInk')); return h; }
+function LinkBtn(text, fn) { const b = el('span', 'lbtn', text); if (fn) b.onclick = fn; return b; }
+function Btn(text, kind, fn) { const b = el('span', 'btn' + (kind ? ' ' + kind : ''), text); if (fn) b.onclick = fn; return b; }
+function KeyCap(k) { return el('div', 'capk', k); }
+function SearchBox(hint, value, onInput) { const s = el('input', 'search'); s.placeholder = hint; s.value = value; s.oninput = () => onInput(s.value.trim()); return s; }
 function Kicker(s, brush = 'CSCyan') { return css(el('div', 'kicker', s), `color:var(--${brush})`); }
 function SectionTitle(k, title, top = 30) { const p = css(el('div', 'sec'), `margin-top:${top}px`); add(p, Kicker(k), el('div', 'ttl', title), el('div', 'bar')); return p; }
 function Img(rel, w, h) { if (!rel) return null; const i = el('img'); i.src = A + rel; if (w) i.style.width = w + 'px'; if (h) i.style.height = h + 'px'; i.onerror = () => { const e = el('div', 'err', '그림 없음: ' + rel); i.replaceWith(e); console.error('그림 없음: ' + rel); }; return i; }
@@ -334,7 +408,9 @@ function WeaponCell(w, size, strong) {
   css(fr, `width:${size + 6}px;height:${size + 6}px`); add(fr, Img(w.icon, size, size)); add(sp, fr);
   const tx = el('div', 'wtxt'); add(tx, el('div', 'nm' + (strong ? ' s' : ''), w.name));
   const fam = FamilyName(w.family); if (fam) add(tx, el('div', 'fm', fam));
-  add(sp, tx); return sp;
+  add(sp, tx);
+  if ((D.dogam || []).some(e => e.id == w.id)) { sp.classList.add('tolink'); sp.title = '도감에서 보기'; sp.onclick = () => OpenDogam(w.id); }   // W9 서로 링크
+  return sp;
 }
 function ItemChip(it, seed) {
   const c = el('div', 'ichip' + (seed ? ' seed' : '')); add(c, Img(it.icon, 28, 28), el('span', null, it.name + (it.count > 0 ? ` ×${it.count}` : '')));
@@ -352,8 +428,7 @@ function BuildCombine() {
   const bar = el('div', 'toolbar');
   add(bar, chip(`합성 ${D.combine.length}`, !st.create, () => { st.create = false; RefreshCombine(); }, 'mode'),
            chip(`생성 ${D.create.length}`, st.create, () => { st.create = true; RefreshCombine(); }, 'mode'));
-  const s = el('input', 'search'); s.placeholder = '요괴병기 · 재료 이름으로 찾기'; s.value = st.query;
-  s.oninput = () => { st.query = s.value.trim(); RefreshCombine(); };
+  const s = SearchBox('요괴병기 · 재료 이름으로 찾기', st.query, q => { st.query = q; RefreshCombine(); });
   combineCount = el('span', 'count');
   add(bar, s, combineCount); add(top, bar);
   const fams = el('div', 'fams');
@@ -440,7 +515,7 @@ function BuildStory() {
 // ================================================================ 실행 사양
 function SpecValue(v, est) { const t = Text(v, 14, 'CSInk'); t.className += ' v'; t.style.padding = ''; if (est) add(t, el('span', 'est', '추정')); return t; }
 function SpecTableGrid(heads, rows) {
-  const g = css(el('div', 'spec'), `grid-template-columns:112px repeat(${heads.length},1fr)`);
+  const g = css(el('div', 'spec'), `grid-template-columns:124px repeat(${heads.length},1fr)`);
   add(g, el('div', 'h l', '항목'));
   heads.forEach(([hd, br]) => add(g, css(el('div', 'h', hd), `color:var(--${br})`)));
   let r = 1;
@@ -474,8 +549,216 @@ function BuildSpecs() {
   return Scroll(p);
 }
 
+// ================================================================ 요괴병기 도감 (W9) — ShowcaseView.Dogam.cs 와 같은 배치
+const dg = { query: '', family: 0, open: null };
+let dogamBody = null, dogamCount = null;
+function OpenDogam(id) { dg.open = String(id); Show(TAB_DOGAM); RefreshDogam(); }
+function OpenCombine(q, create) { st.query = q; st.create = create; st.family = 0; if (pages[TAB_COMBINE]) { pages[TAB_COMBINE].remove(); pages[TAB_COMBINE] = null; } Show(TAB_COMBINE); }
+function BuildDogam() {
+  const root = el('div', 'cmb'), top = el('div', 'top');
+  add(top, SectionTitle('YOKAI WEAPON · ENCYCLOPEDIA', '요괴병기 도감', 4));
+  if (!(D.dogam || []).length) { const m = '전시 데이터에 요괴병기 도감(dogam)이 없습니다 — gen_showcase.py 로 다시 만드세요.'; console.error(m); add(top, Text(m, 14, 'CSError')); add(root, top); return root; }
+  const bar = css(el('div', 'toolbar'), 'margin-top:0');
+  add(bar, css(Text(`1차 요괴병기 ${D.dogam.length}종 — 카드를 누르면 능력치 · 스킬 · 얻는 법`, 14, 'CSInk2'), 'white-space:nowrap'),
+      SearchBox('이름 · 코드 · 스킬로 찾기', dg.query, q => { dg.query = q; dg.open = null; RefreshDogam(); }), (dogamCount = el('span', 'count')));
+  add(top, bar);
+  const fams = el('div', 'fams');
+  add(fams, chip('전체 계열', !dg.family, () => { dg.family = 0; dg.open = null; RefreshDogam(); }, 'dfam'));
+  D.families.forEach(f => add(fams, chip(f.name, dg.family == f.id, () => { dg.family = f.id; dg.open = null; RefreshDogam(); }, 'dfam')));
+  add(top, fams); add(root, top);
+  dogamBody = el('div', 'list scroll'); add(root, dogamBody);
+  RefreshDogam();
+  return root;
+}
+function DogamMatch(e) {
+  const q = dg.query.toLowerCase();
+  return (!dg.family || e.family == dg.family) && (!q || [e.name, e.code, e.type].concat(e.skills.map(s => s.name)).some(n => String(n).toLowerCase().includes(q)));
+}
+function RefreshDogam() {
+  if (!dogamBody) return;
+  dogamBody.innerHTML = ''; dogamBody.scrollTop = 0;
+  const open = dg.open ? D.dogam.find(e => String(e.id) === dg.open) : null;
+  if (open) { add(dogamBody, DogamDetail(open)); return; }
+  dg.open = null;
+  const list = D.dogam.filter(DogamMatch); dogamCount.textContent = `${list.length}종`;
+  const wrap = el('div', 'dwrap');
+  list.forEach(e => add(wrap, DogamCard(e)));
+  if (!list.length) add(wrap, Text('찾는 조건에 맞는 요괴병기가 없습니다.', 15, 'CSMuted'));
+  add(dogamBody, wrap);
+}
+function DogamCard(e) {
+  const c = el('div', 'dcard'), pf = el('div', 'pf'); add(pf, Img(e.icon, 80, 80));
+  add(c, pf, css(Text(e.name, 15, 'CSInk'), 'margin-top:8px'), css(Label(`${e.code} · ${FamilyName(e.family)}`, 12, 'CSMuted'), 'white-space:normal'),
+      css(Label(`공격 ${e.atk}` + (e.def > 0 ? ` · 방어 ${e.def}` : '') + ` · Lv ${e.req_level}`, 12, 'CSInk2'), 'margin-top:2px;white-space:normal'));
+  c.onclick = () => { dg.open = String(e.id); RefreshDogam(); };
+  return c;
+}
+function DogamDetail(e) {
+  const p = css(el('div'), 'margin:2px 24px 28px');
+  add(p, css(LinkBtn('← 목록으로', () => { dg.open = null; RefreshDogam(); }), 'margin-bottom:10px'));
+  const head = el('div', 'dhead'), pf = el('div', 'pf'); add(pf, Img(e.icon, 128, 128)); add(head, pf);
+  const r = el('div'); add(r, Kicker(`${e.code}  ·  ${e.type}  ·  ${FamilyName(e.family)} 계열`), Text(e.name, 28, 'CSInk'));
+  if (e.desc) add(r, css(Text(e.desc, 14, 'CSInk2'), 'margin-top:6px'));
+  add(head, r); add(p, head);
+  add(p, SubHead('능력치'));
+  const stats = el('div', 'stats');
+  const box = (l, v, b = 'CSInk') => { const s = el('div', 'stat'); add(s, Label(l, 12, 'CSMuted'), Label(v, 20, b)); add(stats, s); };
+  box('공격', String(e.atk), 'CSCyan'); box('방어', String(e.def)); box('생성 Lv', e.req_level ? `${e.req_level}` : '-', 'CSLime'); box('얻을 때 Lv', `${e.base_level}`);
+  e.stat.forEach(s => box(s.name, String(s.value)));
+  add(p, stats, Text('공격 · 방어 = 장착 때 더하는 값, 힘 · 기 · 체 · 속 · 인 = 정보창 능력치 (원작 list_arm). 생성 Lv = 이 캐릭터 레벨부터 생성, 얻을 때 Lv = 요괴병기 자신의 처음 레벨.', 12, 'CSMuted'));
+  if (e.skills.length) {
+    add(p, SubHead('스킬'));
+    const sk = el('div', 'skills');
+    e.skills.forEach(s => { const row = el('div', 'skill'), t = css(el('div'), 'margin-left:12px'); add(t, Label(s.name, 15, 'CSInk'), Label(`GP ${s.gp} · 재사용 ${+s.cooldown.toFixed(1)}초`, 12, 'CSMuted')); add(row, KeyCap(s.key), t); add(sk, row); });
+    add(p, sk);
+  }
+  if (e.evolve_to && e.evolve_to.name) {
+    add(p, SubHead('진화'));
+    const ev = e.evolve_to, row = css(el('div'), 'display:flex;align-items:baseline');
+    add(row, css(Text(`요괴병기 Lv ${ev.level} 에 진화 →  `, 15, 'CSInk'), 'white-space:pre'));
+    if (D.dogam.some(x => x.id == ev.id)) add(row, css(LinkBtn(`${ev.name} ›`, () => { dg.open = String(ev.id); RefreshDogam(); }), `font-size:${fs(14)}px`));
+    else add(row, Text(`${ev.name} (2차)`, 15, 'CSMuted'));
+    add(p, row);
+  }
+  add(p, SubHead('얻는 법'));
+  if (!e.get.length) add(p, Text('1차 자료에 얻는 곳이 없습니다.', 14, 'CSMuted'));
+  const gets = el('div', 'gets');
+  e.get.forEach(g => {
+    const br = g.how.includes('BP') ? 'CSCyan' : (g.how.startsWith('생성') || g.how.startsWith('합성')) ? 'CSLime' : 'CSMagenta';
+    add(gets, css(Text(g.how, 14, br), 'margin:0 8px 8px 0'));
+    const cell = css(el('div'), 'margin-bottom:8px'); add(cell, Text(g.text, 14, 'CSInk'));
+    if (g.tab === 'combine' || g.tab === 'create') add(cell, LinkBtn(g.tab === 'create' ? '생성표에서 보기 ›' : '합성표에서 보기 ›', () => OpenCombine(e.name, g.tab === 'create')));
+    else if (g.weapon && D.dogam.some(x => x.id == g.weapon)) add(cell, LinkBtn('진화 전 요괴병기 보기 ›', () => { dg.open = String(g.weapon); RefreshDogam(); }));
+    add(gets, cell);
+  });
+  add(p, gets);
+  if (e.used_in.length) {
+    add(p, SubHead('합성 재료로'));
+    e.used_in.forEach(u => add(p, Text(`${e.name} ＋ ${u.with} → ${u.result}`, 14, 'CSInk')));
+    add(p, css(LinkBtn('합성표에서 보기 ›', () => OpenCombine(e.name, false)), 'margin-top:4px'));
+  }
+  return p;
+}
+
+// ================================================================ 재화 · 상점 (W8)
+const sh = { query: '', index: 0 };
+let shopList = null, shopCount = null;
+const SHOP_MAX = 200;
+function Bullets(title, lines) { const s = el('div'); add(s, Label(title, 13, 'CSMuted')); lines.forEach(l => add(s, css(Text('· ' + l, 14, 'CSInk'), 'margin-top:3px'))); return s; }
+function BuildShops() {
+  const p = css(el('div'), 'margin:0 36px 32px');
+  add(p, SectionTitle('CURRENCY', '재화 — 원 · BP · GP', 24));
+  const cur = D.currency;
+  if (!cur) { const m = '전시 데이터에 재화 안내(currency)가 없습니다 — gen_showcase.py 로 다시 만드세요.'; console.error(m); add(p, Text(m, 14, 'CSError')); }
+  else {
+    if (cur.note) add(p, css(Text(cur.note, 14, 'CSInk2'), 'margin-bottom:12px'));
+    cur.cards.forEach(c => {
+      const card = el('div', 'ccard'), inn = css(el('div', 'in'), `border-left-color:var(--C${c.brush})`);
+      const top = css(el('div'), 'display:flex;align-items:center');
+      add(top, Label(c.name, 30, 'C' + c.brush), css(Kicker(c.kicker, 'C' + c.brush), 'margin:6px 0 0 12px'));
+      const cols = el('div', 'ccols'); add(cols, Bullets('얻는 곳', c.earn), el('div'), Bullets('쓰는 곳', c.spend));
+      add(inn, top, Text(c.what, 14, 'CSInk2'), cols); add(card, inn); add(p, card);
+    });
+  }
+  add(p, SectionTitle('NPC SHOP', '상점 판매 목록'));
+  if (!(D.shops || []).length) { add(p, Text('전시 데이터에 상점 목록(shops)이 없습니다.', 14, 'CSError')); return Scroll(p); }
+  add(p, Text('원작 NPC 대화의 [상점] · [BP상점] 품목 그대로 (1차 · 한국판 NPC). 값은 1개 기준.', 14, 'CSInk2'));
+  const bar = css(el('div', 'toolbar'), 'margin-left:-10px;margin-top:10px');
+  add(bar, SearchBox('아이템 이름으로 찾기 (전체 상점에서)', sh.query, q => { sh.query = q; RefreshShops(); }), (shopCount = el('span', 'count')));
+  add(p, bar);
+  const chips = css(el('div', 'fams'), 'margin-top:10px');
+  add(chips, chip('전체 상점', sh.index < 0, () => { sh.index = -1; RefreshShops(); }, 'shop'));
+  D.shops.forEach((s, i) => { const c = chip(s.chip || `${s.name} · ${s.label}`, sh.index === i, () => { sh.index = i; RefreshShops(); }, 'shop'); c.title = `${s.name} (${s.map}) · ${s.label} ${s.items.length}가지`; add(chips, c); });
+  add(p, chips);
+  shopList = css(el('div'), 'margin-top:6px'); add(p, shopList);
+  RefreshShops();
+  return Scroll(p);
+}
+function RefreshShops() {
+  if (!shopList) return;
+  shopList.innerHTML = '';
+  const q = sh.query.toLowerCase();
+  const shops = sh.index >= 0 && !q ? [D.shops[sh.index]] : D.shops;
+  const rows = [];
+  shops.forEach(s => s.items.forEach(it => { if (!q || it.name.toLowerCase().includes(q) || it.kind.toLowerCase().includes(q)) rows.push([s, it]); }));
+  shopCount.textContent = `${rows.length}가지`;
+  if (shops.length === 1) add(shopList, css(Text(`${shops[0].name} (${shops[0].map}) · ${shops[0].label}`, 17, 'CSInk'), 'margin:4px 0 8px'));
+  if (!rows.length) { add(shopList, Text('찾는 조건에 맞는 물건이 없습니다.', 15, 'CSMuted')); return; }
+  const wrap = el('div', 'swrap');
+  rows.slice(0, SHOP_MAX).forEach(([s, it]) => {
+    const r = el('div', 'srow'), pf = el('div', 'pf'); add(pf, Img(it.icon, 46, 46));
+    const mid = css(el('div'), 'margin-right:8px;min-width:0'); add(mid, Text(it.name, 14, 'CSInk'), Label(shops.length > 1 ? `${it.kind} · ${s.name} ${s.label}` : it.kind, 12, 'CSMuted'));
+    const bp = s.currency === 'bp';
+    add(r, pf, mid, Label(bp ? `${it.price.toLocaleString('ko-KR')} BP` : `${it.price.toLocaleString('ko-KR')}원`, 15, bp ? 'CSCyan' : 'CSLime'));
+    add(wrap, r);
+  });
+  add(shopList, wrap);
+  if (rows.length > SHOP_MAX) add(shopList, Text(`${rows.length}가지 중 ${SHOP_MAX}가지만 보입니다 — 상점을 고르거나 검색으로 좁혀 주세요.`, 14, 'CSMagenta'));
+}
+
+// ================================================================ 피드백 (W7) — 미리보기: 가짜 예시 글, 서버 동작 없음 (런처는 로그인 회원만 · /feedback API)
+const FB_SAMPLE = [
+  { id: 3, title: '2단 점프 높이가 조금 낮은 것 같아요', author: '예시회원A', comments: 2, date: '2026.11.29 21:10', mine: true,
+    body: '수련의 방 마지막 단이 2단 점프로 아슬아슬하게 안 닿습니다.\n원작보다 조금 낮게 느껴져요.',
+    cmts: [{ author: '예시회원B', date: '2026.11.29 21:20', body: '저도 같은 곳에서 막혔어요.', mine: false }, { author: '예시회원A', date: '2026.11.29 21:31', body: '확인 감사합니다!', mine: true }] },
+  { id: 2, title: '합성표에서 바로 도감으로 가니까 편하네요', author: '예시회원B', comments: 0, date: '2026.11.29 20:02', mine: false, body: '예시 본문입니다.', cmts: [] },
+  { id: 1, title: '런처 글자가 커져서 잘 보입니다', author: '예시회원C', comments: 1, date: '2026.11.28 23:45', mine: false, body: '예시 본문입니다.', cmts: [{ author: '예시회원A', date: '2026.11.29 09:00', body: '동의합니다.', mine: false }] },
+];
+let fbRoot = null;
+function BuildFeedback() { const s = Scroll((fbRoot = css(el('div'), 'margin:0 36px 32px'))); FbList(); return s; }
+function FbReset(title) { fbRoot.innerHTML = ''; add(fbRoot, SectionTitle('FEEDBACK', title, 24), el('div', 'pvnote', '미리보기 — 아래 글은 가짜 예시이고 동작(저장 · 삭제)은 없습니다. 런처에서는 로그인한 회원만 보고 쓸 수 있습니다.')); }
+function FbOut() {
+  FbReset('피드백');
+  const b = el('div'); add(b, Text('로그인하면 피드백을 남길 수 있습니다', 20, 'CSInk'),
+    css(Text('오른쪽 패널에서 로그인하면 피드백 글을 읽고 쓸 수 있습니다. 게시판은 로그인한 회원만 볼 수 있고, 내가 쓴 글 · 댓글만 고치거나 지울 수 있습니다.', 14, 'CSInk2'), 'margin-top:6px'));
+  add(fbRoot, Card(b, '4px 0 0', 'CSCyan'));
+}
+function FbList() {
+  FbReset('피드백');
+  const top = css(el('div'), 'display:flex;align-items:center;margin:-6px 0 10px');
+  add(top, css(Text('고칠 점 · 버그 · 바라는 점을 남겨 주세요. 수정 · 삭제는 쓴 사람만 할 수 있습니다.', 14, 'CSInk2'), 'flex:1;margin-right:12px'), Btn('글쓰기', '', FbForm));
+  add(fbRoot, top);
+  const t = el('div', 'fbtable');
+  [['번호', 'c'], ['제목', ''], ['작성자', 'c'], ['날짜', 'c']].forEach(([h, c]) => { const d = el('div', 'h ' + c); add(d, Label(h, 13, 'CSMuted')); add(t, d); });
+  FB_SAMPLE.forEach(p => {
+    const cells = [el('div', 'c r'), el('div', 'r'), el('div', 'c r'), el('div', 'c r')];
+    add(cells[0], Label(String(p.id), 13, 'CSMuted'));
+    const tt = Text(p.title, 15, 'CSInk');
+    if (p.comments) add(tt, css(el('span', null, `  [${p.comments}]`), 'color:var(--CSCyan);white-space:pre'));
+    if (p.mine) add(tt, css(el('span', null, '  내 글'), `color:var(--CSLime);font-size:${fs(12)}px;white-space:pre`));
+    add(cells[1], tt); add(cells[2], Label(p.author, 14, 'CSInk2')); add(cells[3], Label(p.date.slice(0, 10), 13, 'CSMuted'));
+    cells.forEach(c => { c.onclick = () => FbPost(p); c.onmouseenter = () => cells.forEach(x => x.style.background = 'var(--CSCyanTint)'); c.onmouseleave = () => cells.forEach(x => x.style.background = ''); add(t, c); });
+  });
+  add(fbRoot, t);
+  const pager = css(el('div'), 'display:flex;justify-content:center;align-items:center;margin-top:16px');
+  add(pager, Btn('‹ 이전', 'second off'), css(Label('1 / 1', 15, 'CSInk2'), 'margin:0 16px'), Btn('다음 ›', 'second off'));
+  add(fbRoot, pager, Text(`전체 ${FB_SAMPLE.length}개`, 12, 'CSMuted'));
+}
+function FbPost(p) {
+  FbReset('피드백');
+  add(fbRoot, css(LinkBtn('← 목록으로', FbList), 'margin:-6px 0 8px'));
+  const h = el('div', 'fbhead'); add(h, Text(p.title, 22, 'CSInk'), Label(`${p.author}   ·   ${p.date}`, 13, 'CSMuted')); add(fbRoot, h);
+  add(fbRoot, css(Text(p.body, 15, 'CSInk'), 'margin:16px 4px 20px'));
+  if (p.mine) { const a = css(el('div'), 'display:flex;justify-content:flex-end;align-items:center;gap:8px'); add(a, Btn('수정', 'second', FbForm), Btn('삭제', 'danger')); add(fbRoot, a); }
+  add(fbRoot, SubHead(`댓글 ${p.cmts.length}`, 10));
+  p.cmts.forEach(c => {
+    const b = css(el('div'), 'border-bottom:1px solid var(--CSLine);padding:10px 4px'), hd = css(el('div'), 'display:flex;justify-content:space-between;align-items:center');
+    const who = css(el('div'), `font-size:${fs(14)}px;color:var(--CSInk)`); who.append(c.author); add(who, css(el('span', null, `   ${c.date}`), `font-size:${fs(12)}px;color:var(--CSMuted);white-space:pre`));
+    add(hd, who); if (c.mine) { const a = el('div'); add(a, LinkBtn('수정'), css(LinkBtn('삭제'), 'margin-left:12px;color:var(--CSError)')); add(hd, a); }
+    add(b, hd, css(Text(c.body, 14, 'CSInk2'), 'margin-top:4px')); add(fbRoot, b);
+  });
+  add(fbRoot, css(el('div', 'fbbox'), 'height:96px;margin-top:10px'));
+  const row = css(el('div'), 'display:flex;justify-content:space-between;align-items:center;margin-top:8px'); add(row, Label('0 / 1000', 12, 'CSMuted'), Btn('댓글 쓰기')); add(fbRoot, row);
+}
+function FbForm() {
+  FbReset('피드백 쓰기');
+  add(fbRoot, Label('제목', 14, 'CSInk2'), css(el('div', 'fbbox'), 'height:42px;margin-top:6px'), css(Label('0 / 100', 12, 'CSMuted'), 'text-align:right;margin:4px 0 10px'),
+      Label('내용', 14, 'CSInk2'), css(el('div', 'fbbox'), 'height:300px;margin-top:6px'), css(Label('0 / 4000', 12, 'CSMuted'), 'text-align:right;margin-top:4px'));
+  const row = css(el('div'), 'display:flex;justify-content:flex-end;gap:8px;margin-top:12px'); add(row, Btn('등록'), Btn('취소', 'second', FbList)); add(fbRoot, row);
+}
+
 // ================================================================ 탭
-const builders = [BuildHome, BuildCombine, BuildStory, BuildSpecs];
+const builders = [BuildHome, BuildDogam, BuildCombine, BuildStory, BuildShops, BuildSpecs, BuildFeedback];
 const tabEls = TABS.map((name, i) => { const t = el('div', 'tab', name); t.onclick = () => Show(i); add(nav, t); return t; });
 function Show(i) {
   tabEls.forEach((t, k) => t.classList.toggle('on', k === i));
@@ -484,12 +767,15 @@ function Show(i) {
   const sc = pages[i].querySelector('.scroll'); if (sc) sc.scrollTop = 0;
   return pages[i];
 }
-// #tab=2&s=50&q=블루&mode=create&fam=대검 (캡처 · 비교용)
+// #tab=2&s=50&q=블루&mode=create&fam=대검 · #tab=1&w=10002 · #tab=4&shop=2 · #tab=6&fb=post (캡처 · 비교용)
 const hp = new URLSearchParams(location.hash.slice(1));
 if (hp.get('q')) st.query = hp.get('q');
 if (hp.get('mode') === 'create') st.create = true;
 if (hp.get('fam')) { const f = D.families.find(x => x.name === hp.get('fam')); if (f) st.family = f.id; }
+if (hp.get('w')) dg.open = hp.get('w');
+if (hp.get('shop')) sh.index = parseInt(hp.get('shop'), 10);
 const pg = Show(Math.max(0, Math.min(TABS.length - 1, parseInt(hp.get('tab') || '0', 10) || 0)));
+if (hp.get('fb') === 'post') FbPost(FB_SAMPLE[0]); else if (hp.get('fb') === 'form') FbForm(); else if (hp.get('fb') === 'out') FbOut();
 if (hp.get('s')) { const sc = pg.querySelector('.cmb .list, .scroll'); const go = () => { sc.scrollTop = (sc.scrollHeight - sc.clientHeight) * parseFloat(hp.get('s')) / 100; };
   if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }
 })();

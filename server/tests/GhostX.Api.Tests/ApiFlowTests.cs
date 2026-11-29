@@ -126,19 +126,19 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
     {
         var http = _f.CreateClient();
         var email = ApiFactory.NewEmail();
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email =email })).StatusCode);
 
-        var tooSoon = await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email });
+        var tooSoon = await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email =email });
         Assert.Equal((HttpStatusCode)429, tooSoon.StatusCode);
         Assert.Equal(ApiErrorCodes.TooSoon, (await Err(tooSoon)).Code);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = "not-an-email" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email ="not-an-email" })).StatusCode);
 
         // 대문자로 와도 같은 계정 (소문자로 정규화)
-        var reg = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { Email = email.ToUpperInvariant(), Code = _f.Mail.LastCode(email), Password = "password123", Name = "대문자" });
+        var reg = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { InviteCode = ApiFactory.Invite, Email =email.ToUpperInvariant(), Code = _f.Mail.LastCode(email), Password = "password123", Name = "대문자" });
         Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
 
-        var dup = await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email });
+        var dup = await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email =email });
         Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
         Assert.Equal(ApiErrorCodes.EmailTaken, (await Err(dup)).Code);
     }
@@ -148,23 +148,23 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
     {
         var http = _f.CreateClient();
         var email = ApiFactory.NewEmail();
-        await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email });
+        await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email =email });
         var right = _f.Mail.LastCode(email);
         var wrong = right == "000000" ? "111111" : "000000";
 
         for (int i = 0; i < 5; i++)
         {
-            var r = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { Email = email, Code = wrong, Password = "password123", Name = "틀림" });
+            var r = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { InviteCode = ApiFactory.Invite, Email =email, Code = wrong, Password = "password123", Name = "틀림" });
             Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         }
-        var late = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { Email = email, Code = right, Password = "password123", Name = "늦음" });
+        var late = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { InviteCode = ApiFactory.Invite, Email =email, Code = right, Password = "password123", Name = "늦음" });
         Assert.Equal(ApiErrorCodes.CodeExpired, (await Err(late)).Code);
 
         // 만료 시간 지난 코드
         var email2 = ApiFactory.NewEmail();
-        await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email2 });
+        await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { InviteCode = ApiFactory.Invite, Email =email2 });
         _f.Sql("UPDATE email_verification SET expires_at = NOW() - INTERVAL 1 SECOND WHERE email = @e", new { e = email2 });
-        var expired = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { Email = email2, Code = _f.Mail.LastCode(email2), Password = "password123", Name = "만료" });
+        var expired = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { InviteCode = ApiFactory.Invite, Email =email2, Code = _f.Mail.LastCode(email2), Password = "password123", Name = "만료" });
         Assert.Equal(ApiErrorCodes.CodeExpired, (await Err(expired)).Code);
     }
 

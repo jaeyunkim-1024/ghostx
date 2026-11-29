@@ -42,13 +42,21 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     void ResetDatabase()
     {
         if (TestDb == null) return;
+        // 초대 코드 시드가 새 표(025)를 쓰므로 비우기 전에 마이그레이션부터 (API 시작 때 다시 불러도 적용할 것 없음)
+        var m = GhostX.Server.Core.Db.DbMigrator.Upgrade(TestDb);
+        if (!m.Ok) throw new InvalidOperationException("테스트 DB 마이그레이션 실패: " + m.Error);
         using var c = new MySqlConnection(TestDb);
         c.Open();
         var tables = c.Query<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> 'schemaversions'").ToList();
         c.Execute("SET FOREIGN_KEY_CHECKS = 0");
         foreach (var t in tables) c.Execute($"TRUNCATE TABLE `{t}`");
         c.Execute("SET FOREIGN_KEY_CHECKS = 1");
+        // 초대 코드 가입 (마이그레이션 025) — 기존 가입 흐름 테스트가 쓰는 넉넉한 코드
+        c.Execute("INSERT INTO invite_code (code, max_uses, note) VALUES (@code, 1000000, '테스트')", new { code = Invite });
     }
+
+    /// <summary>테스트 가입용 초대 코드 (ResetDatabase 가 넣음)</summary>
+    public const string Invite = "GX-TEST-0000";
 
     public void Sql(string sql, object? args = null)
     {
@@ -72,8 +80,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         email ??= NewEmail();
         var http = CreateClient();
-        (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email })).EnsureSuccessStatusCode();
-        var res = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { Email = email, Code = Mail.LastCode(email), Password = password, Name = "테스터" });
+        (await http.PostAsJsonAsync("/auth/email-code", new EmailCodeRequest { Email = email, InviteCode = Invite })).EnsureSuccessStatusCode();
+        var res = await http.PostAsJsonAsync("/auth/register", new RegisterRequest { InviteCode = Invite, Email = email, Code = Mail.LastCode(email), Password = password, Name = "테스터" });
         res.EnsureSuccessStatusCode();
         var login = (await res.Content.ReadFromJsonAsync<LoginResponse>())!;
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);

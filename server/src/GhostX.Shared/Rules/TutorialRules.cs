@@ -101,50 +101,25 @@ namespace GhostX.Shared.Rules
         //     위 = y 정수(maxY) · x maxX − 0.3 으로 옮기고 CA_HANG2JUMP(0x422030 — 위층에 올라섬) / 아래 = x 를 0.62 물러나 CA_FALL1 낙하(0x4223b0).
         //   동작 CA_CLIMBUP · CA_CLIMBDOWN (탑승 합체 _4), 옆 요괴병기 XA_CLIMBUP · XA_CLIMBDOWN (0x422be0).
 
-        /// <summary>판정 상자 (원작 좌표 — 개체 131 모델 f_sadali_01.glb 를 원작 위치 · 회전 · 크기로 놓은 월드 상자, 0x532eb0)</summary>
-        public const float LadderMinX = 30.881f, LadderMaxX = 31.077f, LadderMinY = 0.993f, LadderMaxY = 8.109f, LadderMinZ = 4.026f, LadderMaxZ = 5.011f;
-        /// <summary>판정 개체 회전 y 16384 &gt;&gt; 13 = 2 (45° 단위)</summary>
-        public static readonly int LadderRot = 2;   // const 면 다른 회전 갈래가 컴파일 경고(닿지 않는 코드) — 원작 0x5450f0 의 0 · 2 · 6 갈래를 그대로 둠
-        /// <summary>오르기 속도 (원작 0x415d20: 이동 벡터 y = ±1 × dt) · 탑승 합체(계열 4) 배율 (fmul [0x838d60] = 2.4)</summary>
-        public const float ClimbSpeed = 1.0f, ClimbMountScale = 2.4f;
-
         /// <summary>
-        /// 원작 0x5450f0 그대로 (원작 좌표 ox · oy · oz). dir: 0 = 잡기 판정(잡히면 바라볼 방향 4 · 6 · 2 를 돌려줌), 1 = 오르는 중, −1 = 내리는 중.
-        /// 상자 안이면 자리를 사다리에 붙이고 true, 밖이면 벗어난 자리(위 = 올라섬 · 아래 = 물러남)로 옮기고 false.
+        /// 판정 상자 (원작 좌표 — 개체 131 모델 f_sadali_01.glb 를 원작 위치 · 회전 · 크기로 놓은 월드 상자, 0x5fe860 — 최소 y 는 cm 아래로 자름 0x5feb0a: 0.993 → 0.99, QA-26).
+        /// 맵 11 walk json "ladders" · 프리팹 MapWalkArea.Ladders 와 같은 값 (QA-26 부터 클라는 맵 자료로 — 이 상수는 예전 프리팹 대비 · 시험용)
         /// </summary>
-        public static bool LadderTest(ref float ox, ref float oy, ref float oz, ref int dir, bool mounted)
+        public const float LadderMinX = 30.881f, LadderMaxX = 31.077f, LadderMinY = 0.99f, LadderMaxY = 8.109f, LadderMinZ = 4.026f, LadderMaxZ = 5.011f;
+        /// <summary>판정 개체 회전 y 16384 &gt;&gt; 13 = 2 (45° 단위)</summary>
+        public const int LadderRot = 2;
+        /// <summary>오르기 속도 (원작 0x415d20) · 탑승 합체 배율 — LadderClimb 과 같은 값</summary>
+        public const float ClimbSpeed = LadderClimb.ClimbSpeed, ClimbMountScale = LadderClimb.ClimbMountScale;
+
+        /// <summary>맵 11 사다리 (게임 좌표 — 원작 상자 부호 반대)</summary>
+        public static GhostX.Shared.Data.WalkArea.Ladder Hall1Ladder() => new GhostX.Shared.Data.WalkArea.Ladder
         {
-            float x0 = LadderMinX, y0 = LadderMinY, z0 = LadderMinZ, x1 = LadderMaxX, y1 = LadderMaxY, z1 = LadderMaxZ;
-            float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
-            if (Math.Abs(cx - ox) > 2f || Math.Abs(cz - oz) > 2f) return false;   // 0x545113~0x545151
-            float e = mounted ? 1.6f : 1.0f;                                       // 0x545174~0x545183
-            if (LadderRot == 0) z0 -= e; else if (LadderRot == 2) x0 -= e; else if (LadderRot == 6) x1 += e;
-            if (dir == 1) y1 = (float)Math.Truncate(y1) - 1.6f;   // 0x5451ce (0x80039c = MSVC _ftol2, 0 쪽으로 자름)
-            else if (dir == -1) y0 += 0.5f;                                                    // 0x5451f2
-            bool inside = ox > x0 && ox < x1 && oy > y0 && oy < y1 && oz >= z0 && oz <= z1;
-            if (inside)
-            {
-                if (dir == 0)
-                {
-                    if (LadderRot == 0) { oz = LadderMaxZ - 0.6f; dir = 4; }        // 0x54529c
-                    else if (LadderRot == 2) { ox = LadderMaxX - 0.6f; dir = 6; }   // 0x5452b3
-                    else if (LadderRot == 6) { ox = LadderMinX + 0.6f; dir = 2; }   // 0x5452c9
-                    if ((y0 + y1) * 0.5f < oy) oy = y1 - 1.4f;                      // 0x5452dd 위쪽 절반에서 잡음
-                }
-                if (LadderRot == 2) ox = LadderMaxX - 0.6f; else if (LadderRot == 6) ox = LadderMinX + 0.6f;   // 0x545305
-                return true;
-            }
-            if (dir == 1)
-            {
-                oy = (float)Math.Truncate(LadderMaxY);   // 자른 y1 + 1.6 (0x545349) = 8
-                if (LadderRot == 0) oz += 0.3f; else if (LadderRot == 2) ox = LadderMaxX - 0.3f; else if (LadderRot == 6) ox -= 0.5f;
-            }
-            else if (dir == -1)
-            {
-                if (LadderRot == 0) oz -= 0.62f; else if (LadderRot == 2) ox -= 0.62f; else if (LadderRot == 6) ox += 0.62f;
-            }
-            return false;
-        }
+            MinX = -LadderMaxX, MaxX = -LadderMinX, MinY = LadderMinY, MaxY = LadderMaxY, MinZ = -LadderMaxZ, MaxZ = -LadderMinZ, Rot = LadderRot,
+        };
+
+        /// <summary>원작 0x5450f0 — 맵 11 사다리 상자로 (일반 규칙 LadderClimb.Test, QA-26)</summary>
+        public static bool LadderTest(ref float ox, ref float oy, ref float oz, ref int dir, bool mounted) =>
+            LadderClimb.Test(LadderMinX, LadderMinY, LadderMinZ, LadderMaxX, LadderMaxY, LadderMaxZ, LadderRot, ref ox, ref oy, ref oz, ref dir, mounted);
 
         // ------------------------------------------------------------------ 끝 (원작 1302: x ≥ 24 → 장면 es5)
 

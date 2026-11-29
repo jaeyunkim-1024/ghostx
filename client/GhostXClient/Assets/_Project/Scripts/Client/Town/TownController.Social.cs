@@ -149,7 +149,7 @@ namespace GhostX.Client.Town
             var kb = Keyboard.current;
             if (kb != null && !(Hud != null && Hud.IsTyping))
             {
-                if (kb.oKey.wasPressedThisFrame) _phone.Toggle();
+                if (kb.oKey.wasPressedThisFrame || kb.insertKey.wasPressedThisFrame) _phone.Toggle();   // + Insert (한국판 도움말 1-2 「문자 메시지 : O / Insert」, QA-25)
                 if (kb.iKey.wasPressedThisFrame) { if (_phone.Visible && _phone.Composing) _phone.Close(); else _phone.Open(messageTab: true); }
                 if (kb.hKey.wasPressedThisFrame) _sBox.AnswerYes();
             }
@@ -214,6 +214,16 @@ namespace GhostX.Client.Town
         bool SocialChatCommand(string text)
         {
             string Rest(int n) => text.Length > n ? text.Substring(n).Trim() : "";
+            // QA-25 한국판 도움말 5-2 「그 외 채팅 단축키」: #(할말) 파티 1회 · @(할말) 크루 1회 · '(캐릭터 명) (할 말) 귓속말
+            if (text.Length > 1 && text[0] == '#') { var t = Rest(1); if (t.Length > 0) _pump.Send(new C2S_Chat { Channel = ChatChannel.Party, Text = t }); return true; }
+            if (text.Length > 1 && text[0] == '@') { var t = Rest(1); if (t.Length > 0) _pump.Send(new C2S_Chat { Channel = ChatChannel.Crew, Text = t }); return true; }
+            if (text.Length > 1 && text[0] == '\'')
+            {
+                var body = Rest(1);
+                int sp = body.IndexOf(' ');
+                if (sp > 0) SendWhisper(body.Substring(0, sp), body.Substring(sp + 1).Trim());
+                return true;
+            }
             if (text.StartsWith("/g ") || text.StartsWith("/G "))
             {
                 var t = Rest(3);
@@ -283,7 +293,7 @@ namespace GhostX.Client.Town
                 case S2C_WhisperFail wf:
                     Hud?.AddChatLine(wf.Code == WhisperFailCode.NotOnline ? $"{wf.TargetName} 플레이어는 접속중이 아닙니다."   // s_01249
                         : wf.Code == WhisperFailCode.Spam ? "[일반] 스팸 메시지 제한 상태입니다."                               // s_01251
-                        : "자기 자신에게는 귓속말을 보낼 수 없습니다.", WhisperColor);                                          // 리메이크 안내
+                        : "자기 자신에게는 귓속말을 보낼 수 없습니다.", WhisperColor, ChatChannel.Whisper);                     // 리메이크 안내 (귓속말 보기 탭에도 — QA-27)
                     return true;
 
                 // ---- 거래 ----

@@ -27,6 +27,12 @@ public static partial class InputRules
     public static string? CheckAccountName(string name) =>
         name.Length is >= 2 and <= 20 && !name.Any(char.IsControl) ? null : "이름은 2~20자로 입력해 주세요.";
 
+    /// <summary>초대 코드 (전시 피드백 W10 · 서버 AuthEndpoints.NormalizeInvite — 앞뒤 공백 제거 · 대문자). 맞는지는 서버가 판정</summary>
+    public static string NormalizeInvite(string? code) => (code ?? "").Trim().ToUpperInvariant();
+
+    public static string? CheckInvite(string code) =>
+        code.Length is > 0 and <= 32 ? null : "친구에게 받은 초대 코드를 넣어 주세요.";
+
     public static string? CheckCode(string code) =>
         code.Length == 6 && code.All(char.IsAsciiDigit) ? null : "인증 코드는 숫자 6자리입니다.";
 }

@@ -21,9 +21,11 @@ namespace GhostX.Client.UI.Hud
     /// </summary>
     public sealed class WeaponInfoPanel
     {
+        // QA-27: [도감] 단추 PETVIEW 는 보임 → J 요괴병기 도감 창 (OnPetView). 중국판 exe 0x47fa38 → 0x4956e0 은 중국판 전용 HandBook.xml 을 엶 —
+        //        한국판엔 handbook.xml 이 없고 도감 창은 pet_view.xml → 한국판 단추 = 도감 창 (추정, 37 문서 §8)
+        public Action OnPetView;
         static readonly string[] Hide =
         {
-            "ID_PHONEPETINFO_BTN_PETVIEW",
             "ID_PHONEPETINFO_SPR_PETEQUIP1", "ID_PHONEPETINFO_SPR_PETEQUIP2", "ID_PHONEPETINFO_SPR_PETEQUIP3",
         };
         /// <summary>스킬트리 단추 → 지금 탭의 요괴병기 (없으면 null)</summary>
@@ -50,6 +52,7 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick("ID_PHONEPETINFO_BTN_TAB2", () => { _tab = 1; Refresh(); });
             _p.OnClick("ID_PHONEPETINFO_BTN_TAB3", () => { _tab = 2; Refresh(); });
             _p.OnClick("ID_PHONEPETINFO_BTN_PETSKILLTREE", () => OnSkillTree?.Invoke(Current));
+            _p.OnClick("ID_PHONEPETINFO_BTN_PETVIEW", () => { if (OnPetView != null) OnPetView(); else Debug.LogError("[GhostX] 속성 창 [도감] 단추: 도감 창 연결 없음 (TownController.Dogam)"); });
             _p.SetText("ID_PHONEPETINFO_TXT_EXTRATYPE", "타입:");
         }
 

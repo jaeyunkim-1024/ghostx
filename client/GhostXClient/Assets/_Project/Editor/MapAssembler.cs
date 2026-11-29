@@ -155,6 +155,8 @@ namespace GhostX.EditorTools
             public List<string> CamInfo = new List<string>();
             public int BgColorArgb;
             public HashSet<int> Film = new HashSet<int>();
+            /// <summary>원작 tpglist (개체 번호 0부터, 종류) — QA-26 판정 개체</summary>
+            public List<(int Index, int Kind)> Tpg = new List<(int Index, int Kind)>();
         }
 
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -208,6 +210,9 @@ namespace GhostX.EditorTools
             }
             foreach (Match m in Regex.Matches(Section(text, "filmlist"), @"<index>\s*(\d+)\s*</index>"))
                 map.Film.Add(int.Parse(m.Groups[1].Value, Inv) - 1);
+            // tpglist: <info>개체키 종류</info> (개체키 1부터 — 중국판 hmzy.exe 0x557040, QA-26)
+            foreach (Match m in Regex.Matches(Section(text, "tpglist"), @"<info>\s*(\d+)\s+(\d+)\s*</info>"))
+                map.Tpg.Add((int.Parse(m.Groups[1].Value, Inv) - 1, int.Parse(m.Groups[2].Value, Inv)));
 
             // rangelist: <object>코드 : x0 x1 z0 z1 기울기</object>
             foreach (Match m in Regex.Matches(Section(text, "rangelist"), @"<object>\s*(-?\d+)\s*:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*</object>"))
@@ -409,6 +414,7 @@ namespace GhostX.EditorTools
             var toonCache = new Dictionary<Material, Material>();
             var placedList = new List<(MapObject o, GameObject go, bool floor)>();
             var hiddenObjs = new List<MapObject>();
+            var objGo = new Dictionary<int, GameObject>();   // 개체 번호 → 만든 개체 (숨은 개체 포함, QA-26 TpgJudge)
 
             foreach (var o in map.Objects)
             {
@@ -422,6 +428,7 @@ namespace GhostX.EditorTools
                 if (!o.IsSprite) go.transform.localScale = o.Scale;
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                 placed++;
+                objGo[o.Index] = go;   // QA-26 판정 개체 상자 (TpgJudge)
 
                 if (o.IsSprite)
                 {
@@ -461,8 +468,11 @@ namespace GhostX.EditorTools
                     if (!o.IsSprite) go.transform.localScale = o.Scale;
                     else go.GetComponent<MeshRenderer>().sortingOrder = o.Index;
                     hiddenList.Add(go);
+                    objGo[o.Index] = go;
                 }
             }
+            // QA-26: 원작 tpglist 판정 개체 → 이동 판정 자료 (z-fighting 분리 전 원작 자리 — export_map_walk.tpg_judge 와 같은 값)
+            TpgJudge(map, walk, objGo);
             // z-fighting 금지 (사용자 원칙, data/maps/README.md): 같은 평면에 겹친 면을 삼각형 단위로 찾아 분리하고, 남으면 Error 로 알림.
             // 이전 SeparateCoplanar(회전 없는 개체끼리·상자 범위만)는 등 맞댄 천장(map_120 s_chunjang_02/03)·회전 개체·같은 개체 안 겹침을 못 봤음
             var zdir = $"{MapRoot}/ZFix/map_{map.MapId}";
@@ -488,6 +498,61 @@ namespace GhostX.EditorTools
             if (hiddenObjs.Count > 0)
                 Debug.Log($"[GhostX] map_{map.MapId}: 원작 투명도 0 개체 {hiddenList.Count}/{hiddenObjs.Count}개를 꺼진 채로 조립 (Hidden — 퀘스트 연출이 켬, z-fighting 검사 포함)");
             return root;
+        }
+
+        /// <summary>
+        /// 원작 tpglist 판정 개체 → MapWalkArea.Ladders · Stands · Slopes (QA-26 2026-11-29, tools/maps/export_map_walk.tpg_judge 와 같은 규칙 · 같은 값 — 서버 walk json 과 같음).
+        /// 근거 중국판 hmzy.exe: tpglist 0x557040(종류 4 → 1) · 개체 월드 상자 0x5fe860(모델 정점 × 변환 최소 · 최대, 최소 y 는 cm 아래로 자름 0x5feb0a) ·
+        /// 종류 1 = 윗면 ± 0.3 에 섬(0x544f40 — 숨은(투명도 0) 개체만: 보이는 개체는 위 바닥 콜라이더가 받침) · 종류 2 = 사다리(0x5450f0, 회전 y ÷ 8192) ·
+        /// 종류 3 = 경사로(0x544e00 — 회전 y == 0x4000 이면 z 축 아니면 x 축, 회전 z 부호로 높은 쪽)
+        /// </summary>
+        static void TpgJudge(MapXml map, MapWalkArea walk, Dictionary<int, GameObject> objGo)
+        {
+            walk.Ladders = new List<MapWalkArea.LadderBox>();
+            walk.Stands = new List<MapWalkArea.Box>();
+            walk.Slopes = new List<MapWalkArea.SlopeBox>();
+            foreach (var (index, kind0) in map.Tpg)
+            {
+                int kind = kind0 == 4 ? 1 : kind0;   // 0x5570a6
+                if ((kind != 1 && kind != 2 && kind != 3) || index < 0 || index >= map.Objects.Count) continue;
+                var o = map.Objects[index];
+                if (kind == 1 && o.Alpha > 0.001f) continue;
+                if (!objGo.TryGetValue(index, out var go) || go == null)
+                {
+                    Debug.LogError($"[GhostX] map_{map.MapId}: tpglist 판정 개체 {index + 1} {o.Name} 를 만들지 못해(원작 파일 없음) 판정 개체가 빠짐");
+                    continue;
+                }
+                bool any = false;
+                Vector3 mn = Vector3.positiveInfinity, mx = Vector3.negativeInfinity;
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.sharedMesh == null) continue;
+                    var m = mf.transform.localToWorldMatrix;
+                    foreach (var v in mf.sharedMesh.vertices)
+                    {
+                        var w = m.MultiplyPoint3x4(v);
+                        mn = Vector3.Min(mn, w); mx = Vector3.Max(mx, w);
+                        any = true;
+                    }
+                }
+                if (!any) { Debug.LogError($"[GhostX] map_{map.MapId}: tpglist 판정 개체 {index + 1} {o.Name} 메시 없음 — 판정 개체가 빠짐"); continue; }
+                mn.y = (float)System.Math.Truncate(mn.y * 100.0) / 100f;   // 0x5feb0a
+                int ry = Mathf.RoundToInt(o.RotationRaw.y), rz = Mathf.RoundToInt(o.RotationRaw.z);
+                if (kind == 2) walk.Ladders.Add(new MapWalkArea.LadderBox { Min = mn, Max = mx, Rot = ry / 8192 });   // C# 나눗셈 = 0 쪽 (0x545162~0x54516e)
+                else if (kind == 1) walk.Stands.Add(new MapWalkArea.Box { Min = mn, Max = mx });
+                else
+                {
+                    bool axisZ = ry == 0x4000;
+                    float lo = mn.y, hi = mx.y;
+                    // 원작 좌표 최소 끝 / 최대 끝 높이 (x 축: 회전 z < 0 이면 반대 · z 축: 회전 z > 0 이면 반대) → 게임 좌표는 부호 반대라 게임 최소 끝 = 원작 최대 끝
+                    bool swap = axisZ ? rz > 0 : rz < 0;
+                    float yOrigMin = swap ? hi : lo, yOrigMax = swap ? lo : hi;
+                    walk.Slopes.Add(new MapWalkArea.SlopeBox { Min = mn, Max = mx, AxisZ = axisZ, YAtMin = yOrigMax, YAtMax = yOrigMin });
+                }
+            }
+            walk.TpgJudged = true;
+            if (walk.Ladders.Count + walk.Stands.Count + walk.Slopes.Count > 0)
+                Debug.Log($"[GhostX] map_{map.MapId}: 원작 판정 개체 — 사다리 {walk.Ladders.Count} · 숨은 판정 상자 {walk.Stands.Count} · 경사로 {walk.Slopes.Count} (tpglist, QA-26)");
         }
 
         /// <summary>원작 개체 하나 만들기 (판 스프라이트 = 사각 판 + 원작/업스케일 그림, 모델 = glb + 툰 + 업스케일). 파일이 없으면 null</summary>

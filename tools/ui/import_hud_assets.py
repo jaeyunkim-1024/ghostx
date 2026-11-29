@@ -67,6 +67,8 @@ TEXTURES = [
     # MISSION (30-미션_진행.md · 23 §4): 결과 창 mission_result(block · Mission_reward · EXP 숫자 yogeect_04) · 결과 연출 missionscene ·
     # 미션 제목 mission_title (본편 mission_0~29 · 미궁 migoong_0~15). 파티원 부활 party_rebirth 는 위 petbank_02 · m_1 · yogeect_01
     'block.png', 'mission_reward.png', 'yogeect_04.png', 'missionscene.png',
+    # QA-27 감정 표현 머리 위 말풍선 (37 문서 §7 — 중국판 exe 0x72c0c0: 9칸 몸통 16px + 꼬리 18×12)
+    'bubble.png',
 ] + [f'mission_{i}.png' for i in range(30)] + [f'migoong_{i}.png' for i in range(16)] + [
 ]
 # 중국판 출신 요괴병기 초상 (원본 이름 → 클라 키). 한국판 시트와 이름이 같아 cn_ 를 붙임
@@ -109,7 +111,9 @@ XMLS = ['userbar.xml', 'pet_skill.xml', 'chat.xml', 'quick.xml', 'progressquest.
         # EQUIP (28-장비_능력치_평판_도감.md §6): 명예칭호 변경 창 (그림 yogeect_01 · phone 은 위에 있음)
         'reputation.xml',
         # PARTYQ (36-파티_찾기.md): 파티매칭 창 (그림 market_01 · yogeect_01/02 · petbank_01 · ghost-x_ic2 · inven_01 은 위에 있음)
-        'partymatching.xml']
+        'partymatching.xml',
+        # QA-27 J 요괴병기 도감 창 · 상세 창 (37 문서 §8 — 그림 yogeect_01 · combo · petbank_01/02 · m_1 · ghost-x_ic2 은 위에 있음)
+        'pet_view.xml', 'pet_viewdetail.xml']
 
 
 def png_size(path):

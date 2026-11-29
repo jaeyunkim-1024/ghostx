@@ -87,6 +87,7 @@ app.MapGet("/health", async (GxDb db) =>
 });
 AuthEndpoints.Map(app);
 CharacterEndpoints.Map(app);
+FeedbackEndpoints.Map(app);   // 런처 피드백 게시판 (전시 피드백 W7, 마이그레이션 024)
 
 app.Run();
 return 0;
@@ -100,6 +101,9 @@ namespace GhostX.Api
     {
         public const string Auth = "auth";
         public static int AuthPermitPerMinute = 20;
+        /// <summary>/feedback/* IP 당 분당 60회 (목록 · 읽기 · 쓰기 합 — 친구끼리 쓰는 게시판, 글 · 댓글 도배 완화)</summary>
+        public const string Feedback = "feedback";
+        public static int FeedbackPermitPerMinute = 60;
 
         public static void Configure(Microsoft.AspNetCore.RateLimiting.RateLimiterOptions o)
         {
@@ -109,6 +113,9 @@ namespace GhostX.Api
             o.AddPolicy(Auth, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = AuthPermitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            o.AddPolicy(Feedback, http => RateLimitPartition.GetFixedWindowLimiter(
+                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = FeedbackPermitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         }
     }
 }

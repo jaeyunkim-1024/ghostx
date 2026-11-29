@@ -32,12 +32,17 @@
 | `exits[]` | 출구 사각형: `{code, kind, toMap, x0, x1, z0, z1, center, route}` — `toMap` 은 코드 끝자리, `route` = 원작 출구 표지 `{event, toMap, flag, name, pos}` (list_minimap_cfg.xml, event = 코드 % 1000, 없으면 null). **목적지는 route.toMap 이 맞음** (코드와 다른 출구 있음, 04-포털_맵_표지.md §1) — 2026-11-28 추가, 서버는 아직 코드(`WalkArea.ExitTarget`)로 정함 |
 | `keepouts[]` | `{min:[x,y,z], max:[x,y,z]}` — 원작 keepoutlist 상자 (평면 판정용 — C4 몸 높이 규칙으로 걸러 사각형 안쪽으로 자른 것) |
 | `keepouts3d[]` | `{min, max}` — 원작 keepoutlist 상자 **그대로** (2026-11-29 QA-T). 내 캐릭터 이동 높이 판정용: 발 높이가 상자 `MinY − 0.8 ~ MaxY − 0.3` 일 때만 벽 (원작 중국판 exe keepout 밀어내기 0x68adc0), 그보다 위면 상자 위에 섬. 서버 `WalkArea.IsWalkable(x, z, feetY)`(C2S_Move.Y) · 클라 `MapWalkArea.Keepouts3D`(MapAssembler 가 같은 상자) — 없는 예전 json 은 `keepouts` 로 대신 |
+| `ladders[]` | `{key, name, min, max, rot}` — 원작 tpglist **종류 2 사다리** 판정 개체 (2026-11-29 QA-26). `min/max` = 게임 좌표 월드 상자(원작 0x5fe860: 모델 정점 × 변환, 최소 y 는 cm 아래로 자름), `rot` = 원작 회전 y ÷ 8192 (0 · 2 · 6). 잡기 · 오르기 = Shared `LadderClimb`(원작 0x5450f0 · 0x415d20) — 클라 `MapWalkArea.Ladders` |
+| `stands[]` | `{key, name, min, max}` — 원작 tpglist **종류 1 · 4** 판정 상자 중 **원작 투명도 0(안 보이는 판정 개체)** 만 (QA-26). 윗면 ± 0.3 에 섬(원작 0x544f40) — Shared `WalkArea.TpgFloor`. 보이는 개체는 맵 조립 바닥 콜라이더(보이는 면)가 받침 |
+| `slopes[]` | `{key, name, min, max, axis, yAtMin, yAtMax}` — 원작 tpglist **종류 3 경사로** (숨은 것 포함, QA-26). 높이 = 상자 대각선(원작 0x544e00: 회전 y == 0x4000 이면 z 축, 아니면 x 축 · 회전 z 부호로 높은 쪽) — `yAtMin` = 게임 좌표 그 축 최소 끝 높이 |
 | `bounds` | 사각형 전체 범위 |
 | `camInfoRaw[]` | 원작 caminfo 원문 (참고) |
 | `bgColor` | 원작 배경색 |
 
 **판정 규칙**: 걷는 곳 = 사각형(출구 포함) 하나 안 **그리고** keepout 상자(x·z) 안이 아님.
 **내 캐릭터 이동 (높이 규칙, 2026-11-29 QA-T)**: 사각형 안 **그리고** 발 높이(바닥 + 점프 · 사다리 높이)에서 벽인 `keepouts3d` 상자 밖 — 원작 0x68adc0: 상자 xz 안이고 `MinY − 0.8 ≤ 발 ≤ MaxY − 0.3` 이면 밀어냄. 턱(맵 11 높이 1.12)은 땅에서 벽 · 점프로 발이 0.82 를 넘으면 들어가 윗면에 섬, 위층 건물(7.65) 밑은 벽 · 위는 걸음. 클라는 윗면에 바닥 콜라이더가 없고 그 아래 콜라이더보다 0.3m 넘게 높으면 상자 윗면에 세움(12 시작 단 1.7). 튜토리얼 11~14 keepout 예외(C1)는 없앰. 맵을 다시 내보내면(`map_batch <맵> --steps walk`) `keepouts3d` 가 들어감 — 기존 키는 그대로(게임 맵 446 전부 같음 확인).
+**칸 높이 조건 (2026-11-29 QA-21)**: 다른 칸(rect)으로 옮겨 갈 때 발 ≥ 그 칸 `slope`(원작 바닥) − 0.32 (탑승 합체 0.82) — 원작 중국판 exe 사각형 찾기 0x558e60 (근거 `01.Rebuild/03.원작_동작_분석/06-카메라.md` §9-6). 걸어서는 높은 칸에 못 들어가고 점프로 발이 넘으면 들어감, 낮은 칸은 늘 들어감(뛰어내리기). 발이 지금 칸 바닥보다 0.32 넘게 낮으면(메시 바닥이 원작 바닥보다 낮은 곳) 지금 칸 최저 바닥에 선 것으로 봄. Shared `WalkArea.IsWalkable(x, z, feetY, fromX, fromZ)` = 클라 `MapWalkArea.Slide` · 서버 `PathWalkable`(10Hz 사이 0.25m 점마다). json 은 그대로(`slope` 를 이제 서버도 읽음).
+**원작 판정 개체 · 칸 바닥 받침 (2026-11-29 QA-26)**: 클라 서는 높이 = 보이는 바닥 콜라이더, 단 숨은 바닥(`keepouts3d` 윗면 · `stands` 윗면 · `slopes` 높이 — 발 + 0.3 이하인 것)이 그보다 0.3m 넘게 높으면 숨은 바닥 (Shared `HiddenFloor`). 땅이 발보다 0.6m 넘게 갑자기 낮고 그 높이가 그 자리 어느 칸 바닥과도 0.32 넘게 다르면(홈 · 칸 끝 너머 허공 — 아래에 걷는 칸 없음) 지금 칸 바닥에 섬 (Shared `SupportFloor`, 원작 낙하 0x415b38 — 110 다리 홈 · 149 지붕 끝 출구). 사다리는 `ladders` 로 전 맵 (튜토리얼 상수 → 맵 자료). 게임 맵 446 json 을 2026-11-29 QA-26 에 다시 냄(`map_batch --game --steps walk` — `keepouts3d` · `ladders` · `stands` · `slopes` 말고 446/446 같음) → **클라는 맵을 다시 조립해야 같은 자료(MapWalkArea.TpgJudged · Ladders · Stands · Slopes)가 프리팹에 들어감**.
 
 ## 개체키는 1부터 (2026-11-27 확인)
 
@@ -67,7 +72,7 @@
 
 ## 추정인 것
 
-- rangelist 다섯 번째 값 `slope` 는 이름과 달리 그 사각형의 **원작 바닥 높이** (06-카메라 §9 사각형 찾기, 121 의 0.85m 단). 서버는 x·z 만 씀
+- rangelist 다섯 번째 값 `slope` 는 이름과 달리 그 사각형의 **원작 바닥 높이** (06-카메라 §9 사각형 찾기, 121 의 0.85m 단). 서버 · 클라 이동 판정의 칸 높이 조건에 씀 (QA-21 — 위 "칸 높이 조건")
 - keepout = 계단·단차 막기로 추정 (120 은 오른쪽 끝 x −120.5 ~ −117 에 두 개)
 - 출구 코드: `4000+맵` = 시티맵(지역 선택 화면), `2000+맵` = 문으로 그 맵, `1000+맵` = 걸어 나가 그 맵, 그 밖 = 그 맵 번호.
   route 표와 맞음 (120 의 2121·2128·2129 = 기지·보석상점·의류점, 4000 = 시티맵 / 121 의 2122·2123·2124·2127 = 루나의 방·의료실·연구소·전투교장 / 128·129 의 1120 = 쇼핑타운). `2001`(→ 1번 맵 = 로비) 은 뜻을 모름

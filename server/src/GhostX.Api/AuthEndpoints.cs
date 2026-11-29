@@ -23,13 +23,42 @@ public static class AuthEndpoints
         g.MapPost("/login", Login);
     }
 
-    /// <summary>6자리 인증 코드 발송 (이미 가입된 이메일이면 거부, 60초 안 재발송 거부)</summary>
+    // ---- 초대 코드 (마이그레이션 025, 전시 피드백 W10 — 친구만 가입) ----
+
+    sealed class InviteRow
+    {
+        public int MaxUses { get; set; }
+        public int UsedCount { get; set; }
+        public int Expired { get; set; }
+        public int Disabled { get; set; }
+    }
+
+    public static string NormalizeInvite(string? code) => (code ?? "").Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// 초대 코드 검사. 없음 · 틀림 · 막힘은 같은 문구(코드가 있는지 흘리지 않음), 기한 지남 · 횟수 다 씀은 구분.
+    /// tx 가 있으면 FOR UPDATE 로 잠금 (가입 때 used_count +1 과 같은 트랜잭션 — 동시에 가입해도 max_uses 를 넘지 않음).
+    /// </summary>
+    static async Task<IResult?> CheckInvite(System.Data.Common.DbConnection c, string code, System.Data.Common.DbTransaction? tx)
+    {
+        if (code.Length is 0 or > 32) return Error(400, ApiErrorCodes.InviteInvalid, "초대 코드가 올바르지 않습니다. 친구에게 받은 초대 코드를 넣어 주세요.");
+        var r = await c.QuerySingleOrDefaultAsync<InviteRow>(
+            "SELECT max_uses AS MaxUses, used_count AS UsedCount, IF(expires_at IS NOT NULL AND expires_at < NOW(), 1, 0) AS Expired, disabled AS Disabled FROM invite_code WHERE code = @code"
+            + (tx != null ? " FOR UPDATE" : ""), new { code }, tx);
+        if (r == null || r.Disabled != 0) return Error(400, ApiErrorCodes.InviteInvalid, "초대 코드가 올바르지 않습니다. 친구에게 받은 초대 코드를 넣어 주세요.");
+        if (r.Expired != 0) return Error(400, ApiErrorCodes.InviteExpired, "기한이 지난 초대 코드입니다. 새 초대 코드를 받아 주세요.");
+        if (r.UsedCount >= r.MaxUses) return Error(400, ApiErrorCodes.InviteUsedUp, "가입 인원이 다 찬 초대 코드입니다. 새 초대 코드를 받아 주세요.");
+        return null;
+    }
+
+    /// <summary>6자리 인증 코드 발송 (초대 코드가 쓸 수 없으면 메일 보내기 전에 거부, 이미 가입된 이메일이면 거부, 60초 안 재발송 거부)</summary>
     static async Task<IResult> EmailCode(EmailCodeRequest req, GxDb db, IEmailSender mail, ILogger<Program> log, CancellationToken ct)
     {
         var email = NormalizeEmail(req.Email);
         if (CheckEmail(email) is { } e) return Bad(e);
 
         await using var c = await db.OpenAsync(ct);
+        if (await CheckInvite(c, NormalizeInvite(req.InviteCode), null) is { } inviteErr) return inviteErr;
         if (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM account WHERE email = @email", new { email }) > 0)
             return Error(409, ApiErrorCodes.EmailTaken, "이미 가입된 이메일입니다.");
 
@@ -74,8 +103,10 @@ public static class AuthEndpoints
         // 비밀번호 해시는 트랜잭션 밖에서 (BCrypt work 11 ≈ 수십 ms)
         var pwHash = Passwords.Hash(req.Password);
 
+        var invite = NormalizeInvite(req.InviteCode);
         await using var c = await db.OpenAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
+        if (await CheckInvite(c, invite, tx) is { } inviteErr) return inviteErr;   // 잠금 — 가입 끝(커밋)까지 같은 코드 동시 가입 대기
         var v = await c.QuerySingleOrDefaultAsync<(string CodeHash, int Attempts, int Expired)>(
             "SELECT code_hash, attempts, IF(expires_at < NOW(), 1, 0) FROM email_verification WHERE email = @email FOR UPDATE",
             new { email }, tx);
@@ -94,13 +125,14 @@ public static class AuthEndpoints
         try
         {
             accountId = await c.ExecuteScalarAsync<long>(
-                "INSERT INTO account (email, name, password_hash, last_login_at) VALUES (@email, @name, @pwHash, NOW()); SELECT LAST_INSERT_ID();",
-                new { email, name, pwHash }, tx);
+                "INSERT INTO account (email, name, password_hash, last_login_at, invite_code) VALUES (@email, @name, @pwHash, NOW(), @invite); SELECT LAST_INSERT_ID();",
+                new { email, name, pwHash, invite }, tx);
         }
         catch (MySqlException ex) when (ex.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
         {
             return Error(409, ApiErrorCodes.EmailTaken, "이미 가입된 이메일입니다.");
         }
+        await c.ExecuteAsync("UPDATE invite_code SET used_count = used_count + 1 WHERE code = @invite", new { invite }, tx);
         await c.ExecuteAsync("DELETE FROM email_verification WHERE email = @email", new { email }, tx);
         await tx.CommitAsync(ct);
 

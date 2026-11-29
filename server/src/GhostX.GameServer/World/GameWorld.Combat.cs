@@ -87,6 +87,7 @@ public sealed partial class GameWorld
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
         // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만
         if (!p.Armed) { Fail(p, u, SkillFailReason.NotArmed); return; }
+        if (GhostX.Shared.Rules.DashAttackRules.Is(u.SkillId)) { OnDashSkill(p, u); return; }   // QA-27 대쉬 공격 3004~3007 (GameWorld.DashAttack.cs)
         if (!_data.Skills.TryGetValue(u.SkillId, out var sk) || sk.User != SkillUser.Player)
         { Fail(p, u, SkillFailReason.NoSkill); return; }
         bool basic = sk.Id == StatCalc.BasicAttackSkillId;
@@ -238,6 +239,7 @@ public sealed partial class GameWorld
     /// <summary>예약된 스킬 타격 처리 (틱마다). 타격 시점의 위치로 다시 판정</summary>
     void UpdateSkillHits(DateTime now)
     {
+        UpdateDashAttack(now);   // QA-27 대쉬 잡기 판정 · 잡힌 몬스터 붙이기 · 던지기 (GameWorld.DashAttack.cs)
         if (_skillHits.Count == 0) return;
         for (int i = _skillHits.Count - 1; i >= 0; i--)
         {

@@ -42,9 +42,9 @@ public class LadderDropTests
         public bool Move(float origDx, float origDz, float dt = 0.02f, float speed = 5f)
         {
             float x = X, y = Y, z = Z;
-            if (Ladder.TryGrab(ref x, ref y, ref z, true, !Jumping, false, 1, out _)) { X = x; Y = y; Z = z; return true; }
+            if (Ladder.TryGrab(A.Ladders, ref x, ref y, ref z, true, !Jumping, false, 1, out _)) { X = x; Y = y; Z = z; return true; }
             float nx = X - origDx * speed * dt, nz = Z - origDz * speed * dt;
-            if (!A.IsWalkable(nx, nz, Y)) return false;   // 서버 GameWorld.Walkable 과 같은 함수 (C2S_Move.Y = 발 높이)
+            if (!A.IsWalkable(nx, nz, Y, X, Z)) return false;   // 클라 MapWalkArea.Slide · 서버 PathWalkable 과 같은 함수 (발 높이 + 칸 높이 조건 QA-21)
             X = nx; Z = nz;
             float g = Floor(X, Z, Y);
             if (Y - g > 0.6f) LastDrop = Y - g;            // LocalPlayer.DropFallMin — 낙하 동작 후 착지
@@ -89,7 +89,7 @@ public class LadderDropTests
         // 올라서는 동작(CA_HANG2JUMP) 동안 → 를 눌러도 다시 안 잡힘 (원작 상태 0xa) — QA #11 원인
         s.Ladder.BeginTop(1.0f);
         float ty = y;
-        Assert.False(s.Ladder.TryGrab(ref x, ref ty, ref z, true, true, false, 1, out _));
+        Assert.False(s.Ladder.TryGrab(s.A.Ladders, ref x, ref ty, ref z, true, true, false, 1, out _));
         bool done = false;
         for (guard = 0; guard < 100 && !done; guard++) done = s.Ladder.TickTop(0.02f, ref x, ref z, false);
         Assert.True(done);
@@ -134,6 +134,63 @@ public class LadderDropTests
         for (guard = 0; guard < 500 && s.OX > 29.5f; guard++) Assert.True(s.Move(-1f, 0f));
         Assert.False(s.Ladder.Busy);
         Assert.Equal(1.12f, s.Y, 2);
+    }
+
+    /// <summary>
+    /// QA-21: 낮은 칸 → 높은 칸(keepout 상자 없음)은 걸어서 못 들어가고 발이 원작 바닥 − 0.32 를 넘으면(점프) 들어감, 높은 칸 → 낮은 칸은 들어감 (원작 0x558e60).
+    /// 182 = 바닥 0 → 18m 단(예전엔 걸어 들어가 30m 위 레이로 단 위에 올라섬) · 216 경사로 끝(메시 9.07 ↔ 원작 바닥 9.38) · 121 경사로(0.74 ↔ 0.85) 는 그대로 걸어감
+    /// </summary>
+    [Fact]
+    public void High_rect_needs_jump_low_rect_drop_and_ramps_stay()
+    {
+        var dir = GxData.FindDataDir(new ConfigurationBuilder().AddEnvironmentVariables().Build());
+        WalkArea Map(int id) => GxData.ParseWalk(File.ReadAllText(Path.Combine(dir, "maps", $"map_{id}_walk.json")));
+        var a = Map(182);
+        Assert.False(a.IsWalkable(-30f, -11f, 0f, -30f, -10.5f));                 // 걸어서 18m 단으로 = 막힘
+        Assert.False(a.PathWalkable(-30f, -9f, -30f, -11.5f, 0f));                 // 서버 검증도 거절
+        Assert.True(a.IsWalkable(-30f, -11f, 17.8f, -30f, -10.5f));               // 발이 18 − 0.32 위 (점프 높이) = 들어감
+        Assert.True(a.IsWalkable(-30f, -10.5f, 18f, -30f, -11f));                 // 18m 단 → 바닥 0 = 뛰어내리기 (QA 17)
+        Assert.True(a.ClimbsInto(-30f, -10.5f, -30f, -11f));                       // 클라가 그 순간 바로 서버에 알림
+        Assert.True(Map(216).IsWalkable(-66f, -18f, 9.071f, -66.5f, -18f));           // 216 경사로 끝 → 9.38 단
+        Assert.True(Map(121).IsWalkable(-51.5f, -60.5f, 0.739f, -51.5f, -60f));       // 121 경사로 → 0.85 단
+    }
+
+    /// <summary>
+    /// QA-26: 원작 tpglist 판정 개체 (walk json ladders · stands · slopes) — 156 헬기착륙장 사다리(회전 2)로 6.64 칸 위에 섬 · 147 숨은 경사로(7.95 → 12.29) ·
+    /// 184 숨은 판정 상자 18m 단 윗면 · 110 다리 홈(메시 2.9 ↔ 칸 4.0)은 칸 바닥이 받침 · 다리 끝 너머(아래가 0 칸)는 그대로 떨어짐 (QA 17)
+    /// </summary>
+    [Fact]
+    public void Original_judge_objects_ladder_slope_stand_and_rect_support()
+    {
+        var dir = GxData.FindDataDir(new ConfigurationBuilder().AddEnvironmentVariables().Build());
+        WalkArea Map(int id) => GxData.ParseWalk(File.ReadAllText(Path.Combine(dir, "maps", $"map_{id}_walk.json")));
+        // 156 사다리 (판정 개체 70 w_ladder_01, 원작 x 43.23~43.45 · y −0.03~7.47 · 회전 2) → 위 끝 y 7 → 앞으로 0.32 = 6.64 칸
+        var a = Map(156);
+        Assert.Equal(2, a.Ladders.Count);
+        var lad = new LadderClimb();
+        float x = -42.8f, y = 0f, z = -24.2f;
+        Assert.True(lad.TryGrab(a.Ladders, ref x, ref y, ref z, true, true, false, 1, out _));
+        LadderClimb.Step st = LadderClimb.Step.None;
+        for (int i = 0; i < 2000 && st != LadderClimb.Step.ReachTop; i++) st = lad.Climb(ref x, ref y, ref z, 1f, 0.02f, false);
+        Assert.Equal(LadderClimb.Step.ReachTop, st);
+        Assert.Equal(7f, y, 3);
+        lad.BeginTop(0f);
+        Assert.True(lad.TickTop(0.02f, ref x, ref z, false));
+        Assert.True(a.IsWalkable(x, z, y, x, z));
+        Assert.Equal(6.64f, a.HiddenFloor(x, z, y), 2);                       // 헬기착륙장 덩어리 keepout 윗면에 섬 (원작 x 43.47)
+        Assert.True(a.IsWalkable(x - 1.2f, z, 6.64f, x, z));                   // → 6.64 칸(사각형 4)으로 걸어 들어감
+        // 147 숨은 경사로 (판정 개체 192, 투명도 0): 낮은 끝 7.95 → 높은 끝 12.29, 위층 11.4 칸 경계 x −36.5 에서 ≥ 11.4 − 0.32
+        var b = Map(147);
+        Assert.Single(b.Slopes);
+        Assert.InRange(b.TpgFloor(-31.2f, -30f, 7.95f), 7.95f, 8.1f);
+        Assert.True(b.TpgFloor(-36.4f, -30f, 11.9f) >= 11.4f - WalkArea.RectFloorSlack);
+        Assert.True(b.IsWalkable(-36.6f, -30f, b.TpgFloor(-36.4f, -30f, 11.9f), -36.4f, -30f));
+        // 184 숨은 판정 상자 31 = 18m 단 윗면 (보이는 면 없음) — 점프로 발이 18 − 0.3 위면 착지
+        Assert.Equal(18.008f, Map(184).TpgFloor(-20f, -20f, 17.8f), 2);
+        // 110 다리 홈: 다리 칸 4.0 위에서 홈(메시 2.9)으로 = 칸 바닥 4.0 이 받침 · 다리 끝 너머 0 칸(메시 0) = 떨어짐 (QA 17)
+        var c = Map(110);
+        Assert.Equal(4f, c.SupportFloor(-116.75f, 1f, 4f, 2.9f), 2);
+        Assert.Equal(0f, c.SupportFloor(-118.5f, 1f, 4f, 0f), 2);
     }
 
     /// <summary>서버 이동 검증(C2S_Move.Y): 사다리 꼭대기 올라선 자리 · 위층 · 뛰어내리는 중은 받고, 위층 건물 밑(땅 높이)은 거절</summary>

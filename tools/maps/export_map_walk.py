@@ -88,6 +88,67 @@ def _cn_route_fallback(map_id, ev, routes):
     return dict(r, name=name, cn=True)
 
 
+def _glb_dirs(xml_path):
+    """변환 모델 폴더: 한국판 먼저 → 중국판 (모델은 맵 xml 판과 상관없이 KR 우선 — MapAssembler.FindSource(model) · zfight_lint.asset_path 와 같은 순서)"""
+    raw = os.path.dirname(os.path.abspath(xml_path))            # …/<판>/raw/Map
+    blender = os.path.dirname(os.path.dirname(os.path.dirname(raw)))
+    return (os.path.join(blender, "00.원본모델", "glb", "Map"), os.path.join(blender, "02.중국판원본모델", "glb", "Map"))
+
+
+def tpg_judge(xml_path, glb_dir):
+    """QA-26 2026-11-29: 원작 tpglist 판정 개체 → 이동 판정 자료 (게임 좌표). 근거 = 중국판 hmzy.exe (같은 엔진):
+    tpglist <info>개체키 종류</info> 읽기 0x557040 (종류 4 → 1, 종류 5 = 따로 목록) · 개체 월드 상자 0x5fe860 (모델 정점 × 변환의 최소 · 최대, 최소 y 는 cm 아래로 자름) ·
+      종류 1·4 = 상자 윗면 ± 0.3 에 섬 (0x544f40 · 판 개체 0x547030 — 땅 받침 0x5587d0)
+      종류 2 = 사다리 (잡기 0x5450f0 — 회전 y >> 13 = 0 · 2 · 6 방향, 오르기 0x415d20)
+      종류 3 = 경사로 (0x544e00 — 상자 안이면 높이 = 상자 대각선: 회전 y == 0x4000 이면 z 축 아니면 x 축, 회전 z 부호로 높은 쪽)
+    돌려줌: {"ladders": [...], "stands": [...], "slopes": [...]}
+      ladders = 종류 2 전부 {key, name, min, max, rot}
+      stands  = 종류 1·4 중 **원작 투명도 0 (안 보이는 판정 개체)** 만 {key, name, min, max} — 보이는 개체는 맵 조립 바닥 콜라이더(보이는 면)가 받침 (그래픽 = 리메이크)
+      slopes  = 종류 3 전부 {key, name, min, max, axis, yAtMin, yAtMax} (yAtMin = 게임 좌표 그 축 최소 끝 높이)
+    클라 MapAssembler.TpgJudge 와 같은 규칙 · 같은 값 (Shared WalkArea.Ladders · Stands · Slopes)"""
+    sys.path.insert(0, HERE)
+    import math
+    import zfight_lint as zl
+    text = open(xml_path, "rb").read().decode("ascii", "replace")
+    objs = zl.parse_map(xml_path)
+    out = {"ladders": [], "stands": [], "slopes": []}
+    for m in re.finditer(r"<info>\s*(\d+)\s+(\d+)\s*</info>", section(text, "tpglist")):
+        key, kind = int(m.group(1)), int(m.group(2))
+        if kind == 4:
+            kind = 1   # 0x5570a6
+        if kind not in (1, 2, 3) or not (0 < key <= len(objs)):
+            continue
+        o = objs[key - 1]
+        if kind == 1 and o["alpha"] > 0.001:
+            continue
+        b = zl.obj_bounds(o, glb_dir)
+        if b is None:
+            print(f"  오류: {os.path.basename(xml_path)} tpglist 개체 {key} {o['name']} 모델 없음 — 판정 개체 빠짐")
+            continue
+        gmin, gmax = b
+        ymin = math.trunc(float(gmin[1]) * 100.0) / 100.0   # 0x5feb0a: 최소 y × 100 → 정수(0 쪽) → × 0.01
+        e = {"key": key, "name": o["name"], "min": [r2(float(gmin[0])), r2(ymin), r2(float(gmin[2]))],
+             "max": [r2(float(gmax[0])), r2(float(gmax[1])), r2(float(gmax[2]))]}
+        ry, rz = int(round(float(o["rot"][1]))), int(round(float(o["rot"][2])))
+        if kind == 2:
+            e["rot"] = int(ry / 8192)   # 0x545162~0x54516e: cdq · and 0x1fff · sar 13 = 0 쪽으로 나눔
+            out["ladders"].append(e)
+        elif kind == 1:
+            out["stands"].append(e)
+        else:
+            lo, hi = e["min"][1], e["max"][1]
+            if ry == 0x4000:   # 원작 z 축: 원작 최소 z 끝 = minY, 최대 z 끝 = maxY, 회전 z > 0 이면 반대 (0x544ec0~0x544efc)
+                y_omin, y_omax = (hi, lo) if rz > 0 else (lo, hi)
+                e["axis"] = "z"
+            else:              # 원작 x 축: 원작 최소 x 끝 = minY, 최대 x 끝 = maxY, 회전 z < 0 이면 반대 (0x544ea8~0x544eba)
+                y_omin, y_omax = (hi, lo) if rz < 0 else (lo, hi)
+                e["axis"] = "x"
+            # 게임 좌표 = 원작 부호 반대 → 게임 최소 끝 = 원작 최대 끝
+            e["yAtMin"], e["yAtMax"] = y_omax, y_omin
+            out["slopes"].append(e)
+    return out
+
+
 def export(map_id, raw_dir, routes=None, write=True, quiet=False):
     """raw_dir = 폴더 하나 또는 앞에서부터 찾을 폴더 목록(한국판 → 중국판). routes = export_map_routes.route_index (있으면 exits[].route).
     write=False 면 파일을 쓰지 않고 결과만 돌려줌 (map_batch.py --no-write)"""
@@ -162,6 +223,9 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
         v = int(bg.group(1)) & 0xFFFFFFFF
         bg_hex = "#%06X" % (v & 0xFFFFFF)
 
+    # QA-26: 원작 tpglist 판정 개체 (사다리 · 숨은 판정 상자 · 경사로) — 모델 정점이 필요해 변환 모델 폴더(glb)를 찾음
+    tj = tpg_judge(path, _glb_dirs(path))
+
     walk = [r for r in rects]
     xs = [r["x0"] for r in walk] + [r["x1"] for r in walk]
     zs = [r["z0"] for r in walk] + [r["z1"] for r in walk]
@@ -175,6 +239,9 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
         "exits": exits,
         "keepouts": keepouts,
         "keepouts3d": keepouts3d,
+        "ladders": tj["ladders"],
+        "stands": tj["stands"],
+        "slopes": tj["slopes"],
         "camInfoRaw": cam,
         "bgColor": bg_hex,
     }

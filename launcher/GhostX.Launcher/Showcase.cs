@@ -25,6 +25,61 @@ public sealed class Showcase
     public StoryData Story { get; set; } = new();
     /// <summary>실행 사양 탭 (QA 3-1 #2) — 없으면(옛 showcase.json) 탭에 이유 표시</summary>
     public SpecsData? Specs { get; set; }
+    /// <summary>요괴병기 도감 탭 (전시 피드백 W9) — 1차 요괴병기 전부</summary>
+    public List<DogamEntry> Dogam { get; set; } = new();
+    /// <summary>재화 · 상점 탭 (전시 피드백 W8) — 원 · BP · GP 안내 + NPC 상점별 판매 목록</summary>
+    public CurrencyData? Currency { get; set; }
+    public List<Shop> Shops { get; set; } = new();
+
+    // ---- 요괴병기 도감 (W9)
+    public sealed class Stat { public string Name { get; set; } = ""; public int Value { get; set; } }
+    public sealed class WSkill { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public int Gp { get; set; } public double Cooldown { get; set; } }
+    public sealed class Evolve { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public int Level { get; set; } public bool Phase1 { get; set; } }
+    public sealed class GetWay { public string How { get; set; } = ""; public string Text { get; set; } = ""; public string Tab { get; set; } = ""; public string Weapon { get; set; } = ""; }
+    public sealed class UsedIn { public string With { get; set; } = ""; public string Result { get; set; } = ""; }
+    public sealed class DogamEntry
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Code { get; set; } = "";
+        public string Type { get; set; } = "";
+        public string Family { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public int Atk { get; set; }
+        public int Def { get; set; }
+        [JsonPropertyName("base_level")] public int BaseLevel { get; set; }
+        [JsonPropertyName("req_level")] public int ReqLevel { get; set; }
+        public List<Stat> Stat { get; set; } = new();
+        public string Desc { get; set; } = "";
+        public List<WSkill> Skills { get; set; } = new();
+        [JsonPropertyName("evolve_to")] public Evolve? EvolveTo { get; set; }
+        public List<GetWay> Get { get; set; } = new();
+        [JsonPropertyName("used_in")] public List<UsedIn> UsedIn { get; set; } = new();
+    }
+
+    // ---- 재화 · 상점 (W8)
+    public sealed class CurrencyCard
+    {
+        public string Name { get; set; } = "";
+        public string Kicker { get; set; } = "";
+        public string Brush { get; set; } = "";
+        public string What { get; set; } = "";
+        public List<string> Earn { get; set; } = new();
+        public List<string> Spend { get; set; } = new();
+    }
+    public sealed class CurrencyData { public string Note { get; set; } = ""; public List<CurrencyCard> Cards { get; set; } = new(); }
+    public sealed class ShopItem { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Icon { get; set; } = ""; public string Kind { get; set; } = ""; public long Price { get; set; } }
+    public sealed class Shop
+    {
+        public string Npc { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Map { get; set; } = "";
+        public string Currency { get; set; } = "";
+        public string Label { get; set; } = "";
+        /// <summary>칩 글자 (같은 이름 NPC 가 두 곳이면 위치를 붙임)</summary>
+        public string Chip { get; set; } = "";
+        public List<ShopItem> Items { get; set; } = new();
+    }
 
     // ---- 실행 사양 (est = 실측 · 공식 근거 없는 값 → 「추정」 표시)
     public sealed class SpecRow

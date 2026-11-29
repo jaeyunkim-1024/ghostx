@@ -11,7 +11,7 @@ namespace GhostX.Client.Town
     /// 서버가 거부하면 S2C_MoveCorrect 위치로 스냅 (설계 §3-5 B).
     /// 원작 맵이 있으면 걷는 영역(MapWalkArea) 밖으로는 미리 막고(벽에서 미끄러짐), 높이는 바닥을 따라간다.
     /// </summary>
-    public sealed class LocalPlayer : MonoBehaviour
+    public sealed partial class LocalPlayer : MonoBehaviour   // partial: 자동 달리기 · Ctrl/Alt · 대쉬 = LocalPlayer.Keys.cs (QA-25)
     {
         public CharacterView View;
         public Transform CameraTransform;
@@ -110,7 +110,8 @@ namespace GhostX.Client.Town
             bool transforming = View != null && (View.IsTransforming || View.IsSkillCasting);
             bool blocked = InputBlocked != null && InputBlocked();
             if (!transforming && !blocked) input = ReadMove360(kb, gp, mv, out amount);
-            if (kb != null && !transforming && !blocked)
+            if (!transforming && !blocked) { input = KeyRules(kb, input, ref amount); transforming = View != null && (View.IsTransforming || View.IsSkillCasting); }   // QA-25 Ctrl/Alt · Shift 자동 달리기 · →→ 대쉬 (LocalPlayer.Keys.cs)
+            if (kb != null && !transforming && !blocked && !CtrlAltHeld(kb))   // QA-25 왼쪽 Ctrl · Alt 중엔 점프 없음 (원작 0x4e9559)
             {
                 // 공격 중 점프: combo 지점(마지막 타는 타격 시각) 이후면 공격을 끊고 바로 점프
                 // (중국판 exe 0x4221ac: 땅 공격 상태 0xe 에서는 combo 플래그 0x88cd26 이 켜져 있어야 점프 — 확인). 그 전에는 무시
@@ -136,7 +137,7 @@ namespace GhostX.Client.Town
             bool airborne = View != null && View.IsJumping;
             // 기본 공격 중: 방향키로 달리지 않고 방향만 바꿈 (원작 중국판 exe 0x41f5dd~0x41f63c: 방향키 처리에서 방향 설정은 항상,
             // 달리기 시작(0x421c10)은 상태가 대기·전투 대기·0xc 일 때만 — 확인). 공격이 끝나면 누르고 있던 방향으로 다시 달림
-            bool attacking = View != null && View.IsAttacking && !airborne;
+            bool attacking = View != null && (View.IsAttacking || View.IsEmoting) && !airborne;   // 감정 동작 중도 방향만 (QA-25, 원작 0x41f618)
             // 공격 캔슬 → 달리기: combo 지점(마지막 타는 타격 시각) 이후 방향키를 누르면 남은 공격을 끊고 바로 달림.
             // 사용자 요구(2026-11-25). 원작(0x41f618)은 공격 상태 0xe 에서 달리기를 시작하지 않아 클립 끝까지 방향만 바뀜 — 원작과 다른 점.
             // 타격 전에는 지금처럼 방향만 바꿈
@@ -146,6 +147,9 @@ namespace GhostX.Client.Town
             float dt = Time.deltaTime;
             // 발 높이 = 루트(땅) + 점프 높이 — 원작 keepout 높이 규칙(0x68adc0)은 이 높이로 봄 (서버도 C2S_Move.Y 로 같은 규칙, QA-T 2026-11-29)
             float feet = pos.y + (View != null ? View.HopHeight : 0f);
+            // 탑승 합체(계열 4 · 합체 중) — 칸 높이 조건 한도 0.82 (원작 0x558e60 탑승 갈래, QA-21)
+            bool ride = Riding;
+            var moveFrom = pos;
             Vector3 wish = Vector3.zero;
             if (hasInput)
             {
@@ -195,7 +199,7 @@ namespace GhostX.Client.Town
             {
                 var before = pos;
                 var next = pos + _vel * dt;
-                if (area != null) next = area.Slide(pos, next, feet);
+                if (area != null) next = area.Slide(pos, next, feet, ride);
                 if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
                 // 벽에 막혀 미끄러진 만큼만 속도로 남김 (막힌 쪽 속도가 쌓였다가 벽 끝에서 튀어 나가지 않게). 공중은 원작 상수 그대로
                 if (!airborne && dt > 0f) { var real = (pos - before) / dt; real.y = 0f; _vel = real; }
@@ -203,6 +207,7 @@ namespace GhostX.Client.Town
             float speedNow = airborne ? 0f : new Vector2(_vel.x, _vel.z).magnitude;
             bool moving = !attacking && (hasInput || speedNow > mv.StopSpeed);
             var state = airborne ? (View.DidSecondJump ? MoveState.Jump2 : MoveState.Jump)
+                : View != null && View.IsDashing ? MoveState.Dash   // QA-25 대쉬 (원작 이동 패킷 종류 2)
                 : moving ? MoveState.Run : MoveState.Idle;
             // 회전 기울기 · 느린 이동 재생 배율 (CharacterView — MOVE360)
             float yawNow = transform.eulerAngles.y;
@@ -216,9 +221,12 @@ namespace GhostX.Client.Town
             if (lunge > 0f)
             {
                 var next = pos + transform.forward * (lunge * Time.deltaTime);
-                if (area != null) next = area.Slide(pos, next, feet);
+                if (area != null) next = area.Slide(pos, next, feet, ride);
                 if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
             }
+            // 점프 · 계단으로 높은 칸 경계를 넘은 프레임 (QA-21) — 그 순간 자리 · 발 높이를 바로 보냄 (아래 SendMove).
+            // 서버는 10Hz 묶음의 마지막 발 높이로 경계를 다시 보므로, 착지해 발이 낮아진 뒤에 보내면 원작 바닥 − 0.32 아래로 내려간 곳(104 다리 끝)에서 거절될 수 있음
+            bool climbed = area != null && area.ClimbsInto(moveFrom, pos, ride);
             UpdateGround(ref pos, feet, airborne, area);
             transform.position = pos;
             _feetNow = Mathf.Max(feet, pos.y + (View != null ? View.HopHeight : 0f));   // 이동 판정에 쓴 발 높이 이상 (서버가 같은 규칙으로 다시 봄)
@@ -248,7 +256,7 @@ namespace GhostX.Client.Town
             _wasLunging = lunge > 0f;
             // MOVE360: 몸이 천천히 도는 동안(멈춰서 · 공격 중 방향 바꾸기)에도 방향을 10Hz 로 알림 (예전엔 즉시 회전이라 위치와 같이 갔음)
             bool turned = Mathf.Abs(Mathf.DeltaAngle(_sentDir, CharacterView.RotationToDir(transform.rotation))) >= 3f;
-            if (stateChanged || lungeEnded || ((state != MoveState.Idle || lunge > 0f || turned) && _sendTimer >= ClientConfig.MoveSendInterval && (_dirtySinceSend || turned)))
+            if (stateChanged || lungeEnded || climbed || ((state != MoveState.Idle || lunge > 0f || turned) && _sendTimer >= ClientConfig.MoveSendInterval && (_dirtySinceSend || turned)))
                 SendMove(state);
         }
 
@@ -283,7 +291,7 @@ namespace GhostX.Client.Town
             ApplyGround(ref pos, GroundFor(pos, feet, airborne, area), airborne);
             if (area == null) return;
             feet = pos.y + (View != null ? View.HopHeight : 0f);
-            if (!area.PushOut(ref pos, feet)) return;
+            if (!area.PushOut(ref pos, feet, Riding)) return;
             _dirtySinceSend = true;
             airborne = View != null && View.IsJumping;
             ApplyGround(ref pos, GroundFor(pos, feet, airborne, area), airborne);
@@ -291,19 +299,54 @@ namespace GhostX.Client.Town
 
         float GroundFor(Vector3 pos, float feet, bool airborne, MapWalkArea area)
         {
-            float kf = area != null ? area.KeepoutFloor(pos.x, pos.z, feet) : float.NegativeInfinity;
+            // 숨은 바닥 = keepout 상자 윗면 + 원작 tpglist 판정 개체(숨은 판정 상자 윗면 · 경사로 — QA-26, Shared WalkArea.HiddenFloor)
+            float kf = area != null ? area.HiddenFloor(pos.x, pos.z, feet) : float.NegativeInfinity;
             bool hasKf = !float.IsNegativeInfinity(kf);
             float g;
             if (airborne)
             {
                 if (GroundHeight.TrySample(pos.x, pos.z, feet + AirProbeUp, AirProbeUp + 60f, out var hit)) g = hit;
-                else g = hasKf ? kf : pos.y;   // 발밑에 아무것도 없음(맵 끝) — 지금 땅 그대로
+                else g = hasKf ? kf : AirNoColliderGround(pos, feet, area);   // 발밑에 콜라이더 없음 — 원작 칸 바닥으로 떨어짐 (QA-26)
             }
             else if (GroundHeight.TrySample(pos.x, pos.z, pos.y + GroundHeight.StepUp, GroundHeight.StepUp + 30f, out var hit)) g = hit;
-            else g = hasKf ? kf : GroundHeight.Sample(pos.x, pos.z, pos.y);   // 콜라이더도 상자도 없으면 기존 규칙(Error + 원작 바닥 높이)
-            // 상자 윗면이 콜라이더 바닥보다 0.3m 넘게 높을 때만 윗면에 섬 (= 땅에선 벽이라 점프 · 사다리로만 닿는 윗면에 콜라이더가 없는 곳 — 11 위층 끝 · 12 시작 단).
-            // 0.3m 이하 낮은 상자(넘어가는 턱)는 보이는 바닥 콜라이더 그대로 (발이 뜨지 않게)
-            return hasKf && kf > g + GhostX.Shared.Data.WalkArea.KeepoutTopMargin ? kf : g;
+            else g = hasKf ? kf : NoColliderGround(pos, feet, area);   // 콜라이더도 상자도 없으면 원작 칸 바닥 기준 (QA-21)
+            // 숨은 바닥이 콜라이더 바닥보다 0.3m 넘게 높을 때만 그 높이에 섬 (= 땅에선 벽이라 점프 · 사다리로만 닿는 윗면 · 숨은 발판 · 숨은 경사로에 콜라이더가 없는 곳 — 11 위층 끝 · 12 시작 단 · 184 단 · 147 경사로).
+            // 0.3m 이하 낮은 것(넘어가는 턱 · 보이는 바닥과 겹친 숨은 바닥 판)은 보이는 바닥 콜라이더 그대로 (발이 뜨지 않게)
+            if (hasKf && kf > g + GhostX.Shared.Data.WalkArea.KeepoutTopMargin) g = kf;
+            // 칸 바닥 받침 (QA-26, 원작 0x415b38): 땅이 0.6m 넘게 갑자기 낮고 아래에 그 높이 걷는 칸이 없으면(다리 홈 · 칸 끝 너머 허공) 지금 칸 바닥에 섬 — 아래 칸이 있으면 그대로 떨어짐 (QA 17)
+            return area != null ? area.SupportFloor(pos.x, pos.z, feet, g, Riding) : g;
+        }
+
+        /// <summary>공중인데 발밑에 콜라이더가 없음 (QA-26): 원작은 낙하가 지금 칸 바닥에서 멈춤(0x415b38) → 발 높이로 설 원작 칸 바닥, 칸 밖이면 지금 땅 그대로</summary>
+        float AirNoColliderGround(Vector3 pos, float feet, MapWalkArea area)
+        {
+            float sf = area != null ? area.StandFloor(pos.x, pos.z, feet, Riding) : float.NegativeInfinity;
+            return float.IsNegativeInfinity(sf) ? pos.y : sf;
+        }
+
+        /// <summary>탑승 합체 중 (계열 4 · 합체) — 칸 높이 조건 한도 0.82 (원작 0x558e60 탑승 갈래 0x432460 · 0x446fe0 == 4, QA-21)</summary>
+        bool Riding => View != null && View.WeaponFamily == 4 && View.Armed;
+
+        static readonly System.Collections.Generic.HashSet<int> s_noColliderLogged = new System.Collections.Generic.HashSet<int>();
+
+        /// <summary>
+        /// 발밑(지금 높이 + 1.2m 아래)에 바닥 콜라이더가 없을 때 (QA-21): 예전엔 GroundHeight.Sample 이 30m 위에서 다시 쏴 맞은 지붕 · 다리 위로 올렸음
+        /// (147 바닥 구멍 → 11.4m · 148/149 거리 → 지붕 31~44m — 점프 없이 높은 곳으로 올라감). 원작은 발이 그 칸 바닥 이상인 칸(0x558e60)의 바닥에 섬 →
+        /// 30m 위 레이는 그 원작 칸 바닥(Shared WalkArea.StandFloor) + StepUp 안일 때만 쓰고, 아니면 칸 바닥에 세움 — 칸 바닥이 지금보다 0.6m 넘게 낮으면 원작처럼 그 칸 바닥으로 떨어짐
+        /// (QA-26: 149 거리 동쪽 끝 — 원작 칸 −4 에 면이 없어도 원작 낙하는 칸 바닥 0x415b38 에서 멈춤, 원작 점프 4.3m 로 다시 올라옴. 예전 QA-21 은 지금 높이에 띄워 둠).
+        /// Error 한 번 (바닥 콜라이더 빈 곳 — 원작 판 자체에 면이 없는 곳이면 그대로 둠, C4 남은 맵 목록)
+        /// </summary>
+        float NoColliderGround(Vector3 pos, float feet, MapWalkArea area)
+        {
+            float sf = area != null ? area.StandFloor(pos.x, pos.z, feet, Riding) : float.NegativeInfinity;
+            if (float.IsNegativeInfinity(sf)) return GroundHeight.Sample(pos.x, pos.z, pos.y);   // 칸 밖 · 판정 자료 없음 — 기존 규칙
+            bool hasHi = GroundHeight.TrySample(pos.x, pos.z, pos.y + 30f, 60f, out var hi);
+            if (hasHi && hi <= sf + GroundHeight.StepUp) return hi;
+            if (s_noColliderLogged.Add(area.MapId))
+                Debug.LogError($"[GhostX] 바닥 콜라이더 없음: 맵 {area.MapId} ({pos.x:F2}, {pos.z:F2}) — 발밑에 바닥이 없어 원작 칸 바닥 {sf:0.00}m 에 세움 (원작 낙하 0x415b38)"
+                               + (hasHi ? $" · 위 {hi:0.00}m 지붕 · 다리로는 올리지 않음 (원작 칸 높이 조건 0x558e60)" : "")
+                               + ". 원작 판에 면이 있는 곳이면 GhostX/Map 조립 메뉴로 그 맵을 다시 조립하세요 (tools/maps/floor_check.py 로 확인).");
+            return sf;
         }
 
         void ApplyGround(ref Vector3 pos, float g, bool airborne)

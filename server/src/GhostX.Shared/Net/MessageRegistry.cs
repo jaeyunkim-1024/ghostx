@@ -266,6 +266,7 @@ namespace GhostX.Shared.Net
             AddEquip();    // 0x0360~ 장비 10칸 · 스탯 포인트 · 명예칭호 (Messages.Equip.cs)
             AddPartyMatch();   // 0x0A00~0x0A0F 파티 찾기 (원작 파티매칭, Messages.PartyMatch.cs)
             AddTutorial();   // 0x0605~0x0607 튜토리얼 고르기 · 끝 (Messages.Tutorial.cs, C1)
+            AddEmote();    // 0x010A~0x010B 감정 표현 F5~F8 (Messages.Emote.cs, QA-25)
         }
 
         static void Add<T>(ushort id)

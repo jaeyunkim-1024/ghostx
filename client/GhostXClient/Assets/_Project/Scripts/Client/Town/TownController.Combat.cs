@@ -97,6 +97,7 @@ namespace GhostX.Client.Town
             UpdateQuest();         // 퀘스트 대화 · 진행창 · L 휴대폰 퀘스트 · 시계 · NPC 표시 · 조사 (TownController.Quest.cs)
             UpdatePartyQ();        // 파티매칭 창 · 퀘스트 상세 창 ESC (TownController.PartyQ.cs)
             UpdateOption();        // ESC 시스템 메뉴 · 설정 · 도움말 F1 (TownController.Option.cs)
+            UpdateKeys();          // F11 스크린샷 · F5~F8 감정 표현 · P 파티 수락 · J (TownController.Keys.cs, QA-25)
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }
@@ -119,6 +120,10 @@ namespace GhostX.Client.Town
                 var pos = mouse.position.ReadValue();
                 if (Hud == null || !Hud.IsPointerOverUi(pos)) PickTarget(pos);
             }
+            // QA-25 대쉬 중엔 공격 · 스킬 키 무시 (원작 0x41eea5: 상태 0x1a 면 공격 키로 대쉬 공격만) → QA-27 대쉬 공격 · 너클 잡기 후속 (TownController.DashAttack.cs)
+            if (DashAttackInput(Keyboard.current)) return;
+            // QA-25 왼쪽 Ctrl · Alt 를 누르고 있으면 행동 키 없음 (원작 0x4e9559~0x4e957d — Ctrl+A 채팅 보기 등 단축키와 안 겹치게)
+            if (LocalPlayer.CtrlAltHeld(kb)) return;
             if (kb != null)
             {
                 if (kb.escapeKey.wasPressedThisFrame) ClearTarget();
@@ -319,6 +324,7 @@ namespace GhostX.Client.Town
             switch (msg)
             {
                 case S2C_SkillCast c:
+                    if (HandleDashCast(c)) break;        // QA-27 대쉬 공격 3004~3007 (TownController.DashAttack.cs)
                     if (c.CasterId == S.CharId) break;   // 내 모션은 이미 재생함
                     if (_others.TryGetValue(c.CasterId, out var caster) && !caster.Dead)
                     {
@@ -420,6 +426,7 @@ namespace GhostX.Client.Town
                 case S2C_SkillFail f:
                     bool basicCd = f.SkillId == BasicAttack && f.Reason == SkillFailReason.Cooldown;
                     if (!basicCd) _readyAt.Remove(f.SkillId);   // 거부됐으니 쿨타임 표시 되돌림 (연타 간격 거부는 그대로 둬야 누르고 있을 때 연속 거부가 안 남)
+                    if (GhostX.Shared.Rules.DashAttackRules.Is(f.SkillId)) { Debug.LogWarning($"[GhostX] 대쉬 공격 {f.SkillId} 서버 거절: {f.Reason}"); if (f.SkillId == GhostX.Shared.Rules.DashAttackRules.SeizeAtk || f.SkillId == GhostX.Shared.Rules.DashAttackRules.Throw) _meView?.SetSeize(0, 0f); break; }   // QA-27 (원작도 거절 안내 문구 없음)
                     if (!basicCd && f.Reason != SkillFailReason.NotArmed) Hud?.AddNotice(FailText(f.Reason));
                     if (f.Reason == SkillFailReason.NoTarget || f.Reason == SkillFailReason.Dead) _autoAttack = false;
                     break;
@@ -439,7 +446,7 @@ namespace GhostX.Client.Town
         /// 스킬에 맞으면 자홍(skill). char·skill 의 쓰임은 파일 이름·영상으로 본 추정
         /// </summary>
         static DamageFont FontFor(S2C_DamageBatch d, bool toPlayer) =>
-            toPlayer ? DamageFont.Char : d.SkillId != 0 && d.SkillId != BasicAttack ? DamageFont.Skill : DamageFont.Mob;
+            toPlayer ? DamageFont.Char : d.SkillId != 0 && d.SkillId != BasicAttack && !GhostX.Shared.Rules.DashAttackRules.Is(d.SkillId) ? DamageFont.Skill : DamageFont.Mob;   // QA-27 대쉬 공격 = 기본 공격 패킷(0xbcd)이라 기본 공격 글꼴
 
         void OnHit(S2C_DamageBatch d, DamageHit h)
         {

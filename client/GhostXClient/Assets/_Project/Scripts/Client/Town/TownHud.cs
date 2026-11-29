@@ -62,7 +62,9 @@ namespace GhostX.Client.Town
         Button _channelBtn;
         // 원작 인게임 HUD (userbar·스킬·채팅·퀵·메뉴·미니맵·퀘스트). 원작 그림이 반입 안 됐으면 null 이 아니어도 Loaded=false → 옛 임시 HUD
         OriginalHud _orig;
-        bool _built, _partyOnly;
+        bool _built;
+        /// <summary>채팅 보기 탭 (OriginalHud.ChatView* — 0 전체 · 1 파티 · 2 크루 · 3 귓속말, QA-27)</summary>
+        int _chatView;
         /// <summary>원작 HUD (퀵슬롯 칸 등을 다른 패널이 붙일 때)</summary>
         public OriginalHud Original { get { EnsureBuilt(); return _orig != null && _orig.Loaded ? _orig : null; } }
         ChatChannel _channel = ChatChannel.World;
@@ -436,12 +438,13 @@ namespace GhostX.Client.Town
             _input = _orig.ChatInput;
             if (_input != null) SetupChatInput(_input);
             _orig.OnChatChannelToggle = ToggleChannel;
-            _orig.OnChatFilter = partyOnly =>
+            _orig.OnChatFilter = view =>
             {
-                _partyOnly = partyOnly;
+                _chatView = view;
                 if (_log == null) return;
                 foreach (var c in _log.contentContainer.Children())
-                    c.style.display = !partyOnly || (c.userData is bool p && p) ? DisplayStyle.Flex : DisplayStyle.None;
+                    c.style.display = ChatLineShown(c.userData) ? DisplayStyle.Flex : DisplayStyle.None;
+                _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));
             };
         }
 
@@ -605,6 +608,14 @@ namespace GhostX.Client.Town
             _death = new DeathPopup(_root) { OnRevive = useItem => OnRevive?.Invoke(useItem) };
         }
 
+        /// <summary>QA-25 「파티 수락 : P」 — 파티 초대 물음이 떠 있으면 [수락] (원작 P = 사용자 바 파티 신청 단추 4020 누름 0x47352f → 확인 창, 리메이크는 확인 창이 바로 뜸)</summary>
+        public bool KeyAcceptInvite()
+        {
+            if (_invitePopup == null || _invitePopup.style.display != DisplayStyle.Flex || _inviterId == 0) return false;
+            AnswerInvite(true);
+            return true;
+        }
+
         void AnswerInvite(bool accept)
         {
             _invitePopup.style.display = DisplayStyle.None;
@@ -617,6 +628,7 @@ namespace GhostX.Client.Town
         void OnInputKey(KeyDownEvent e)
         {
             if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+            if (e.ctrlKey) { SetChatMode(!_chatMode); if (!_chatMode) _input.Blur(); e.StopPropagation(); return; }   // QA-25 Ctrl+Enter = 채팅 전용 모드 켜기/끄기
             var text = _input.value?.Trim();
             if (!string.IsNullOrEmpty(text))
             {
@@ -627,8 +639,22 @@ namespace GhostX.Client.Town
                 if (text.Length > 0) OnSendChat?.Invoke(ch, text);
             }
             _input.SetValueWithoutNotify("");
-            _input.Blur();
+            if (!_chatMode) _input.Blur();   // 채팅 전용 모드면 보낸 뒤에도 입력칸 유지 (원작 「Enter 입력 없이 지속 채팅」)
             e.StopPropagation();
+        }
+
+        // ---- QA-25 채팅 전용 모드 (도움말 1-2 「채팅 전용 모드 : Ctrl + Enter」 · 5-2 「Enter입력없이 지속 채팅 모드 활성화/해제 : Ctrl + Enter」)
+        //   켜면 원작 s_01482 「현재 채팅모드입니다.」 (중국판 exe 0x471f35). Esc = 입력 끝 + 모드 끔
+        bool _chatMode;
+        /// <summary>true 면 Enter 로 채팅 입력을 열지 않음 — NPC · 퀘스트 대화창이 Enter 를 받는 동안 (원작 0x472dfa: 대화창이 보이면 Enter = 대화창, TownController.Keys)</summary>
+        public System.Func<bool> EnterTaken;
+
+        void SetChatMode(bool on)
+        {
+            if (_chatMode == on) return;
+            _chatMode = on;
+            if (on) AddNotice("현재 채팅모드입니다.");   // s_01482
+            Debug.Log($"[GhostX] 채팅 전용 모드 {(on ? "켜짐" : "꺼짐")}");
         }
 
         /// <summary>화면 좌표(아래가 0)가 UI 위인지 — 그때는 월드 클릭(대상 선택)을 하지 않음</summary>
@@ -647,8 +673,22 @@ namespace GhostX.Client.Town
             if (_input == null) return;
             var kb = Keyboard.current;
             // Enter: 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
-            if (kb != null && !IsTyping && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1) BeginTyping();
-            if (kb != null && _typing && kb.escapeKey.wasPressedThisFrame) _input.Blur();
+            if (kb != null && !IsTyping && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1
+                && !(EnterTaken != null && EnterTaken()) && Time.frameCount > GhostX.Client.UI.Hud.NpcDialogPanel.KeyEnterFrame + 1)   // QA-25 대화창이 Enter 를 먹음
+            {
+                if (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) SetChatMode(true);   // QA-25 Ctrl+Enter = 채팅 전용 모드로 입력 시작
+                BeginTyping();
+            }
+            if (kb != null && _typing && kb.escapeKey.wasPressedThisFrame) { SetChatMode(false); _input.Blur(); }
+            // QA-25 · QA-27 채팅 보기 탭 단축키 (도움말 5-1): Ctrl+A 전체보기 · Ctrl+P 파티 · Ctrl+G 크루 · Ctrl+W 귓속말 (원작 0x47346c · 0x4733ce · 0x47341d · 0x4734bb)
+            // — 입력 중엔 글 편집(전체 선택)이라 안 받음
+            if (kb != null && !IsTyping && _orig != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed))
+            {
+                if (kb.aKey.wasPressedThisFrame) _orig.ChatShowMode(GhostX.Client.UI.Hud.OriginalHud.ChatViewAll);
+                else if (kb.pKey.wasPressedThisFrame) _orig.ChatShowMode(GhostX.Client.UI.Hud.OriginalHud.ChatViewParty);
+                else if (kb.gKey.wasPressedThisFrame) _orig.ChatShowMode(GhostX.Client.UI.Hud.OriginalHud.ChatViewCrew);
+                else if (kb.wKey.wasPressedThisFrame) _orig.ChatShowMode(GhostX.Client.UI.Hud.OriginalHud.ChatViewWhisper);
+            }
 
             if (_bannerLeft > 0f)
             {
@@ -1361,14 +1401,28 @@ namespace GhostX.Client.Town
 
         /// <summary>채팅 창에 색 있는 시스템 줄 (귓속말 실패 · 친구 접속 등)</summary>
         public void AddChatLine(string text, Color color) => AddLine(text, color);
+        /// <summary>채널 줄 (보기 탭 거르기용 — 예: 귓속말 실패는 귓속말 탭에도, QA-27)</summary>
+        public void AddChatLine(string text, Color color, ChatChannel channel) => AddLine(text, color, view: ChatViewOf(channel));
 
         public void AddChat(S2C_ChatBroadcast c)
         {
+            int view = ChatViewOf(c.Channel);
             var f = ChatFormat?.Invoke(c);
-            if (f != null) { AddLine(f.Value.text, f.Value.color); return; }
-            if (c.Channel == ChatChannel.Party) AddLine($"[파티] {c.SenderName}: {c.Text}", PartyColor);
-            else AddLine($"{c.SenderName}: {c.Text}", UiKit.Text);
+            if (f != null) { AddLine(f.Value.text, f.Value.color, view: view); return; }
+            if (c.Channel == ChatChannel.Party) AddLine($"[파티] {c.SenderName}: {c.Text}", PartyColor, view: view);
+            else AddLine($"{c.SenderName}: {c.Text}", UiKit.Text, view: view);
         }
+
+        /// <summary>채널 → 보기 탭 (원작은 탭마다 기록 목록을 따로 모음 — 중국판 exe 0x7356c0 +0x174 전체 · 0x180 파티 · 0x18c 크루 · 0x198 귓속말)</summary>
+        static int ChatViewOf(ChatChannel ch) =>
+            ch == ChatChannel.Party ? GhostX.Client.UI.Hud.OriginalHud.ChatViewParty
+            : ch == ChatChannel.Crew ? GhostX.Client.UI.Hud.OriginalHud.ChatViewCrew
+            : ch == ChatChannel.Whisper ? GhostX.Client.UI.Hud.OriginalHud.ChatViewWhisper
+            : GhostX.Client.UI.Hud.OriginalHud.ChatViewAll;
+
+        /// <summary>그 줄이 지금 보기 탭에 보이는지 (전체보기 = 모든 줄, 다른 탭 = 그 채널 줄만)</summary>
+        bool ChatLineShown(object tag) =>
+            _chatView == GhostX.Client.UI.Hud.OriginalHud.ChatViewAll || (tag is int v && v == _chatView);
 
         public void AddNotice(string text) => AddLine(text, UiKit.Notice);
         /// <summary>퀘스트 채팅 문장 (QUEST, 22 §7-7 — 원작 색: 흰색 · 하늘색 0xff00ffff · 포기 빨강)</summary>
@@ -1377,15 +1431,15 @@ namespace GhostX.Client.Town
         public void AddQuestChatRich(string richText, Color color) => AddLine(richText, color, rich: true);
 
         /// <summary>남이 보낸 &lt;태그&gt; 가 서식으로 먹히지 않게 서식 해석 끔 (rich = 우리 글만)</summary>
-        void AddLine(string text, Color color, bool rich = false)
+        void AddLine(string text, Color color, bool rich = false, int view = 0)
         {
             EnsureBuilt();
             if (_log == null) return;
             var l = new Label(text) { enableRichText = rich };
             l.style.whiteSpace = WhiteSpace.Normal;
             l.style.color = color;
-            l.userData = color == PartyColor;   // 원작 '파티' 보기 탭 거르기
-            if (_partyOnly && color != PartyColor) l.style.display = DisplayStyle.None;
+            l.userData = view;   // 원작 보기 탭 거르기 (QA-27 — 0 전체 · 1 파티 · 2 크루 · 3 귓속말)
+            if (!ChatLineShown(view)) l.style.display = DisplayStyle.None;
             _log.Add(l);
             while (_log.contentContainer.childCount > MaxLines) _log.contentContainer.RemoveAt(0);
             _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));
