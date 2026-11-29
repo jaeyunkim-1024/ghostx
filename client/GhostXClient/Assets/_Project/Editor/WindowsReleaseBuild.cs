@@ -271,6 +271,8 @@ namespace GhostX.EditorTools
             foreach (var s in scenes)
             {
                 if (s == ClientSceneBuilder.BootPath) continue;
+                // 장면 전용 무대 씬(Stage_<맵>, QA 40) = 맵 프리팹만 덧붙여 불러오는 씬 — 몹 · NPC · 무기를 만들지 않아 카탈로그가 필요 없음
+                if (Path.GetFileNameWithoutExtension(s).StartsWith("Stage_", System.StringComparison.Ordinal)) continue;
                 var deps = AssetDatabase.GetDependencies(s, false);
                 var lack = need.Where(c => !deps.Contains(c)).Select(Path.GetFileNameWithoutExtension).ToArray();
                 if (lack.Length > 0) bad.Add($"{Path.GetFileNameWithoutExtension(s)} ({string.Join(", ", lack)})");
