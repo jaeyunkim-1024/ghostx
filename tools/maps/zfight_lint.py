@@ -45,15 +45,26 @@ except Exception:
 
 GAME_MAPS = [120, 121, 122, 124, 128, 129, 10010001, 10010002, 10010003, 10010004, 1]   # 122 루나의 방 · 미궁 방 10010001~3 (2026-11-28 MAPUI)
 
-TOL = 0.001            # 같은 평면으로 보는 거리 (m)
+# ==================================================================== 두 도구 공통 규칙 (한 곳)
+# 아래 값 · 순서는 client/GhostXClient/Assets/_Project/Editor/MapZFight.cs 의 "두 도구 공통 규칙" 블록과 **같은 줄**이어야 한다.
+# 하나를 바꾸면 다른 쪽도 같이 바꾸고, map_batch --steps zfight(Python) 와 Unity 맵 일괄 조립 결과가 같은지 확인할 것.
+# (ZFIX 2026-11-29: 두 쪽이 갈라져 Python 실패 0 · Unity 실패 25 — 스킨 메시 크기 · 크기 0 축 · 1mm 경계 판정 차이)
+TOL = 0.001            # 같은 평면으로 보는 거리 (m) — 검사(전 · 후 숫자, Unity Report) 기준
+FIX_TOL = 0.00125      # 분리할 때 쓰는 거리 (m) = TOL × 1.25. 분리 결과가 검사 기준 1mm 바로 위(1.000x mm)에 걸리면
+                       # double(Python) 은 통과 · float(Unity) 은 겹침으로 갈라짐 → 분리는 1.25mm 안쪽까지 떼어 0.25mm 여유를 둠
 STEP = 0.002           # 분리 간격 (m)
 COS_PAR = math.cos(math.radians(0.5))
 MIN_AREA = 1e-4        # 겹친 면적 하한 (m², 1cm²)
 HIDDEN_STEPS = (1.5, 2.5, 3.5, 5, 7, 9, 12, 15)   # 꺼진 개체 대각선 이동 후보 (축마다 STEP × k = 3~30mm). 보이는 판이 2mm 간격으로 쌓인 곳은 그 위·아래로 나가야 함
+FIX_ATTEMPTS = 12      # 개체 하나 다시 보기 최대 횟수 (C4 11-29: 6 → 12)
+MAX_OBJ_SHIFT = 0.03   # 개체 통째로 옮기는 한도. 넘으면 삼각형 단위로
+ZERO_SCALE = 1e-4      # 원작 크기 0 축(map_132 w_wall_05 · w_wall_09 의 scale z 0) → 이 값. 0 이면 Unity 에서 삼각형 이동을
+                       # 개체 로컬로 바꿀 수 없어(역행렬 없음) 앞뒷면이 그대로 겹침. 927 iz_stair_01 원작 1.4e-4 와 같은 납작한 판 (MapAssembler.Parse 와 같음)
+# 스킨 메시(원작 애니 개체 a_level_01 · b_sealmr_01 · 문 · 스크린 …): 정점 = Σ 가중치 × (뼈 월드 행렬 × 바인드 역행렬) — 쉬는 자세 (MapZFight.Collect 와 같음)
+# ====================================================================
 DETAIL = False
 HIDDEN_DIRS = [(sx, sy, sz) for sy in (1, -1) for sx in (1, -1) for sz in (1, -1)]
 INCLUDE_HIDDEN = True  # 원작 투명도 0 개체(MapAssembler "Hidden", 퀘스트 연출이 켬)도 검사·분리 — --no-hidden 이면 예전처럼 뺌 (2026-11-28 QFX)
-MAX_OBJ_SHIFT = 0.03   #개체 통째로 옮기는 한도. 넘으면 삼각형 단위로
 
 
 # ------------------------------------------------------------------ 경로
@@ -89,9 +100,11 @@ def parse_map(path):
             r"<object><path>(.*?)</path><location>(.*?)</location><rotation>(.*?)</rotation><scale>(.*?)</scale><size>(.*?)</size>",
             section(text, "objectlist"), re.S)):
         p = m.group(1).strip()
+        sc = v3(m.group(4))
+        sc[np.abs(sc) < ZERO_SCALE] = ZERO_SCALE   # 크기 0 축 → ZERO_SCALE (공통 규칙 블록, MapAssembler.Parse 와 같음)
         objs.append({"index": i, "path": p, "name": os.path.splitext(os.path.basename(p.replace(chr(92), "/")))[0],
                      "sprite": p.lower().endswith(".png"), "loc": v3(m.group(2)), "rot": v3(m.group(3)),
-                     "scale": v3(m.group(4)), "size": v3(m.group(5))[:2], "alpha": 1.0})
+                     "scale": sc, "size": v3(m.group(5))[:2], "alpha": 1.0})
     # 개체키 = objectlist 순서 + 1 (1부터) — 중국판 hmzy.exe 0x553a0d·0x556de0·0x557190·0x556fd0 (MapAssembler.Parse 와 같음, 2026-11-27 정정)
     for m in re.finditer(r"<info>\s*(\d+)\s+(-?\d+)\s*</info>", section(text, "alphalist")):
         idx = int(m.group(1)) - 1
@@ -308,7 +321,7 @@ def accessor(j, binb, idx):
     a = j["accessors"][idx]
     bv = j["bufferViews"][a["bufferView"]]
     comp = {5126: ("f", 4), 5123: ("H", 2), 5125: ("I", 4), 5121: ("B", 1)}[a["componentType"]]
-    ncomp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+    ncomp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
     off = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
     stride = bv.get("byteStride", comp[1] * ncomp)
     dt = np.dtype("<" + comp[0])
@@ -331,6 +344,33 @@ def load_glb(path):
     flip = np.diag([-1.0, 1.0, 1.0])   # glTFast: X 뒤집기
     out = []
     pid = 0
+    # 노드 월드 행렬 (glb 공간) — 스킨 메시의 뼈 자리 (쉬는 자세 = 노드 TRS, glTFast 가 만든 뼈 GameObject 와 같음)
+    world = {}
+
+    def calc_world(ni, parent):
+        world[ni] = parent @ node_local(j["nodes"][ni])
+        for c in j["nodes"][ni].get("children", []):
+            calc_world(c, world[ni])
+
+    def skin_mats(n, pr, count):
+        """스킨 메시면 정점마다 4x4 (Σ 가중치 × 뼈 월드 × 바인드 역행렬), 아니면 None (공통 규칙 블록 — MapZFight.Collect 와 같음)"""
+        if "skin" not in n or "JOINTS_0" not in pr["attributes"] or "WEIGHTS_0" not in pr["attributes"]:
+            return None
+        sk = j["skins"][n["skin"]]
+        joints = sk["joints"]
+        if "inverseBindMatrices" in sk:
+            ibm = accessor(j, binb, sk["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)   # 열 우선
+        else:
+            ibm = np.repeat(np.eye(4)[None], len(joints), axis=0)
+        jm = np.array([world[jn] @ ibm[k] for k, jn in enumerate(joints)])
+        jidx = accessor(j, binb, pr["attributes"]["JOINTS_0"]).astype(np.int64)
+        wacc = j["accessors"][pr["attributes"]["WEIGHTS_0"]]
+        wts = accessor(j, binb, pr["attributes"]["WEIGHTS_0"]).astype(float)
+        if wacc["componentType"] != 5126:   # 정규화 정수 가중치
+            wts = wts / (255.0 if wacc["componentType"] == 5121 else 65535.0)
+        s = wts.sum(axis=1, keepdims=True)
+        wts = np.where(s > 1e-9, wts / np.maximum(s, 1e-9), 0.0)   # Unity 처럼 합 1 로
+        return np.einsum("vk,vkab->vab", wts, jm[jidx[:count]])
 
     def walk(ni, parent):
         nonlocal pid
@@ -343,11 +383,18 @@ def load_glb(path):
                 uv = accessor(j, binb, pr["attributes"]["TEXCOORD_0"]) if "TEXCOORD_0" in pr["attributes"] else None
                 idx = accessor(j, binb, pr["indices"]).reshape(-1) if "indices" in pr else np.arange(len(pos))
                 idx = idx[: len(idx) // 3 * 3].reshape(-1, 3)
-                p4 = np.c_[pos, np.ones(len(pos))] @ w.T
-                p = p4[:, :3] @ flip.T
+                sm = skin_mats(n, pr, len(pos))
+                if sm is not None:   # 스킨 메시: 노드 자기 행렬은 안 씀 (glTF 규격 · Unity 스킨 = 뼈 × bindpose)
+                    p = np.einsum("vab,vb->va", sm, np.c_[pos, np.ones(len(pos))])[:, :3] @ flip.T
+                else:
+                    p4 = np.c_[pos, np.ones(len(pos))] @ w.T
+                    p = p4[:, :3] @ flip.T
                 tris = p[idx]
                 if nrm is not None:
-                    nm = (nrm @ np.linalg.inv(w[:3, :3])) @ flip.T   # 역전치
+                    if sm is not None:
+                        nm = np.einsum("vba,vb->va", np.linalg.inv(sm[:, :3, :3]), nrm) @ flip.T   # 정점마다 역전치
+                    else:
+                        nm = (nrm @ np.linalg.inv(w[:3, :3])) @ flip.T   # 역전치
                     tn = nm[idx].sum(axis=1)
                 else:
                     tn = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
@@ -360,6 +407,8 @@ def load_glb(path):
             walk(c, w)
 
     scene = j.get("scenes", [{}])[j.get("scene", 0)] if j.get("scenes") else {"nodes": list(range(len(j["nodes"])))}
+    for ni in scene.get("nodes", []):
+        calc_world(ni, np.eye(4))
     for ni in scene.get("nodes", []):
         walk(ni, np.eye(4))
     _glb_cache[path] = out
@@ -472,8 +521,9 @@ def isect(p1, p2, a, b):
     return p1 + t * d1
 
 
-def overlap(a, b):
-    """두 삼각형이 같은 평면에서 겹치면 (면적, 최대 거리, a 기준 b 의 부호 거리) 아니면 None"""
+def overlap(a, b, tol=None):
+    """두 삼각형이 같은 평면에서 겹치면 (면적, 최대 거리, a 기준 b 의 부호 거리) 아니면 None. tol = 거리 기준 (없으면 TOL)"""
+    tol = TOL if tol is None else tol
     if abs(float(np.dot(a.n, b.n))) < COS_PAR:
         return None
     u, w = plane_basis(a.n)
@@ -496,7 +546,7 @@ def overlap(a, b):
     seps = np.array(seps)
     # b 의 평면이 a 법선 방향으로 얼마나 떨어져 있나 (부호): a 평면 위 점에서 b 평면까지, a 법선 기준
     signed = -float(np.mean(seps)) * float(np.sign(np.dot(a.n, b.n)))
-    if np.max(np.abs(seps)) > TOL:
+    if np.max(np.abs(seps)) > tol:
         return None
     return area, float(np.max(np.abs(seps))), signed
 
@@ -528,8 +578,9 @@ def kind(n):
     return "벽(옆면)"
 
 
-def find_pairs(tris, only=None):
-    """후보: 평면 키(법선 1/100 반올림, 거리 2mm 칸) + AABB. only = 이 삼각형 번호 집합이 낀 쌍만"""
+def find_pairs(tris, only=None, tol=None):
+    """후보: 평면 키(법선 1/100 반올림, 거리 2mm 칸) + AABB. only = 이 삼각형 번호 집합이 낀 쌍만. tol = 거리 기준 (없으면 TOL, 분리 중엔 FIX_TOL)"""
+    tol = TOL if tol is None else tol
     buckets = {}
     for idx, t in enumerate(tris):
         n = t.n
@@ -545,19 +596,19 @@ def find_pairs(tris, only=None):
             a = tris[ii]
             for k in range(i + 1, len(lst)):
                 dk, kk = lst[k]
-                if dk - di > TOL * 2:
+                if dk - di > tol * 2:
                     break
                 if only is not None and ii not in only and kk not in only:
                     continue
                 b = tris[kk]
                 if a.obj == b.obj and a.prim == b.prim and a.ti == b.ti:
                     continue
-                if np.any(a.aabb[1] + TOL < b.aabb[0]) or np.any(b.aabb[1] + TOL < a.aabb[0]):
+                if np.any(a.aabb[1] + tol < b.aabb[0]) or np.any(b.aabb[1] + tol < a.aabb[0]):
                     continue
                 cl = classify(a, b)
                 if cl is None:
                     continue
-                r = overlap(a, b)
+                r = overlap(a, b, tol)
                 if r is None:
                     continue
                 pairs.append((ii, kk, cl, r))
@@ -599,8 +650,8 @@ def apply_fix(tris, objs):
 
     def fights_for(j):
         mine = set(by_obj[j])
-        lo = np.min([tris[i].aabb[0] for i in mine], axis=0) - TOL
-        hi = np.max([tris[i].aabb[1] for i in mine], axis=0) + TOL
+        lo = np.min([tris[i].aabb[0] for i in mine], axis=0) - FIX_TOL
+        hi = np.max([tris[i].aabb[1] for i in mine], axis=0) + FIX_TOL
         sub = []
         for o in done:
             for i in by_obj[o]:
@@ -610,7 +661,7 @@ def apply_fix(tris, objs):
         idx = list(mine) + sub
         local = [tris[i] for i in idx]
         out = []
-        for ia, ib, cl, r in find_pairs(local, only=set(range(len(mine)))):
+        for ia, ib, cl, r in find_pairs(local, only=set(range(len(mine))), tol=FIX_TOL):   # 분리는 FIX_TOL (공통 규칙 블록)
             if cl != "fight":
                 continue
             ga, gb = idx[ia], idx[ib]
@@ -646,7 +697,7 @@ def apply_fix(tris, objs):
             moved_obj.add(j)
             done.add(j)
             continue
-        for attempt in range(12):   # C4 11-29: 6 → 12 (927 계단 경사 아랫면이 세 장 겹친 곳 — 6번이면 4쌍 남음, 6번 안에 끝나던 맵은 그대로)
+        for attempt in range(FIX_ATTEMPTS):   # C4 11-29: 6 → 12 (927 계단 경사 아랫면이 세 장 겹친 곳 — 6번이면 4쌍 남음, 6번 안에 끝나던 맵은 그대로)
             fs = fights_for(j)
             if not fs:
                 break

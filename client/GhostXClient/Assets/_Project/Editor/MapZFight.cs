@@ -29,10 +29,26 @@ namespace GhostX.EditorTools
     /// </summary>
     public static class MapZFight
     {
+        // ==================================================================== 두 도구 공통 규칙 (한 곳)
+        // 아래 값 · 순서는 tools/maps/zfight_lint.py 의 "두 도구 공통 규칙" 블록과 **같은 줄**이어야 한다.
+        // 하나를 바꾸면 다른 쪽도 같이 바꾸고, map_batch --steps zfight(Python) 와 이 메뉴(맵 일괄 조립) 결과가 같은지 확인할 것.
+        // (ZFIX 2026-11-29: 두 쪽이 갈라져 Python 실패 0 · Unity 실패 25 — 스킨 메시 크기 · 크기 0 축 · 1mm 경계 판정 차이)
+        /// <summary>같은 평면으로 보는 거리 (m) — 검사(전 · 후 숫자, Report) 기준. zfight_lint.TOL</summary>
         public const float Tol = 0.001f;
+        /// <summary>분리할 때 쓰는 거리 (m) = Tol × 1.25. 분리 결과가 1mm 바로 위(1.000x mm)에 걸리면 double(Python) 은 통과 · float(여기) 은 겹침으로
+        /// 갈라졌음(12 · 183 · 229 … 꺼진 개체 대각선 이동 뒤 1.000mm) → 1.25mm 안쪽까지 떼어 0.25mm 여유. zfight_lint.FIX_TOL</summary>
+        public const float FixTol = 0.00125f;
         public const float Step = 0.002f;
         const float MinArea = 1e-4f;
         const float MaxObjShift = 0.03f;
+        /// <summary>개체 하나 다시 보기 최대 횟수 (C4 11-29: 6 → 12). zfight_lint.FIX_ATTEMPTS</summary>
+        const int FixAttempts = 12;
+        /// <summary>원작 크기 0 축 → 이 값 (MapAssembler.Parse 가 씀). 0 이면 삼각형 이동을 개체 로컬로 못 바꿔(역행렬 없음) 앞뒷면이 그대로 겹침
+        /// (map_132 w_wall_05 · w_wall_09 scale z 0). 927 iz_stair_01 원작 1.4e-4 와 같은 납작한 판. zfight_lint.ZERO_SCALE</summary>
+        public const float ZeroScale = 1e-4f;
+        // 스킨 메시(원작 애니 개체 a_level_01 · b_sealmr_01 · 문 · 스크린 …): 정점 = Σ 가중치 × (뼈 월드 행렬 × bindpose) — 쉬는 자세.
+        // 예전 BakeMesh(useScale true) + TRS(위치, 회전, 1) 는 개체 크기를 빼먹어(120163 b_sealmr 크기 2 와 2·4·1.6 사본이 같은 모양으로 겹쳐 보임) 실제 그림과 달랐음.
+        // ====================================================================
         static readonly float CosPar = Mathf.Cos(0.5f * Mathf.Deg2Rad);
 
         sealed class Tri
@@ -72,27 +88,25 @@ namespace GhostX.EditorTools
             var objects = new List<GameObject>();
             foreach (Transform group in root.transform)
                 foreach (Transform t in group) if (ObjIndex(t.gameObject) >= 0) objects.Add(t.gameObject);
-            var baked = new Mesh();
             foreach (var go in objects)
             {
                 int obj = ObjIndex(go);
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true))
                 {
-                    Mesh mesh; Matrix4x4 m; Component src;
+                    Mesh mesh; Matrix4x4 m; Component src; Vector3[] verts, norms;
                     if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
                     {
-                        smr.BakeMesh(baked, true);
-                        mesh = baked; src = smr;
-                        m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                        // 스킨 메시 = 뼈 × bindpose 로 월드 정점을 직접 (공통 규칙 블록 — zfight_lint.load_glb skin_mats 와 같음)
+                        mesh = smr.sharedMesh; src = smr; m = Matrix4x4.identity;
+                        SkinWorld(smr, out verts, out norms, out _);
                     }
                     else
                     {
                         var mf = r.GetComponent<MeshFilter>();
                         if (mf == null || mf.sharedMesh == null) continue;
                         mesh = mf.sharedMesh; src = mf; m = r.transform.localToWorldMatrix;
+                        verts = mesh.vertices; norms = mesh.normals;
                     }
-                    var verts = mesh.vertices;
-                    var norms = mesh.normals;
                     var uvs = mesh.uv;
                     bool hasN = norms != null && norms.Length == verts.Length;
                     bool hasUv = uvs != null && uvs.Length == verts.Length;
@@ -125,8 +139,59 @@ namespace GhostX.EditorTools
                     }
                 }
             }
-            Object.DestroyImmediate(baked);
             return list;
+        }
+
+        /// <summary>
+        /// 스킨 메시 쉬는 자세의 월드 정점 · 법선 · 정점마다 스킨 행렬 (Σ 가중치 × 뼈.localToWorld × bindpose, 가중치 합 1 로).
+        /// 뼈 · 가중치가 없으면(스킨 아님) Error 로그 후 렌더러 transform 행렬로 (몰래 빼지 않음 — 검사에서 빠지면 겹침을 못 봄)
+        /// </summary>
+        static void SkinWorld(SkinnedMeshRenderer smr, out Vector3[] pos, out Vector3[] nrm, out Matrix4x4[] perVertex)
+        {
+            var mesh = smr.sharedMesh;
+            var v = mesh.vertices;
+            var n = mesh.normals;
+            bool hasN = n != null && n.Length == v.Length;
+            var bones = smr.bones;
+            var bp = mesh.bindposes;
+            var bw = mesh.boneWeights;
+            perVertex = new Matrix4x4[v.Length];
+            if (bones == null || bones.Length == 0 || bw == null || bw.Length != v.Length || bp == null || bp.Length < bones.Length || bones.Any(b => b == null))
+            {
+                Debug.LogError($"[GhostX] z-fighting: {smr.name} 스킨 메시에 뼈 · 가중치가 없음 (뼈 {bones?.Length ?? 0} · 가중치 {bw?.Length ?? 0}/{v.Length}) — 렌더러 위치로 검사");
+                var lw = smr.transform.localToWorldMatrix;
+                for (int i = 0; i < v.Length; i++) perVertex[i] = lw;
+            }
+            else
+            {
+                var sk = new Matrix4x4[bones.Length];
+                for (int i = 0; i < bones.Length; i++) sk[i] = bones[i].localToWorldMatrix * bp[i];
+                for (int i = 0; i < v.Length; i++) perVertex[i] = BlendSkin(sk, bw[i]);
+            }
+            pos = new Vector3[v.Length];
+            nrm = hasN ? new Vector3[v.Length] : null;
+            for (int i = 0; i < v.Length; i++)
+            {
+                pos[i] = perVertex[i].MultiplyPoint3x4(v[i]);
+                if (hasN) nrm[i] = perVertex[i].inverse.transpose.MultiplyVector(n[i]);
+            }
+        }
+
+        static Matrix4x4 BlendSkin(Matrix4x4[] sk, BoneWeight w)
+        {
+            var r = new Matrix4x4();
+            float s = 0f;
+            void Acc(int bi, float wt)
+            {
+                if (wt <= 0f || bi < 0 || bi >= sk.Length) return;
+                var m = sk[bi];
+                for (int e = 0; e < 16; e++) r[e] += wt * m[e];
+                s += wt;
+            }
+            Acc(w.boneIndex0, w.weight0); Acc(w.boneIndex1, w.weight1); Acc(w.boneIndex2, w.weight2); Acc(w.boneIndex3, w.weight3);
+            if (s <= 1e-9f) return Matrix4x4.identity;
+            if (Mathf.Abs(s - 1f) > 1e-6f) for (int e = 0; e < 16; e++) r[e] /= s;
+            return r;
         }
 
         // ------------------------------------------------------------------ 기하
@@ -184,8 +249,8 @@ namespace GhostX.EditorTools
             return output;
         }
 
-        /// <summary>같은 평면에서 겹치면 (면적, 최대 거리)</summary>
-        static bool Overlap(Tri a, Tri b, out float area, out float sep)
+        /// <summary>같은 평면에서 겹치면 (면적, 최대 거리). tol = 거리 기준 (검사 Tol · 분리 중 FixTol)</summary>
+        static bool Overlap(Tri a, Tri b, float tol, out float area, out float sep)
         {
             area = 0f; sep = 0f;
             var an = new D3(a.N); var bn = new D3(b.N);
@@ -208,7 +273,7 @@ namespace GhostX.EditorTools
                 sp = Math.Max(sp, Math.Abs(D3.Dot(bn, p3) - bd));
             }
             area = (float)ar; sep = (float)sp;
-            return sp <= Tol;
+            return sp <= tol;
         }
 
         static bool SameDup(Tri a, Tri b)
@@ -230,7 +295,7 @@ namespace GhostX.EditorTools
 
         struct Pair { public Tri A, B; public float Area, Sep; }
 
-        static List<Pair> FindPairs(List<Tri> tris, HashSet<Tri> only = null)
+        static List<Pair> FindPairs(List<Tri> tris, HashSet<Tri> only = null, float tol = Tol)
         {
             var buckets = new Dictionary<(int, int, int), List<(float d, Tri t)>>();
             foreach (var t in tris)
@@ -252,13 +317,13 @@ namespace GhostX.EditorTools
                     var a = l[i].t;
                     for (int k = i + 1; k < l.Count; k++)
                     {
-                        if (l[k].d - l[i].d > Tol * 2f) break;
+                        if (l[k].d - l[i].d > tol * 2f) break;
                         var b = l[k].t;
                         if (only != null && !only.Contains(a) && !only.Contains(b)) continue;
-                        if (a.Max.x + Tol < b.Min.x || a.Max.y + Tol < b.Min.y || a.Max.z + Tol < b.Min.z ||
-                            b.Max.x + Tol < a.Min.x || b.Max.y + Tol < a.Min.y || b.Max.z + Tol < a.Min.z) continue;
+                        if (a.Max.x + tol < b.Min.x || a.Max.y + tol < b.Min.y || a.Max.z + tol < b.Min.z ||
+                            b.Max.x + tol < a.Min.x || b.Max.y + tol < a.Min.y || b.Max.z + tol < a.Min.z) continue;
                         if (!Fights(a, b)) continue;
-                        if (!Overlap(a, b, out var area, out var sep)) continue;
+                        if (!Overlap(a, b, tol, out var area, out var sep)) continue;
                         pairs.Add(new Pair { A = a, B = b, Area = area, Sep = sep });
                     }
                 }
@@ -348,13 +413,13 @@ namespace GhostX.EditorTools
                 var mine = byObj[j];
                 var lo = mine[0].Min; var hi = mine[0].Max;
                 foreach (var t in mine) { lo = Vector3.Min(lo, t.Min); hi = Vector3.Max(hi, t.Max); }
-                lo -= Vector3.one * Tol; hi += Vector3.one * Tol;
+                lo -= Vector3.one * FixTol; hi += Vector3.one * FixTol;
                 var sub = new List<Tri>(mine);
                 foreach (var o in done)
                     foreach (var t in byObj[o])
                         if (t.Max.x >= lo.x && t.Max.y >= lo.y && t.Max.z >= lo.z && t.Min.x <= hi.x && t.Min.y <= hi.y && t.Min.z <= hi.z) sub.Add(t);
                 var res = new List<(Tri, Tri, Vector3)>();
-                foreach (var p in FindPairs(sub, new HashSet<Tri>(mine)))
+                foreach (var p in FindPairs(sub, new HashSet<Tri>(mine), FixTol))   // 분리는 FixTol (공통 규칙 블록)
                 {
                     var a = p.A; var b = p.B;
                     if (a.Obj == j && b.Obj == j)
@@ -392,7 +457,7 @@ namespace GhostX.EditorTools
             foreach (var j in solids.Concat(sprites).Concat(lateList))
             {
                 if (IsLate(j) && FightsFor(j).Count > 0 && HiddenDiag(j)) { movedObj.Add(j); done.Add(j); continue; }
-                for (int attempt = 0; attempt < 12; attempt++)   // C4 11-29: 6 → 12 (zfight_lint.py 와 같음, 927 계단)
+                for (int attempt = 0; attempt < FixAttempts; attempt++)   // C4 11-29: 6 → 12 (zfight_lint.py 와 같음, 927 계단)
                 {
                     var fs = FightsFor(j);
                     if (fs.Count == 0) break;
@@ -449,12 +514,17 @@ namespace GhostX.EditorTools
             EnsureFolder(assetDir);
             foreach (var bySrc in moved.GroupBy(t => t.Src))
             {
-                if (!(bySrc.Key is MeshFilter mf) || mf.sharedMesh == null)
+                var mf = bySrc.Key as MeshFilter;
+                var smr = bySrc.Key as SkinnedMeshRenderer;
+                var src = mf != null ? mf.sharedMesh : smr != null ? smr.sharedMesh : null;
+                if (src == null)
                 {
-                    Debug.LogWarning($"[GhostX] z-fighting: {bySrc.Key.name} 은 스킨 메시라 삼각형 단위로 옮기지 못함 (개체 이동만 가능)");
+                    Debug.LogError($"[GhostX] z-fighting: {bySrc.Key.name} 메시가 없어 삼각형 {bySrc.Count()}개를 옮기지 못함 — 겹침이 남음");
                     continue;
                 }
-                var src = mf.sharedMesh;
+                // 스킨 메시(ZFIX 2026-11-29): 월드 이동량을 정점마다 스킨 행렬의 역으로 bindpose 공간 이동량으로 (뼈 · 가중치 그대로 → 쉬는 자세에서 정확히 그만큼)
+                Matrix4x4[] skin = null;
+                if (smr != null) SkinWorld(smr, out _, out _, out skin);
                 var mesh = Object.Instantiate(src);
                 mesh.name = src.name + "_zfix";
                 var verts = new List<Vector3>(); mesh.GetVertices(verts);
@@ -463,20 +533,23 @@ namespace GhostX.EditorTools
                 var cols = new List<Color>(); mesh.GetColors(cols);
                 var uvs = new List<List<Vector4>>();
                 for (int ch = 0; ch < 8; ch++) { var u = new List<Vector4>(); mesh.GetUVs(ch, u); uvs.Add(u); }
+                var bws = new List<BoneWeight>(smr != null ? src.boneWeights : new BoneWeight[0]);
                 var subs = new List<int[]>();
                 for (int s = 0; s < mesh.subMeshCount; s++) subs.Add(mesh.GetTriangles(s));
                 foreach (var t in bySrc)
                 {
-                    var local = mf.transform.InverseTransformVector(t.Moved);
+                    var local = mf != null ? mf.transform.InverseTransformVector(t.Moved) : Vector3.zero;
                     var tri = subs[t.Sub];
                     for (int c = 0; c < 3; c++)
                     {
                         int old = tri[t.Index * 3 + c];
                         int before = verts.Count;   // 정점마다 붙은 값(법선·UV …)은 정점 수와 같은 길이일 때만 함께 늘림
+                        if (skin != null) local = skin[old].inverse.MultiplyVector(t.Moved);
                         verts.Add(verts[old] + local);
                         if (norms.Count == before) norms.Add(norms[old]);
                         if (tans.Count == before) tans.Add(tans[old]);
                         if (cols.Count == before) cols.Add(cols[old]);
+                        if (bws.Count == before) bws.Add(bws[old]);
                         foreach (var u in uvs) if (u.Count == before) u.Add(u[old]);
                         tri[t.Index * 3 + c] = before;
                     }
@@ -486,16 +559,27 @@ namespace GhostX.EditorTools
                 if (norms.Count == verts.Count) mesh.SetNormals(norms);
                 if (tans.Count == verts.Count) mesh.SetTangents(tans);
                 if (cols.Count == verts.Count) mesh.SetColors(cols);
+                if (smr != null && bws.Count == verts.Count) mesh.boneWeights = bws.ToArray();
                 for (int ch = 0; ch < 8; ch++) if (uvs[ch].Count == verts.Count) mesh.SetUVs(ch, uvs[ch]);
                 for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s, false);
                 mesh.RecalculateBounds();
 
-                var path = $"{assetDir}/{bySrc.First().Root.name}__{Sanitize(mf.name)}.asset";
+                var holder = (Component)mf ?? smr;
+                var path = $"{assetDir}/{bySrc.First().Root.name}__{Sanitize(holder.name)}.asset";
                 if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path);
                 AssetDatabase.CreateAsset(mesh, path);
-                mf.sharedMesh = mesh;
-                var mc = mf.GetComponent<MeshCollider>();
-                if (mc != null) mc.sharedMesh = mesh;   // 바닥 콜라이더 = 보이는 면
+                if (mf != null)
+                {
+                    mf.sharedMesh = mesh;
+                    var mc = mf.GetComponent<MeshCollider>();
+                    if (mc != null) mc.sharedMesh = mesh;   // 바닥 콜라이더 = 보이는 면
+                }
+                else
+                {
+                    smr.sharedMesh = mesh;
+                    if (bws.Count != verts.Count)
+                        Debug.LogError($"[GhostX] z-fighting: {smr.name} 스킨 가중치 {bws.Count} ≠ 정점 {verts.Count} — 옮긴 삼각형이 뼈를 못 따라감");
+                }
             }
         }
 

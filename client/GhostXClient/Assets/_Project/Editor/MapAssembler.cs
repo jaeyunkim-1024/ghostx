@@ -184,10 +184,14 @@ namespace GhostX.EditorTools
             {
                 var g = objs[i].Groups;
                 var size = V3(g[5].Value);
+                // 원작 크기 0 축(map_132 w_wall_05 · w_wall_09 scale z 0) → MapZFight.ZeroScale (zfight_lint.parse_map 과 같음, ZFIX 2026-11-29):
+                // 0 이면 z-fighting 분리가 옮긴 삼각형을 개체 로컬로 못 바꿔(역행렬 없음) 앞뒷면이 그대로 겹침
+                var sc = V3(g[4].Value);
+                for (int c = 0; c < 3; c++) if (Mathf.Abs(sc[c]) < MapZFight.ZeroScale) sc[c] = MapZFight.ZeroScale;
                 map.Objects.Add(new MapObject
                 {
                     Index = i, Path = g[1].Value.Trim(), Location = V3(g[2].Value), RotationRaw = V3(g[3].Value),
-                    Scale = V3(g[4].Value), Size = new Vector2(size.x, size.y),
+                    Scale = sc, Size = new Vector2(size.x, size.y),
                 });
             }
 

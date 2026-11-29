@@ -870,7 +870,7 @@ p1.append({"title": "3-1 내부테스트 (서버 배포 없이 로컬)", "tasks"
     _ds("전시 홈페이지", "todo", "index.html — 원작과 다른 점 · 요괴병기 합성표 · 대략적 스토리 · 게임 시작/다운로드 버튼."),
     _ds("런처 · 설치 exe", "todo", "런처 창 로그인 · 가입 → 게임 실행, 상용 게임처럼 설치."),
     _ds("홈페이지로 게임 실행 · 전체 플레이 · QA 피드백", "todo", "사용자 Play — 로컬 서버(gx-game · API) 기준."),
-    _ds("Unity 맵 조립 z-fighting 25맵 (ZFIX)", "doing", "ZFIX(11-29): Unity 맵 일괄 조립 실패 25 = z-fighting 남음 · Python 은 0 — 두 도구 규칙 차이 찾는 중.")]})
+    _ds("Unity 맵 조립 z-fighting 25맵 (ZFIX)", "done", "ZFIX(11-29): 원인 = 두 도구 차이 3가지(스킨 메시 크기 빠짐 · 크기 0 축 · 분리 결과가 정확히 1.000mm 라 float/double 갈림) → MapZFight.cs · zfight_lint.py 공통 규칙 블록(FIX_TOL 1.25mm · ZERO_SCALE 1e-4 · 스킨 = 뼈 × bindpose) + MapAssembler.Parse. Python 446맵 분리 후 0(전 숫자 전부 같음) · float 흉내 0 · Editor 컴파일 오류 0. 사용자: Unity 에서 25맵 다시 조립(Unity 결과는 미검증).")]})
 p1.append({"title": "3-2 QA 개선", "tasks": [
     _ds("QA 개선", "todo", "3-1 피드백 반영."),
     _ds("2차 플레이", "todo", "사용자 Play.")]})
