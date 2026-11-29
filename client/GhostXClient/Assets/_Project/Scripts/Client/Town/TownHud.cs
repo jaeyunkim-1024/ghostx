@@ -91,7 +91,6 @@ namespace GhostX.Client.Town
         long _inviterId;
         float _inviteLeft;
         // 던전
-        Button _dungeonBtn;
 
         sealed class Tag
         {
@@ -569,22 +568,12 @@ namespace GhostX.Client.Town
             _info.style.fontSize = 13;
             _root.Add(_info);
 
-            // 던전 안에서만 보이는 '던전 나가기' (QA 12, 2026-11-29: 마을의 '던전 바로가기'(원작엔 없는 테스트용)는 없앰 — 던전 입장은 시티맵 출구 D → 미션 [시작] 만)
-            _dungeonBtn = new Button(() => OnDungeonLeave?.Invoke()) { text = "던전 나가기" };
-            _dungeonBtn.style.position = Position.Absolute;
-            _dungeonBtn.style.right = 12; _dungeonBtn.style.top = 34;
-            _dungeonBtn.style.width = 120; _dungeonBtn.style.height = 32;
-            _dungeonBtn.style.display = DisplayStyle.None;
-            _dungeonBtn.AddToClassList("gx-primary");
-            _root.Add(_dungeonBtn);
+            // QA 12 · 31 (사용자 2026-11-29): 오른쪽 위 '던전 바로가기' · '던전 나가기' 버튼 둘 다 없앰(원작에 없음).
+            //   던전 입장 = 시티맵 출구 D → 미션 [시작], 귀환 = 미션 결과 창 · ESC 메뉴 [미션포기](OnDungeonLeave — 클리어 전엔 s_00420 확인).
         }
 
-        /// <summary>던전(튜토리얼 제외)이면 '던전 나가기' 를 보임, 마을 · 필드 · 튜토리얼이면 숨김 (마을 '던전 바로가기' 없음 — QA 12)</summary>
-        public void SetDungeonMode(bool inDungeon)
-        {
-            EnsureBuilt();
-            _dungeonBtn.style.display = inDungeon ? DisplayStyle.Flex : DisplayStyle.None;
-        }
+        /// <summary>예전 '던전 나가기' 버튼 표시용 — 버튼을 없앤 뒤엔 하는 일 없음(호출하는 쪽 유지용)</summary>
+        public void SetDungeonMode(bool inDungeon) { }
 
         void BuildPopups()
         {

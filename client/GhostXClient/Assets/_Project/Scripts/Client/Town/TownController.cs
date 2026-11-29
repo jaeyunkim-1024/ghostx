@@ -212,7 +212,7 @@ namespace GhostX.Client.Town
                     // 미션 맵이면 원작 흐름(「새로운 맵이 열렸습니다.」 → 결과 연출 → 결과 창, S2C_MissionResult)이 대신함 (TownController.Mission.cs)
                     if (ClientData.Data.MissionOfMap(clear.MapId) != null) { Debug.Log($"[GhostX] 미션 맵 {clear.MapId} 보스 처치 ({clear.ElapsedSeconds}초) — 결과는 S2C_MissionResult"); break; }
                     Hud?.Banner("던전 클리어!", new Color(1f, 0.85f, 0.3f), 4f);
-                    Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). 오른쪽 위 '던전 나가기' 로 귀환");
+                    Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). ESC → [미션포기] 로 귀환");
                     break;
 
                 // ---- 운영 (W14: 관리자 명령) ----
