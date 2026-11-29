@@ -1346,6 +1346,21 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Field_1008.unity
     guid: 2522b59883329a94fa69116a889e085c
+  - enabled: 1
+    path: Assets/_Project/Scenes/Stage_1953.unity
+    guid: 2003b7bc44bd6f344ba91ec382762edf
+  - enabled: 1
+    path: Assets/_Project/Scenes/Stage_906.unity
+    guid: fc8f92f9f60c4ef40ba24f4c7d9244fc
+  - enabled: 1
+    path: Assets/_Project/Scenes/Stage_26.unity
+    guid: 40d769a781b0e0446b6bb39a2bc9f10c
+  - enabled: 1
+    path: Assets/_Project/Scenes/Stage_90155.unity
+    guid: 7bc728d489434ff43867743bc7c30bfc
+  - enabled: 1
+    path: Assets/_Project/Scenes/Stage_290229.unity
+    guid: 6b8ce6c8abbedca4d85fa3d0f127c428
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
