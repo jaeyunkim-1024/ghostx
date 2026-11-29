@@ -75,8 +75,12 @@ $Notes
 $notesFile = Join-Path $dist 'release_notes.md'
 [IO.File]::WriteAllText($notesFile, $body, (New-Object System.Text.UTF8Encoding($false)))
 
-& gh release view $tag *> $null
-if ($LASTEXITCODE -eq 0) {
+# 릴리스가 없으면 gh 가 stderr 로 "release not found" → Windows PowerShell 5.1 의 Stop 에선 그 자체가 예외라 여기서만 Continue
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+& gh release view $tag 2>&1 | Out-Null
+$exists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevEap
+if ($exists) {
     Write-Host "릴리스 $tag 가 이미 있음 → 파일 덮어 올리기"
     & gh release upload $tag @paths --clobber
     if ($LASTEXITCODE -ne 0) { Fail "gh release upload 실패 ($tag)" }
