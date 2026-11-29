@@ -133,10 +133,34 @@ namespace GhostX.EditorTools
                     WriteStatus(id, "빌드 준비", "컴파일 오류 없음 — 빌드를 시작합니다 (빌드 중엔 Unity 가 바빠 하트비트가 멈춤).", false);
                     return;
                 case "run":
+                {
+                    // 2026-11-29 메인: 맵 조립 · 씬 만들기 뒤 Unity 가 스크립트를 다시 컴파일하면(도메인 리로드) 바로 빌드하면 "컴파일 중" 으로 실패했음
+                    //   → 준비 단계(맵 · 씬)만 하고, Refresh 뒤 컴파일이 끝날 때까지 기다렸다가("prebuild") 빌드("build")
+                    SetStage("prepared");   // 준비 중 도메인이 다시 올라와도 맵 조립을 또 돌리지 않게
+                    var prepOk = RunSteps(id, SessionState.GetString(KeyMaps, ""), SessionState.GetBool(KeyScenes, false), false, out var prepMsg, build: false);
+                    if (!prepOk) { Finish(id, false, prepMsg, "editor"); return; }
+                    SetStage("prebuild");
+                    WriteStatus(id, "빌드 준비", "맵 · 씬 끝 — 바뀐 자료를 가져오고 컴파일이 끝나기를 기다립니다.", false);
+                    AssetDatabase.Refresh();
+                    return;
+                }
+                case "prepared":   // 준비 단계 중 도메인 리로드(맵 · 씬은 이미 저장됨) → 컴파일 대기로 이어감
+                case "prebuild":
+                    if (EditorApplication.isCompiling || EditorApplication.isUpdating || StageSeconds() < 2.0)
+                    {
+                        WriteStatus(id, "빌드 준비", EditorApplication.isCompiling ? "스크립트 컴파일 중… (끝나면 빌드)" : "가져오기 확인 중…", false);
+                        return;
+                    }
+                    if (EditorUtility.scriptCompilationFailed) { Finish(id, false, "스크립트 컴파일 오류가 있어 빌드하지 않습니다 — Unity Console 의 빨간 오류를 확인하세요.", "editor"); return; }
+                    SetStage("build");
+                    return;
+                case "build":
+                {
                     SetStage("finishing");   // 빌드 중 예외로 도메인이 다시 올라와도 같은 빌드를 또 돌리지 않게
-                    var ok = RunSteps(id, SessionState.GetString(KeyMaps, ""), SessionState.GetBool(KeyScenes, false), false, out var msg);
+                    var ok = RunSteps(id, "", false, false, out var msg, build: true, prep: false);
                     Finish(id, ok, msg, "editor");
                     return;
+                }
                 default:
                     Finish(id, false, $"빌드 도중 Unity 가 다시 올라와 결과를 알 수 없습니다 (단계 {stage}). Console 을 확인하고 다시 실행하세요.", "editor");
                     return;
@@ -179,12 +203,13 @@ namespace GhostX.EditorTools
         // ------------------------------------------------------------------ 공용 단계
 
         /// <summary>[맵 일괄 조립] → [씬 만들기] → 배포 빌드. 창은 모두 자동 답(GxDialog 자동 모드), 실패하면 거기서 멈춤.</summary>
-        static bool RunSteps(string id, string maps, bool scenes, bool batch, out string message)
+        static bool RunSteps(string id, string maps, bool scenes, bool batch, out string message, bool build = true, bool prep = true)
         {
             bool prevSilent = SessionState.GetBool(GxDialog.SilentKey, false);
             SessionState.SetBool(GxDialog.SilentKey, true);
             try
             {
+                if (!prep) goto BuildStep;
                 if (!batch)
                 {
                     var dirty = Enumerable.Range(0, EditorSceneManager.sceneCount).Select(EditorSceneManager.GetSceneAt).Where(s => s.isDirty)
@@ -224,6 +249,14 @@ namespace GhostX.EditorTools
                     }
                 }
 
+                if (!build) { message = "준비 끝"; return true; }
+                if (batch)
+                {
+                    // batchmode: 맵 · 씬 뒤 바뀐 자료를 가져오고 컴파일을 동기로 끝낸 뒤 빌드
+                    AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                    if (EditorUtility.scriptCompilationFailed) { message = "스크립트 컴파일 오류가 있어 빌드하지 않습니다 — 로그 파일의 error CS 줄을 확인하세요."; return false; }
+                }
+            BuildStep:
                 WriteStatus(id, "배포 빌드", "모델 반입 검사 → Windows 64bit 릴리스 빌드 (몇 분)", batch);
                 return WindowsReleaseBuild.Run(false, out message);
             }
