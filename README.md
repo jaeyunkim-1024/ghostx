@@ -12,7 +12,7 @@
   <a href="../../releases/latest/download/GhostXLauncher.exe"><img src="docs/showcase/img/btn_launcher.png" width="320" alt="런처 다운로드 (GhostXLauncher.exe)"></a>
 </p>
 
-<p align="center"><sub>Windows 전용 · 친구들끼리 하는 서버 · 비상업 — 원작 그림과 데이터의 권리는 JoyCity 에 있습니다. 링크와 파일을 밖으로 퍼뜨리지 말아 주세요.</sub></p>
+<p align="center"><sub>Windows 전용 · 친구들끼리 하는 서버 · 비상업 — 링크와 파일을 밖으로 퍼뜨리지 말아 주세요.</sub></p>
 
 <br>
 
