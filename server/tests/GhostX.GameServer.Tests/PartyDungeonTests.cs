@@ -179,6 +179,7 @@ public class PartyDungeonTests
     public async Task Dungeon_shortcut_is_accepted_anywhere_in_town()
     {
         // 원작엔 없는 테스트용 '던전 바로가기' (사용자 지정 2026-11-28, MAPUI): 시티맵 출구에서 멀어도 마을이면 입장.
+        // QA 12(2026-11-29)로 클라 버튼은 없앴고 서버는 GameServer:DevDungeonShortcut(테스트 픽스처만 true)일 때만 받음 — 아래 Dungeon_shortcut_is_refused_by_default.
         // 예전 테스트(Far_from_portal_is_refused_for_leader_and_members)는 출구 반경 밖을 거절했음
         var before = _f.DungeonInstances;
         var far = await _f.JoinAsync(posX: GameServerFixture.SpawnX, posZ: GameServerFixture.SpawnZ);
@@ -219,5 +220,24 @@ public class PartyDungeonTests
 
         await solo.Client.DisposeAsync();   // 던전 안에서 끊김 → 인스턴스 파괴 (재접속은 마을, W6 에서 확인)
         await WaitAsync(() => _f.DungeonInstances == before);
+    }
+
+    [DbFact]
+    public async Task Dungeon_shortcut_is_refused_by_default()
+    {
+        // QA 12: 배포 서버(기본값 DevDungeonShortcut = false)는 '던전 바로가기' 를 거절 — 던전 입장은 시티맵 미션 [시작]만
+        var opt = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<GhostX.GameServer.Net.GameServerOptions>>(_f.Host.Services).Value;
+        var j = await _f.JoinAsync();
+        await using var _c = j.Client;
+        opt.DevDungeonShortcut = false;
+        try
+        {
+            var before = _f.DungeonInstances;
+            await j.Client.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+            await j.Client.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.NotOpen);
+            Assert.Equal(before, _f.DungeonInstances);
+        }
+        finally { opt.DevDungeonShortcut = true; }
     }
 }

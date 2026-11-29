@@ -20,7 +20,14 @@ namespace GhostX.Client.UI.Hud
     public sealed class KeyPrompt : VisualElement
     {
         /// <summary>원작 안내 문구 5종 (info.png 칸 글자 — 한국판 raw/interface 확인)</summary>
-        public static readonly IReadOnlyList<string> Verbs = new[] { "나간다", "들어간다", "조사한다", "맵선택", "대화한다" };
+        public static readonly IReadOnlyList<string> Verbs = new[] { "나간다", "들어간다", "조사한다", "맵선택", "대화한다", ChooseVerb };
+
+        /// <summary>
+        /// 튜토리얼 통제구역 요괴병기 고르기 (QA-T2 #16). 원작 info.png 칸에 없는 리메이크 문구(추정) — 원작은 D 안내 없이 가까이 가면 고름
+        /// (중국판 hmzy.exe 11901 에 D 안내 0x4857b0 호출 없음 · tyro.png 칸 5 "Make choice by moving near"), 리메이크는 D 로 고름(결정 T7)이라
+        /// es2 대사 「우리 중 하나를 데리고 나가 주세요」에 맞춤.
+        /// </summary>
+        public const string ChooseVerb = "데려간다";
 
         /// <summary>실행 키 (원작 keyinfo: D = 입장/실행). 키캡 그림에 D 가 그려져 있으므로 키를 바꾸면 그림도 바꿔야 함</summary>
         public const string ActionKey = "D";

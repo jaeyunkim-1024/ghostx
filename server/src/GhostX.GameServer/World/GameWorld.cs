@@ -390,7 +390,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_PartyKick pk: OnPartyKick(p, pk.TargetId); break;
             case C2S_PartyMatchApply pma: OnPartyMatchApply(p, pma.MissionId); break;   // 파티 찾기 (GameWorld.PartyMatch.cs)
             case C2S_PartyMatchCancel: OnPartyMatchCancel(p); break;
-            case C2S_DungeonEnterReq de: OnDungeonEnter(p, de.MapId); break;
+            case C2S_DungeonEnterReq de: OnDungeonShortcut(p, de.MapId); break;   // 예전 '던전 바로가기' — 기본 거절 (QA 12)
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
             case C2S_MissionStart mst: OnMissionStart(p, mst.MissionId); break;   // 미션 (GameWorld.Mission.cs)
             case C2S_MissionRecordsReq: OnMissionRecords(p); break;
@@ -529,10 +529,26 @@ public sealed partial class GameWorld : IHostedService
         p.Session.Send(new S2C_DungeonEnterResult { Code = code, Message = message, MapId = mapId, InstanceId = instanceId });
     }
 
-    /// <summary>마을 던전 포털 근처인지 — maps.csv portal_x/z/radius (원작 시티맵 출구), 없으면 입장 위치 6m (임시)</summary>
+    /// <summary>
+    /// 예전 '던전 바로가기' 단축 입장 C2S_DungeonEnterReq (원작엔 없는 테스트용, 2026-11-28 MAPUI). QA 12(2026-11-29 사용자 결정)로 클라 버튼을 없애고
+    /// 서버도 기본 거절 — 입장 조건(limit 퀘스트) · 콘텐츠 단계 검사를 건너뛰는 길이라 배포 서버에서 막음. 던전 입장은 원작처럼 시티맵 미션 [시작] C2S_MissionStart 만.
+    /// 운영값 GameServer:DevDungeonShortcut = true 일 때만 받음 (서버 소켓 테스트 GameServerFixture 가 던전에 바로 들어가는 준비 단계로 씀)
+    /// </summary>
+    void OnDungeonShortcut(Player p, int mapId)
+    {
+        if (!_opt.DevDungeonShortcut)
+        {
+            _log.LogWarning("던전 바로가기(C2S_DungeonEnterReq) 거절 — 없앤 기능, 시티맵 미션 [시작]으로만 입장: {Name} (캐릭터 {Char}) 맵 {Map}", p.Name, p.CharId, mapId);
+            DungeonResult(p, DungeonResultCode.NotOpen, "던전은 시티맵에서 미션을 골라 들어갑니다.");
+            return;
+        }
+        OnDungeonEnter(p, mapId);
+    }
+
+    /// <summary>던전 입장 때 파티원이 모일 곳 — 마을이면 어디서든 (시티맵 미션 [시작]은 마을 어디서 열든 받음)</summary>
     bool NearPortal(Player p)
     {
-        // 원작엔 없는 테스트용 '던전 바로가기' (사용자 지정 2026-11-28, MAPUI): 마을이면 어디서든 받음.
+        // 2026-11-28 MAPUI 부터 마을이면 어디서든 받음 (그때는 '던전 바로가기' 때문 — QA 12 로 버튼은 없앴지만 미션 [시작] · 파티원 모임 판정은 그대로 둠).
         // 예전엔 시티맵 출구(4000) 사각형 + 1.5m 또는 maps.csv portal 반경 7m 안에서만 받았음. 원작 입장은 시티맵 출구 → 시티맵 → 미션 창 (23-원작_UI_창.md §3-2·4-1)
         return !p.Room.IsInstance && p.Room.Map.Kind == MapKind.Town;
     }

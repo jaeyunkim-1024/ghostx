@@ -9,7 +9,7 @@ namespace GhostX.GameServer.World;
 /// <summary>
 /// 미션 진행 (공통-5, 2026-11-28 MISSION). 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md · 23-원작_UI_창.md §4 · 05-던전_입장_흐름.md.
 /// 미션 하나 = 파티(또는 솔로) 한 번의 진행(MissionRun). 미션 안 방(맵)마다 인스턴스 룸 하나 — 출구로 다음 방에 가면 같은 진행 안의 그 방 룸으로.
-/// 입장 경로: 미션 창 [시작] C2S_MissionStart(원작 0x7677) · 예전 던전 입장 C2S_DungeonEnterReq(미션 맵이면 그 미션 진행이 됨).
+/// 입장 경로: 미션 창 [시작] C2S_MissionStart(원작 0x7677). 예전 던전 바로가기 C2S_DungeonEnterReq 는 QA 12(2026-11-29)로 기본 거절 — 시험 서버(GameServer:DevDungeonShortcut)만 받고, 미션 맵이면 그 미션 진행이 됨.
 /// 클리어 = 원작 규칙 "클리어 퀘스트(ok_quest) 완료" (22 문서 §8 — GameWorld.Quest.cs CompleteQuest 가 OnMissionCleared 를 부름, QUEST 2026-11-28).
 /// 진행 안에 ok_quest 진행자가 없으면(퀘스트 없이 들어온 던전 바로가기 · 다시 돌기) 보스 처치로 클리어 (GameWorld.cs OnDungeonCleared → MissionWaitsOkQuest, 추정).
 /// </summary>
@@ -69,7 +69,7 @@ public sealed partial class GameWorld
         // 콘텐츠 단계 (운영값 content.phase, 기본 1 — QUEST): 2차(중국판 전용) 미션은 단계 2 부터
         if (m.Phase > Settings.ContentPhase) { DungeonResult(p, DungeonResultCode.NotOpen, "아직 갈 수 없는 곳입니다."); return; }
         // 입장 조건 = 원작 limit 퀘스트 완료 (22 문서 §8 — limit 은 늘 시작 퀘스트 − 1, 이름으로 추정). 파티면 들어갈 사람 모두 (추정 — 원작 검사 위치 못 찾음).
-        // 퀘스트 완료 기록 = M1 QuestBook.IsDone (GameWorld.Quest.cs). 시험용 던전 바로가기(C2S_DungeonEnterReq)는 조건 없이 그대로.
+        // 퀘스트 완료 기록 = M1 QuestBook.IsDone (GameWorld.Quest.cs). 시험용 던전 바로가기(C2S_DungeonEnterReq)는 기본 거절(QA 12), 시험 서버에서만 조건 없이.
         if (m.LimitQuest > 0)
         {
             var who = p.Party?.Members.ToList() ?? new List<Player> { p };

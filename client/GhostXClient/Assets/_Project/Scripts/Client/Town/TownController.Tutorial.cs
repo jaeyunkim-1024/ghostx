@@ -55,6 +55,7 @@ namespace GhostX.Client.Town
             // 고르기 전에는 옆에 떠 있는 요괴병기가 없음 (원작: 통제구역에서 처음 데리고 나감 — es2)
             if (!TutChosen && _meView != null) _meView.SetWeapon(0, 0, WeaponCatalog);
             if (_mapId == TutorialRules.Control && !TutChosen) SpawnTutorialBots();
+            ApplyTutorialBackground();
             Debug.Log($"[GhostX] 튜토리얼 맵 {_mapId} 시작 · 이벤트 {_tutScript.Count}줄 중 {_tutIdx + 1}번째부터 · 요괴병기 고름 {TutChosen}");
         }
 
@@ -84,6 +85,21 @@ namespace GhostX.Client.Town
                 }
                 _tutBots.Add(go);
             }
+        }
+
+        /// <summary>
+        /// QA-T2 #16 참고: 통제구역 캡슐 벽 위 회색 = 리메이크 카메라 바탕(룩뎁 camera.background). 원작 맵 14 엔 천장 개체가 없고(한국판 47개체 = 캡슐 46 · 바닥 · 유리)
+        /// 그 자리는 맵 xml 의 bgcolor(14 = #141410 거의 검정)로 칠해짐 — 중국판 exe 0x555554 "root/bgcolor/color" → 0x668ac0 렌더러 바탕색(+0x9c).
+        /// 튜토리얼 실내 맵(11~14 — 11 #030015 · 12 · 13 #211818 · 14 #141410)만 원작 바탕색으로 (다른 맵은 룩뎁 그대로 — 전체 적용은 결정 필요)
+        /// </summary>
+        void ApplyTutorialBackground()
+        {
+            var area = MapWalkArea.Current;
+            var cam = FollowCam != null ? FollowCam.Cam : Camera.main;
+            if (area == null || cam == null) { Debug.LogError($"[GhostX] 튜토리얼 맵 {_mapId}: 이동 판정 또는 카메라가 없어 원작 바탕색을 못 넣음"); return; }
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = area.BackgroundColor;
+            Debug.Log($"[GhostX] 튜토리얼 맵 {_mapId}: 카메라 바탕 = 원작 bgcolor #{ColorUtility.ToHtmlStringRGB(area.BackgroundColor)}");
         }
 
         void ClearTutorialBots()
@@ -274,16 +290,20 @@ namespace GhostX.Client.Town
 
         // ------------------------------------------------------------------ 사다리 (맵 11 — 원작 판정 개체 131 f_sadali_01, tpglist 종류 2. QA-T 2026-11-29 원작대로 다시)
 
-        bool _climbing;
-        int _climbDir;           // 원작 0x415d20 의 방향 값: 1 = 오름(입력 없을 때도 1), −1 = 내림
+        // 상태는 Shared LadderClimb (서버 시험 LadderDropTests 가 같은 코드로 사다리 → 꼭대기 → 위층 → 문 2014 를 시뮬레이션 — QA-M 2026-11-29, QA #11)
+        readonly LadderClimb _ladder = new LadderClimb();
+        /// <summary>사다리에 매달림 · 올라서는 동작 중 = LocalPlayer 이동 · 높이를 여기서 (ExternalMove)</summary>
+        bool _climbing => _ladder.Busy;
         bool _ladderGuide3Shown;
 
         /// <summary>
-        /// 원작 그대로 (중국판 exe — TutorialRules.LadderTest 주석): 땅에서 움직이다 사다리 판정 상자(사다리 앞 1m 까지) 안에 들어가면 잡음 →
+        /// 원작 그대로 (중국판 exe — TutorialRules.LadderTest · LadderClimb 주석): 땅에서 움직이다 사다리 판정 상자(사다리 앞 1m 까지) 안에 들어가면 잡음 →
         /// 사다리 앞(원작 x maxX − 0.6)에 붙어 사다리 쪽(270°)을 봄. ↑ = 오름 · ↓ = 내림 1.0 m/초(입력 없으면 그 자세로 멈춤),
-        /// 위 끝(정수(maxY) − 1.6 = 6.4)을 넘으면 위층 끝(y 8 · x maxX − 0.3)으로 올라섬(CA_HANG2JUMP) → 위층 건물 상자 윗면 7.65 에 섬,
-        /// 아래 끝(minY + 0.5)에서 0.62 물러나 낙하(CA_FALL1). 위층에서 사다리 쪽으로 걸어 들어가면 y = maxY − 1.4 에서 잡음.
-        /// 안내: 잡으면 「위쪽(↑)으로 올라가세요」(3), 올라서면 「오른쪽(→)으로 사다리에서 내리세요」(4) (중국판 tyro.png 칸 3 · 4).
+        /// 위 끝(정수(maxY) − 1.6 = 6.4)을 넘으면 y 8 · x maxX − 0.3 에서 CA_HANG2JUMP — **동작 동안은 이동 · 사다리 잡기 없음(원작 상태 0xa)**,
+        /// 끝나면 바라보는 쪽으로 0.32m(원작 동작 끝 처리 0x41b3c0) = 원작 x 31.10 (잡기 상자 밖 · 위층 사각형 2014 안) → 위층 건물 상자 윗면 7.65 에 서고 대기.
+        /// (QA #11: 예전엔 동작을 틀자마자 놓아 x 30.78 = 아직 잡기 상자 안 → → 를 누르면 다시 잡혀 허공에 매달림)
+        /// 아래 끝(minY + 0.5)에서 0.62 물러나 낙하(CA_FALL1). 위층에서 사다리 쪽으로 걸어 들어가면 y = maxY − 1.4 에서 잡음(점프로 뛰어내리면 안 잡음 — QA #17).
+        /// 안내: 오르기 시작 「위쪽(↑)으로 올라가세요」(3), 올라서면 「오른쪽(→)으로 사다리에서 내리세요」(4) (중국판 tyro.png 칸 3 · 4).
         /// 높이는 클라, 서버는 x·z + 발 높이(C2S_Move.Y)를 같은 keepout 높이 규칙으로 봄.
         /// </summary>
         void UpdateLadder(float dt)
@@ -296,49 +316,53 @@ namespace GhostX.Client.Town
             bool typing = _me.InputBlocked != null && _me.InputBlocked();   // 채팅 입력 · 대화창 등 이동 잠금이면 방향키를 사다리에도 안 씀
             bool up = !typing && kb.upArrowKey.isPressed, down = !typing && kb.downArrowKey.isPressed;
             bool mounted = _meView.WeaponFamily == 4 && _meView.Armed;
-            if (!_climbing)
+            float x = p.x, y = p.y, z = p.z;
+            if (_ladder.State == LadderClimb.Phase.Top)
             {
-                // 원작 0x415010: 땅에서 움직일 때(0x1f78)만 판정 상자를 봄 — 점프 · 잠금 · 장면 · 죽음이면 안 잡음
-                if (_tutLock || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsJumping || _meView.IsDead) return;
-                bool moving = !typing && (up || down || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed);
-                if (!moving) return;
-                float ox = -p.x, oy = p.y, oz = -p.z;
-                int dir = 0;
-                if (!TutorialRules.LadderTest(ref ox, ref oy, ref oz, ref dir, mounted)) return;
-                _climbing = true;
-                _climbDir = up ? 1 : down ? -1 : 1;
-                _ladderGuide3Shown = false;
-                t.SetPositionAndRotation(new Vector3(-ox, oy, -oz), CharacterView.DirToRotation(dir * 45f));   // 원작 방향 6 = 270° (사다리 쪽 = 원작 +x)
-                _meView.PlayClimb(_climbDir < 0, !(up || down));
-                Debug.Log($"[GhostX] 튜토리얼 사다리 잡음 ({-ox:0.00}, {oy:0.00}, {-oz:0.00}) · 방향 {dir * 45}°");
+                // 올라서는 동작(CA_HANG2JUMP) 중 — 원작 상태 0xa: 이동 · 잡기 없음. 끝나면 앞으로 0.32m 옮기고 놓음 (LocalPlayer 가 위층 바닥 7.65 에 세움)
+                if (S.Dead || _meView.IsDead) { _ladder.Reset(); return; }
+                if (!_ladder.TickTop(dt, ref x, ref z, mounted)) return;
+                t.position = new Vector3(x, y, z);
+                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 올라서기 끝, 위층에 섬 ({x:0.00}, {y:0.00}, {z:0.00})");
+                _me.QueueSync(0.05f);   // 바뀐 x·z · 발 높이를 바로 서버에
                 return;
             }
-            if (S.Dead || _meView.IsDead) { _climbing = false; _meView.EndClimb(); return; }
+            if (!_ladder.Busy)
+            {
+                // 원작 0x415010: 땅에서 움직일 때(0x1f78)만 판정 상자를 봄 — 점프 · 잠금 · 장면 · 죽음이면 안 잡음
+                if (_tutLock || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsDead) return;
+                bool moving = !typing && (up || down || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed);
+                if (!_ladder.TryGrab(ref x, ref y, ref z, moving, !_meView.IsJumping, mounted, down && !up ? -1 : 1, out float yaw)) return;
+                _ladderGuide3Shown = false;
+                t.SetPositionAndRotation(new Vector3(x, y, z), CharacterView.DirToRotation(yaw));   // 원작 방향 6 = 270° (사다리 쪽 = 원작 +x)
+                _meView.PlayClimb(_ladder.Dir < 0, !(up || down));
+                Debug.Log($"[GhostX] 튜토리얼 사다리 잡음 ({x:0.00}, {y:0.00}, {z:0.00}) · 방향 {yaw:0}°");
+                return;
+            }
+            if (S.Dead || _meView.IsDead) { _ladder.Reset(); _meView.EndClimb(); return; }
             // 원작 0x415d20: 이동 벡터 z(↑ +1 · ↓ −1)만 오르내림, 탑승 합체면 2.4배. 입력이 없으면 방향 값은 그대로 1 이고 자리 · 동작 멈춤
             float vy = up && !down ? 1f : down && !up ? -1f : 0f;
-            int d = vy > 0f ? 1 : vy < 0f ? -1 : 1;
-            if (vy == 0f) { _meView.PlayClimb(_climbDir < 0, true); return; }   // 0x415f01: 속도 0 이면 아무것도 안 함
-            _climbDir = d;
-            float speed = TutorialRules.ClimbSpeed * (mounted ? TutorialRules.ClimbMountScale : 1f);
-            float nx = -p.x, ny = p.y + vy * speed * dt, nz = -p.z;
-            if (TutorialRules.LadderTest(ref nx, ref ny, ref nz, ref d, mounted))
+            var step = _ladder.Climb(ref x, ref y, ref z, vy, dt, mounted);
+            if (step == LadderClimb.Step.Hold) { _meView.PlayClimb(_ladder.Dir < 0, true); return; }   // 0x415f01: 속도 0 이면 아무것도 안 함
+            if (step == LadderClimb.Step.Climb)
             {
-                t.position = new Vector3(-nx, ny, -nz);
+                t.position = new Vector3(x, y, z);
                 _meView.PlayClimb(vy < 0f, false);
                 if (!_ladderGuide3Shown && vy > 0f) { _ladderGuide3Shown = true; TutGuide(3); }
                 return;
             }
-            _climbing = false;
-            var at = new Vector3(-nx, ny, -nz);
-            if (vy > 0f)
+            var at = new Vector3(x, y, z);
+            if (step == LadderClimb.Step.ReachTop)
             {
-                // 위 끝 (0x415f23 → 0x422030 CA_HANG2JUMP): y 8 · x maxX − 0.3 → 위층 건물 keepout 윗면(7.65)에 섬 (LocalPlayer 바닥 = 상자 윗면)
+                // 위 끝 (0x415f23 → 0x422030 CA_HANG2JUMP): y 8 · x maxX − 0.3 에서 올라서는 동작 — 끝날 때까지 Top (위 분기)
                 t.position = at;
-                _meView.PlayClimbTop();
+                float len = _meView.PlayClimbTop();
+                _ladder.BeginTop(len);
                 TutGuide(4);
-                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 위층으로 올라섬 ({at.x:0.00}, {at.y:0.00}, {at.z:0.00})");
+                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 올라서는 동작 {len:0.00}초 ({at.x:0.00}, {at.y:0.00}, {at.z:0.00})");
+                return;
             }
-            else
+            if (step == LadderClimb.Step.ReleaseBottom)
             {
                 // 아래 끝 (0x415efa → 0x4223b0 CA_FALL1): 0.62 물러나 떨어짐 — 루트는 바닥에, 모델은 지금 높이에서 낙하
                 float ground = GroundHeight.TrySample(at.x, at.z, at.y + 0.35f, 30f, out var gy) ? gy : at.y;
@@ -354,7 +378,7 @@ namespace GhostX.Client.Town
 
         // ------------------------------------------------------------------ 통제구역 고르기
 
-        /// <summary>「D 조사한다」 안내를 띄울지 (가까운 요괴병기)</summary>
+        /// <summary>「D 데려간다」 안내를 띄울지 (가까운 요괴병기 — QA #16, KeyPrompt.ChooseVerb)</summary>
         bool TutorialChoosePrompt => _tutChooseIdx >= 0;
 
         void UpdateTutorialChoose()
@@ -407,15 +431,26 @@ namespace GhostX.Client.Town
     }
 
     /// <summary>
-    /// 원작 안내 그림 창 guideani (중국판 interface/guideani.xml ID_PARTITION_GUIDEANI 227000: posoption 3 · (25, −354) · 칸 197×99, tyro.png 키캡 그림 2장 번갈아)
-    /// 한국판엔 이 창이 없고 같은 뜻의 한국어 문장(s_021xx)만 있음 → 그 자리에 흰 반투명 판 + 문장 (UIBIG ×1.25 · 도현체). 표시 4초 (0x6bcbf2 의 4.0 — 추정)
+    /// 원작 안내 그림 창 guideani (중국판 interface/guideani.xml ID_PARTITION_GUIDEANI 227000: 칸 197×99, tyro.png 칸 2장(키 안 누름 · 누름) 번갈아 — 그림에 영어 글 박힘).
+    /// 한국판엔 이 창 · 그림이 없고(한국판 interface 에 tyro · guideani 없음, ghelp_* 는 게임 도움말 창) 같은 뜻의 한국어 문장(s_021xx)만 있음.
+    /// QA-T2 2026-11-29 (3-1 QA #15 — 흰 바탕 · 주황 테두리가 인게임 UI 와 동떨어짐): 인게임 HUD 와 같은 계열로 다시 —
+    ///   어두운 반투명 판(퀘스트 진행창 · 장면 자막 띠와 같은 남색 0.78) + 왼쪽 청록 세로 줄 · 위아래 가는 청록 선(사이버펑크 HUD 질감),
+    ///   글 = 도현체 흰색 + 외곽선(UIBIG 글자 +2 · 외곽선 규칙), 키 이름(S · TAB · A · ↑ · → · 방향키)은 원작 tyro 처럼 빨강 강조 → 원작 "키 누름" 두 장 번갈아 = 강조 색 0.5초 깜빡임.
+    ///   자리 = 지금 자리(왼쪽 · 화면 높이 기준 위 스킬칸과 아래 채팅 사이, HUD 와 안 겹침 — qa16 캡처 확인), 크기 = 원작 칸 × 1.25(UIBIG).
+    /// 표시 4초 (0x6bcbf2 의 4.0 — 추정), 나타날 때 0.15초 페이드.
     /// </summary>
     public sealed class TutorialGuidePanel
     {
-        const float Scale = 1.25f, ShowSeconds = 4f;
+        const float Scale = 1.25f, ShowSeconds = 4f, BlinkSeconds = 0.5f, FadeSeconds = 0.15f;
+        static readonly Color PanelBg = new Color(0.02f, 0.05f, 0.09f, 0.78f);
+        static readonly Color Neon = new Color(0.22f, 0.88f, 0.84f, 1f);
+        const string KeyOn = "#FF4D3D", KeyOff = "#FFB0A6";   // 원작 tyro 강조 빨강 · 깜빡임 밝은 쪽
+        static readonly System.Text.RegularExpressions.Regex KeyToken =
+            new System.Text.RegularExpressions.Regex(@"(?<![A-Za-z])(TAB|S|A|D)(?![A-Za-z])|↑|→|←|↓|방향키");
         readonly VisualElement _box;
         readonly Label _text;
-        float _left;
+        string _on = "", _off = "";
+        float _left, _shown;
 
         public TutorialGuidePanel(VisualElement root)
         {
@@ -425,39 +460,52 @@ namespace GhostX.Client.Town
             s.left = 25 * Scale;
             s.bottom = (354 - 99) * Scale;
             s.width = 197 * Scale;
-            s.minHeight = 99 * Scale;
-            s.backgroundColor = new Color(1f, 1f, 1f, 0.88f);
-            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 10;
-            s.borderTopWidth = s.borderBottomWidth = s.borderLeftWidth = s.borderRightWidth = 2;
-            s.borderTopColor = s.borderBottomColor = s.borderLeftColor = s.borderRightColor = new Color(1f, 0.55f, 0.15f, 1f);   // 원작 tyro 키캡 주황 테두리
+            s.minHeight = 99 * Scale * 0.8f;
+            s.backgroundColor = PanelBg;
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 2;
+            s.borderLeftWidth = 3; s.borderTopWidth = 1; s.borderBottomWidth = 1; s.borderRightWidth = 0;
+            s.borderLeftColor = Neon;
+            s.borderTopColor = new Color(Neon.r, Neon.g, Neon.b, 0.55f);
+            s.borderBottomColor = new Color(Neon.r, Neon.g, Neon.b, 0.25f);
             s.justifyContent = Justify.Center;
             s.alignItems = Align.Center;
-            s.paddingLeft = s.paddingRight = 8;
+            s.paddingLeft = 14; s.paddingRight = 12; s.paddingTop = 8; s.paddingBottom = 8;
             s.display = DisplayStyle.None;
-            _text = new Label { pickingMode = PickingMode.Ignore };
-            _text.style.fontSize = 14 + 2;   // UIBIG 글자 +2
-            _text.style.color = new Color(0.08f, 0.08f, 0.1f);
+            s.opacity = 0f;
+            _text = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
+            _text.style.fontSize = 16 + 2;   // UIBIG 글자 +2
+            _text.style.color = Color.white;
             _text.style.unityTextAlign = TextAnchor.MiddleCenter;
             _text.style.whiteSpace = WhiteSpace.Normal;
+            _text.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
+            _text.style.unityTextOutlineWidth = 1f;
             _box.Add(_text);
             GhostX.Client.UI.UiKit.SetKoreanFont(_box);
             root?.Add(_box);
         }
 
+        static string Mark(string text, string color) =>
+            KeyToken.Replace((text ?? "").Replace("<", "‹"), m => $"<color={color}>{m.Value}</color>");   // 문장은 우리 상수(TutorialRules.GuideText) — 태그 글자만 막음
+
         public void Show(string text, int guide)
         {
-            _text.text = text;
+            _on = Mark(text, KeyOn);
+            _off = Mark(text, KeyOff);
+            _text.text = _on;
             _box.style.display = DisplayStyle.Flex;
             _left = ShowSeconds;
+            _shown = 0f;
         }
 
         public void Tick(float dt)
         {
             if (_left <= 0f) return;
             _left -= dt;
-            // 원작 그림 2장 번갈아(키 눌림) 대신 테두리 깜빡임 0.5초
-            float a = Mathf.Repeat(_left, 1f) < 0.5f ? 1f : 0.45f;
-            _box.style.borderTopColor = _box.style.borderBottomColor = _box.style.borderLeftColor = _box.style.borderRightColor = new Color(1f, 0.55f, 0.15f, a);
+            _shown += dt;
+            // 원작 tyro 칸 2장(키 안 누름 · 누름) 번갈아 → 키 강조 색 깜빡임
+            _text.text = Mathf.Repeat(_shown, BlinkSeconds * 2f) < BlinkSeconds ? _on : _off;
+            float a = Mathf.Min(Mathf.Clamp01(_shown / FadeSeconds), Mathf.Clamp01(_left / FadeSeconds));
+            _box.style.opacity = a;
             if (_left <= 0f) _box.style.display = DisplayStyle.None;
         }
     }

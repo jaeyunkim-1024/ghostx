@@ -110,6 +110,9 @@ namespace GhostX.Client.Town
             if (_meView != null && _meView.IsTransforming) { _attackBufferedAt = -10f; return; }
             var mouse = Mouse.current;
             var kb = Keyboard.current;
+            // 공중 공격 대기는 착지하면 끝 (사용자 피드백 2026-11-29: 공중 2타 → 착지 → 바로 A 가 늦게 먹음). 착지와 함께 공중 연타는 원작도 취소
+            // (CharacterView 착지 0x422760 _airStep = 0). QA #19: 예전엔 이 검사가 TryUse 안에 있어 Ready 검사(아래)에 먼저 막혀 실제론 안 먹었음 → Ready 앞으로
+            if (_lastBasicAir && _meView != null && !_meView.IsJumping) { _readyAt.Remove(BasicAttack); _lastBasicAir = false; }
 
             if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
@@ -122,8 +125,14 @@ namespace GhostX.Client.Town
                 // 원작 keyinfo: A 공격, Q W E R Z X C V 스킬 1~8
                 // A: 한 번 누를 때마다 한 타 (누르고 있어도 자동으로 이어지지 않음 — 사용자 결정 2026-11-25, 글리치 방지).
                 // 연타 중 combo 지점 전에 누른 A 는 잠깐 예약돼 다음 타로 이어짐 (누른 횟수만큼만)
-                if (kb.aKey.wasPressedThisFrame) _attackBufferedAt = Time.time;
-                if (Time.time - _attackBufferedAt <= AttackBuffer && Ready(BasicAttack)) { _attackBufferedAt = -10f; TryUse(BasicAttack, notice: true); }
+                // QA #19 (사용자 개선 2026-11-29): 공격 동작 중(마지막 타 포함) 누른 A 는 다음 타를 받을 수 있을 때까지 기억했다가 그 순간 바로 나감
+                // (원작은 combo 지점 전 · 마지막 타 중 A 를 버림 — 중국판 exe 0x41f6f2 · 0x41f8d1). 기억 시간 = max(지금, 다음 타 가능 시각) + AttackBuffer
+                if (kb.aKey.wasPressedThisFrame)
+                {
+                    _attackBufferedAt = Time.time;
+                    _attackBufferUntil = (_readyAt.TryGetValue(BasicAttack, out var ra) && ra > Time.time ? ra : Time.time) + AttackBuffer;
+                }
+                if (_attackBufferedAt > 0f && Time.time <= _attackBufferUntil && Ready(BasicAttack)) { _attackBufferedAt = -10f; TryUse(BasicAttack, notice: true); }
                 // 원작 keyinfo: Q W E R Z X C V = 스킬 1~8 (장착 요괴병기 슬롯)
                 var sKeys = new[] { kb.qKey, kb.wKey, kb.eKey, kb.rKey, kb.zKey, kb.xKey, kb.cKey, kb.vKey };
                 for (int i = 0; i < sKeys.Length && i + 1 < SkillKeys.Length; i++)
@@ -182,6 +191,8 @@ namespace GhostX.Client.Town
         /// <summary>연타 중 A 를 미리 눌러 두면 이 시간 안에 다음 타로 이어짐</summary>
         const float AttackBuffer = 0.4f;
         float _attackBufferedAt = -10f;
+        /// <summary>예약된 A 가 유효한 마지막 시각 (QA #19 — 공격 동작 중 누른 A 는 다음 타 가능 시각까지 기억)</summary>
+        float _attackBufferUntil = -10f;
         /// <summary>마지막 기본 공격이 공중 공격이었는지 — 착지 뒤 첫 A 는 공중 대기 시간을 기다리지 않음</summary>
         bool _lastBasicAir;
 
@@ -198,9 +209,9 @@ namespace GhostX.Client.Town
             if (skillId == BasicAttack && _meView.AirAttackBlocked) { _attackBufferedAt = -10f; return; }
             // 점프 중에는 스킬(Q W E R Z) 금지 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 글리치 방지 · 서버도 InAir 로 거절)
             if (skillId != BasicAttack && _meView.IsJumping) return;
-            // 공중 공격 대기는 착지하면 끝 (사용자 피드백 2026-11-29: 공중 2타 → 착지 → 바로 A 가 늦게 먹음 — 공중 마지막 타의 클립 길이만큼
-            // 잡아 둔 다음 공격 시각이 착지 뒤에도 남아 있었음). 착지와 함께 공중 연타는 원작도 취소(CharacterView 착지 0x422760 _airStep = 0)
-            if (skillId == BasicAttack && _lastBasicAir && !_meView.IsJumping) { _readyAt.Remove(BasicAttack); _lastBasicAir = false; }
+            // 착지 뒤 공중 공격 대기 지우기는 CombatInput 맨 앞 (QA #19 — Ready 검사보다 먼저)
+            // 스킬(Q~V)은 기본 공격 연타 중 언제든 나감 = 원작 그대로 (확인: 중국판 exe 0x41f1ae~0x41f264 → 0x420020 은 스킬 상태 0x11~0x13 만 막고,
+            // 0x424bb0 은 합체 0x1d 만 막음. 땅 공격 상태 0xe · combo 플래그는 안 봄 — 마지막 타 중에도 바로)
             if (!Ready(skillId)) return;
             if (skillId != BasicAttack)
             {
@@ -222,10 +233,12 @@ namespace GhostX.Client.Town
             ushort hitDelayMs = 0;
             if (skillId == BasicAttack)
             {
-                // 연타 (원작 sap): 다음 타는 이번 타의 combo 지점부터. 마지막 타는 클립 끝까지 재생 후 1타
+                // 연타 (원작 sap): 다음 타는 이번 타의 combo 지점부터.
+                // 땅 마지막 타: 원작은 클립 끝까지 재생 후 1타(세검 1.53초 대기) → QA #19 사용자 개선: 휘두르기가 끝나면(Hit.Restart, 세검 0.30초) 바로 1타.
+                // 공중 마지막 타는 그대로 클립 끝까지 (공중에서 연타가 다시 이어지면 체공 글리치 — 착지하면 위에서 지움). 서버 최소 간격(_cooldown)보다 빨리는 안 보냄
                 _lastBasicAir = _meView.IsJumping;
                 var (step, hit) = _meView.PlayComboHit();
-                _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? hit.Len : hit.Combo);
+                _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? (_lastBasicAir ? hit.Len : hit.Restart) : hit.Combo);
                 // 휘두름 이펙트는 동작 시작과 함께 (베기 궤적 시각은 이펙트 안에 있음), 판정은 이 타의 atk 시각에 서버가 (13-타격_연출_영상분석.md)
                 GhostX.Client.View.Fx.HitFx.Swing(_meView, step, _meView.IsJumping);
                 hitDelayMs = (ushort)Mathf.Clamp(Mathf.RoundToInt(hit.Atk * 1000f), 0, 700);

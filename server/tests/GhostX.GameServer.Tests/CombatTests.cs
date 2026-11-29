@@ -433,4 +433,29 @@ public class CombatTests
         await c.SendAsync(new C2S_UseSkill { Seq = 3, SkillId = 3001, TargetId = far, HitDelayMs = 200 });
         Assert.Equal(SkillFailReason.OutOfRange, (await c.ReceiveUntilAsync<S2C_SkillFail>(f => f.Seq == 3)).Reason);
     }
+
+    /// <summary>
+    /// QA #19: 콤보 마지막 타의 휘두르기가 끝나자마자(세검 4타 Restart 0.30초) 보낸 다음 1타도 서버가 받아들임 —
+    /// 클라 간격(세검 combo 0.20 · 0.20 · 0.267 → 마지막 0.30) 이 서버 최소 간격(families.csv 세검 0.20)보다 짧지 않음
+    /// </summary>
+    [DbFact]
+    public async Task Basic_attack_next_combo_is_accepted_right_after_last_hit()
+    {
+        var (j, _) = await EnterDungeonAsync();
+        await using var c = j.Client;
+        var m = await OnlyMonsterAsync(j.CharId, 1001, 0, 1.5f, hp: 100000);
+
+        var got = new List<object>();
+        int[] gapMs = { 200, 200, 267, 300 };   // 1→2 · 2→3 · 3→4 (combo 지점), 4→다음 1타 (마지막 타 Restart)
+        uint seq = 10;
+        await c.SendAsync(new C2S_UseSkill { Seq = seq++, SkillId = 3001, TargetId = m, HitDelayMs = 167 });
+        foreach (var gap in gapMs)
+        {
+            await CollectAsync(c, got, gap, _ => false);
+            await c.SendAsync(new C2S_UseSkill { Seq = seq++, SkillId = 3001, TargetId = m, HitDelayMs = 167 });
+        }
+        await CollectAsync(c, got, 600, _ => false);
+        Assert.DoesNotContain(got, x => x is S2C_SkillFail);
+        Assert.Equal(5, got.OfType<S2C_SkillCast>().Count(x => x.CasterId == j.CharId));
+    }
 }

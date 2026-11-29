@@ -623,6 +623,8 @@ namespace GhostX.Client.View
         // 다음 타 입력은 이번 타의 combo 지점부터 클립이 끝나기 전까지. 클립이 끝나면 1타부터
         int _comboStep, _comboLen = -1;
         float _comboLastAt = -10f, _comboLastLen;
+        /// <summary>마지막 타를 끊고 1타로 다시 시작할 때 보간 (QA #19 — 원작 값 없음, 달리기 캔슬 0.1초와 같게 추정)</summary>
+        const float LastHitRestartFade = 0.1f;
 
         static AnimKind ComboKind(int step) =>
             step == 2 ? AnimKind.Combo2 : step == 3 ? AnimKind.Combo3 : step == 4 ? AnimKind.Combo4 : AnimKind.Attack;
@@ -763,6 +765,9 @@ namespace GhostX.Client.View
                 return (_airStep, ah);
             }
             int n = Mathf.Min(ComboLength, ComboTiming.Count(fam, female: IsFemaleSet));
+            // QA #19 (사용자 개선 2026-11-29): 마지막 타의 휘두르기가 끝나면(ComboTiming.Hit.Restart) 남은 클립을 끊고 바로 1타.
+            // 원작은 마지막 타 클립 끝(0x422ed0 이 단계 0x1f10 = 0)까지 A 무시 — 끊는 보간이 원작에 없어 달리기 캔슬과 같은 0.1초 (추정)
+            if (_attacking && !_skillCasting && _comboStep >= n && _oneShotLeft > 0f && Time.time - _comboLastAt <= _comboLastLen) _cancelFadeNext = LastHitRestartFade;
             if (Time.time - _comboLastAt > _comboLastLen || _comboStep >= n) _comboStep = 0;
             _comboStep++;
             var hit = ComboTiming.Get(fam, _comboStep, female: IsFemaleSet);

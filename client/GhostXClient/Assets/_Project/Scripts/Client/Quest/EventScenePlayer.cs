@@ -94,7 +94,10 @@ namespace GhostX.Client.Quest
                 _meHidden = true;
                 _mePetHidden = FindYokaiOf(ctx.MeView);
                 if (_mePetHidden != null && _mePetHidden.activeSelf) _mePetHidden.SetActive(false); else _mePetHidden = null;
+                HideFieldEntities(ctx.MeView.transform.parent);
             }
+
+            HideHud();
 
             // 자막 띠 (EvolveScene 과 같은 모양)
             _caption = new VisualElement { name = "event-scene-caption", pickingMode = PickingMode.Ignore };
@@ -133,6 +136,50 @@ namespace GhostX.Client.Quest
             FindPictures();
             Debug.Log($"[GhostX] 이벤트 장면 es{scene.Id} 시작 ({scene.Origin}, {scene.SceneTime:0.#}초, 배우 {scene.Actors.Count} · 동작 {scene.Acts.Count} · 카메라 키 {scene.CamT.Count}) · 맵 {ctx.MapId}");
             Apply(0f);
+        }
+
+        // ------------------------------------------------------------------ HUD (QA-T2 2026-11-29, 3-1 QA #10)
+        // 원작 그대로 장면 동안 HUD 를 안 그림: 중국판 hmzy.exe 프레임 0x55242f — 장면(+0xd74)이 있으면 장면 갱신 0x552850 · 월드 그리기만 하고 0x5525c2 로 건너뜀,
+        // UI 관리자 그리기(0x552529~0x552537 [0x88f3a0]+8) · UI 갱신 0x49ba00 은 장면이 없을 때만. → 모든 이벤트 장면 공통으로 HUD 숨김(자막 · ESC 안내 · 장면 화면 전환만 보임).
+        // 숨김 = 장면을 시작할 때 HUD 맨 위 칸들의 visibility 만 Hidden(다른 코드가 바꾸는 display 는 안 건드림), 끝나면 원래 값으로.
+        readonly List<(VisualElement e, StyleEnum<Visibility> prev)> _hudHidden = new List<(VisualElement, StyleEnum<Visibility>)>();
+
+        void HideHud()
+        {
+            if (_ctx.UiRoot == null) return;
+            foreach (var c in _ctx.UiRoot.Children())
+            {
+                _hudHidden.Add((c, c.style.visibility));
+                c.style.visibility = Visibility.Hidden;
+            }
+        }
+
+        void RestoreHud()
+        {
+            foreach (var (e, prev) in _hudHidden) if (e != null) e.style.visibility = prev;
+            _hudHidden.Clear();
+        }
+
+        // 필드 개체(다른 캐릭터 · NPC · 몬스터 · 튜토리얼 요괴병기 셋 등 Entities 아래)도 장면 동안 안 그림 (QA-T2 #13):
+        // 원작 프레임 0x55242f 장면 갈래엔 캐릭터 관리자 갱신 0x4419a0 · 그리기 0x407260 호출이 없음(장면이 없을 때만 0x55249c · 0x5524f1) — 장면은 자기 배우(복사본)만 보임.
+        // 통제구역 es2 배우(요괴병기 셋, petpos (11,1,15)…)와 고르기용 셋(같은 자리, 원작 상태 0x1a 가 맵 들어올 때 만듦)이 겹쳐 두 겹으로 보였음.
+        readonly List<Renderer> _entityHidden = new List<Renderer>();
+
+        void HideFieldEntities(Transform entityRoot)
+        {
+            if (entityRoot == null) return;
+            foreach (var r in entityRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.forceRenderingOff) continue;
+                r.forceRenderingOff = true;
+                _entityHidden.Add(r);
+            }
+        }
+
+        void RestoreFieldEntities()
+        {
+            foreach (var r in _entityHidden) if (r != null) r.forceRenderingOff = false;
+            _entityHidden.Clear();
         }
 
         // ------------------------------------------------------------------ 배우
@@ -557,15 +604,38 @@ namespace GhostX.Client.Quest
         // 16:9 · 21:9 에선 좌우까지 판 밖이 보여 리메이크 카메라 바탕(회색)이 드러났음.
         // → 카메라 경로가 그 판을 보는 동안의 모든 화면이 판 안에 들도록, 화면 가운데가 닿는 점을 중심으로 판을 한 번에 키움 (cover — 그림 비율 유지, 넘친 쪽만 잘림).
         //   카메라 · 경로 · 화각은 원작 그대로, 화면 비율이 바뀌면 다시 계산. 장면이 끝나면 원래 크기로.
-        sealed class ScenePicture { public Transform T; public Vector3 Pos0, Scale0; public float Aspect = -1f; }
+        // QA-T2 2026-11-29 (3-1 QA #10 — #9 뒤에도 위쪽 띠 · 흐림): 위 계산을 화면 비율이 바뀔 때만 했는데, 첫 카메라 프레임의 화각이 아직 장면 화각이 아니면
+        //   (따라가는 카메라 · 룩뎁 시점 화각 → 다음 프레임에 바뀜) 그 작은 값으로 굳어 위쪽이 비었음 → 화각이 바뀌어도 다시 계산 + 매 프레임 지금 화면 네 모서리도 검사해
+        //   모자라면 더 키움(줄이지는 않음 — 장면 중 그림이 출렁이지 않게). 키우는 중심 = 처음 정한 점 그대로(원작 판 좌표로 계산).
+        //   판을 보는 동안엔 판 말고 다른 렌더러를 끄고(forceRenderingOff — 그림 판만 보이게) 카메라 바탕을 검정으로(혹시 남는 틈도 회색 대신 그림 가장자리 색).
+        //   그림 = 업스케일 ×2 (02.Content 03.업스케일/한국판/Map/t_intro_01.png 2048×1752 — 맵 조립이 Art/Maps/Upscale 로 반입).
+        sealed class ScenePicture
+        {
+            public Transform T; public Vector3 Pos0, Scale0;
+            public Vector3 O, Ax, Ay, N;            // 원래 판 (로컬 (−0.5,0) 모서리 · 가로 · 세로 · 법선, 월드)
+            public float Aspect = -1f, Fov = -1f, K = 1f;
+            public bool HasPivot; public float U0, V0;
+        }
         readonly List<ScenePicture> _pics = new List<ScenePicture>();
+        readonly List<Renderer> _picHidden = new List<Renderer>();
+        bool _picViewing, _camBgSaved;
+        Camera _picCam;
+        CameraClearFlags _camClear0;
+        Color _camBg0;
 
         void FindPictures()
         {
             foreach (var mr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (mr.name.IndexOf("_t_intro", StringComparison.OrdinalIgnoreCase) < 0 || mr.GetComponent<MeshFilter>() == null) continue;   // 원작 장면 그림 판 (맵 11 t_intro_01)
-                _pics.Add(new ScenePicture { T = mr.transform, Pos0 = mr.transform.position, Scale0 = mr.transform.localScale });
+                var t = mr.transform;
+                var pic = new ScenePicture { T = t, Pos0 = t.position, Scale0 = t.localScale };
+                pic.O = t.TransformPoint(new Vector3(-0.5f, 0f, 0f));
+                pic.Ax = t.TransformPoint(new Vector3(0.5f, 0f, 0f)) - pic.O;
+                pic.Ay = t.TransformPoint(new Vector3(-0.5f, 1f, 0f)) - pic.O;
+                pic.N = Vector3.Cross(pic.Ax, pic.Ay).normalized;
+                if (pic.Ax.sqrMagnitude < 1e-6f || pic.Ay.sqrMagnitude < 1e-6f) { Debug.LogError($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {t.name} 크기가 0 — 꽉 채우기 안 함"); continue; }
+                _pics.Add(pic);
             }
         }
 
@@ -574,70 +644,128 @@ namespace GhostX.Client.Quest
             if (_pics.Count == 0) return;
             var c = cam.GetComponent<Camera>();
             if (c == null) return;
+            bool viewing = false;
             foreach (var pic in _pics)
             {
-                if (pic.T == null || Mathf.Abs(c.aspect - pic.Aspect) < 1e-3f) continue;
-                pic.Aspect = c.aspect;
-                pic.T.position = pic.Pos0; pic.T.localScale = pic.Scale0;
-                float k = CoverScale(pic.T, c.fieldOfView, c.aspect, out var pivot);
-                if (k <= 1.0001f) continue;
-                pic.T.position = pivot + (pic.Pos0 - pivot) * k;
-                pic.T.localScale = new Vector3(pic.Scale0.x * k, pic.Scale0.y * k, pic.Scale0.z);
-                Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 을 화면 비율 {c.aspect:0.00} 에 꽉 차게 ×{k:0.00} (원작 카메라 경로 그대로)");
+                if (pic.T == null) continue;
+                float k0 = pic.K;
+                if (Mathf.Abs(c.aspect - pic.Aspect) > 1e-3f || Mathf.Abs(c.fieldOfView - pic.Fov) > 0.01f)
+                {
+                    pic.Aspect = c.aspect; pic.Fov = c.fieldOfView;
+                    pic.K = CoverScale(pic, c.fieldOfView, c.aspect);
+                    k0 = -1f;   // 다시 놓기
+                }
+                // 지금 화면 (경로 계산과 같은 판정 — 원래 판 좌표)
+                if (FrameUv(pic, cam.position, cam.rotation, c.fieldOfView, c.aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax))
+                {
+                    if (!pic.HasPivot) { pic.HasPivot = true; pic.U0 = cu; pic.V0 = cv; }
+                    float kNow = NeedK(pic.U0, pic.V0, umin, umax, vmin, vmax);
+                    if (kNow > pic.K) pic.K = kNow * 1.01f;
+                    // 키운 판 안을 보고 있으면 "판을 보는 중"
+                    float uLo = pic.U0 - pic.U0 * pic.K, uHi = pic.U0 + (1f - pic.U0) * pic.K, vLo = pic.V0 - pic.V0 * pic.K, vHi = pic.V0 + (1f - pic.V0) * pic.K;
+                    if (cu >= uLo && cu <= uHi && cv >= vLo && cv <= vHi) viewing = true;
+                }
+                if (Mathf.Abs(pic.K - k0) > 1e-4f && pic.HasPivot)
+                {
+                    var pivot = pic.O + pic.Ax * pic.U0 + pic.Ay * pic.V0;
+                    pic.T.position = pivot + (pic.Pos0 - pivot) * pic.K;
+                    pic.T.localScale = new Vector3(pic.Scale0.x * pic.K, pic.Scale0.y * pic.K, pic.Scale0.z);
+                    Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 을 화면 비율 {c.aspect:0.00} · 화각 {c.fieldOfView:0.#}° 에 꽉 차게 ×{pic.K:0.00} (원작 카메라 경로 그대로)");
+                }
             }
+            SetPictureOnly(c, viewing);
+        }
+
+        /// <summary>판을 보는 동안 판 말고 다른 렌더러 끄기 + 카메라 바탕 검정 (보는 동안만 — 판을 벗어나면 되돌림)</summary>
+        void SetPictureOnly(Camera c, bool on)
+        {
+            if (on == _picViewing) return;
+            _picViewing = on;
+            if (on)
+            {
+                foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    if (r.forceRenderingOff || IsPicture(r.transform)) continue;
+                    r.forceRenderingOff = true;
+                    _picHidden.Add(r);
+                }
+                if (c != null) { _picCam = c; _camClear0 = c.clearFlags; _camBg0 = c.backgroundColor; _camBgSaved = true; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = Color.black; }
+                Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림만 보이게 (다른 렌더러 {_picHidden.Count}개 잠시 끔)");
+            }
+            else RestorePictureOnly(c);
+        }
+
+        void RestorePictureOnly(Camera c)
+        {
+            foreach (var r in _picHidden) if (r != null) r.forceRenderingOff = false;
+            _picHidden.Clear();
+            if (_camBgSaved && c != null) { c.clearFlags = _camClear0; c.backgroundColor = _camBg0; }
+            _camBgSaved = false;
+            _picViewing = false;
+        }
+
+        bool IsPicture(Transform t)
+        {
+            foreach (var p in _pics) if (p.T == t) return true;
+            return false;
+        }
+
+        static float NeedK(float u0, float v0, float umin, float umax, float vmin, float vmax)
+        {
+            float k = 1f;
+            if (u0 > 1e-3f) k = Mathf.Max(k, (u0 - umin) / u0);
+            if (u0 < 1f - 1e-3f) k = Mathf.Max(k, (umax - u0) / (1f - u0));
+            if (v0 > 1e-3f) k = Mathf.Max(k, (v0 - vmin) / v0);
+            if (v0 < 1f - 1e-3f) k = Mathf.Max(k, (vmax - v0) / (1f - v0));
+            return k;
+        }
+
+        /// <summary>카메라 한 자세에서: 화면 가운데가 원래 판 안을 정면(|cos| ≥ 0.5)으로 보면 true + 가운데 · 네 모서리 광선의 판 좌표 범위</summary>
+        static bool FrameUv(ScenePicture pic, Vector3 p, Quaternion rot, float fovY, float aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax)
+        {
+            umin = vmin = float.MaxValue; umax = vmax = float.MinValue;
+            var f = rot * Vector3.forward;
+            if (!PlaneHit(pic, p, f, out cu, out cv) || cu < 0f || cu > 1f || cv < 0f || cv > 1f || Mathf.Abs(Vector3.Dot(f, pic.N)) < 0.5f) return false;
+            float ty = Mathf.Tan(fovY * 0.5f * Mathf.Deg2Rad), tx = ty * aspect;
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    if (!PlaneHit(pic, p, rot * new Vector3(sx * tx, sy * ty, 1f), out float u, out float v)) return false;
+                    umin = Mathf.Min(umin, u); umax = Mathf.Max(umax, u); vmin = Mathf.Min(vmin, v); vmax = Mathf.Max(vmax, v);
+                }
+            return true;
+        }
+
+        static bool PlaneHit(ScenePicture pic, Vector3 from, Vector3 dir, out float u, out float v)
+        {
+            u = v = 0f;
+            float den = Vector3.Dot(dir, pic.N);
+            if (Mathf.Abs(den) < 1e-5f) return false;
+            float s = Vector3.Dot(pic.O - from, pic.N) / den;
+            if (s <= 0f) return false;
+            var h = from + dir * s - pic.O;
+            u = Vector3.Dot(h, pic.Ax) / pic.Ax.sqrMagnitude; v = Vector3.Dot(h, pic.Ay) / pic.Ay.sqrMagnitude;
+            return true;
         }
 
         /// <summary>
         /// 판(원작 판 = 로컬 (±0.5, 0~1) 사각형)을 카메라 경로가 정면으로 보는 시각마다 화면 네 모서리 광선이 판 평면에 닿는 사각형을 구해,
         /// 첫 시각의 화면 가운데 점(pivot)을 중심으로 몇 배 키워야 모두 판 안에 드는지. 판을 보지 않으면 1
         /// </summary>
-        float CoverScale(Transform t, float fovY, float aspect, out Vector3 pivot)
+        float CoverScale(ScenePicture pic, float fovY, float aspect)
         {
-            pivot = t.position;
-            var o = t.TransformPoint(new Vector3(-0.5f, 0f, 0f));
-            var ax = t.TransformPoint(new Vector3(0.5f, 0f, 0f)) - o;
-            var ay = t.TransformPoint(new Vector3(-0.5f, 1f, 0f)) - o;
-            var n = Vector3.Cross(ax, ay).normalized;
-            float ax2 = ax.sqrMagnitude, ay2 = ay.sqrMagnitude;
-            if (ax2 < 1e-6f || ay2 < 1e-6f) return 1f;
-            float ty = Mathf.Tan(fovY * 0.5f * Mathf.Deg2Rad), tx = ty * aspect;
-            bool have = false; float u0 = 0f, v0 = 0f, k = 1f;
+            float k = 1f;
+            bool have = false;
             int seg = 0;
             for (float tm = 0f; tm <= _s.SceneTime; tm += 0.05f)
             {
                 OriginalPathCamera.Sample(tm, _s.CamT, _s.CamP, _s.CamR, ref seg, out var p, out var r);
-                var rot = OriginalPathCamera.GameRotation(r);
-                var f = rot * Vector3.forward;
-                if (!Hit(p, f, out float cu, out float cv) || cu < 0f || cu > 1f || cv < 0f || cv > 1f || Mathf.Abs(Vector3.Dot(f, n)) < 0.5f) continue;
-                float umin = float.MaxValue, umax = float.MinValue, vmin = float.MaxValue, vmax = float.MinValue;
-                bool ok = true;
-                for (int sx = -1; sx <= 1 && ok; sx += 2)
-                    for (int sy = -1; sy <= 1; sy += 2)
-                    {
-                        var d = rot * new Vector3(sx * tx, sy * ty, 1f);
-                        if (!Hit(p, d, out float u, out float v)) { ok = false; break; }
-                        umin = Mathf.Min(umin, u); umax = Mathf.Max(umax, u); vmin = Mathf.Min(vmin, v); vmax = Mathf.Max(vmax, v);
-                    }
-                if (!ok) continue;
-                if (!have) { have = true; u0 = cu; v0 = cv; pivot = o + ax * u0 + ay * v0; }
-                if (u0 > 1e-3f) k = Mathf.Max(k, (u0 - umin) / u0);
-                if (u0 < 1f - 1e-3f) k = Mathf.Max(k, (umax - u0) / (1f - u0));
-                if (v0 > 1e-3f) k = Mathf.Max(k, (v0 - vmin) / v0);
-                if (v0 < 1f - 1e-3f) k = Mathf.Max(k, (vmax - v0) / (1f - v0));
+                if (!FrameUv(pic, p, OriginalPathCamera.GameRotation(r), fovY, aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax)) continue;
+                if (!pic.HasPivot) { pic.HasPivot = true; pic.U0 = cu; pic.V0 = cv; }   // 처음 판을 보는 시각의 화면 가운데
+                have = true;
+                k = Mathf.Max(k, NeedK(pic.U0, pic.V0, umin, umax, vmin, vmax));
             }
             return have && k > 1f ? k * 1.01f : 1f;   // 1% 여유 (가장자리 한 줄 비침 방지)
-
-            bool Hit(Vector3 from, Vector3 dir, out float u, out float v)
-            {
-                u = v = 0f;
-                float den = Vector3.Dot(dir, n);
-                if (Mathf.Abs(den) < 1e-5f) return false;
-                float s = Vector3.Dot(o - from, n) / den;
-                if (s <= 0f) return false;
-                var h = from + dir * s - o;
-                u = Vector3.Dot(h, ax) / ax2; v = Vector3.Dot(h, ay) / ay2;
-                return true;
-            }
         }
 
         /// <summary>장면 끝 (시간이 다 됨 · Esc 건너뛰기 · 맵을 떠남) — 어느 경우든 같은 정리</summary>
@@ -652,6 +780,9 @@ namespace GhostX.Client.Quest
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
             foreach (var pic in _pics) if (pic.T != null) { pic.T.position = pic.Pos0; pic.T.localScale = pic.Scale0; }   // 장면 그림 원래 크기로
             _pics.Clear();
+            RestorePictureOnly(_picCam);   // 끈 렌더러 · 카메라 바탕 되돌림
+            RestoreHud();
+            RestoreFieldEntities();
             if (_meHidden && _ctx.MeView != null) _ctx.MeView.SetModelVisible(true);
             if (_mePetHidden != null) _mePetHidden.SetActive(true);
             Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id} 끝 ({_t:0.#}초)");

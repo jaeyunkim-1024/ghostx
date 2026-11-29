@@ -14,6 +14,12 @@ namespace GhostX.Client.View
             public Hit(float len, float atk, float combo, float run = 0f, float stop = 0f) { Len = len; Atk = atk; Combo = combo; Run = run; Stop = stop; }
             public bool Last => Combo <= 0f;
             public bool HasLunge => Stop > Run;
+            /// <summary>
+            /// 마지막 타 뒤 다음 A(1타) · 연타를 다시 받는 시각 = 이 타의 휘두르기가 끝난 순간 (타격 atk 와 내딛기 stop 중 늦은 쪽, sap).
+            /// QA #19 사용자 개선 (2026-11-29, "콤보 끝나면 바로 다음 공격"): 원작(중국판 exe 0x41f8d1)은 마지막 타 뒤 단계가 최대면 A 를 버리고
+            /// 클립 끝(0x422ed0)에서야 단계 0 → 세검 1.53초 동안 못 침. 남자 · 여자 세트 같은 값: 세검 0.300 · 이도 0.434 · 대검 0.566 · 너클 0.301 · 탑승 0.267(서버 간격 0.7 이 우선)
+            /// </summary>
+            public float Restart => Atk > Stop ? Atk : Stop;
         }
 
         /// <summary>

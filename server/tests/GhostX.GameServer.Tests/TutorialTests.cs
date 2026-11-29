@@ -38,6 +38,19 @@ public class TutorialTests
         var r = await c.ReceiveUntilAsync<S2C_TutorialResult>();
         Assert.Equal(TutorialResultCode.Ok, r.Code);
         Assert.Equal(30001, r.ArmItemId);
+
+        // QA #20: 14 → 11 → 12 — 튜토리얼 몬스터 = 원작 62 모습 · HP 10(0x56f820) · Lv1 (Lv23 블러디 탕 능력치 아님)
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -14f, 0f); return 0; });   // 출구 1127
+        await c.SendAsync(new C2S_UseExit { Code = 1127 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 11);
+        await c.SendAsync(new C2S_MapReady { MapId = 11 });
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -61f, 2f); return 0; });   // 출구 2012
+        await c.SendAsync(new C2S_UseExit { Code = 2012 });
+        var e12 = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 12);
+        var mob = e12.Entities.First(x => x.Kind == EntityKind.Monster);
+        Assert.Equal(TutorialRules.MonsterId, mob.MonsterId);
+        Assert.Equal(TutorialRules.MonsterLevel, mob.Level);
+        Assert.Equal(TutorialRules.MonsterHp, mob.MaxHp);
     }
 
     /// <summary>QA-T 2026-11-29: 튜토리얼 keepout 예외 없앰 → 원작 높이 규칙(0x68adc0) — 턱은 땅에서 벽 · 점프로 올라섬, 위층 건물은 땅에서 벽 · 위층(7.65) 위는 걸음</summary>

@@ -53,6 +53,8 @@ namespace GhostX.EditorTools
                 return;
             }
             SsaoSetup.EnsureSsaoOnActiveRenderers(log: false);
+            // QA 18: 씬이 카탈로그를 연결하기 전에 몹 · NPC · 요괴병기 모델 · 스킬 이펙트 반입 검사 → 빠진 것 자동 반입 (반입 못 한 것은 Error, 씬은 계속 만듦)
+            var gate = ModelImportGate.EnsureAll("씬 만들기");
             var panel = LoadOrCreatePanelSettings();
 
             BuildBoot(panel);
@@ -74,10 +76,10 @@ namespace GhostX.EditorTools
 
             EditorSceneManager.OpenScene(BootPath, OpenSceneMode.Single);
             var models = File.Exists(MalePath) && File.Exists(FemalePath) ? "룩뎁 샘플 남·여 모델 연결" : "샘플 모델 없음 → 캡슐로 표시";
-            var mobs = MobModelImporter.Load() != null ? "몹 모델 카탈로그 연결" : "몹 모델 없음 → 캡슐 (메뉴 '몹 모델 반입' 후 다시)";
+            var mobs = MobModelImporter.Load() != null ? "몹 모델 카탈로그 연결" : "몹 모델 없음 → 캡슐 (Console 의 모델 반입 검사 Error 확인)";
             Debug.Log($"[GhostX] 클라 씬 생성: {BootPath}, {TownPath}, {DungeonPath} ({models}, {mobs})");
             GhostX.EditorTools.GxDialog.DisplayDialog("GhostX 클라",
-                $"Boot·Town·Dungeon 씬을 만들고 Build Settings 에 등록했습니다.\n캐릭터: {models}\n몬스터: {mobs}\n\nAPI·게임 서버를 켠 뒤 Boot 씬에서 Play ▶", "확인");
+                $"Boot·Town·Dungeon 씬을 만들고 Build Settings 에 등록했습니다.\n캐릭터: {models}\n몬스터: {mobs}\n{gate.Summary()}\n\nAPI·게임 서버를 켠 뒤 Boot 씬에서 Play ▶", "확인");
         }
 
         // ------------------------------------------------------------------

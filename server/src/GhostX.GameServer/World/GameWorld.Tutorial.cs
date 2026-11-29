@@ -48,17 +48,39 @@ public sealed partial class GameWorld
     /// <summary>원작 0x56f811: 몬스터 62 를 20마리, x = rand()%30+30 · z = rand()%6−3 (원작 좌표) · 방향 rand()%8. 다시 안 나옴</summary>
     void SpawnTutorialMonsters(Room room)
     {
-        if (!_data.Monsters.TryGetValue(TutorialRules.MonsterId, out var def))
+        if (!_data.Monsters.TryGetValue(TutorialRules.MonsterId, out var look))
         {
             _log.LogError("튜토리얼 몬스터 {Mob} 이 monsters.csv 에 없음 — 맵 12 몬스터 없이 진행 (출구 2013 은 바로 열림)", TutorialRules.MonsterId);
             return;
         }
+        var def = TutorialMonsterDef(look);
         for (int i = 0; i < TutorialRules.MonsterCount; i++)
         {
             var (x, z, dir) = TutorialRules.MonsterSpot(room.Rng);
             var sp = new SpawnDef { Id = 0, MapId = room.MapId, MonsterId = def.Id, Count = 1, X = x, Z = z, Radius = 0, Respawn = 0 };
             room.AddMonster(new Monster(def, sp, room, x, z, def.Hp) { Dir = dir });
         }
+    }
+
+    /// <summary>
+    /// 튜토리얼 몬스터 정의 (QA #20): 모습 · 이름 · 공격 동작(모델) = 원작 62 그대로, HP = 원작 10(0x56f820),
+    /// 레벨 · 공격 · 방어 · 공격 간격 = Lv1 몬스터(TutorialRules.MonsterStatRef — 추정). 경험치 · 돈 · BP · 드롭 없음(원작 클라 몬스터 — 보상 처리도 튜토리얼 방은 건너뜀)
+    /// </summary>
+    MonsterDef TutorialMonsterDef(MonsterDef look)
+    {
+        if (!_data.Monsters.TryGetValue(TutorialRules.MonsterStatRef, out var lv1))
+        {
+            _log.LogError("튜토리얼 몬스터 능력치 기준 {Ref} 이 monsters.csv 에 없음 — 공격 · 방어는 {Mob} 값 그대로 (레벨 · HP 만 튜토리얼 값)", TutorialRules.MonsterStatRef, look.Id);
+            lv1 = look;
+        }
+        return new MonsterDef
+        {
+            Id = look.Id, Name = look.Name, Model = look.Model, Size = look.Size, Origin = look.Origin, OrigId = look.OrigId, Phase = look.Phase,
+            Level = TutorialRules.MonsterLevel, Hp = TutorialRules.MonsterHp,
+            Atk = lv1.Atk, Def = lv1.Def, AttackInterval = lv1.AttackInterval,
+            AttackRange = look.AttackRange, AggroRange = look.AggroRange, MoveSpeed = look.MoveSpeed,
+            Exp = 0, GoldMin = 0, GoldMax = 0, BpMin = 0, BpMax = 0, Respawn = 0, Boss = false, SkillId = 0,
+        };
     }
 
     static int AliveMonsters(Room r) => r.Monsters.Count(m => m.AiPhase != Monster.Phase.Dead);

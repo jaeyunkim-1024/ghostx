@@ -35,6 +35,13 @@ public sealed class GameServerOptions
     public double CommandPollSeconds { get; set; } = 5;
     /// <summary>CHAR_MOVE 접속 중 캐릭터 이동 전 카운트다운(초) — 설계 예시 "10초 후 이동합니다"</summary>
     public int AdminMoveCountdownSeconds { get; set; } = 10;
+
+    // ---- QA 12 (2026-11-29) ----
+    /// <summary>
+    /// 예전 '던전 바로가기' 단축 입장 C2S_DungeonEnterReq(입장 조건 · 콘텐츠 단계 검사 없음, 원작에 없음)를 받을지. 기본 false = 거절 —
+    /// 던전 입장은 원작처럼 시티맵 미션 [시작] C2S_MissionStart 만. 서버 소켓 테스트(GameServerFixture)만 true 로 켜서 던전에 바로 들어가는 준비 단계로 씀
+    /// </summary>
+    public bool DevDungeonShortcut { get; set; }
 }
 
 /// <summary>

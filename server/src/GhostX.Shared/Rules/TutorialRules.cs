@@ -36,8 +36,19 @@ namespace GhostX.Shared.Rules
 
         // ------------------------------------------------------------------ 맵 12 몬스터 (원작 0x56f811)
 
-        /// <summary>몬스터 62 블러디 탕 20마리 · x = rand()%30 + 30, z = rand()%6 − 3 (원작 좌표, 정수) · 방향 rand()%8 × 45°</summary>
+        /// <summary>
+        /// 몬스터 62 블러디 탕 20마리 · x = rand()%30 + 30, z = rand()%6 − 3 (원작 좌표, 정수) · 방향 rand()%8 × 45°.
+        /// 62 = 원작 몬스터 종류 번호(0x56f819 → 개체 +0x14 → 0x521d80 "m%05d" = 모델 m00062, 한국판 es4 배우 MOBINFO 62 와 같음) — 리메이크 62 블러디 탕과 같은 번호 공간 (확인).
+        /// 단 원작 튜토리얼 몬스터는 클라 혼자 만든 몬스터라 list_mob 능력치(Lv23)를 안 씀: 0x56f820 · 0x56f82a 가 HP 10 / 최대 10 을 직접 넣음 (0x5226e0 → +0x5a4 · +0x5a8) (확인).
+        /// → 리메이크(서버 몬스터)는 모습 · 이름 = 62 그대로, HP = 원작 10, 레벨 · 공격 · 방어 = Lv1 캐릭터 대상(미션 1 첫 몬스터 10001 모레 Lv1 값 — 추정, 원작 숫자 없음). (QA #20)
+        /// </summary>
         public const int MonsterId = 62, MonsterCount = 20;
+        /// <summary>원작 튜토리얼 몬스터 HP (0x56f820 [ebp−0x38] = 10 → 현재 · 최대 HP)</summary>
+        public const int MonsterHp = 10;
+        /// <summary>튜토리얼 몬스터 레벨 (원작 숫자 없음 — 새 캐릭터 Lv1 대상, 추정)</summary>
+        public const int MonsterLevel = 1;
+        /// <summary>공격 · 방어 · 공격 간격을 빌려 올 Lv1 몬스터 (10001 모레 — 튜토리얼 바로 다음 미션 1 방 10127 에 나옴, 추정)</summary>
+        public const int MonsterStatRef = 10001;
 
         public static (float X, float Z, short Dir) MonsterSpot(Random rng)
         {
@@ -179,7 +190,7 @@ namespace GhostX.Shared.Rules
                 case 2: return "사다리로 올라오세요.";                   // s_02121
                 case 3: return "위쪽(↑)으로 올라가세요.";               // 중국판 tyro.png 칸 3 "Move up ↑" 옮김
                 case 4: return "오른쪽(→)으로 사다리에서 내리세요.";     // 중국판 tyro.png 칸 4 "Move right to leave ladder" 옮김
-                case 5: return "나노봇 가까이 가서 고르세요.";           // 중국판 tyro.png 칸 5 "Make choice by moving near Nanobot" 옮김 (D 로 고름)
+                case 5: return "요괴병기 가까이 가서 고르세요.";         // 중국판 tyro.png 칸 5 "Make choice by moving near Nanobot" 옮김 — 원작 한국판 용어 = 요괴병기 (QA #14, D 로 고름)
                 case 6: return "TAB키를 누르세요.";                      // s_02124
                 case 7: return "A키를 눌러 공격하세요.";                 // s_02125
                 default: return null;

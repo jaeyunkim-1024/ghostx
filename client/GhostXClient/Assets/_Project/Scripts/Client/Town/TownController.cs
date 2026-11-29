@@ -101,7 +101,7 @@ namespace GhostX.Client.Town
                 Hud.OnInviteAnswer = (id, ok) => _pump.Send(new C2S_PartyAnswer { InviterId = id, Accept = ok });
                 Hud.OnPartyLeave = () => _pump.Send(new C2S_PartyLeave());
                 Hud.OnPartyKick = id => _pump.Send(new C2S_PartyKick { TargetId = id });
-                Hud.OnDungeonEnter = RequestDungeon;
+                // 던전 입장 = 시티맵 출구 D → 미션 정보 창 [시작] 만 (QA 12, 2026-11-29: 원작에 없는 '던전 바로가기' 버튼 없앰 — TownController.MapUi)
                 Hud.OnDungeonLeave = () => _pump.Send(new C2S_DungeonLeave());
                 Hud.OnRevive = useItem => _pump.Send(new C2S_Revive { UseItem = useItem });   // 원작 0xc85: 부활 아이템 / 후송
                 Hud.AddTag(_meView, TagStyle.Self);
@@ -112,7 +112,7 @@ namespace GhostX.Client.Town
                 Hud.SetParty(S, PartyHp);
                 Hud.AddNotice(InDungeon
                     ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · Tab 요괴병기 소환·회수 · S 점프 · D 줍기 · 1~4 물약 · B 가방"
-                    : "방향키 이동 · S 점프 · Tab 요괴병기 소환·회수 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 던전 포털 근처에서 오른쪽 위 던전 입장");
+                    : "방향키 이동 · S 점프 · Tab 요괴병기 소환·회수 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 시티맵 출구에서 D = 지역 선택 · 미션");
             }
             InitCombat();
             InitItems();
@@ -315,17 +315,7 @@ namespace GhostX.Client.Town
             Hud?.AddNotice("파티 초대를 보냈습니다.");
         }
 
-        void RequestDungeon()
-        {
-            // 가장 작은 번호의 던전 맵 = 악마의 발톱 원작 시작 방 10010001 입구 (2026-11-28 MAPUI 조립 — 예전엔 보스 방 10010004). 포털 거리·파티 조건은 서버가 판정해 사유를 돌려줌
-            int dungeon = 0;
-            foreach (var m in ClientData.Data.Maps.Values) if (m.Kind == MapKind.Dungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(m.Id) && (dungeon == 0 || m.Id < dungeon)) dungeon = m.Id;   // 튜토리얼 11~14 제외 (C1)
-            if (dungeon == 0) { Hud?.AddNotice("던전 맵 정보가 없습니다."); return; }
-            if (S.InParty && !S.IsLeader) { Hud?.AddNotice("던전 입장은 파티장이 합니다."); return; }
-            var me = _meView != null ? _meView.transform.position : Vector3.zero;
-            Debug.Log($"[GhostX] 던전 입장 요청 → 맵 {dungeon} · 내 위치 ({me.x:0.0}, {me.z:0.0})");   // 입장 실패 원인 추적용 (2026-11-26)
-            _pump.Send(new C2S_DungeonEnterReq { MapId = dungeon });
-        }
+        // (QA 12, 2026-11-29) 예전 '던전 바로가기' 요청 RequestDungeon(C2S_DungeonEnterReq) 은 없앰 — 던전 입장은 시티맵 미션 [시작](C2S_MissionStart)만
 
         static string PartyText(PartyResultCode c)
         {

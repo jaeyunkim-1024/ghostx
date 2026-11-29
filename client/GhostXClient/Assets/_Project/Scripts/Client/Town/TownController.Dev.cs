@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 
+using System.Linq;
 using UnityEngine;
 
 namespace GhostX.Client.Town
@@ -26,8 +27,19 @@ namespace GhostX.Client.Town
         /// <summary>A 한 번과 같음 (기본 공격 연타 한 타)</summary>
         public void DevAttack() => TryUse(BasicAttack, notice: true);
 
-        /// <summary>'던전 입장' 버튼과 같음 (포털 거리·파티 조건은 서버가 판정)</summary>
-        public void DevRequestDungeon() => RequestDungeon();
+        /// <summary>
+        /// 시티맵 미션 정보 창 [시작] 과 같음 (QA 12, 2026-11-29: 던전 바로가기 버튼 · 서버 단축 입장 없앰 → 원작 경로 C2S_MissionStart).
+        /// 미션 = 지금 단계의 추가 던전 중 들어갈 수 있는 것의 권장 레벨 가장 낮은 것 (= 악마의 발톱 1001, 시티맵 목록 순서와 같음).
+        /// 입장 조건(원작 limit 퀘스트 등)은 서버가 판정해 S2C_DungeonEnterResult 로 사유를 돌려줌.
+        /// </summary>
+        public void DevRequestDungeon()
+        {
+            var d = ClientData.Data;
+            int phase = GhostX.Client.Quest.QuestLog.Of(S).ContentPhase;   // 시티맵 목록과 같은 운영값 content.phase
+            var m = d.Missions.Values.Where(x => x.IsDungeon && x.Phase <= phase && MissionEnterable(d, x)).OrderBy(x => x.Level).ThenBy(x => x.Id).FirstOrDefault();
+            if (m == null) { Debug.LogError("[GhostX] 자동 테스트 던전 입장: 들어갈 수 있는 추가 던전 미션이 없음 (missions.csv · 조립된 맵 확인)"); return; }
+            StartMission(m.Id);
+        }
 
         /// <summary>살아 있는 몬스터 수와 가장 가까운 몬스터 위치</summary>
         public int DevMonsterCount(out Vector3 nearest)

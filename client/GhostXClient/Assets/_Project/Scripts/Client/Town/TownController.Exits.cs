@@ -80,7 +80,8 @@ namespace GhostX.Client.Town
             var kind = code == 0 ? null : WalkArea.ExitKind(code);
             // C3 11-29: 미션 방의 4xxx 출구(원작 route 로 다음 방 — 미션 7 70151 4001 → 1012 거리)는 시티맵이 아니라 방 이동 → 「나간다」(추정)
             _exitVerb = kind == null ? null : kind == "door" ? "들어간다" : kind == "city" && !InDungeon ? "맵선택" : "나간다";
-            Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : inv ? "조사한다" : null));
+            // QA #16: 통제구역 요괴병기 고르기 = 「데려간다」 (원작은 D 안내 없이 가까이 가면 고름 — 중국판 11901 에 0x4857b0 호출 없음 · tyro 칸 5. 리메이크 D(결정 T7)에 맞는 원작 문구가 없어 es2 「데리고 나가 주세요」에 맞춘 추정)
+            Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : inv ? (TutorialChoosePrompt && !QuestInvestPrompt ? GhostX.Client.UI.Hud.KeyPrompt.ChooseVerb : "조사한다") : null));
         }
 
         /// <summary>

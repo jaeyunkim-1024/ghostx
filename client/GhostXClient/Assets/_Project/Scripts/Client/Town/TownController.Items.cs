@@ -22,7 +22,6 @@ namespace GhostX.Client.Town
         /// <summary>아이템 id → 다시 쓸 수 있는 시각 (서버 쿨타임을 클라가 미리 표시)</summary>
         readonly Dictionary<int, float> _itemReadyAt = new Dictionary<int, float>();
         MapDef _townMap;
-        bool _nearPortal = true;
 
         /// <summary>
         /// 데리고 다니는 요괴병기 교체 (원작 중국판 exe 0x431360: 합체 중(0x432460)이면 아무것도 안 함 — 소리·문구도 없음,
@@ -114,13 +113,7 @@ namespace GhostX.Client.Town
             UpdateCube();
             _loot?.Tick(Hud?.Cam, _meView != null ? _meView.transform : null, _meView != null ? _meView.BodyTop + 0.15f : 0f,
                         Hud != null ? Hud.TagRect(_meView) : Rect.zero);   // 요괴병기 말풍선 = 내 이름표 옆 (사용자 지정)
-
-            // 오른쪽 위 '던전 바로가기' (원작엔 없는 테스트용, 사용자 지정 2026-11-28 MAPUI): 마을이면 어디서든 켬 — 서버도 마을 어디서든 받음
-            if (Hud != null && !InDungeon && !_nearPortal)
-            {
-                _nearPortal = true;
-                Hud.SetDungeonEnabled(true, "");
-            }
+            // (QA 12, 2026-11-29) 오른쪽 위 '던전 바로가기' 버튼 없앰 — 던전 입장은 시티맵 출구 D → 미션 [시작] 만
         }
 
         // ------------------------------------------------------------------ 요청

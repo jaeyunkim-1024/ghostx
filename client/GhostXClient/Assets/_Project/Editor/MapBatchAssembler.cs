@@ -195,6 +195,8 @@ namespace GhostX.EditorTools
                 return "02.Content 폴더를 찾지 못함";
             }
             var meta = ReadMaster(work);
+            // QA 18: 2단계 콘텐츠(spawns · NPC 배치)가 늘어난 뒤 맵을 조립하는 시점 — 몹 · NPC · 요괴병기 모델 · 스킬 이펙트 반입 검사 → 빠진 것 자동 반입 (못 한 것은 Error)
+            var gate = ModelImportGate.EnsureAll("맵 일괄 조립");
             var rows = new List<Row>();
             var t0 = DateTime.Now;
             bool cancelled = false;
@@ -268,6 +270,7 @@ namespace GhostX.EditorTools
             sb.AppendLine($"통과 {rows.Count(r => r.Status == "통과")} · 경고만 {rows.Count(r => r.Status == "경고")} · 실패 {rows.Count(r => r.Status == "실패")} · 건너뜀 {rows.Count(r => r.Status == "건너뜀")}");
             var reasons = rows.SelectMany(r => r.Fail).Select(f => Regex.Replace(Regex.Replace(f, @"\s*[(—].*$", ""), @"\s*\d+개$", "")).GroupBy(x => x).OrderByDescending(g => g.Count());
             if (reasons.Any()) sb.AppendLine("실패 사유: " + string.Join(" · ", reasons.Select(g => $"{g.Key} {g.Count()}")));
+            sb.AppendLine(gate.Summary());
             sb.AppendLine();
             sb.AppendLine("맵\t차수\t결과\t사유\t내용");
             foreach (var r in rows)
@@ -290,6 +293,7 @@ namespace GhostX.EditorTools
             else Debug.Log($"[GhostX] 맵 일괄 조립 완료\n{text}");
             GxDialog.DisplayDialog("GhostX 맵 일괄 조립",
                 $"처리 {rows.Count}/{ids.Count}개 · 통과 {rows.Count(r => r.Status == "통과")} · 경고만 {rows.Count(r => r.Status == "경고")} · 실패 {failed}{(cancelled ? " (취소)" : "")}\n" +
+                $"{(gate.Ok ? "모델 반입 검사 통과" : $"모델 반입 검사 문제 {gate.Blocking.Count}건 (Console Error)")}{(gate.Imported.Count > 0 ? " · 자동 반입: " + string.Join(" · ", gate.Imported) : "")}\n" +
                 "자세한 표는 Console 과 Logs/map_batch_*.txt.\n게임 맵을 다시 조립했다면 GhostX/Client/씬 만들기 를 다시 실행하세요.", "확인");
             return text;
         }

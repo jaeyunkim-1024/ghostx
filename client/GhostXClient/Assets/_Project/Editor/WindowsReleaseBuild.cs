@@ -13,6 +13,7 @@ namespace GhostX.EditorTools
     /// - 씬 = Build Settings 의 켜진 씬 (GhostX/Client/씬 만들기 결과, 첫 씬 Boot)
     /// - StreamingAssets/data = 리포 data/*.csv 와 맞춘 뒤 빌드, 빌드 결과에 들어갔는지 확인
     /// - 원작 시작화면 영상(StreamingAssets/GhostXVideo) 확인 — 게임 시작화면이 씀
+    /// - 원작 모델 · 이펙트 반입 검사 (QA 18, ModelImportGate): 몹 · NPC · 요괴병기 모델 · 스킬 이펙트 중 빠진 것 자동 반입, 그래도 빠지면(허용 목록 밖) 멈춤 + 필드 씬이 카탈로그를 가리키는지
     /// - 실행 아이콘 = 원작 고스트X 클라이언트 아이콘(Art/OriginalUI/AppIcon, tools/dist/gen_icon.py) 을 PlayerSettings 에 넣음 (QA 3-1 #1)
     /// - 빌드 폴더에 build_info.json(protocol = GxVersion.Protocol) → tools/dist/make_release.ps1 이 game_manifest.json 으로 씀
     /// 개발 계정 Automation/config.json 은 프로젝트 폴더(Assets 밖)라 빌드에 안 들어가고, 릴리스 빌드는 LaunchAuth 가 읽지도 않는다(런처 토큰만).
@@ -52,11 +53,17 @@ namespace GhostX.EditorTools
             }
             AssetDatabase.Refresh();
 
+            // ---- 원작 모델 · 이펙트 반입 (QA 18): 빠진 것 자동 반입, 그래도 빠진 게 있으면 멈춤 — 배포 빌드에 초록 캡슐 몬스터가 들어가면 안 됨 ----
+            // (data 동기화 뒤 — 요괴병기 모델 목록 WeaponLook 이 StreamingAssets/data/items.csv 를 읽음)
+            var gate = ModelImportGate.EnsureAll("Windows 배포 빌드");
+            if (!gate.Ok) { Fail("원작 모델 · 이펙트가 빠져 있어 배포 빌드를 멈춥니다 (몬스터 캡슐 · 부품 없는 요괴병기 금지).\n" + gate.Summary()); return; }
+            if (!ScenesLinkCatalogs(scenes, out var linkErr)) { Fail(linkErr); return; }
+
             // ---- 실행 아이콘 = 원작 클라이언트 아이콘 (QA 3-1 #1) ----
             if (!ApplyAppIcon(out var iconErr)) { Fail(iconErr); return; }
 
             if (!GxDialog.DisplayDialog("GhostX Windows 배포 빌드",
-                    $"릴리스 Windows 64bit 빌드를 만듭니다.\n씬 {scenes.Length}개 · data {dataCount}개\n출력: {OutDir}\n\n(기존 출력 폴더는 지우고 새로 만듭니다. 몇 분 걸릴 수 있음)",
+                    $"릴리스 Windows 64bit 빌드를 만듭니다.\n씬 {scenes.Length}개 · data {dataCount}개\n{gate.Summary()}\n출력: {OutDir}\n\n(기존 출력 폴더는 지우고 새로 만듭니다. 몇 분 걸릴 수 있음)",
                     "빌드", "취소"))
                 return;
 
@@ -194,6 +201,27 @@ namespace GhostX.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[GhostX] 게임 실행 아이콘 = 원작 클라이언트 아이콘 (칸 {string.Join("·", slots)} ← 원작 {string.Join("·", icons.Select(i => i.width))})");
             return true;
+        }
+
+        /// <summary>
+        /// 필드 씬(Boot 밖 전부 — 씬 만들기 BuildField)이 몹 · NPC · 무기 카탈로그 에셋을 가리키는지 (QA 18).
+        /// 카탈로그가 없던 때 만든 씬은 연결이 비어 있어(카탈로그를 나중에 만들어도 안 붙음) 몬스터가 전부 캡슐 → 씬 만들기를 다시 하라고 멈춤.
+        /// </summary>
+        static bool ScenesLinkCatalogs(string[] scenes, out string error)
+        {
+            error = null;
+            var need = new[] { MobModelImporter.CatalogPath, NpcModelImporter.CatalogPath, WeaponModelImporter.CatalogPath };
+            var bad = new System.Collections.Generic.List<string>();
+            foreach (var s in scenes)
+            {
+                if (s == ClientSceneBuilder.BootPath) continue;
+                var deps = AssetDatabase.GetDependencies(s, false);
+                var lack = need.Where(c => !deps.Contains(c)).Select(Path.GetFileNameWithoutExtension).ToArray();
+                if (lack.Length > 0) bad.Add($"{Path.GetFileNameWithoutExtension(s)} ({string.Join(", ", lack)})");
+            }
+            if (bad.Count == 0) return true;
+            error = $"모델 카탈로그가 연결되지 않은 씬 {bad.Count}개 — 'GhostX/Client/씬 만들기' 를 다시 실행한 뒤 배포 빌드하세요.\n{string.Join("\n", bad.Take(15))}{(bad.Count > 15 ? $"\n… 외 {bad.Count - 15}개" : "")}";
+            return false;
         }
 
         static string ResultText(BuildResult r) => r switch

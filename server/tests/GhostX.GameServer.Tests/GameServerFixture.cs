@@ -66,6 +66,8 @@ public sealed class GameServerFixture : IAsyncLifetime
             ["GameServer:SaveIntervalSeconds"] = "2",
             ["GameServer:CommandPollSeconds"] = "0.2",
             ["GameServer:AdminMoveCountdownSeconds"] = "1",
+            // QA 12: 없앤 '던전 바로가기' C2S_DungeonEnterReq 를 테스트 서버만 받음 (던전에 바로 들어가는 준비 단계 — 배포 서버는 기본 거절)
+            ["GameServer:DevDungeonShortcut"] = "true",
             // GX_TEST_REDIS 가 있으면 채팅이 실제 Redis 를 거침 (테스트 전용 채널이라 개발 서버와 섞이지 않음)
             ["Redis:Connection"] = Environment.GetEnvironmentVariable("GX_TEST_REDIS"),
             ["Redis:ChatChannel"] = $"ghostx:test:chat:{Guid.NewGuid():N}",

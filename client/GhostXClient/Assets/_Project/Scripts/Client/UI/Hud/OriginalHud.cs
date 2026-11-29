@@ -234,7 +234,9 @@ namespace GhostX.Client.UI.Hud
         /// 위치 = guide.xml 화면 가운데 + (−99,−42) — 카메라가 캐릭터를 가운데 두므로 캐릭터 머리 왼쪽에 옴 (영상 krgsaUzze2w 0:57 과 일치)
         /// </summary>
         public static int GuideRow(string verb) =>
-            verb == "나간다" ? 0 : verb == "들어간다" ? 1 : verb == "조사한다" ? 2 : verb == "맵선택" ? 3 : verb == "대화한다" ? 4 : -1;
+            verb == "나간다" ? 0 : verb == "들어간다" ? 1 : verb == "조사한다" ? 2 : verb == "맵선택" ? 3 : verb == "대화한다" ? 4
+            : verb == KeyPrompt.ChooseVerb ? 2   // QA-T2 #16 튜토리얼 요괴병기 고르기 — 원작 칸 없음(리메이크 문구), 원작 그림 모드에서만 조사 칸
+            : -1;
 
         /// <summary>안내 칸 (DKEY 2026-11-28: 원작 info.png 칸 모양 — 흰 반투명 판 + 원작 입체 키캡 + 도현체 글자). 원작 guide.xml 칸(200×85, 원작 px — Root 가 화면 배율로 키움)을 꽉 채움</summary>
         public KeyPrompt Prompt { get; private set; }

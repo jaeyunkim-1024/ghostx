@@ -52,7 +52,6 @@ namespace GhostX.Client.Town
         public Func<long, bool> PartyRevivable;
         /// <summary>MISSION: 쓰러진 파티원 칸 누름 → 부활 요청 (원작 exe 0x6c3176 → 0xc89)</summary>
         public Action<long> OnPartyRevive;
-        public Action OnDungeonEnter;
         public Action OnDungeonLeave;
         /// <summary>사망 창 선택: true = 부활 아이템 사용, false = 후송</summary>
         public Action<bool> OnRevive;
@@ -287,14 +286,6 @@ namespace GhostX.Client.Town
             _mapNameLeft -= Time.deltaTime;
             _mapName.style.opacity = Mathf.Clamp01(_mapNameLeft / 0.6f);
             if (_mapNameLeft <= 0f) _mapName.style.display = DisplayStyle.None;
-        }
-
-        /// <summary>던전 입장 버튼: 마을에서는 포털 가까이일 때만 켬 (던전 안의 '나가기' 는 항상)</summary>
-        public void SetDungeonEnabled(bool enabled, string hint)
-        {
-            EnsureBuilt();
-            _dungeonBtn.SetEnabled(enabled || _inDungeon);
-            _dungeonBtn.tooltip = enabled || _inDungeon ? "" : hint;
         }
 
         void Start() => EnsureBuilt();
@@ -575,28 +566,21 @@ namespace GhostX.Client.Town
             _info.style.fontSize = 13;
             _root.Add(_info);
 
-            _dungeonBtn = new Button(OnDungeonButton) { text = "던전 입장" };
+            // 던전 안에서만 보이는 '던전 나가기' (QA 12, 2026-11-29: 마을의 '던전 바로가기'(원작엔 없는 테스트용)는 없앰 — 던전 입장은 시티맵 출구 D → 미션 [시작] 만)
+            _dungeonBtn = new Button(() => OnDungeonLeave?.Invoke()) { text = "던전 나가기" };
             _dungeonBtn.style.position = Position.Absolute;
             _dungeonBtn.style.right = 12; _dungeonBtn.style.top = 34;
             _dungeonBtn.style.width = 120; _dungeonBtn.style.height = 32;
+            _dungeonBtn.style.display = DisplayStyle.None;
             _dungeonBtn.AddToClassList("gx-primary");
             _root.Add(_dungeonBtn);
         }
 
-        bool _inDungeon;
-
-        void OnDungeonButton()
-        {
-            if (_inDungeon) OnDungeonLeave?.Invoke();
-            else OnDungeonEnter?.Invoke();
-        }
-
-        /// <summary>마을이면 "던전 바로가기"(원작엔 없는 테스트용 — 마을 어디서든 악마의 발톱으로, MAPUI 2026-11-28), 던전이면 "던전 나가기"</summary>
+        /// <summary>던전(튜토리얼 제외)이면 '던전 나가기' 를 보임, 마을 · 필드 · 튜토리얼이면 숨김 (마을 '던전 바로가기' 없음 — QA 12)</summary>
         public void SetDungeonMode(bool inDungeon)
         {
             EnsureBuilt();
-            _inDungeon = inDungeon;
-            _dungeonBtn.text = inDungeon ? "던전 나가기" : "던전 바로가기";
+            _dungeonBtn.style.display = inDungeon ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         void BuildPopups()
