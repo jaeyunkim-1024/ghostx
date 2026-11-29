@@ -42,6 +42,12 @@ public sealed class Drop
     public int SourceMonsterId { get; init; }
     /// <summary>줍기 DB 작업 중인 플레이어 (그동안 남이 못 주움)</summary>
     public long PendingBy { get; set; }
+    /// <summary>
+    /// QA-45 즉시 줍기(tuning drop.instant_pick 1): 처치 순간 이 캐릭터 몫으로 정해 이미 "주움" 이벤트(DropDespawn)를 보낸 상자 — 0 = 아님.
+    /// 가방 DB 는 그 캐릭터가 InvBusy 가 아닐 때 다음 틱에 (Committing = DB 중). PendingBy 도 같은 캐릭터라 남 · 늦게 온 사람 · 시간 지남 정리에서 빠짐
+    /// </summary>
+    public long InstantTo { get; set; }
+    public bool Committing { get; set; }
 
     public bool CanTake(long charId, DateTime now) => now >= OwnUntil || Owners.Contains(charId);
 

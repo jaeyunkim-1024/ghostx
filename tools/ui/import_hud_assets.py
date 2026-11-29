@@ -62,7 +62,8 @@ TEXTURES = [
     # NPCFN (25-NPC_기능.md): 증폭옥 생성 창 makejewel.xml 진행 막대 GUAGE01 (창고·소마·강화 창 그림은 위 시트로 다 있음)
     'pvp_02.png',
     # QUEST (22-퀘스트_시스템.md §5 · §7-4): 퀘스트 대화 쪽 그림 questpic~5 · characterbox (bosspic · icon_item_01~03 은 위에 있음, 칸 = quest_dialogs.csv pic_rect),
-    # NPC 머리 위 표시 NPCRecog (256² 4칸: 왼위 노란 ! · 오른위 회색 ? · 왼아래 노란 ?)
+    # NPCRecog (256² 4칸: 왼위 노란 ! · 오른위 회색 ? · 왼아래 노란 ?) — QA-41: 원작(중국판 exe 0x537021)은 불러만 놓고 그리지 않음,
+    # 머리 위 표시는 입체 글자 메시(NpcQuestMark). 지금 클라 코드는 이 그림을 안 씀 (반입만 남김)
     'questpic.png', 'questpic2.png', 'questpic3.png', 'questpic4.png', 'questpic5.png', 'characterbox.png', 'npcrecog.png',
     # MISSION (30-미션_진행.md · 23 §4): 결과 창 mission_result(block · Mission_reward · EXP 숫자 yogeect_04) · 결과 연출 missionscene ·
     # 미션 제목 mission_title (본편 mission_0~29 · 미궁 migoong_0~15). 파티원 부활 party_rebirth 는 위 petbank_02 · m_1 · yogeect_01

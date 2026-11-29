@@ -257,6 +257,8 @@ namespace GhostX.Client.Town
                         _tutFinishSent = true;
                         Debug.Log("[GhostX] 튜토리얼 끝 (장면 es5 뒤) → 서버에 알림 · 미션 1 로");
                         _pump.Send(new C2S_TutorialFinish());
+                        // QA 37: es5 끝 페이드로 덮인 화면을 서버 이동(13 → 미션 1)이 올 때까지 덮어 둠 → 장면 끝 · 맵 이동 페이드가 한 번으로 이어짐 (3초 안에 안 오면 걷힘)
+                        GhostX.Client.UI.ScreenFade.HoldCovered(3f);
                     }
                     return true;
                 default:

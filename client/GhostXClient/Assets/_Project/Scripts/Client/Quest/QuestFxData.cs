@@ -107,12 +107,59 @@ namespace GhostX.Client.Quest
             return s_trig.TryGetValue(quest, out var l) ? (IReadOnlyList<TrigElem>)l : Array.Empty<TrigElem>();
         }
 
-        /// <summary>when = accept · finish · mission · trigger. 없으면 0</summary>
+        /// <summary>when = accept · finish · mission · trigger · map · bossclear. 없으면 0</summary>
         public static int SceneFor(string when, int key)
         {
             Load();
             return s_links.TryGetValue(when + ":" + key, out var s) ? s : 0;
         }
+
+        /// <summary>
+        /// 장면 연결의 조건 퀘스트 (quest_fx_scenes.csv cond_quest, QA-40): 0 = 조건 없음.
+        /// map 줄 = 그 퀘스트를 받았거나 끝냈으면 안 틈 · bossclear 줄 = 그 퀘스트가 진행 중일 때만 (원작 = 안내 퀘스트 [0x88f400] 비교 — 0x5709c3 · 0x573881 · 0x5738ad)
+        /// </summary>
+        public static int CondQuestFor(string when, int key)
+        {
+            Load();
+            return s_linkCond.TryGetValue(when + ":" + key, out var q) ? q : 0;
+        }
+
+        static readonly Dictionary<string, int> s_linkCond = new Dictionary<string, int>();
+
+        /// <summary>
+        /// QA-40: 그 방(맵)에 처음 들어갈 때 트는 장면들 (quest_fx_scenes.csv when enter — 원작 서버가 보내던 장면, 캐릭터마다 한 번).
+        /// 장면 번호 순 · cond = 그 퀘스트를 받았거나 끝낸 뒤에만 (0 = 조건 없음)
+        /// </summary>
+        public static IReadOnlyList<(int scene, int cond)> EnterScenes(int mapId)
+        {
+            Load();
+            return s_enter.TryGetValue(mapId, out var l) ? (IReadOnlyList<(int, int)>)l : Array.Empty<(int, int)>();
+        }
+
+        static readonly Dictionary<int, List<(int scene, int cond)>> s_enter = new Dictionary<int, List<(int scene, int cond)>>();
+
+        /// <summary>
+        /// QA-40: 장면 전용 무대 맵 (data/scene_stage_maps.csv — 원작 0x553290 처럼 장면 동안만 그 맵을 불러와 그 위에서 틂). 없으면 0 = 지금 맵.
+        /// 표가 없으면 Error 한 번 · 0 (다른 연출은 그대로 — 이 표는 Ok 판정에 넣지 않음)
+        /// </summary>
+        public static int StageMapOf(int sceneId)
+        {
+            Load();
+            if (s_stage == null)
+            {
+                s_stage = new Dictionary<int, int>();
+                var path = Path.Combine(Application.streamingAssetsPath, "data", "scene_stage_maps.csv");
+                if (!File.Exists(path)) Debug.LogError($"[GhostX] 장면 무대 맵 표가 없음: {path} → 무대 맵 없이 지금 맵에서 틂 (tools/data/gen_quest_fx.py → Shared 빌드로 복사)");
+                else
+                {
+                    try { foreach (var r in CsvTable.Parse("scene_stage_maps.csv", File.ReadAllText(path)).Rows) s_stage[r.Int("scene")] = r.Int("stage_map"); }
+                    catch (Exception e) { Debug.LogError($"[GhostX] 장면 무대 맵 표를 못 읽음: {e.Message} → 지금 맵에서 틂"); }
+                }
+            }
+            return s_stage.TryGetValue(sceneId, out var m) ? m : 0;
+        }
+
+        static Dictionary<int, int> s_stage;
 
         public static Scene GetScene(int id)
         {
@@ -187,8 +234,20 @@ namespace GhostX.Client.Quest
                 foreach (var r in t.Rows)
                 {
                     var key = r.Str("when") + ":" + r.Int("key");
+                    if (r.Str("when") == "enter")
+                    {
+                        // QA-40: 무대 방 첫 입장 장면 — 한 방에 여럿 (번호 작은 것부터)
+                        if (!s_enter.TryGetValue(r.Int("key"), out var el)) s_enter[r.Int("key")] = el = new List<(int, int)>();
+                        el.Add((r.Int("scene"), r.HasColumn("cond_quest") ? r.Int("cond_quest") : 0));
+                        el.Sort((a, b) => a.scene.CompareTo(b.scene));
+                        continue;
+                    }
                     if (s_links.ContainsKey(key)) Debug.LogError($"[GhostX] {r.Where}: 장면 연결 {key} 중복 → 앞 줄 씀");
-                    else s_links[key] = r.Int("scene");
+                    else
+                    {
+                        s_links[key] = r.Int("scene");
+                        if (r.HasColumn("cond_quest")) s_linkCond[key] = r.Int("cond_quest");
+                    }
                 }
 
             t = Table("event_scenes.csv");

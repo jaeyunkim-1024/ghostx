@@ -82,13 +82,13 @@ public sealed partial class GameWorld
         {
             case DashAttackRules.Windmill:
                 foreach (var t in DashAttackRules.WindmillHits)
-                    _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = 0, Split = DashAttackRules.WindmillHits.Length, Basic = true });
+                    _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = 0, Split = DashAttackRules.WindmillHits.Length, Basic = true, Cancelable = true, CastAt = now });
                 break;
             case DashAttackRules.Seize:
                 _seize[p.CharId] = new SeizeHold { P = p, Room = p.Room, GrabAt = now.AddSeconds(DashAttackRules.SeizeAt), Until = now.AddSeconds(DashAttackRules.SeizeLen) };
                 break;
             case DashAttackRules.SeizeAtk:
-                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(DashAttackRules.SeizeAtkHit), Dir = p.Dir, TargetId = hold!.M!.EntityId, Split = 1, Basic = true });
+                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(DashAttackRules.SeizeAtkHit), Dir = p.Dir, TargetId = hold!.M!.EntityId, Split = 1, Basic = true, Cancelable = true, CastAt = now });
                 break;
             case DashAttackRules.Throw:
                 _pendingThrows.Add((p, hold!.M!, now.AddSeconds(DashAttackRules.ThrowAt)));

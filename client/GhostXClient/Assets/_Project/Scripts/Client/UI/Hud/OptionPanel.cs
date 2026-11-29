@@ -14,14 +14,14 @@ namespace GhostX.Client.UI.Hud
     /// - 기타: 대상 정보바 표시 체크 + 카메라 모드 콤보(원작에 없는 리메이크 줄, 기타 묶음 왼쪽 빈칸에 원작 콤보 모양 그대로)
     /// - [기본값] = 화면에만 기본값, [확인] = 저장 + 적용, [취소] · 닫기 · ESC = 저장 없이 닫기 (원작 0x79c010 · 0x49c940 · 0x49c820).
     ///   리메이크: 값을 바꾸면 바로 미리 반영(소리 · 그래픽 · 카메라 · 이름표), 해상도 · 화면 최대화만 [확인] 때. [취소]면 저장값으로 되돌림.
-    /// - 숨김: 해상도 최적화(Stretch — 리메이크 UI 는 1080 기준 배율이라 뜻이 없음, 23 문서 §7 숨김 후보) · 쓰지 않는 history 2칸
+    /// - 숨김: 해상도 최적화(Stretch — 리메이크 UI 는 1080 기준 배율이라 뜻이 없음, 23 문서 §7 숨김 후보) — 그 체크 칸 자리는 QA-51 「수직동기」(리메이크 줄) · 쓰지 않는 history 2칸
     /// </summary>
     public sealed class OptionPanel
     {
         const string Id = "ID_OPTION_";
         static readonly string[] Hidden =
         {
-            Id + "SPR_CHECK2", Id + "SPR_OPT87", Id + "SPR_OPT103",   // 해상도 최적화 체크 · 글 그림 · 체크 틀
+            Id + "SPR_OPT87",   // 해상도 최적화 글 그림 — 그 줄(체크 SPR_CHECK2 · 틀 SPR_OPT103)은 QA-51 「수직동기」 로 씀 (VSyncRow)
             Id + "HIS_BGM", Id + "HIS_EFTM",                           // 원작 xml 에 있으나 쓰는 곳 없는 history (막대 누름을 가리지 않게)
         };
 
@@ -61,6 +61,7 @@ namespace GhostX.Client.UI.Hud
             Check("SPR_TQUALITY", new[] { "SPR_OPT88", "SPR_OPT104" }, () => _edit.Texture = !_edit.Texture);
             Check("SPR_CHECKSILHTE", new[] { "SPR_OPT89", "SPR_OPT105" }, () => _edit.Silhouette = !_edit.Silhouette);
             Check("SPR_CHECK3", new[] { "SPR_OPT101", "SPR_OPT106" }, () => _edit.Tag = !_edit.Tag);
+            VSyncRow();
 
             _setBgm = Scroll(60, 429, v => { _edit.Music = v; Changed(); });
             _setEft = Scroll(60, 484, v => { _edit.Sound = v; Changed(); });
@@ -143,6 +144,7 @@ namespace GhostX.Client.UI.Hud
             SetCheck("SPR_TQUALITY", _edit.Texture);
             SetCheck("SPR_CHECKSILHTE", _edit.Silhouette);
             SetCheck("SPR_CHECK3", _edit.Tag);
+            SetCheck("SPR_CHECK2", _edit.VSync);   // QA-51 수직동기
             _p.SetText(Id + "TXT_BGM", _edit.Music.ToString("0.00", CultureInfo.InvariantCulture));   // 원작 "%.2f"
             _p.SetText(Id + "TXT_EFTM", _edit.Sound.ToString("0.00", CultureInfo.InvariantCulture));
             _setBgm?.Invoke(_edit.Music);
@@ -173,6 +175,26 @@ namespace GhostX.Client.UI.Hud
             Action a = () => { toggle(); Changed(); };
             _p.OnClick(Id + id, a);
             foreach (var x in also) _p.OnClick(Id + x, a);
+        }
+
+        /// <summary>
+        /// QA-51 「수직동기」 줄 (리메이크 — 메인 결정 2026-11-30): 원작 그래픽 묶음의 숨긴 "해상도 최적화" 칸(체크 SPR_CHECK2 · 틀 SPR_OPT103) 자리를 씀.
+        /// 글 = 원작 글 그림과 같은 자리(322,224~415,241) · 같은 하늘색(0,255,255). 바꾸면 바로 미리 반영, [확인] 때 저장(다음 실행 유지)
+        /// </summary>
+        void VSyncRow()
+        {
+            var label = new Label("수직동기") { pickingMode = PickingMode.Position, enableRichText = false, focusable = false };
+            _p.OptHelpAdd(label, 322, 222, 430, 243);
+            label.style.fontSize = 16;
+            label.style.color = new Color(0f, 1f, 1f);
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            label.style.unityTextAlign = TextAnchor.MiddleLeft;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            label.style.paddingLeft = 0; label.style.paddingRight = 0; label.style.paddingTop = 0; label.style.paddingBottom = 0;
+            label.style.marginLeft = 0; label.style.marginRight = 0; label.style.marginTop = 0; label.style.marginBottom = 0;
+            Action toggle = () => { _edit.VSync = !_edit.VSync; Changed(); };
+            label.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; toggle(); e.StopPropagation(); });
+            Check("SPR_CHECK2", new[] { "SPR_OPT103" }, () => _edit.VSync = !_edit.VSync);
         }
 
         /// <summary>원작 scrollbar (200×13, 손잡이 13×13) — 0~1. 반환 = 값으로 손잡이 놓기</summary>

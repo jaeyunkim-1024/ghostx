@@ -34,8 +34,10 @@ namespace GhostX.Client.Town
                 OnGiveUpMission = GiveUpMission,
                 OnChangeChar = () => _optConfirm.Ask("캐릭터 선택화면으로\n돌아가시겠습니까?", () =>   // s_01517
                 {
-                    Debug.Log("[GhostX] 캐릭터 변경: 연결을 끊고 캐릭터 선택 화면으로");
-                    _pump.Disconnect("");   // 빈 사유 = 알림 없이 Boot → 토큰이 있으므로 캐릭터 선택 (BootUI)
+                    Debug.Log("[GhostX] 캐릭터 변경: 화면 페이드아웃 뒤 연결을 끊고 캐릭터 선택 화면으로");
+                    // 빈 사유 = 알림 없이 Boot → 토큰이 있으므로 캐릭터 선택 (BootUI). QA 53: 페이드아웃 뒤 → Boot 에서 페이드인(NetPump.GoToBoot)
+                    var pump = _pump;
+                    GhostX.Client.UI.ScreenFade.FadeOut(() => pump.Disconnect(""));
                 }),
                 OnKeyInfo = () => _help.Open(1),
                 OnOption = () => _option.Open(),
@@ -43,6 +45,7 @@ namespace GhostX.Client.Town
             _option = new OptionPanel(root);
             _help = new HelpPanel(root);
             _optConfirm = new ConfirmBox(root);   // 맨 위
+            InitEscPause();   // ESC 메뉴 멈춤 딤 · 입력 잠금 (TownController.EscPause.cs, QA 47)
         }
 
         void GiveUpMission()
@@ -54,11 +57,7 @@ namespace GhostX.Client.Town
         static void QuitGame()
         {
             Debug.Log("[GhostX] 시스템 메뉴: 게임 종료");
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
+            GhostX.Client.UI.ScreenFade.QuitFaded("ESC 메뉴 [게임 종료]");   // QA 53: 페이드아웃 → 로그아웃 → 종료
         }
 
         /// <summary>매 프레임 (TownController.Combat Update)</summary>
@@ -66,7 +65,7 @@ namespace GhostX.Client.Town
         {
             if (_sysMenu == null) return;
             var kb = Keyboard.current;
-            bool typing = Hud != null && Hud.IsTyping;
+            bool typing = Hud != null && Hud.IsTyping && !EscPaused;   // ESC 멈춤 잠금(TypingSources)은 ESC 메뉴 자신의 ESC 를 막지 않음 (원작 0x472b74: ESC 만 통과)
             if (kb != null && !typing)
             {
                 if (kb.escapeKey.wasPressedThisFrame)
@@ -86,6 +85,7 @@ namespace GhostX.Client.Town
             // 다음 프레임 ESC 판단용 (이 프레임 끝 상태)
             _optEscBlocked = typing || _targetId != 0 || GhostX.Client.QuestFx.Busy || _evolveScene != null || (S != null && S.Dead)
                              || OriginalPanel.OptHelpAnyWindowShown(OptNotWindows);
+            UpdateEscPause();   // ESC 메뉴 멈춤 딤 · 잠금 · 서버 알림 (TownController.EscPause.cs, QA 47)
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "_설명": "tools/dist/release.ps1 설정. apiBase = 친구들 런처가 접속할 운영 API 주소(3-3 서버 배포 뒤 https://... 로 채움 — 비어 있으면 release.ps1 이 멈춤). partSizeMB = 게임 zip 조각 크기(GitHub 첨부 2GB 미만).",
-  "apiBase": "",
+  "_설명": "tools/dist/release.ps1 설정. apiBase = 친구들 런처가 접속할 운영 API 주소(오라클 오사카 VM, Caddy HTTPS — DEPLOY 2026-11-30). partSizeMB = 게임 zip 조각 크기(GitHub 첨부 2GB 미만). 버전은 여기 두지 않고 release.ps1 -Version 으로 매번 지정.",
+  "apiBase": "https://129-225-183-134.sslip.io",
   "partSizeMB": 1900
 }

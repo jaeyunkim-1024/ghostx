@@ -135,7 +135,7 @@ namespace GhostX.Client.Town
             _pump.Handler = Handle;
             _pump.PendingEnter = null;
             _pump.Send(new C2S_MapReady { MapId = enter.MapId });
-            GhostX.Client.UI.ScreenFade.MapReady();   // 마을↔마을 이동 페이드였으면 여기서 걷힘 (던전·첫 입장은 페이드 없음 — NetPump)
+            GhostX.Client.UI.ScreenFade.MapReady();   // 맵 이동 페이드였으면 여기서 걷힘 (첫 입장 · 미션 입장은 페이드 없음 — NetPump.FadeOnEnter, QA 37)
         }
 
         bool _selfArmedAtEnter;
@@ -210,7 +210,12 @@ namespace GhostX.Client.Town
                     break;
                 case S2C_DungeonClear clear:
                     // 미션 맵이면 원작 흐름(「새로운 맵이 열렸습니다.」 → 결과 연출 → 결과 창, S2C_MissionResult)이 대신함 (TownController.Mission.cs)
-                    if (ClientData.Data.MissionOfMap(clear.MapId) != null) { Debug.Log($"[GhostX] 미션 맵 {clear.MapId} 보스 처치 ({clear.ElapsedSeconds}초) — 결과는 S2C_MissionResult"); break; }
+                    if (ClientData.Data.MissionOfMap(clear.MapId) != null)
+                    {
+                        Debug.Log($"[GhostX] 미션 맵 {clear.MapId} 보스 처치 ({clear.ElapsedSeconds}초) — 결과는 S2C_MissionResult");
+                        GhostX.Client.QuestFx.OnBossCleared(clear.MapId);   // 원작 0x5735b0 보스 처치 장면 (결과는 장면 뒤 — TownController.Mission, QA-40)
+                        break;
+                    }
                     Hud?.Banner("던전 클리어!", new Color(1f, 0.85f, 0.3f), 4f);
                     Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). ESC → [미션포기] 로 귀환");
                     break;
@@ -226,6 +231,7 @@ namespace GhostX.Client.Town
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
                     if (HandleTutorial(msg)) break;   // 튜토리얼 고르기 결과 (TownController.Tutorial.cs — C1)
+                    if (HandleSceneSeen(msg)) break;  // 본 이벤트 장면 목록 S2C_SceneSeenList (TownController.QuestFx.cs — QA-40)
                     if (HandleKeys(msg)) break;       // 감정 표현 S2C_Emote (TownController.Keys.cs — QA-25)
                     if (HandleMapUi(msg)) break;   // 시티맵 · 미션 기록 보기 (TownController.MapUi.cs, 소비 안 함)
                     if (HandleMission(msg)) break;     // 미션 입장 · 결과 · 랭킹 · 파티원 부활 (TownController.Mission.cs)

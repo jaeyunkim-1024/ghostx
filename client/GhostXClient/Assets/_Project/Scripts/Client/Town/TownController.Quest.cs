@@ -21,7 +21,7 @@ namespace GhostX.Client.Town
     /// - 알림(§7-7): 수락 s_01609 + dlgAcceptSys · 달성 s_01554(하늘색, ui_eft_05) + finish/MSG 말풍선 · 완료 s_01610 + dlgFinishSys + 보상 s_01951~01954 · 포기 s_01611(빨강) · 시간 초과 s_01555.
     ///   처치·수집마다의 "(현재/목표)" 채팅·머리 위 알림은 띄우지 않음 (사용자 규칙 — 진행창 숫자만).
     /// - 휴대폰: 전화(S2C_QuestPhoneCall) → 수락 대화(NPC 0), 휴대폰 퀘스트 창(L) — 목표 · 보상 · 남은 시간 · 포기(실패만) · 연락(휴대폰 보고).
-    /// - 시간 제한 시계 quest_time.xml (395,126 · 20pt 굵게 HH:MM:SS) · NPC 머리 위 NPCRecog (2.5×2.5 빌보드, 중국판 exe 0x5370f2) · 조사 「D 조사한다」.
+    /// - 시간 제한 시계 quest_time.xml (395,126 · 20pt 굵게 HH:MM:SS) · NPC 머리 위 퀘스트 표시 = 원작 입체 글자 "!"·"?"(NpcQuestMark, 중국판 exe 0x5379f0 · 0x537dc0 — QA-41) · 조사 「D 조사한다」.
     /// - 연출은 QuestFx (M2): OnAccepted · OnReady(조사 목표 퀘스트가 진행 중이 될 때) · OnSuccess(조사 성공, 지점 code) · OnFinished · OnQuestRemoved · SetGuide(미션 메인 안내 상태).
     /// </summary>
     public sealed partial class TownController
@@ -29,15 +29,13 @@ namespace GhostX.Client.Town
         const string QuestSkyBlue = "#00FFFF";   // 원작 시스템 문장 하늘색 0xff00ffff
         static readonly Color QuestSky = new Color(0f, 1f, 1f);
         static readonly Color QuestRed = new Color(1f, 0.35f, 0.35f);
-        /// <summary>NPC 머리 위 표시 크기 (원작 0x5370f2: push 2.5 · 2.5)</summary>
-        const float RecogSize = 2.5f;
 
         QuestDialogPanel _questDlg;
         QuestPhonePanel _questPhone;
         OriginalPanel _questTime;
         int _questDrawn = -1, _questDrawnLevel = -1;
         int _recogDrawn = -1, _recogLevel = -1;
-        readonly Dictionary<int, SpriteRenderer> _recog = new Dictionary<int, SpriteRenderer>();
+        readonly Dictionary<int, NpcQuestMark> _recog = new Dictionary<int, NpcQuestMark>();
         readonly Queue<int> _phoneCalls = new Queue<int>();
         /// <summary>미션 메인 퀘스트 완료 뒤 자동으로 열 다음 퀘스트 (원작 autoQstFlg, 0x4977aa · 0x4860a4)</summary>
         int _autoNextQuest;
@@ -117,7 +115,7 @@ namespace GhostX.Client.Town
             // 진행창 · NPC 표시는 기록·레벨이 바뀔 때만 다시
             if (log.Version != _questDrawn || S.Level != _questDrawnLevel) DrawQuestProgress(log);
             if (log.Version != _recogDrawn || S.Level != _recogLevel) RefreshRecog(log);
-            BillboardRecog();
+            TickRecog();
 
             // 시간 제한 시계
             if (_questTime != null && _questTime.Loaded)
@@ -129,10 +127,20 @@ namespace GhostX.Client.Town
             }
 
             // 휴대폰 전화: 다른 대화가 없을 때 수락 대화
-            if (_phoneCalls.Count > 0 && !QuestUiOpen && !NpcUiOpen)
+            if (_phoneCalls.Count > 0 && !QuestUiOpen && !NpcUiOpen && !NpcTalkActive)   // NPC 대화 세션 중이면 끝난 뒤로 (QA #42)
             {
                 int id = _phoneCalls.Dequeue();
                 if (ClientData.Data.Quests.TryGetValue(id, out var q) && log.State(id) == QuestState.None) OpenQuestOffer(q, 0);   // PlayerName 도 채움 ([name] — 빈 이름이면 ", 나 루나야" 처럼 보였음)
+            }
+            // QA-48 휴대폰 보고 전화: 달성 1초 뒤, 다른 대화 · 장면이 없을 때 보고 대화(NPC 0). 닫아도 휴대폰 퀘스트 창(L) [전화보고] 로 다시
+            if (_phoneReports.Count > 0 && Time.time >= _phoneReports.Peek().at && !QuestUiOpen && !NpcUiOpen && !NpcTalkActive && !QuestFx.ScenePending)
+            {
+                int id = _phoneReports.Dequeue().quest;
+                if (ClientData.Data.Quests.TryGetValue(id, out var q) && log.State(id) == QuestState.Ready)
+                {
+                    Debug.Log($"[GhostX] 휴대폰 보고 전화: {id} {QuestRules.Plain(q.Title)} (원작 달성 → 휴대폰 울림 0x48754e)");
+                    OpenQuestFinish(q, 0);
+                }
             }
             // 자동 다음 퀘스트: 그 NPC 대화창이 열리면 바로 수락 대화로 (원작 0x4860a4)
             if (_autoNextQuest != 0 && _dlg != null && _dlg.Visible && _dlg.Npc != null &&
@@ -377,7 +385,13 @@ namespace GhostX.Client.Town
             QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트 조건이 충족되었습니다.", QuestSky);   // s_01554
             if (!string.IsNullOrEmpty(q.FinishMsg)) _loot?.ArmSay(QuestRules.Plain(QuestRules.Format(q.FinishMsg, S.Name)));   // 내 이름표 옆 말풍선 (LootFx 공용 칸)
             if (q.MissionMain) QuestFx.SetGuide(q.Id, 4);
+            // QA-48: finish/phone=1 → 달성 순간 휴대폰이 울림 (원작 0x48754e: +0x5c4 = 1 → 휴대폰 개체 0x4b0ea0(퀘스트) · 0x4b0340(1.0초, 4)) — 수락 전화와 같은 개체 · 1초 뒤 보고 대화(NPC 0 = 휴대폰)
+            if (q.FinishPhone && !q.FinishAuto) _phoneReports.Enqueue((q.Id, Time.time + PhoneReportDelay));
         }
+
+        /// <summary>QA-48: 휴대폰 보고 전화 (퀘스트, 울릴 시각) — 원작 0x4b0340 의 1.0초</summary>
+        readonly Queue<(int quest, float at)> _phoneReports = new Queue<(int, float)>();
+        const float PhoneReportDelay = 1f;
 
         void QuestChat(string text, Color color)
         {
@@ -519,17 +533,15 @@ namespace GhostX.Client.Town
 
         static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
 
-        // ------------------------------------------------------------------ NPC 머리 위 NPCRecog
+        // ------------------------------------------------------------------ NPC 머리 위 퀘스트 표시 (QA-41)
+        // 원작(중국판 exe 0x5379f0 · 0x537dc0) = 입체 글자 "!"·"?" (초록 · 진행 중 회색) + 5초 주기 커졌다 작아짐/통통 튐 — NpcQuestMark.
+        // interface/NPCRecog.png(노란 요괴병기 그림)는 원작이 불러만 놓고 그리지 않는 그림이라 쓰지 않음.
 
         void AddRecog(NpcView nv)
         {
             if (nv?.View == null || _recog.ContainsKey(nv.Def.Id)) return;
-            var go = new GameObject("퀘스트 표시 (NPCRecog)");
-            go.transform.SetParent(nv.View.transform, false);
-            go.transform.localPosition = new Vector3(0f, nv.View.BodyTop + 0.4f + RecogSize * 0.5f, 0f);   // 머리 위 이름표 위 (높이는 추정)
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.enabled = false;
-            _recog[nv.Def.Id] = sr;
+            var view = nv.View;
+            _recog[nv.Def.Id] = NpcQuestMark.Create(view.transform, () => view != null ? view.BodyTop : 1.7f, ToonShader);
         }
 
         void RefreshRecog(QuestLog log)
@@ -538,25 +550,18 @@ namespace GhostX.Client.Town
             _recogLevel = S.Level;
             foreach (var nv in _npcs)
             {
-                if (!_recog.TryGetValue(nv.Def.Id, out var sr) || sr == null) continue;
-                int cell = log.RecogCell(ClientData.Data, nv.Def, _mapId, S.Level);
-                if (cell < 0) { sr.enabled = false; continue; }
-                int cx = cell == 1 ? 1 : 0, cy = cell == 2 ? 1 : 0;   // 0 왼위 노란 ! · 1 오른위 회색 ? · 2 왼아래 노란 ?
-                var sp = HudArt.Crop("npcrecog", cx * 128, cy * 128, cx * 128 + 128, cy * 128 + 128);
-                if (sp == null) { sr.enabled = false; continue; }   // HudArt 가 Error 를 남김
-                sr.sprite = sp;
-                float size = sp.bounds.size.x;
-                sr.transform.localScale = Vector3.one * (size > 0f ? RecogSize / size / Mathf.Max(0.0001f, sr.transform.parent.lossyScale.x) : 1f);
-                sr.enabled = true;
+                if (!_recog.TryGetValue(nv.Def.Id, out var mark) || mark == null) continue;
+                // 0 받을 수 있음 "!" · 1 진행 중 퀘스트의 완료 NPC 회색 "?" · 2 보고 가능 "?" · −1 없음 (원작 상태 2 · 3 · 4 · 0)
+                mark.Show(log.RecogCell(ClientData.Data, nv.Def, _mapId, S.Level));
             }
         }
 
-        void BillboardRecog()
+        void TickRecog()
         {
             var cam = Hud != null ? Hud.Cam : null;
-            if (cam == null) return;
-            foreach (var sr in _recog.Values)
-                if (sr != null && sr.enabled) sr.transform.rotation = cam.transform.rotation;
+            float dt = Time.deltaTime;
+            foreach (var mark in _recog.Values)
+                if (mark != null) mark.Tick(cam, dt);
         }
     }
 }

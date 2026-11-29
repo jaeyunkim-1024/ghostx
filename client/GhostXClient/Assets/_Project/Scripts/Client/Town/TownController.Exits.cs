@@ -70,8 +70,11 @@ namespace GhostX.Client.Town
                 LogCityExit(area, p, code);
             }
             // 출구가 아니고 말 걸 NPC 가 있으면 원작 안내 칸 4 「D 대화한다」 (TownController.Npc.cs, 창이 열려 있으면 숨김)
-            bool talk = code == 0 && _talkNpc != null && !NpcUiOpen;
-            bool inv = code == 0 && !talk && (QuestInvestPrompt || TutorialChoosePrompt);   // + 튜토리얼 통제구역 요괴병기 고르기 (C1, 원작 0x4857b0 칸 2 「조사한다」 — 추정)   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)
+            // QA #42: NPC 대화 세션 중(퀘스트 대화 · 상점 등 이어 연 창 포함)엔 D 안내를 모두 숨기고 출구도 안 씀 → 끝나면 다음 프레임에 다시 (TownController.NpcSession.cs)
+            if (NpcTalkActive) code = 0;
+            // QA #43: 가방 등 일반 창이 열려 있어도 「대화한다」 · 「조사한다」 숨김 (TownController.PromptWin.cs — D 동작은 그대로)
+            bool talk = code == 0 && _talkNpc != null && !NpcTalkBusy && !GeneralWindowOpen;
+            bool inv = code == 0 && _talkNpc == null && !NpcTalkBusy && !GeneralWindowOpen && (QuestInvestPrompt || TutorialChoosePrompt);   // + 튜토리얼 통제구역 요괴병기 고르기 (C1, 원작 0x4857b0 칸 2 「조사한다」 — 추정)   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)
             if (code == _exitCode && talk == _talkPrompt && inv == _invPrompt) return;
             _exitCode = code;
             _talkPrompt = talk;

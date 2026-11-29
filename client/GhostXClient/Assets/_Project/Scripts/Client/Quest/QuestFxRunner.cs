@@ -55,7 +55,152 @@ namespace GhostX.Client.Quest
             public bool NoHighlight;
         }
 
-        public static bool Busy => (s_scene != null && !s_scene.Done) || Time.time < s_lockUntil;
+        public static bool Busy => (s_scene != null && !s_scene.Done) || s_starting || Time.time < s_lockUntil;
+
+        // 이벤트 장면 화면 전환 (QA 37, 사용자 2026-11-29): 시작 = 페이드아웃 → 장면 만들기(첫 프레임 준비) → 페이드인,
+        // 끝(시간 다 됨 · Esc) = 페이드아웃 → 정리(Finish) → 잠깐 뒤 페이드인. 맵 이동 페이드 중이거나 장면이 연달아 오면 ScreenFade.Transition 이 한 번으로 이음.
+        /// <summary>장면 끝 페이드 뒤 걷기 전 잠깐 덮어 두는 시간 — 그 사이 다음 장면 · 맵 이동(튜토리얼 끝 등)이 오면 페이드 한 번으로 이어짐</summary>
+        const float SceneEndHold = 0.1f;
+        static bool s_starting, s_ending;
+        static int s_fadeGen;   // 맵을 떠나면(Detach) 올려서, 늦게 도는 전환 콜백이 옛 맵 문맥을 건드리지 않게
+
+        static void StartSceneFaded(QuestFxData.Scene sc)
+        {
+            s_starting = true;
+            int gen = s_fadeGen;
+            GhostX.Client.UI.ScreenFade.Transition(() =>
+            {
+                if (gen != s_fadeGen) return;   // 그 사이 맵을 떠남 (Detach 가 s_starting 을 풀었음)
+                if (s_ctx == null) { s_starting = false; return; }
+                // 장면 전용 무대 맵 (QA-40): 필요하면 불러온 뒤 시작 — 그동안 s_starting 유지(Busy)
+                if (QuestFxStage.Begin(sc.Id, s_ctx.MapId, () =>
+                    {
+                        if (gen != s_fadeGen) { QuestFxStage.End(); return; }
+                        s_starting = false;
+                        if (s_ctx != null) s_scene = new EventScenePlayer(s_ctx, sc);
+                    })) return;
+                s_starting = false;
+                s_scene = new EventScenePlayer(s_ctx, sc);
+            });
+        }
+
+        static void EndSceneFaded()
+        {
+            if (s_ending || s_scene == null || s_scene.Done) return;
+            s_ending = true;
+            var sc = s_scene;
+            GhostX.Client.UI.ScreenFade.Transition(() => { if (!sc.Done) sc.Finish(); QuestFxStage.End(); }, SceneEndHold);   // 무대 맵 내림 (QA-40)
+        }
+
+        /// <summary>장면이 돌거나 틀 차례를 기다리는 중 (맵 입장 장면 대기 포함) — 미션 결과는 이게 끝난 뒤 (원작: 보스 처치 장면 끝 → 0x4a8960 결과 요청, QA-40)</summary>
+        public static bool ScenePending => Busy || s_pendingScenes.Count > 0 || s_mapScene != 0 || s_enterMap != 0;
+
+        // ------------------------------------------------------------------ 무대 방 첫 입장 장면 (QA-40 — 원작 서버가 보내던 장면 0x591dd5, 캐릭터마다 한 번)
+        /// <summary>서버가 준 본 장면 목록 (S2C_SceneSeenList — 로그인마다 새로). null = 아직 못 받음</summary>
+        static HashSet<int> s_seen;
+        /// <summary>본 장면을 서버에 알리기 (TownController.QuestFx 가 C2S_SceneSeen 으로 연결)</summary>
+        public static System.Action<int> SendSeen;
+        /// <summary>들어온 방 — 본 목록 · 퀘스트 기록을 받을 때까지 기다렸다가 고름 (0 = 없음)</summary>
+        static int s_enterMap;
+        static float s_enterSince;
+        const float EnterWaitMax = 10f;
+
+        public static void SetSeenScenes(IEnumerable<int> scenes)
+        {
+            s_seen = new HashSet<int>(scenes ?? System.Array.Empty<int>());
+            Debug.Log($"[GhostX] 본 이벤트 장면 {s_seen.Count}개 (서버 기록)");
+        }
+
+        static void StartEnterScene(int mapId)
+        {
+            s_enterMap = QuestFxData.EnterScenes(mapId).Count > 0 ? mapId : 0;
+            s_enterSince = Time.time;
+        }
+
+        /// <summary>그 방 첫 입장 장면 중 안 본 것 · 조건 맞는 것 하나 (번호 작은 것) — 원작은 서버가 보냄, 리메이크는 방 입장으로 (추정 · 대조표 §6)</summary>
+        static void TickEnterScene()
+        {
+            if (s_enterMap == 0) return;
+            var list = QuestFxData.EnterScenes(s_enterMap);
+            bool needQuest = false;
+            foreach (var (_, c) in list) if (c != 0) needQuest = true;
+            if (s_seen == null || (needQuest && QuestStage(list[0].cond != 0 ? list[0].cond : 1) < 0))
+            {
+                if (Time.time - s_enterSince < EnterWaitMax) return;
+                Debug.LogError($"[GhostX] 맵 {s_enterMap} 첫 입장 장면: {EnterWaitMax}초가 지나도 본 장면 목록/퀘스트 기록을 못 받음 → 이번 입장엔 안 틈");
+                s_enterMap = 0;
+                return;
+            }
+            int map = s_enterMap;
+            s_enterMap = 0;
+            foreach (var (s, c) in list)
+            {
+                if (s_seen.Contains(s)) continue;
+                if (c != 0 && QuestStage(c) < 1) continue;
+                s_seen.Add(s);
+                if (SendSeen != null) SendSeen(s);
+                else Debug.LogError($"[GhostX] 이벤트 장면 es{s}: 본 기록을 서버에 보낼 길이 없음 (SendSeen 미연결) → 다음 접속 때 다시 나올 수 있음");
+                QueueScene(s, $"맵 {map} 첫 입장 (원작 서버 장면 — 캐릭터마다 한 번)");
+                return;   // 한 번 들어올 때 하나 (같은 방 여럿이면 다음 입장 때)
+            }
+        }
+
+        // ------------------------------------------------------------------ 맵 입장 장면 (QA-40)
+        /// <summary>
+        /// 원작 맵 셋업 0x56ea10 → 0x5709c3: 맵 10122(미션 1 루나의 방) = 줄 「4 0」(바로 입력 잠금) · 「7 3 7」(3초 뒤 잠금 풀고 es7 — 기지에서 깨어남,
+        /// 루나 「우리와 함께 하고픈 맘이 나면 저를 다시 찾아 오세요」 → 퀘스트 1 「결심이 섰나요?」). 안내 퀘스트 [0x88f400] = 1 이면 줄을 안 넣음.
+        /// 리메이크 = quest_fx_scenes.csv when map · cond_quest (그 퀘스트를 받았거나 끝냈으면 안 틈 — 원작 안내 퀘스트는 서버 패킷 순서에 달려 있어 확인 못 함, 추정)
+        /// </summary>
+        const float MapSceneDelay = 3f;
+        static int s_mapScene, s_mapSceneQuest;
+        static float s_mapSceneAt;
+
+        /// <summary>퀘스트 상태 0 = 안 받음 · 1 = 진행 중(진행 · 달성) · 2 = 완료. 문맥이 없으면 -1</summary>
+        static int QuestStage(int q) => s_ctx != null && s_ctx.QuestStage != null ? s_ctx.QuestStage(q) : -1;
+
+        static void StartMapScene(int mapId)
+        {
+            int s = QuestFxData.SceneFor("map", mapId);
+            if (s == 0) return;
+            int q = QuestFxData.CondQuestFor("map", mapId);
+            int st = q != 0 ? QuestStage(q) : 0;
+            if (st > 0) { Debug.Log($"[GhostX] 맵 {mapId} 입장 장면 es{s}: 퀘스트 {q} 를 이미 받음/끝냄 → 안 틈 (원작 0x5709c3 안내 퀘스트 조건)"); return; }
+            if (st < 0) Debug.LogError($"[GhostX] 맵 {mapId} 입장 장면 es{s}: 퀘스트 상태를 알 수 없음(문맥 QuestStage 없음) → 3초 뒤 다시 확인");
+            s_mapScene = s; s_mapSceneQuest = q;
+            s_mapSceneAt = Time.time + MapSceneDelay;
+            s_lockUntil = Mathf.Max(s_lockUntil, s_mapSceneAt);   // 「4 0」 입력 잠금 → 「7 3 N」 에서 풂
+            Debug.Log($"[GhostX] 맵 {mapId} 입장 → {MapSceneDelay}초 입력 잠금 뒤 이벤트 장면 es{s} (원작 맵 입장 줄 4 0 · 7 3 {s})");
+        }
+
+        static void TickMapScene()
+        {
+            if (s_mapScene == 0 || Time.time < s_mapSceneAt) return;
+            int s = s_mapScene, q = s_mapSceneQuest;
+            s_mapScene = 0;
+            int st = q != 0 ? QuestStage(q) : 0;
+            if (st > 0) { Debug.Log($"[GhostX] 맵 입장 장면 es{s}: 기다리는 동안 퀘스트 {q} 를 받음 → 안 틈"); return; }
+            if (st < 0) Debug.LogError($"[GhostX] 맵 입장 장면 es{s}: 퀘스트 {q} 상태를 끝내 모름 → 원작 기본(안내 퀘스트 ≠ {q})대로 틈");
+            QueueScene(s, "맵 입장 (원작 0x5709c3)");
+        }
+
+        /// <summary>
+        /// 보스 처치 장면 (QA-40, 원작 0x5735b0): 미션 끝 알림 0x58a(0) → 지금 방(맵) 번호 표 → 장면 → 끝나면 결과 요청(0x4a8960 = 0x1f43). 표 23줄 = quest_fx_scenes.csv when bossclear.
+        /// 리메이크 = S2C_DungeonClear(그 방 보스 처치) 때 부르고, 미션 결과 창은 장면이 끝난 뒤 (TownController.Mission). 틀었으면 true
+        /// </summary>
+        public static bool BossCleared(int mapId)
+        {
+            int s = QuestFxData.SceneFor("bossclear", mapId);
+            if (s == 0) return false;
+            int q = QuestFxData.CondQuestFor("bossclear", mapId);
+            if (q != 0)
+            {
+                int st = QuestStage(q);
+                if (st < 0) { Debug.LogError($"[GhostX] 방 {mapId} 보스 처치 장면 es{s}: 퀘스트 {q} 상태를 알 수 없음 → 안 틈"); return false; }
+                if (st != 1) { Debug.Log($"[GhostX] 방 {mapId} 보스 처치 장면 es{s}: 퀘스트 {q} 진행 중이 아님 → 안 틈 (원작 안내 퀘스트 조건 0x573881 · 0x5738ad)"); return false; }
+            }
+            QueueScene(s, $"방 {mapId} 보스 처치 (원작 0x5735b0)");
+            return true;
+        }
 
         /// <summary>지금 안내 상태 (진행창 · 개발 창용)</summary>
         public static (int quest, int state) Guide => (s_guideQuest, s_guideState);
@@ -109,6 +254,8 @@ namespace GhostX.Client.Quest
             // (es9 좌표 · 카메라 = 맵 120 쇼핑타운, 장면 끝 0x557720 갈래 9 가 맵 120 의 원작 (21, 0, 14) 에 세움).
             // QA-SCENE 2026-11-29 (QA #30): 지금 방에서 틀면 카메라가 무대 맵 좌표를 찍어 배경 · 배우 없이 회색 → 리메이크는 맵을 따로 불러오지 않으므로
             //   무대 맵(미션 방은 원래 맵 = 번호 % 10000)에 들어갈 때까지 기다렸다가 틈. 미션 1 은 클리어 뒤 귀환 맵(ok_map 120)이 곧 무대.
+            // QA-40: 장면 전용 무대 맵이 있는 장면(미션 10 → 906 · 29 → 26, data/scene_stage_maps.csv)은 바로 틂 — 그 맵을 장면 동안 불러옴(QuestFxStage, 원작 0x553290)
+            if (QuestFxData.StageMapOf(s) != 0) { QueueScene(s, $"미션 {m} 클리어 (무대 맵 {QuestFxData.StageMapOf(s)} 불러옴)"); return; }
             int stage = StageMapOfMission(m);
             if (stage != 0 && MapBase(mapId) != stage)
             {
@@ -171,6 +318,8 @@ namespace GhostX.Client.Quest
                     QueueScene(s_stageScenes[i].scene, $"원작 무대 맵 {ctx.MapId} 도착");
                     s_stageScenes.RemoveAt(i);
                 }
+            StartMapScene(ctx.MapId);   // 맵 입장 장면 (QA-40, 원작 0x5709c3)
+            StartEnterScene(ctx.MapId); // 무대 방 첫 입장 장면 (QA-40, 원작 서버 장면)
         }
 
         /// <summary>그 씬의 문맥일 때만 뗌 (다음 씬이 이미 붙였으면 그대로)</summary>
@@ -183,32 +332,39 @@ namespace GhostX.Client.Quest
         {
             if (s_scene != null && !s_scene.Done) s_scene.Finish();
             s_scene = null;
+            QuestFxStage.End();   // 무대 맵 내림 (QA-40)
+            s_fadeGen++; s_starting = false; s_ending = false;   // 진행 중이던 장면 화면 전환 콜백은 무시 (QA 37)
             s_sel = null;   // 맵 개체는 씬과 함께 없어짐
             foreach (var p in s_points.Values) DestroyPointFx(p);
             s_points.Clear();
             s_arrow?.Dispose();
             s_arrow = null;
             s_camEnd = s_lockUntil = -10f;
+            s_mapScene = 0;   // 맵 입장 장면은 그 맵에서만 (QA-40)
+            s_enterMap = 0;
             s_ctx = null;
         }
 
         public static void Tick(float dt)
         {
             if (s_ctx == null) return;
+            TickMapScene();   // 맵 입장 장면 3초 대기 (QA-40)
+            TickEnterScene(); // 무대 방 첫 입장 장면 (QA-40)
             // 장면
             if (s_scene != null)
             {
                 // 건너뛰기 = Esc, 빌드 종류 상관없이 항상 (사용자 결정 U3 2026-11-28 — 원작엔 없음(추정)). 장면 끝과 같은 정리(Finish):
                 // 배우·이펙트·자막 지움 · 진짜 캐릭터 다시 보임 · 카메라는 DriveCamera 가 false → 따라가는 카메라 복귀 · Busy 풀림(입력 잠금 해제) · 다음 장면 차례
                 var kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame && !s_scene.Done) { Debug.Log($"[GhostX] 이벤트 장면 es{s_scene.SceneId} 건너뜀 (Esc — 사용자 결정 U3)"); s_scene.Finish(); }
+                if (kb != null && kb.escapeKey.wasPressedThisFrame && !s_scene.Done && !s_ending) { Debug.Log($"[GhostX] 이벤트 장면 es{s_scene.SceneId} 건너뜀 (Esc — 사용자 결정 U3)"); EndSceneFaded(); }
                 s_scene.Tick(dt);
-                if (s_scene.Done) s_scene = null;
+                if (s_scene.TimeUp) EndSceneFaded();   // 끝 = 페이드아웃 → Finish → 페이드인 (QA 37). 덮이는 동안은 마지막 화면 그대로
+                if (s_scene.Done) { s_scene = null; s_ending = false; QuestFxStage.End(); }   // 무대 맵 내림 (QA-40, 이미 내렸으면 아무것도 안 함)
             }
-            if (s_scene == null && s_pendingScenes.Count > 0 && Time.time >= s_lockUntil)
+            if (s_scene == null && !s_starting && s_pendingScenes.Count > 0 && Time.time >= s_lockUntil)
             {
                 var sc = QuestFxData.GetScene(s_pendingScenes.Dequeue());
-                if (sc != null) s_scene = new EventScenePlayer(s_ctx, sc);
+                if (sc != null) StartSceneFaded(sc);
             }
             UpdateSelection();
             // 조사 지점 표시 다시 틀기 (고른 개체 지점은 trigger_2 를 잠시 뺌)

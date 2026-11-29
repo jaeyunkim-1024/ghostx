@@ -1,0 +1,69 @@
+using Dapper;
+using GhostX.Shared.Net;
+using Microsoft.Extensions.Logging;
+
+namespace GhostX.GameServer.World;
+
+/// <summary>
+/// QA-40 (2026-11-30): 이벤트 장면 본 기록 · 미션 방 보스 처치 알림. 근거 01.Rebuild/00.설계/QA_3-1/이벤트장면_원작대조.md §6
+///  - 원작은 서버가 장면 번호를 보내 틀던 장면이 86개 있음(중국판 exe 0x591dd5). 원작 서버 규칙이 없어 리메이크는 장면마다 무대 방에 처음 들어갈 때 틀고
+///    (클라 data/quest_fx_scenes.csv when enter) 캐릭터마다 한 번 → 본 장면을 character_scene(마이그레이션 027)에 남기고 접속 때 S2C_SceneSeenList.
+///  - 원작 보스 처치 장면(0x5735b0)은 미션 끝 알림 0x58a(0) 때 지금 방 번호로 고름. 리메이크 서버는 미션이 클리어될 때만 S2C_DungeonClear 를 보내서
+///    중간 보스 방(예 290230 · 290247)과 클리어 퀘스트를 기다리는 미션의 보스 방에서는 장면이 안 나왔음 → 미션 방 보스가 다 쓰러지면 그 방에 한 번 알림.
+/// </summary>
+public sealed partial class GameWorld
+{
+    /// <summary>캐릭터 → 본 장면 (재접속 · 중복 접속 이어받기에도 그대로)</summary>
+    readonly Dictionary<long, HashSet<int>> _seenScenes = new();
+    /// <summary>보스 처치 알림을 이미 보낸 미션 방 (인스턴스 Id)</summary>
+    readonly HashSet<long> _roomBossNoticed = new();
+
+    void SceneOnJoin(Player p)
+    {
+        if (_seenScenes.TryGetValue(p.CharId, out var have)) { SendSeenScenes(p, have); return; }
+        var charId = p.CharId;
+        RunDb(p, "본 장면 읽기", async (c, tx) =>
+            (object?)(await c.QueryAsync<int>("SELECT scene_id FROM character_scene WHERE char_id = @charId", new { charId }, tx)).ToList(),
+        (ok, res) =>
+        {
+            if (!_players.TryGetValue(charId, out var cur) || cur != p) return;
+            if (!ok) { _log.LogError("본 장면 기록 읽기 실패: {Name} (캐릭터 {Char}) — 한 번만 트는 장면이 다시 나올 수 있음", p.Name, charId); return; }
+            var set = new HashSet<int>((List<int>)res!);
+            _seenScenes[charId] = set;
+            SendSeenScenes(p, set);
+        });
+    }
+
+    static void SendSeenScenes(Player p, HashSet<int> set) =>
+        p.Session.Send(new S2C_SceneSeenList { Scenes = set.OrderBy(x => x).ToList() });
+
+    void OnSceneSeen(Player p, C2S_SceneSeen m)
+    {
+        if (m.SceneId <= 0 || m.SceneId > 100000) { _log.LogWarning("본 장면 알림 거절: 장면 번호 {Scene} 범위 밖 ({Name})", m.SceneId, p.Name); return; }
+        if (!_seenScenes.TryGetValue(p.CharId, out var set)) _seenScenes[p.CharId] = set = new HashSet<int>();
+        if (!set.Add(m.SceneId)) return;
+        var charId = p.CharId; int scene = m.SceneId;
+        RunDb(p, "본 장면 저장", async (c, tx) =>
+        {
+            await c.ExecuteAsync("INSERT IGNORE INTO character_scene (char_id, scene_id) VALUES (@charId, @scene)", new { charId, scene }, tx);
+            return null;
+        },
+        (ok, _) => { if (!ok) _log.LogError("본 장면 저장 실패: 캐릭터 {Char} 장면 {Scene} — 다음 접속 때 다시 나올 수 있음", charId, scene); });
+    }
+
+    /// <summary>OnBossKilled(미션 방)가 부름: 이 방 보스가 모두 쓰러졌으면 방 안 모두에게 S2C_DungeonClear 한 번 (원작 0x58a(0) 자리 — 클라가 보스 처치 장면을 고름)</summary>
+    void NoticeRoomBossDown(Room room)
+    {
+        if (!room.IsInstance || room.Cleared || _roomBossNoticed.Contains(room.InstanceId)) return;
+        if (room.Monsters.Any(x => x.Def.Boss && x.AiPhase != Monster.Phase.Dead)) return;
+        _roomBossNoticed.Add(room.InstanceId);
+        room.Broadcast(new S2C_DungeonClear
+        {
+            MapId = room.MapId, InstanceId = room.InstanceId,
+            ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
+        });
+    }
+
+    /// <summary>OnDungeonCleared 가 부름: 이 방에 보스 처치 알림을 이미 보냈으면 true (기록은 지움 — 인스턴스가 끝나면 다시 안 씀)</summary>
+    bool RoomBossNoticed(Room room) => _roomBossNoticed.Remove(room.InstanceId);
+}

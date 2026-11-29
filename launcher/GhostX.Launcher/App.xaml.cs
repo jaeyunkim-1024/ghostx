@@ -109,7 +109,7 @@ public partial class App : Application
         {
             var (cfg, err) = LauncherEnv.LoadConfig();
             if (cfg == null) throw new InvalidOperationException(err);
-            var source = SelfUpdater.ManifestSource(cfg.ReleaseSource);
+            var source = await SelfUpdater.ManifestSourceAsync(cfg.ReleaseSource, CancellationToken.None);
             var remote = await GameUpdater.FetchAsync(source, CancellationToken.None);
             if (GameUpdater.IsCurrent(GameUpdater.Installed(), remote))
                 LauncherEnv.Info($"게임 빌드 {remote.Build} 이미 최신");

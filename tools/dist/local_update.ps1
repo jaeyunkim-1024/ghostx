@@ -380,10 +380,18 @@ try {
     Say "   로그 $logDir"
 
     Step '0. 확인'
-    if (-not (Test-Port 5000)) { $warnings.Add('API(127.0.0.1:5000)가 꺼져 있음 — 런처 로그인 · 게임 시작이 안 됨 (서버는 이 스크립트가 켜지 않음)') }
-    if (-not (Test-Port 3306)) { $warnings.Add('DB 터널(127.0.0.1:3306)이 꺼져 있음 — deploy/db-tunnel.ps1 창부터 (서버가 DB 를 못 씀)') }
+    # 런처가 접속할 API = launcher.json 의 apiBase (DEPLOY 11-30 부터 운영 서버 https://129-225-183-134.sslip.io)
+    $apiBase = 'http://127.0.0.1:5000'
+    try { $apiBase = ([string](Get-Content (Join-Path $repo 'launcher\GhostX.Launcher\launcher.json') -Raw -Encoding UTF8 | ConvertFrom-Json).apiBase).TrimEnd('/') } catch { }
+    if ($apiBase -match '127\.0\.0\.1|localhost') {
+        if (-not (Test-Port 5000)) { $warnings.Add("API($apiBase)가 꺼져 있음 — 런처 로그인 · 게임 시작이 안 됨 (서버는 이 스크립트가 켜지 않음)") }
+        if (-not (Test-Port 3306)) { $warnings.Add('DB 터널(127.0.0.1:3306)이 꺼져 있음 — deploy/db-tunnel.ps1 창부터 (서버가 DB 를 못 씀)') }
+    } else {
+        try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 "$apiBase/health" }
+        catch { $warnings.Add("운영 API($apiBase)가 응답하지 않음 — 런처 로그인 · 게임 시작이 안 됨 (상태: deploy/deploy-server.ps1 -Status)") }
+    }
     foreach ($w in $warnings) { Say "   [경고] $w" 'Yellow' }
-    if ($warnings.Count -eq 0) { Say '   API · DB 터널 응답 있음' }
+    if ($warnings.Count -eq 0) { Say "   API($apiBase) 응답 있음" }
 
     if ($SkipBuild) {
         Step '1. Unity 빌드 — 건너뜀 (-SkipBuild, 지금 Build/Windows 그대로)'

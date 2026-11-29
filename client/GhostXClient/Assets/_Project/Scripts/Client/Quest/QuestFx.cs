@@ -30,6 +30,10 @@ namespace GhostX.Client
         public static void OnQuestRemoved(int questId) => Quest.QuestFxRunner.Removed(questId);
         public static void OnMissionCleared(int missionId, int mapId) => Quest.QuestFxRunner.MissionCleared(missionId, mapId);
         public static void SetGuide(int questId, int state) => Quest.QuestFxRunner.SetGuide(questId, state);
+        /// <summary>그 방 보스 처치 (S2C_DungeonClear, 미션 방) → 원작 0x5735b0 보스 처치 장면 (QA-40). 틀었으면 true</summary>
+        public static bool OnBossCleared(int mapId) => Quest.QuestFxRunner.BossCleared(mapId);
+        /// <summary>장면이 돌거나 기다리는 중 — 미션 결과 연출은 이게 끝난 뒤 (원작 장면 끝 → 결과 요청 0x4a8960, QA-40)</summary>
+        public static bool ScenePending => Quest.QuestFxRunner.ScenePending;
 
         /// <summary>이벤트 장면이나 조사 성공 카메라가 도는 중 (이동 · 공격 · 단축키 입력을 막을 때 — 원작 0x4316e0(1))</summary>
         public static bool Busy => Quest.QuestFxRunner.Busy;

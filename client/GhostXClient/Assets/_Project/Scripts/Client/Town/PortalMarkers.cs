@@ -122,6 +122,23 @@ namespace GhostX.Client.Town
             return -1;
         }
 
+        /// <summary>
+        /// 이 맵으로 오는 원작 route 가 있는 마을 · 필드 중 번호 작은 것 (없으면 −1) — 출구 없는 퀘스트 맵 돌아가는 출구 (QuestReturnExit, QA 52).
+        /// 서버 GameWorld.QuestRouteReturnRoom 과 같은 고르기
+        /// </summary>
+        public static int RouteFrom(int toMap)
+        {
+            int best = -1;
+            var d = ClientData.Data;
+            foreach (var r in Routes())
+            {
+                if (r.ToMap != toMap || r.Map == toMap || (best > 0 && r.Map >= best)) continue;
+                if (d == null || !d.Maps.TryGetValue(r.Map, out var m) || (m.Kind != GhostX.Shared.Data.MapKind.Town && m.Kind != GhostX.Shared.Data.MapKind.Field)) continue;
+                best = r.Map;
+            }
+            return best;
+        }
+
         /// <summary>그 맵의 원작 출구 표지 (이름 · 게임 좌표) — 미니맵 출구 칸 SPR_RANGE (MAPUI 2026-11-28, 23 문서 §3-1)</summary>
         public static List<(string Name, Vector3 Pos)> RoutesOf(int mapId)
         {

@@ -60,6 +60,8 @@ public partial class MainWindow : Window
 
     GameState _game = GameState.Unknown;
     GameUpdater.Manifest? _remote;
+    /// <summary>_remote 를 읽은 game_manifest.json 위치 (GitHub 이면 그 태그의 주소 — ReleaseLocator)</summary>
+    string? _remoteSource;
     CancellationTokenSource? _downloadCts;
 
     static readonly Brush BadBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x6A));
@@ -432,7 +434,8 @@ public partial class MainWindow : Window
         SetGame(GameState.Checking, "게임 버전 확인 중…");
         try
         {
-            _remote = await GameUpdater.FetchAsync(SelfUpdater.ManifestSource(_cfg.ReleaseSource), CancellationToken.None);
+            _remoteSource = await SelfUpdater.ManifestSourceAsync(_cfg.ReleaseSource, CancellationToken.None);
+            _remote = await GameUpdater.FetchAsync(_remoteSource, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -494,7 +497,8 @@ public partial class MainWindow : Window
         var progress = new Progress<GameUpdater.Progress>(OnProgress);
         try
         {
-            await GameUpdater.InstallAsync(SelfUpdater.ManifestSource(_cfg.ReleaseSource), _remote, progress, _downloadCts.Token);
+            // 확인 때 본 그 릴리스에서 받음 (그 사이 새 릴리스가 올라와도 manifest 와 조각이 섞이지 않게)
+            await GameUpdater.InstallAsync(_remoteSource ?? await SelfUpdater.ManifestSourceAsync(_cfg.ReleaseSource, CancellationToken.None), _remote, progress, _downloadCts.Token);
             UpdateVersionText();
             SetGame(GameState.Ready, $"게임 빌드 {_remote.Build} 설치 완료");
             Say(ReadyMsg, "[게임 시작] 을 누르세요.", OkBrush);

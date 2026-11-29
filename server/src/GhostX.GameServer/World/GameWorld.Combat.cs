@@ -87,6 +87,7 @@ public sealed partial class GameWorld
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
         // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만
         if (!p.Armed) { Fail(p, u, SkillFailReason.NotArmed); return; }
+        CancelSkillHitsOnAction(p);   // QA-54: 0.5초 뒤 기본 공격 · 다른 스킬 · 대쉬 공격으로 끊으면 앞 스킬의 남은 타격 취소 (GameWorld.SkillCancel.cs)
         if (GhostX.Shared.Rules.DashAttackRules.Is(u.SkillId)) { OnDashSkill(p, u); return; }   // QA-27 대쉬 공격 3004~3007 (GameWorld.DashAttack.cs)
         if (!_data.Skills.TryGetValue(u.SkillId, out var sk) || sk.User != SkillUser.Player)
         { Fail(p, u, SkillFailReason.NoSkill); return; }
@@ -112,7 +113,7 @@ public sealed partial class GameWorld
             p.LastCombatAt = now;
             p.Room.Broadcast(new S2C_SkillCast { CasterId = p.CharId, SkillId = sk.Id, TargetId = u.TargetId, Dir = p.Dir, X = p.X, Z = p.Z });
             foreach (var t in sk.Hits)
-                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = u.TargetId, Split = sk.Hits.Count });
+                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = u.TargetId, Split = sk.Hits.Count, Cancelable = true, CastAt = now });
             return;
         }
 
@@ -140,6 +141,18 @@ public sealed partial class GameWorld
         var targets = new List<Monster>();
         if (sk.Shape == SkillShape.Line)
             targets.AddRange(LineTargets(p.Room, p.X, p.Z, p.Dir, sk.Range, sk.Radius));
+        else if (basic && sk.Shape == SkillShape.Single)
+        {
+            // QA-46: 기본 공격 = 캐릭터 앞 부채꼴 안 몬스터 전부 (원작 패킷 0xbcd 에 대상 목록 없음 — Shared BasicAttackRules, GameWorld.BasicAttack.cs).
+            // 고른 대상이 있으면 사거리 검사만 원래대로 (클라가 그쪽을 보고 휘두름)
+            if (u.TargetId != 0)
+            {
+                var m = p.Room.FindMonster(u.TargetId);
+                if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
+                if (Dist(p.X, p.Z, m.X, m.Z) > p.Stats.AttackRange + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
+            }
+            targets.AddRange(BasicTargets(p, (short)(((u.Dir % 360) + 360) % 360)));
+        }
         else if (sk.Shape == SkillShape.Single && u.TargetId == 0)
         {
             // 원작식 액션: 대상 없이 눌러도 휘두름. 사거리 안에서 가장 가까운 몬스터를 맞히고, 없으면 헛손질 (쿨타임은 돔)
@@ -204,6 +217,9 @@ public sealed partial class GameWorld
         public int Split = 1;
         /// <summary>기본 공격 (사거리 = 캐릭터 공격 사거리)</summary>
         public bool Basic;
+        /// <summary>QA-54: 스킬 · 대쉬 공격 타격 — 시전 skill.after_ms 뒤 다른 행동이 오면 남은 타격 취소 (GameWorld.SkillCancel.cs)</summary>
+        public bool Cancelable;
+        public DateTime CastAt;
     }
 
     /// <summary>기본 공격 타격 지연 상한 (원작 연타 atk 최대 0.533초 = 대검 3타 + 여유). 넘으면 잘라냄</summary>
@@ -254,6 +270,8 @@ public sealed partial class GameWorld
             {
                 case SkillShape.Line: targets.AddRange(LineTargets(p.Room, p.X, p.Z, h.Dir, sk.Range, sk.Radius)); break;
                 case SkillShape.Circle: targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack)); break;
+                // QA-46: 기본 공격 · 점프 공격 · 대쉬 연타(3004) · 잡고 치기(3006) = 타격 순간 위치 · 방향 기준 앞 부채꼴 안 전부 (예전엔 가장 가까운 1마리)
+                case SkillShape.Single when h.Basic: targets.AddRange(BasicTargets(p, h.Dir, sk.Id)); break;   // WINDMILL 3004 = 둘레 360° (메인 결정 11-30)
                 default:
                     var range = h.Basic ? p.Stats.AttackRange : sk.Range;
                     var picked = h.TargetId != 0 ? p.Room.FindMonster(h.TargetId) : null;
@@ -317,6 +335,7 @@ public sealed partial class GameWorld
         if (armed && (p.WeaponItemId == 0 || p.Dead)) armed = false;
         if (p.Armed == armed) return;
         p.Armed = armed;
+        OnArmTransform(p, armed, DateTime.UtcNow);   // QA-49 합체 · 해제 동작 동안 피해 없음 (GameWorld.ArmTransform.cs)
         p.Room?.Broadcast(new S2C_ArmedChanged { EntityId = p.CharId, Armed = armed });
     }
 
@@ -626,9 +645,12 @@ public sealed partial class GameWorld
         if (castAnim) m.Room.Broadcast(new S2C_SkillCast { CasterId = m.EntityId, SkillId = skillId, TargetId = targets.Count == 1 ? targets[0].CharId : 0, Dir = m.Dir, X = m.X, Z = m.Z });
         var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = m.EntityId, SkillId = skillId };
         var died = new List<Player>();
+        List<Player>? hurt = null;
         foreach (var p in targets)
         {
             if (p.Dead) continue;
+            if (ArmTransforming(p, now)) continue;   // QA-49: 합체 · 해제 동작 중 = 피해 · 숫자 · 피격 반응 · 패시브 없음 (패킷에 안 넣음 — 클라는 서버 결과대로)
+            (hurt ??= new()).Add(p);
             var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, _rng);
             // 방어율 (원작 스탯 인 · 옵션 14 — 28 문서 §5-2, 단위 · 상한 char_stats.csv 결정 필요): 데미지 × (1 − 방어율)
             if (p.Stats.DefRate > 0f) hit = new HitResult(Math.Max(1, (int)Math.Round(hit.Damage * (1.0 - p.Stats.DefRate), MidpointRounding.AwayFromZero)), hit.Crit);
@@ -640,7 +662,7 @@ public sealed partial class GameWorld
             if (p.Hp == 0) died.Add(p);
         }
         if (batch.Hits.Count > 0) m.Room.Broadcast(batch);
-        foreach (var p in targets) if (!p.Dead && p.Hp > 0) ArmPassiveOnHurt(p, now);   // 요괴병기 패시브 열혈 · 치유의빛 (피해 패킷 뒤에 회복)
+        if (hurt != null) foreach (var p in hurt) if (!p.Dead && p.Hp > 0) ArmPassiveOnHurt(p, now);   // 요괴병기 패시브 열혈 · 치유의빛 (피해 패킷 뒤에 회복)
         foreach (var p in died) KillPlayer(p, m.EntityId);
     }
 

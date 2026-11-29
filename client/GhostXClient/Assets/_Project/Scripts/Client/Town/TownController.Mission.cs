@@ -153,7 +153,22 @@ namespace GhostX.Client.Town
             _ => "알 수 없는 사유",
         };
 
+        /// <summary>보스 처치 장면이 끝나길 기다리는 결과 (QA-40 — 원작 0x5735b0 장면 끝 → 0x4a8960 결과 요청 → 0x58a(1) 결과 연출)</summary>
+        S2C_MissionResult _resultAfterScene;
+
         void OnMissionResult(S2C_MissionResult r)
+        {
+            if (GhostX.Client.QuestFx.ScenePending)
+            {
+                _resultAfterScene = r;
+                s_missionCleared = true;
+                Debug.Log($"[GhostX] 미션 {r.MissionId} 결과: 이벤트 장면이 끝난 뒤 띄움 (원작 보스 처치 장면 → 결과 요청 순서)");
+                return;
+            }
+            ShowMissionResult(r);
+        }
+
+        void ShowMissionResult(S2C_MissionResult r)
         {
             ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
             s_missionCleared = true;   // 결과가 오면(클리어 · 실패 모두) 진행 끝 — 나가기에 포기 확인을 더 묻지 않음 (실패 = 전원 사망 · 포기, M6)
@@ -224,6 +239,7 @@ namespace GhostX.Client.Town
         void UpdateMission()
         {
             float dt = Time.unscaledDeltaTime;
+            if (_resultAfterScene != null && !GhostX.Client.QuestFx.ScenePending) { var wr = _resultAfterScene; _resultAfterScene = null; ShowMissionResult(wr); }   // QA-40
             _missionTitle?.Tick(dt);
             _missionScene?.Tick(dt);
             _missionResult?.Tick(dt);

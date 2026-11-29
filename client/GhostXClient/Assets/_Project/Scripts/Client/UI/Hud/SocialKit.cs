@@ -125,7 +125,7 @@ namespace GhostX.Client.UI.Hud
         public static string ItemName(int id) => ClientData.Data != null && ClientData.Data.Items.TryGetValue(id, out var d) ? d.Name : id.ToString();
 
         /// <summary>
-        /// 아이템 아이콘 = 가방과 같은 원작 아이콘 하나로 (InventoryPanel.ItemIcon — items.csv png · 요괴병기 초상 · 리메이크 물약 2001·2002 는 원작 삼각김밥·소다수 겉모습).
+        /// 아이템 아이콘 = 가방과 같은 원작 아이콘 하나로 (InventoryPanel.ItemIcon — items.csv png · 요괴병기 초상 · 리메이크 전용 시험 아이템은 원작 겉모습 빌림).
         /// 아이콘이 없으면 ItemIcon 이 Error 를 남기고, 칸은 종류 색 + 이름 글자(가방과 같은 규칙)
         /// </summary>
         public static void PaintItem(VisualElement cell, int itemId, int count, Label countLabel = null)

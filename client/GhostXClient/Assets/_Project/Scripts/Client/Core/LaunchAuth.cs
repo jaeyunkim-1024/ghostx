@@ -62,7 +62,7 @@ namespace GhostX.Client
                 return (false, MissingMessage);
 
             var r = await ApiClient.Login(acc.email.Trim(), acc.password);
-            if (!r.Ok) return (false, "개발 계정 로그인 실패: " + (r.Error?.Message ?? "API 서버(5000)를 확인하세요"));
+            if (!r.Ok) return (false, "개발 계정 로그인 실패: " + (r.Error?.Message ?? $"API 서버({ClientConfig.ApiBase})를 확인하세요"));
             ApiClient.AccessToken = r.Value.AccessToken;
             Debug.Log("[GhostX] 개발 계정으로 로그인 (Automation/config.json)");
             return (true, r.Value.Name ?? "");

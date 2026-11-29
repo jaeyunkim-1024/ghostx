@@ -109,7 +109,10 @@ namespace GhostX.Client.Mission
         // 단계 경계 (초)
         const float Close1 = 0.5f, Fade = 0.8f, T1 = 1.1f, T2 = 1.3f, T3 = 1.5f, Stamp = 1.65f, StampEft = 2.65f, Hold = 3.85f, End = 4.85f;
 
-        public bool Playing => _t >= 0f;
+        public bool Playing => _t >= 0f || _starting;
+
+        // QA 37 (사용자 2026-11-29 — 화면 전환은 전부 공통 페이드): 시작 = 페이드아웃 → 연출 보이기 → 페이드인, 끝(시간 · 건너뛰기) = 페이드아웃 → 정리 · 결과 창 → 페이드인
+        bool _starting, _ending;
 
         public MissionSceneFx(VisualElement root)
         {
@@ -141,26 +144,41 @@ namespace GhostX.Client.Mission
             _cur = p;
             _perfect = kind == MissionRules.Perfect;
             _done = done;
-            _t = 0f;
-            _cur.Root.style.display = DisplayStyle.Flex;
-            _layer.BringToFront();
-            _layer.style.display = DisplayStyle.Flex;
-            Apply();
+            _starting = true; _ending = false;
+            GhostX.Client.UI.ScreenFade.Transition(() =>
+            {
+                if (!_starting) return;
+                _starting = false;
+                _t = 0f;
+                _cur.Root.style.display = DisplayStyle.Flex;
+                _layer.BringToFront();
+                _layer.style.display = DisplayStyle.Flex;
+                Apply();
+            });
         }
 
         public void Tick(float dt)
         {
-            if (_t < 0f) return;
+            if (_t < 0f || _ending) return;   // 끝 페이드아웃 동안 마지막 화면 그대로
             _t += dt;
-            if (_t >= End) { Finish(); return; }
+            if (_t >= End) { EndFaded(); return; }
             Apply();
         }
 
         /// <summary>연출 건너뛰기 (클릭 · ESC — 원작 건너뛰기는 확인 못 함, 리메이크 편의)</summary>
-        public void Skip() { if (_t >= 0f) Finish(); }
+        public void Skip() { if (_t >= 0f) EndFaded(); }
+
+        void EndFaded()
+        {
+            if (_ending) return;
+            _ending = true;
+            GhostX.Client.UI.ScreenFade.Transition(Finish, 0.1f);
+        }
 
         void Finish()
         {
+            if (!_ending) return;
+            _ending = false;
             _t = -1f;
             _layer.style.display = DisplayStyle.None;
             var d = _done; _done = null;

@@ -14,7 +14,7 @@ namespace GhostX.Client.Town
     /// - 말 걸기: 원작 NPC 앞 상자(x ±1.5 · 앞 0.2~2.5 m, 중국판 exe 0x538840) 안이면 안내 「D 대화한다」(출구 안내와 같은 칸) → D 로 대화창(dlg.xml) + 대화 카메라
     ///   (TownController.NpcCam.cs, 32-NPC_대화_카메라.md). 원작의 자동 대화는 안 함 (사용자 결정 2026-11-28).
     /// - 대화창 선택지: [요괴병기] → 요괴병기 메뉴 연성 탭(CubePanel), [상점]·[BP상점] → 상점 창(shop.xml) → 서버 C2S_ShopBuy.
-    /// - 대화창·상점·NPC 기능 창이 열려 있으면 이동 잠금 (추정).
+    /// - 대화창·상점·NPC 기능 창이 열려 있으면 이동 잠금 (추정). D 로 연 뒤 그 NPC 에서 이어 연 창(퀘스트 대화 · 마켓 등)까지는 NPC 대화 세션(TownController.NpcSession.cs, QA #42)이 카메라 · 안내 · 머리 표시를 함께 관리.
     /// 초기화·매 프레임·메시지는 TownController.Cube.cs 에서 이어 부름.
     /// </summary>
     public sealed partial class TownController
@@ -70,7 +70,7 @@ namespace GhostX.Client.Town
             if (_me != null)
             {
                 var prev = _me.InputBlocked;
-                _me.InputBlocked = () => (prev != null && prev()) || NpcUiOpen;   // 대화창 · NPC 창이 열려 있으면 이동 잠금 (대화 카메라가 얼굴 앞에 있는 동안 걷지 않게)
+                _me.InputBlocked = () => (prev != null && prev()) || NpcUiOpen || NpcTalkActive;   // 대화창 · NPC 창 · NPC 대화 세션(TownController.NpcSession.cs — 마켓 · 크루 등 이어 연 창 포함) 동안 이동 잠금 (대화 카메라가 얼굴 앞에 있는 동안 걷지 않게)
             }
             if (InDungeon) return;
             foreach (var n in ClientData.Data.Npcs.Values)
@@ -115,13 +115,13 @@ namespace GhostX.Client.Town
                 }
             // 말 걸 NPC = 원작 NPC 앞 상자 안 (TownController.NpcCam.cs, 32-NPC_대화_카메라.md)
             UpdateNpcTalkBoxes();
-            UpdateNpcTalkCamera();   // NPC 대화 카메라 끝 조건 (TownController.NpcCam.cs)
+            UpdateNpcTalkSession();   // NPC 대화 세션 끝 조건 — 이어 연 창이 모두 닫히면 카메라 · 안내 · 머리 표시 복귀 (TownController.NpcSession.cs, QA #42)
         }
 
         /// <summary>D 키: NPC 앞 상자 안이면 대화창 + 대화 카메라를 열고 true (출구 밖일 때만 TownController.Exits 가 부름)</summary>
         bool TryTalkNpc()
         {
-            if (NpcUiOpen) return true;   // 창이 열려 있으면 D 를 먹기만 함
+            if (NpcUiOpen || NpcTalkActive) return true;   // 창이 열려 있거나 대화 세션 중이면 D 를 먹기만 함
             if (_talkNpc == null || _dlg == null) return false;
             OpenNpcTalk(_talkNpc);   // 대화창 · 대화 카메라 · NA_TALK (TownController.NpcCam.cs)
             return true;
@@ -133,7 +133,9 @@ namespace GhostX.Client.Town
             if (_npcFns.TryGetValue(d.Kind, out var open))
             {
                 Debug.Log($"[GhostX] NPC 기능 열기: {npc.Name} (번호 {npc.Id}) 선택지 {d.Code} [{d.Kind}]");
+                int sent = _pump != null ? _pump.SentCount : 0;
                 open(npc, d);
+                NpcSessionChose(d.Kind, _pump != null && _pump.SentCount != sent);   // 답장에서 창을 여는 선택지면 답장까지 대화 세션 유지 (QA #42)
             }
             else Debug.LogError($"[GhostX] NPC 선택지 종류 '{d.Kind}' 를 처리하는 곳이 없음 ({npc.Name} {d.Code}) — 대화창이 흐리게 그렸어야 함");
         }
@@ -175,7 +177,7 @@ namespace GhostX.Client.Town
 
         bool HandleNpc(object msg)
         {
-            if (HandleNpcFn(msg)) return true;   // NPC 기능 결과 (창고·치유·소마·강화·증폭옥·교환 — TownController.NpcFn.cs)
+            if (HandleNpcFn(msg)) { NpcSessionReplied(); return true; }   // NPC 기능 결과 (창고·치유·소마·강화·증폭옥·교환 — TownController.NpcFn.cs) · 대화 세션 답장 기다림 끝
             if (!(msg is S2C_ShopResult r)) return false;
             if (S != null) { S.Gold = r.Gold; S.Bp = r.Bp; }
             if (r.Code == ShopResultCode.Ok)

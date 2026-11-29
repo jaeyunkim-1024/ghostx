@@ -54,6 +54,7 @@ services:
     restart: unless-stopped
     # 2026-11-29~ DB·Redis = 오라클 클라우드. 호스트의 SSH 터널(deploy/db-tunnel.ps1, 127.0.0.1:3306/6379)에 host.docker.internal 로 접속 — 로컬 mysql·redis 서비스에 의존하지 않음
     environment:
+      # DB = 운영 DB ghostx 직접 (사용자 결정 2026-11-30: 로컬 · 개발계 DB 없음)
       ConnectionStrings__GhostX: "Server=host.docker.internal;Port=3306;Database=ghostx;User ID=${MYSQL_USER:?deploy/.env 에 MYSQL_USER 필요};Password=${MYSQL_PASSWORD:?deploy/.env 에 MYSQL_PASSWORD 필요};SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
       Jwt__Key: "${JWT_KEY:?deploy/.env 에 JWT_KEY 필요 (. deploy/dev-env.ps1 한 번 실행하면 생성)}"
       Redis__Connection: "host.docker.internal:6379"

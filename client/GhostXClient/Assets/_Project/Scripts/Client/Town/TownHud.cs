@@ -99,10 +99,38 @@ namespace GhostX.Client.Town
             public VisualElement Vital;   // 이름 옆 체력 숫자 (빨강·초록)
             public float VitalUntil;
             public bool IsMonster;   // 몬스터·보스 이름표 (몸과 겹침 보정 대상)
+            public bool Shown = true;   // QA-51: 지금 display (바뀔 때만 스타일을 씀)
+            public float Left, Top;     // QA-51: 놓은 자리 (패널 px — style.translate, left/top 은 0 고정)
+            public bool Placed;
+        }
+
+        /// <summary>QA-51: 이름표 보임을 바뀔 때만 씀 (display 를 같은 프레임에 켰다 껐다 하면 숨은 이름표도 매 프레임 레이아웃이 다시 돎)</summary>
+        static void TagShow(Tag t, bool on)
+        {
+            if (t.Shown == on) return;
+            t.Shown = on;
+            t.Box.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>
+        /// QA-51 (몬스터 맵에서 달릴 때 끊김): 이름표 자리를 style.left/top 대신 translate 로 (정수 px).
+        /// left/top 은 레이아웃 속성이라 카메라가 움직이는 동안(= 달릴 때) 모든 이름표가 매 프레임 레이아웃을 다시 계산하게 했음 —
+        /// translate 는 변환만 바뀌어(UsageHints.DynamicTransform) 레이아웃 · 글자 메시를 다시 만들지 않음
+        /// </summary>
+        static void TagPlace(Tag t, float left, float top)
+        {
+            left = Mathf.Round(left); top = Mathf.Round(top);
+            if (left == t.Left && top == t.Top && t.Placed) return;
+            t.Left = left; t.Top = top; t.Placed = true;
+            t.Box.style.translate = new Translate(left, top);
         }
         /// <summary>몬스터 이름표 아랫변(HP 막대)과 지금 몸 최고점 사이 화면 간격 (px) — 모든 몬스터 공통 한 값</summary>
         const float MonsterPlateGapPx = 8f;
         readonly Dictionary<CharacterView, Tag> _tags = new Dictionary<CharacterView, Tag>();
+        // QA #43: 이름표끼리 겹치면 위/아래로 비키기 (NplateSpreader — 가까운 쪽 제자리)
+        readonly NplateSpreader _nplateSpread = new NplateSpreader();
+        readonly List<NplateSpreader.Item> _nplateItems = new List<NplateSpreader.Item>();
+        readonly Dictionary<object, float> _nplateShift = new Dictionary<object, float>();
         /// <summary>원작 설정 창 「대상 정보바 표시」(Config Tag) — 끄면 머리 위 이름표 전부 숨김 (OPTHELP, exe 0x6d3a90 첫 조건)</summary>
         public static bool OptTagsShown = true;
 
@@ -701,8 +729,8 @@ namespace GhostX.Client.Town
                 if (v == null) continue;
                 var world = v.transform.position + Vector3.up * v.NameHeight;
                 bool show = OptTagsShown && !v.IsDead && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;   // OptTagsShown = 설정 「대상 정보바 표시」
-                kv.Value.Box.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!show) continue;
+                // QA-51: 보임 여부는 끝에서 한 번만 바꿈 (예전엔 매 프레임 Flex 로 켰다가 화면 밖 · 벽 너머면 다시 None → 숨은 이름표마다 매 프레임 레이아웃 무효화)
+                if (!show) { TagShow(kv.Value, false); continue; }
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
                 // 정수 픽셀로 반올림 — 소수 좌표면 글자가 픽셀 사이에 걸려 흐리게 보임 (이름표 깨짐 원인 중 하나)
                 float bw = kv.Value.Box.resolvedStyle.width;
@@ -729,17 +757,19 @@ namespace GhostX.Client.Town
                     float halfW = (!float.IsNaN(bw) && bw > 0f) ? bw * 0.5f : 80f;
                     bool offX = p.x + halfW * 0.25f < 0f || p.x - halfW * 0.25f > panelRect.width;
                     bool offY = Mathf.Min(p.y, feet.y) > panelRect.height || Mathf.Max(p.y, feet.y) < 0f;
-                    if (offX || offY) { kv.Value.Box.style.display = DisplayStyle.None; continue; }
+                    if (offX || offY) { TagShow(kv.Value, false); continue; }
 
                     if (boxTop < 2f) boxTop = 2f;
                     if (hasH && boxTop + h > panelRect.height - 2f) boxTop = panelRect.height - 2f - h;
                     if (!float.IsNaN(bw) && bw > 0f) boxLeft = Mathf.Clamp(boxLeft, 2f, Mathf.Max(2f, panelRect.width - bw - 2f));
                 }
                 // NPLATE: 벽 너머(카메라에서 이름표 자리가 맵에 가려짐)면 숨김 — 원작 이름표는 깊이 판정하는 3D 판 (03 문서 §5-1, NplateSight). 내 이름표는 제외
-                if (v != _selfView && !NplateSight.Visible(v, Cam)) { kv.Value.Box.style.display = DisplayStyle.None; continue; }
-                kv.Value.Box.style.left = Mathf.Round(boxLeft);
-                kv.Value.Box.style.top = Mathf.Round(boxTop);
+                if (v != _selfView && !NplateSight.Visible(v, Cam)) { TagShow(kv.Value, false); continue; }
+                TagShow(kv.Value, true);
+                TagPlace(kv.Value, boxLeft, boxTop);
+                NplateCollect(v, kv.Value, boxLeft, boxTop, bw);   // QA #43 겹침 비키기 후보
             }
+            NplateApply();   // QA #43: 겹친 이름표를 위/아래로 비킴 (가까운 쪽 제자리)
 
             List<Transform> gone = null;
             foreach (var kv in _worldLabels)
@@ -790,9 +820,9 @@ namespace GhostX.Client.Town
                     var sp = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, wp, Cam);
                     float top = sp.y - f.HalfH - Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx;
                     // 이름표와 겹치지 않게: 숫자 윗변이 이름표 아랫변보다 위로 가면 그 아래로 내림 (사용자: 이름표·몸 겹침 금지)
-                    if (_tags.TryGetValue(f.Follow, out var tg) && tg.Box.style.display.value != DisplayStyle.None)
+                    if (_tags.TryGetValue(f.Follow, out var tg) && tg.Shown)
                     {
-                        float tagBottom = tg.Box.resolvedStyle.top + tg.Box.resolvedStyle.height;
+                        float tagBottom = tg.Top + tg.Box.resolvedStyle.height;   // QA-51: 자리는 translate 라 resolvedStyle.top 이 아니라 놓은 값
                         if (!float.IsNaN(tagBottom) && top < tagBottom + 2f) top = tagBottom + 2f;
                     }
                     f.E.style.left = Mathf.Round(sp.x - f.HalfW);
@@ -818,11 +848,38 @@ namespace GhostX.Client.Town
 
         // ------------------------------------------------------------------ 이름표
 
+        /// <summary>QA #43: 이번 프레임 배치한 이름표를 겹침 비키기 후보로 (판정 = 이름 글자 + 막대 판 NamePlate.Root, 상자 160px 가운데 정렬)</summary>
+        void NplateCollect(CharacterView v, Tag t, float boxLeft, float boxTop, float bw)
+        {
+            var r = t.Plate.Root.layout;   // 상자 안 자리 (지난 레이아웃)
+            if (float.IsNaN(r.width) || r.width <= 0f || float.IsNaN(r.height) || r.height <= 0f) return;   // 아직 레이아웃 전 — 다음 프레임부터
+            float left = (!float.IsNaN(bw) && bw > 0f) ? boxLeft + r.x : boxLeft + 80f - r.width * 0.5f;
+            _nplateItems.Add(new NplateSpreader.Item
+            {
+                Key = t, Left = left, Top = boxTop + r.y, W = r.width, H = r.height,
+                Depth = Vector3.Dot(Cam.transform.forward, v.transform.position - Cam.transform.position),
+                Order = v.GetInstanceID(),
+            });
+        }
+
+        /// <summary>QA #43: 겹친 이름표를 위/아래로 비켜 그림 (NplateSpreader — 가까운 쪽 제자리, 부드럽게 따라가 깜빡임 없음)</summary>
+        void NplateApply()
+        {
+            _nplateSpread.Resolve(_nplateItems, Time.deltaTime, 2f, _nplateShift);   // 빈 목록이어도 불러 사라진 이름표 상태를 정리
+            foreach (var it in _nplateItems)
+            {
+                if (!_nplateShift.TryGetValue(it.Key, out var dy) || Mathf.Abs(dy) < 0.5f) continue;
+                var t = (Tag)it.Key;
+                TagPlace(t, t.Left, t.Top + dy);
+            }
+            _nplateItems.Clear();
+        }
+
         /// <summary>그 캐릭터 이름표(이름 · 레벨 · HP 막대)의 화면 사각형 (패널 좌표). 없거나 아직 배치 전이면 Rect.zero</summary>
         public Rect TagRect(CharacterView v)
         {
             if (v == null || !_tags.TryGetValue(v, out var t) || t.Plate == null) return Rect.zero;
-            if (t.Box.style.display == DisplayStyle.None) return Rect.zero;
+            if (!t.Shown) return Rect.zero;
             var r = t.Plate.Root.worldBound;
             return float.IsNaN(r.width) || r.width <= 0f ? Rect.zero : r;
         }
@@ -833,6 +890,8 @@ namespace GhostX.Client.Town
             if (_tags.ContainsKey(v)) { SetTagStyle(v, style); return; }
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.position = Position.Absolute;
+            box.style.left = 0; box.style.top = 0;   // QA-51: 자리는 translate (TagPlace)
+            box.usageHints = UsageHints.DynamicTransform;
             box.style.width = 160;
             box.style.alignItems = Align.Center;
             // 이름표: 전용 고품질 글꼴 + 겹글자 3D 느낌 + 둥근 HP 막대 (NamePlate — 글꼴은 NamePlate.Selected 하나로 교체)
@@ -1280,14 +1339,22 @@ namespace GhostX.Client.Town
         {
             EnsureBuilt();
             _targetFrame.style.display = DisplayStyle.Flex;
-            _targetName.text = level > 0 ? $"{name}  Lv.{level}" : name;
-            _targetHp.Set(hp, max);
+            // QA-51: 대상이 있으면 매 프레임 불림 → 값이 바뀔 때만 글자를 만듦 (예전엔 프레임마다 문자열 2개 할당)
+            if (!ReferenceEquals(name, _tgtName) || level != _tgtLevel || hp != _tgtHp || max != _tgtMax)
+            {
+                _tgtName = name; _tgtLevel = level; _tgtHp = hp; _tgtMax = max;
+                _targetName.text = level > 0 ? $"{name}  Lv.{level}" : name;
+                _targetHp.Set(hp, max);
+            }
             _inviteBtn.style.display = canInvite ? DisplayStyle.Flex : DisplayStyle.None;
         }
+
+        string _tgtName; int _tgtLevel = -1, _tgtHp = -1, _tgtMax = -1;   // QA-51 SetTarget 캐시
 
         public void ClearTarget()
         {
             EnsureBuilt();
+            _tgtName = null;
             _targetFrame.style.display = DisplayStyle.None;
         }
 

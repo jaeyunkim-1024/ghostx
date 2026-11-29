@@ -75,6 +75,20 @@ powershell -ExecutionPolicy Bypass -File tools/dist/local_update.ps1 -Scenes    
 # 로그: build/local_update/<시각>/ (local_update.log · unity_batch.log · make_release.log · launcher.log)
 ```
 
+## 접속 주소 = 운영 서버 (2026-11-30~) · 로컬 서버로 개발할 때 덮어쓰기
+
+클라(에디터 Play 포함) · 런처 기본 API = `https://129-225-183-134.sslip.io`(오라클 VM, 게임 TCP 는 API 입장 응답의 같은 호스트 :7777). 로컬 API(127.0.0.1:5000)로 개발할 때는 `client/GhostXClient/Automation/config.json` 에 `"apiBase": "http://127.0.0.1:5000"` 한 줄(에디터 · 개발 빌드, git 제외) 또는 환경변수 `GX_API_BASE` 또는 게임 실행 인자 `-api http://127.0.0.1:5000`, 런처는 exe 옆 `launcher.json` 의 `apiBase`.
+
+DB: **개발도 운영 DB `ghostx` 직접 사용 (사용자 결정 11-30)** — 로컬 · 개발계 DB 없음(`dev-env.ps1` · 로컬 game 컨테이너 모두 클라우드 `ghostx`, 터널 경유). 테스트만 `ghostx_test*`.
+관리자 대시보드: `https://admin.129-225-183-134.sslip.io` (터널 없이, 허용 IP 만 — 나머지 403). 집 IP 가 바뀌면 오라클 보안 목록 22번 소스 IP 를 고친 뒤 `deploy/deploy-server.ps1 -AdminIp auto` 한 번. 예비 통로 `deploy/admin-tunnel.ps1`.
+
+## 서버 배포 · 릴리스 (3-3)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref main      # 서버만 (VM 이 GitHub 커밋을 받아 빌드 · 교체 · 확인 · 실패 시 되돌림) — 자세히 deploy/README.md
+powershell -ExecutionPolicy Bypass -File tools/dist/release.ps1 -Version 0.0.2-beta -Notes "바뀐 점"   # 게임 · 런처 GitHub 릴리스(SemVer, '-' 있으면 Pre-release) + 서버 배포
+```
+
 ## 규칙
 
 - 비밀값(.env, 키, 비밀번호)은 커밋하지 않는다.

@@ -177,8 +177,8 @@ namespace GhostX.Client.UI.Hud
                 if (k >= _items.Count) { cell.style.display = DisplayStyle.None; continue; }
                 cell.style.display = DisplayStyle.Flex;
                 var it = _items[k];
-                var sp = CubeAssets.Icon(it.ItemId);   // 요혼·큐브 아이콘 = cubes/souls.csv png 경유 (리메이크 id → 출처 → 원작 칸)
-                if (sp == null) Debug.LogError($"[GhostX] 상점 아이템 {it.ItemId} 아이콘 없음 (CubeAssets 는 큐브·요혼만 — 다른 종류 아이콘 표 필요)");
+                // QA #44: 아이콘은 가방과 같은 한 곳(InventoryPanel.ItemIcon — 리메이크 id → 출처 → 원작 칸, 요괴병기 = 초상)으로. 없으면 ItemIcon 이 Error 한 번
+                var sp = GhostX.Client.Town.InventoryPanel.ItemIcon(it.ItemId);
                 icon.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
                 name.text = ClientData.Data.Items.TryGetValue(it.ItemId, out var def) ? def.Name : it.ItemId.ToString();
                 price.text = it.Currency == ShopCurrency.Bp ? $"{it.Price:N0} BP" : GhostX.Client.Town.InventoryPanel.Won(it.Price);

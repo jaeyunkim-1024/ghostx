@@ -1,22 +1,50 @@
 # GhostX — Caddy (443, HTTPS 자동 인증서) → API 127.0.0.1:5000 (설계 06 §3-1, §4-6)
-# 도메인은 미정 (무료 DuckDNS 등). 실행 환경변수 GX_DOMAIN 에 넣거나 아래 자리표시자를 바꾼다.
-#   예: GX_DOMAIN=ghostx-example.duckdns.org
-# 설치: sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
-# 게임 서버(7777)·관리자(7900)는 Caddy 를 거치지 않는다.
+# 운영 도메인 = 129-225-183-134.sslip.io (DEPLOY 2026-11-30, 메인 결정): 가입 없는 와일드카드 DNS — 이름 안의 IP(오라클 오사카 VM 고정 IP)로 풀림.
+#   인증서: Let's Encrypt HTTP-01 (80 · 443 이 열려 있어야 함 — VCN 보안 목록 + VM iptables 둘 다 열림). 실패하면 Caddy 가 ZeroSSL 로 다시 시도.
+#   다른 도메인을 쓰려면 Caddy 실행 환경변수 GX_DOMAIN (sudo systemctl edit caddy → Environment=GX_DOMAIN=...) 또는 아래 기본값을 바꾼다.
+# 적용: VM 에서 sudo /opt/ghostx/bin/gx-setup caddy (검사 → /etc/caddy/Caddyfile → reload), 내 PC 에서는 deploy/deploy-server.ps1 -ApplyCaddy
+# 게임 서버(7777 TCP)·관리자(7900, SSH 터널 전용)는 Caddy 를 거치지 않는다.
 
-{$GX_DOMAIN:ghostx.example.invalid} {
+{$GX_DOMAIN:129-225-183-134.sslip.io} {
 	encode gzip
 
-	# 게임 API 만 공개
+	# 게임 API 만 공개. Caddy 는 X-Forwarded-For 에 실제 접속 IP 를 넣음 → API(ASPNETCORE_FORWARDEDHEADERS_ENABLED)가 분당 요청 제한을 사람마다 적용
 	reverse_proxy 127.0.0.1:5000
 
-	# 요청 본문 상한 (가입·로그인 JSON 만 다룸)
+	# 요청 본문 상한 (가입·로그인·피드백 JSON 만 다룸 — 피드백 본문 최대 4000자)
 	request_body {
 		max_size 64KB
 	}
 
 	log {
 		output file /var/log/caddy/ghostx-access.log {
+			roll_size 10MiB
+			roll_keep 7
+		}
+	}
+}
+
+# 관리자 대시보드 (admin-web 127.0.0.1:3000 → 관리자 서버 127.0.0.1:7900) — DEPLOY 2026-11-30, 사용자 지시 "터널 없이 내 IP 허용"
+#   허용 IP = 환경변수 GX_ADMIN_ALLOW_IP (VM /etc/ghostx/caddy.env ← deploy.conf, gx-setup admin-ip 가 씀 · systemd drop-in 으로 Caddy 에 넣음).
+#   리포는 공개라 집 IP 를 여기 쓰지 않는다. 값이 없으면 127.0.0.1/32 = 밖에서는 전부 403.
+#   remote_ip = 실제 TCP 접속 IP 로만 판정 (X-Forwarded-For 같은 헤더는 믿지 않음 — trusted_proxies 를 두지 않음).
+#   집 IP 가 바뀌면: 오라클 보안 목록 22번 소스 IP → deploy/deploy-server.ps1 -AdminIp auto (SSH 로 붙은 IP 로 바꿈)
+admin.{$GX_DOMAIN:129-225-183-134.sslip.io} {
+	@outsider not remote_ip {$GX_ADMIN_ALLOW_IP:127.0.0.1/32}
+	handle @outsider {
+		respond "403 — 허용되지 않은 주소입니다." 403
+	}
+	handle {
+		encode gzip
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	log {
+		output file /var/log/caddy/ghostx-admin-access.log {
+			roll_size 10MiB
 			roll_keep 7
 		}
 	}

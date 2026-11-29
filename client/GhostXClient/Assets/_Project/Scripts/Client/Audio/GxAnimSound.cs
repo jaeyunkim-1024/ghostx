@@ -15,7 +15,7 @@ namespace GhostX.Client.Audio
     ///   점프 공격 → atk_&lt;계열&gt;_&lt;10+n&gt; (추정: 한국판 파일 atk_1_11~13·2_11~12·3_11~12·5_11~13 이 계열별 JATK 타수와 정확히 같음)
     ///   대시 → atk_&lt;계열&gt;_7 (0x421e70 — 대시 공격으로 추정) · 형태 전환 연타 X_2_ATK_n → +20, X_2_JATK_n → +40 (파일 21~23·41~42, 추정)
     ///   스킬 → ask_&lt;계열&gt;_&lt;스킬번호 % 100&gt; (0x424bb0) · 점프 CA_JUMP1 → c_jump_1, CA_JUMP2 → c_jump_2 (0x422160)
-    ///   쓰러짐 CA_KO_1 → c_ko (0x423d50) · 합체 CA_X_ARMS → c_combine_&lt;계열&gt; (0x4328a0)
+    ///   쓰러짐 CA_KO_1 → c_ko (0x423d50) · 합체 c_combine_&lt;계열&gt; (0x4328a0) · 해제 c_free (0x432b40) — 이 둘은 CharacterView.SetArmed 가 냄 (QA-50)
     ///   요괴병기 교체 → c_pet_change (0x431360 유일 참조, 확인 — TownController.SwapWeapon 에서 냄) · 피격 CA_ATKD_n·KB → c_atkd (추정)
     ///   몬스터: 예비 MA_SIGN_n → m_sign_&lt;모델번호&gt;_&lt;n&gt; · 공격 MA_ATK_n → m_atk_&lt;모델번호&gt;_&lt;n&gt; (0x528933) · 피격음은 HitFx (데미지 순간, 재질 1~4 — 0x52bad0)
     ///     몬스터별 소리가 원작에 없으면 무음 (원작 exe 는 몬스터 → 소리 묶음 표 0x88dfd4 를 쓰는데 그 표 파일은 못 찾음 — 10-사운드.md)
@@ -132,8 +132,8 @@ namespace GhostX.Client.Audio
             else if (Num(k, "CA_X_2_ATK_", out n)) Emit($"atk_{fam}_{20 + n}", true);
             else if (Num(k, "CA_X_2_JATK_", out n)) Emit($"atk_{fam}_{40 + n}", true);
             else if (k == "CA_X_DASH") Emit($"atk_{fam}_7", false);
-            else if (k == "CA_X_ARMS") Emit(GxAudio.Has($"c_combine_{fam}") ? $"c_combine_{fam}" : "c_combine", true);
-            // CA_X_PET(해제): c_pet_change 는 원작 exe 에서 요괴병기 교체(0x431360)에서만 부름 → 해제 소리 없음 (확인, 2026-11-26 정정)
+            // 합체 CA_X_ARMS · 해제 CA_X_PET 소리는 동작이 아니라 원작 합체/해제 함수가 직접 냄 → CharacterView.SetArmed 에서 (QA-50 2026-11-30:
+            // 원작 해제 0x432b40 도 0x432d69 에서 c_free 를 음량 0.9 로 냄 — 예전 "해제 소리 없음"은 잘못 본 것. 점프 중 Tab 처럼 동작이 안 걸려도 소리는 남)
             else if (k.StartsWith("CA_ATKD_", System.StringComparison.Ordinal) || k == "CA_KB") Emit("c_atkd", true);
             else if (k == "CA_KO_1") Emit("c_ko", true);
             else if (k.StartsWith("CA_X_", System.StringComparison.Ordinal) && s_skillByAnim.TryGetValue(k.Substring(5), out var skillId))

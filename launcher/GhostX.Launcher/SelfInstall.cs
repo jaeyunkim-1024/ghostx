@@ -39,15 +39,16 @@ public static class SelfInstall
     }
 
     /// <summary>설치된 런처 버전 (없으면 null)</summary>
-    public static Version? InstalledVersion(string dir)
+    public static GxSemVer? InstalledVersion(string dir)
     {
         var exe = Path.Combine(dir, LauncherEnv.ExeName);
         if (!File.Exists(exe)) return null;
-        var v = FileVersionInfo.GetVersionInfo(exe).ProductVersion?.Split('+')[0];
-        return Version.TryParse(v, out var ver) ? ver : new Version(0, 0);
+        var v = FileVersionInfo.GetVersionInfo(exe).ProductVersion?.Split('+')[0];   // ProductVersion = InformationalVersion ("0.0.2-beta+커밋")
+        return GxSemVer.TryParse(v, out var ver) ? ver : GxSemVer.Zero;
     }
 
-    public static Version OwnVersion => Version.TryParse(LauncherEnv.LauncherVersion, out var v) ? v : new Version(0, 0);
+    /// <summary>이 런처 버전 (SemVer, DEPLOY 11-30)</summary>
+    public static GxSemVer OwnVersion => GxSemVer.TryParse(LauncherEnv.LauncherVersion, out var v) ? v : GxSemVer.Zero;
 
     /// <summary>설치 위치로 쓸 수 있는지. 문제가 있으면 이유</summary>
     public static string? CheckTargetDir(string dir)

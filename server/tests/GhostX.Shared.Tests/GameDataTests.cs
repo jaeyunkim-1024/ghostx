@@ -54,7 +54,7 @@ public class GameDataTests
         Assert.Equal(60, c.MaxLevel);
         Assert.Equal(10, c.Atk(10));   // atk_per_lv 0 — 공격력은 스탯 힘으로 (2026-11-28 EQUIP, char_stats.csv)
         Assert.Equal(18.5f, c.Def(10));
-        Assert.Contains(c.StartItems, s => s.ItemId == 2001 && s.Count == 10);
+        Assert.Contains(c.StartItems, s => s.ItemId == 100010001 && s.Count == 10);   // 원작 삼각김밥 ×10 (QA-43 — 예전 리메이크 물약 2001)
 
         // 요괴병기 계열 5종 (무기 ID 첫 자리 규칙). 시작 무기는 모두 같은 로렐라이 (생성 때 계열 선택 없음)
         Assert.Equal(new[] { "세검", "이도", "대검", "탑승", "너클" }, d.Families.Values.OrderBy(f => f.Id).Select(f => f.Name));
@@ -84,19 +84,17 @@ public class GameDataTests
         // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값) — 아스타로 몫은 따로
         Assert.Equal(1757 * 15, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 15 (2026-11-28 PROPOSE)
 
-        // §6-6 정예 C 장비 그룹: T1(무기 5계열 + 방어구) 80 / T2(무기 5계열 + 방어구 + 장신구) 20, 무기 몫 = 방어구 몫
-        var g2 = d.Monsters[1003].Drops.Single(g => g.Group == 2);
-        Assert.Equal(0.20f, g2.Chance, 3);
-        bool IsT1(int id) => id == 2201 || (d.Items[id].Type == ItemType.Weapon && id % 10 == 1);
-        Assert.Equal(0.80, (double)g2.Entries.Where(e => IsT1(e.ItemId)).Sum(e => e.Weight) / g2.TotalWeight, 3);
-        Assert.Equal(g2.Entries.Single(e => e.ItemId == 2201).Weight,
-                     g2.Entries.Where(e => d.Items[e.ItemId].Type == ItemType.Weapon && e.ItemId % 10 == 1).Sum(e => e.Weight));
-
-        // 보스 장비 그룹: T2 3종 균등 (무기 5계열 합 = 방어구 = 장신구)
-        var bg = d.Monsters[1004].Drops.Single(g => g.Group == 2);
-        int bw = bg.Entries.Where(e => d.Items[e.ItemId].Type == ItemType.Weapon).Sum(e => e.Weight);
-        Assert.Equal(bw, bg.Entries.Single(e => e.ItemId == 2202).Weight);
-        Assert.Equal(bw, bg.Entries.Single(e => e.ItemId == 2301).Weight);
+        // QA-43 (2026-11-30): 미궁 몬스터 1001~1004 드롭 = 원작 한국판 서버 드롭(도감, orig_id 경유) — 예전 §6-6 MVP 손 드롭표(리메이크 물약 ·
+        //   요괴병기 · 시험 아이템 2201 · 2202 · 2301 · 2901)는 원작에 없는 시험 콘텐츠라 1차 실제 던전에서 뺌
+        int[] testItems = { 2001, 2002, 2201, 2202, 2301, 2901 };
+        foreach (var mid in new[] { 1001, 1002, 1003, 1004 })
+        {
+            var drops = d.Monsters[mid].Drops.SelectMany(g => g.Entries).ToList();
+            Assert.NotEmpty(drops);
+            Assert.DoesNotContain(drops, e => testItems.Contains(e.ItemId) || d.Items[e.ItemId].Type == ItemType.Weapon);
+        }
+        Assert.Equal(0.02f, d.Monsters[1003].Drops.Single(g => g.Group == 1).Chance, 3);   // 장비 11종 × 0.1818%
+        Assert.Equal(0.5f, d.Monsters[1004].Drops.Single(g => g.Group == 1).Chance, 3);    // 보스 강화 6종 × 8.3333%
     }
 
     [Fact]
@@ -107,7 +105,7 @@ public class GameDataTests
         var crlf = lf.ToDictionary(k => k.Key, k => "﻿" + k.Value.Replace("\n", "\r\n"));
         Assert.Equal(GameData.ComputeVersion(lf), GameData.ComputeVersion(crlf));
 
-        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("2001,체력 물약(소),consumable,0,99,1200", "2001,체력 물약(소),consumable,0,99,1201") };
+        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("100010001,삼각김밥,consumable,0,20,1200", "100010001,삼각김밥,consumable,0,20,1201") };
         Assert.NotEqual(lf["items.csv"], changed["items.csv"]);   // 바꾸기가 실제로 일어났는지 먼저 확인
         Assert.NotEqual(GameData.ComputeVersion(lf), GameData.ComputeVersion(changed));
     }
@@ -120,7 +118,7 @@ public class GameDataTests
             // 2026-11-28 CONV: items.csv 23칸 (원작 정의 열 kind~attr + 고정 옵션 grade·opts) · drops.csv 8칸 (count_max·src) — tools/data/gen_items.py·gen_drops.py
             t["drops.csv"] += "1001,9,0.5,9999,1,1,,\n";          // 없는 아이템
             t["spawns.csv"] += "9999,10010004,4242,1,0,0,0\n";       // 없는 몬스터 (id 는 실제 표와 안 겹치게 — 미궁 방 배치로 spawns.csv 가 126 까지, MAPUI 2026-11-28)
-            t["items.csv"] += "2001,중복,consumable,0,99,1,0,0,0,0,0,0,0,0,0,0,RM,0,1,,,0,\n"; // 중복 id
+            t["items.csv"] += "100010001,중복,consumable,0,20,1,0,0,0,0,0,0,0,0,0,0,KR,100010001,1,,,0,\n"; // 중복 id (원작 삼각김밥 번호)
             t["items.csv"] += "2161,계열없는 무기,weapon,6,1,0,0,5,0,0,0,0,0,0,0,0,RM,0,1,,,0,\n"; // 없는 계열
         });
         var errors = GameDataValidator.Validate(d);
@@ -133,7 +131,7 @@ public class GameDataTests
     [Fact]
     public void Format_error_points_to_file_and_line()
     {
-        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,미궁의 미글,10,130", "1001,미궁의 미글,10,백삼십")));
+        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,미궁의 미글,11,130", "1001,미궁의 미글,11,백삼십")));   // 레벨 원작 11 (QA-43)
         Assert.Contains("monsters.csv:", ex.Message);
         Assert.Contains("hp", ex.Message);
     }

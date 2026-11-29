@@ -45,7 +45,7 @@ namespace GhostX.Client.View
                 Debug.LogError($"[GhostX] 대쉬 공격 동작 CA_X_{anim} 이 계열 {WeaponFamily} 세트({DisplayName})에 없음 — 대쉬 공격 안 함");
                 return false;
             }
-            _dashAtkUntil = Time.time + len;
+            _dashAtkUntil = Time.time + Mathf.Min(len, SkillAfterSec());   // QA-54: 다른 공격 · 스킬 잠금은 skill.after_ms(0.5초)까지 (잡은 동안 규칙 SeizeHolding 은 그대로)
             if (skillId == DashAttackRules.Windmill)
             {
                 // 땅 공격 상태 0xe: 방향키로 방향만 바꿈 (스킬 잠금 아님), 내딛기 = 달리기 속도 (원작 0x4289a2)

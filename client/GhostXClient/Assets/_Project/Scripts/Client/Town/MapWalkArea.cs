@@ -115,6 +115,7 @@ namespace GhostX.Client.Town
                                    + (MapId == GhostX.Shared.Rules.TutorialRules.Hall1 ? " (튜토리얼 사다리만 TutorialRules 원작 상자로 넣음)" : "")
                                    + ". GhostX/Map/맵 일괄 조립 으로 이 맵을 다시 조립하세요.");
                 }
+                QuestReturnExit.Apply(_shared);   // 출구 없는 퀘스트 맵(1008 창고 · 1018 남겔고성3) 들어온 자리 「D 나간다」 — 서버와 같은 규칙 (QA 52)
                 return _shared;
             }
         }

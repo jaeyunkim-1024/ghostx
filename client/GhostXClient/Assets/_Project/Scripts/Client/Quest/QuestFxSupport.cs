@@ -19,6 +19,13 @@ namespace GhostX.Client.Quest
         public ModelCatalog Weapons;
         /// <summary>내 캐릭터 정보 (장면 USRINFO 복사본 · 대사 %s)</summary>
         public Func<SelfInfo> Self;
+        /// <summary>
+        /// 합체 중이면 실제로 합체 해제 (QA 39 — 사용자 결정 2026-11-29: 장면이 시작될 때 합체 중이면 풀어 둠, 장면이 끝나도 해제된 채로).
+        /// Tab 해제와 같은 길 = 내 캐릭터 SetArmed(false) + 서버 C2S_SetArmed(false). 해제했으면 true
+        /// </summary>
+        public Func<bool> Disarm;
+        /// <summary>퀘스트 상태 (QA-40 — 맵 입장 · 보스 처치 장면 조건): 0 = 안 받음 · 1 = 진행 중(진행 · 달성) · 2 = 완료</summary>
+        public Func<int, int> QuestStage;
 
         public struct SelfInfo
         {

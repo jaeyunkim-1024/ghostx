@@ -21,6 +21,7 @@ namespace GhostX.Client.UI.Hud
     /// - 화면 최대화 · 해상도: [확인] 때 Screen.SetResolution (원작도 [확인] 때 적용). 화면 최대화 = 전체 화면(체크) ↔ 창 모드(빈 칸) —
     ///   QA 3-2 #24: Alt+Enter 로도 바꿈(SetFullscreen · GxDisplayMode, 저장), 런처 [창모드로 실행] 인자가 있는 실행은 인자 우선
     /// - 카메라 모드: 원작 옵션에 없는 리메이크 줄 (사용자 지시 — 원작 ` 키 모드 0→1→2 와 같은 전환)
+    /// - 수직동기: 리메이크 줄 (QA-51 메인 결정 2026-11-30) — 기본 켬(vSyncCount 1), 끄면 화면 주사율 상한 (ApplyFrameRate)
     /// </summary>
     public static class OptHelpSettings
     {
@@ -47,6 +48,7 @@ namespace GhostX.Client.UI.Hud
             public float Music = 1f, Sound = 1f;
             public bool Tag = true;      // 원작 기본 0(꺼짐) — 리메이크는 켬 (결정 필요, HANDOFF)
             public int Camera;           // 원작 카메라 모드 0 · 1 · 2
+            public bool VSync = true;    // QA-51 수직동기 (리메이크 줄 — 원작 해상도 최적화 칸 자리). 끄면 화면 주사율 상한
 
             public Values Clone() => (Values)MemberwiseClone();
         }
@@ -63,7 +65,7 @@ namespace GhostX.Client.UI.Hud
         public static Values Defaults() => new Values
         {
             Quality = 0, Shadow = 2, Sight = 30, Full = true, ResW = 0, ResH = 0, Texture = true, Silhouette = true,
-            Music = 1f, Sound = 1f, Tag = true, Camera = 0,
+            Music = 1f, Sound = 1f, Tag = true, Camera = 0, VSync = true,
         };
 
         static Values Load()
@@ -83,6 +85,7 @@ namespace GhostX.Client.UI.Hud
                 Sound = GxAudio.SfxVolume,
                 Tag = PlayerPrefs.GetInt(P + "tag", 1) != 0,
                 Camera = Mathf.Clamp(PlayerPrefs.GetInt(P + "camera", 0), 0, 2),
+                VSync = PlayerPrefs.GetInt(P + "vsync", 1) != 0,
             };
         }
 
@@ -100,6 +103,7 @@ namespace GhostX.Client.UI.Hud
             PlayerPrefs.SetInt(P + "silhouette", v.Silhouette ? 1 : 0);
             PlayerPrefs.SetInt(P + "tag", v.Tag ? 1 : 0);
             PlayerPrefs.SetInt(P + "camera", v.Camera);
+            PlayerPrefs.SetInt(P + "vsync", v.VSync ? 1 : 0);
             PlayerPrefs.SetInt(P + "saved", 1);
             GxAudio.BgmVolume = v.Music;   // GxAudio 가 PlayerPrefs.Save
             GxAudio.SfxVolume = v.Sound;
@@ -108,7 +112,7 @@ namespace GhostX.Client.UI.Hud
             ApplyScreen(v);
             Debug.Log($"[GhostX] 설정 저장: 화면 품질 {QualityText[v.Quality]} · {ShadowText[System.Array.IndexOf(ShadowValues, v.Shadow)]} · 시야 {v.Sight} · " +
                       $"화면 최대화 {(v.Full ? "켬" : "끔")} · 해상도 {ResText(v)} · 텍스쳐 품질 {(v.Texture ? "켬" : "끔")} · 실루엣 {(v.Silhouette ? "켬" : "끔")} · " +
-                      $"배경음 {v.Music.ToString("0.00", CultureInfo.InvariantCulture)} · 효과음 {v.Sound.ToString("0.00", CultureInfo.InvariantCulture)} · 대상 정보바 {(v.Tag ? "켬" : "끔")} · {CameraText[v.Camera]}");
+                      $"배경음 {v.Music.ToString("0.00", CultureInfo.InvariantCulture)} · 효과음 {v.Sound.ToString("0.00", CultureInfo.InvariantCulture)} · 대상 정보바 {(v.Tag ? "켬" : "끔")} · {CameraText[v.Camera]} · 수직동기 {(v.VSync ? "켬" : $"끔(상한 {RefreshHz()}fps)")}");
         }
 
         /// <summary>창에서 값을 바꾸는 즉시 반영 (해상도 · 화면 최대화 빼고). [취소]면 저장값으로 다시 부름</summary>
@@ -120,7 +124,26 @@ namespace GhostX.Client.UI.Hud
             GhostX.Client.Town.TownHud.OptTagsShown = v.Tag;
             QualitySettings.globalTextureMipmapLimit = v.Texture ? 0 : 1;
             if (GhostX.Client.Town.FollowCamera.OriginalMode != v.Camera) GhostX.Client.Town.FollowCamera.RequestOriginalMode(v.Camera);
+            ApplyFrameRate(v);
             ApplyGraphics(v);
+        }
+
+        /// <summary>
+        /// QA-51 프레임 제한 (메인 결정 2026-11-30): 기본 = 수직동기 켬(vSyncCount 1 · targetFrameRate −1 — 예전엔 vSync 0 · 상한 없음이라 프레임 시간이
+        /// 들쭉날쭉해 달릴 때 끊김 체감). 끄면 화면 주사율을 상한으로. 창 포커스를 잃은 동안은 GxBackgroundRun 이 30fps 로 낮추고, 돌아오면 이걸 다시 부름
+        /// </summary>
+        public static void ApplyFrameRate(Values v)
+        {
+            if (GhostX.Client.GxBackgroundRun.Limited) return;   // 백그라운드 제한 중 — 포커스가 돌아오면 GxBackgroundRun 이 다시 부름
+            QualitySettings.vSyncCount = v.VSync ? 1 : 0;
+            Application.targetFrameRate = v.VSync ? -1 : RefreshHz();
+        }
+
+        /// <summary>지금 화면 주사율 (Hz, 못 읽으면 60)</summary>
+        public static int RefreshHz()
+        {
+            double hz = Screen.currentResolution.refreshRateRatio.value;
+            return hz >= 30 && hz <= 1000 ? Mathf.RoundToInt((float)hz) : 60;
         }
 
         public static string ResText(Values v)
@@ -161,6 +184,7 @@ namespace GhostX.Client.UI.Hud
             if (GhostX.Client.GxDisplayMode.LaunchArgsOverride) { }
             else if (PlayerPrefs.GetInt(P + "saved", 0) != 0) ApplyScreen(v);
             else if (!Application.isEditor && (Screen.fullScreenMode == FullScreenMode.Windowed) == v.Full) ApplyScreen(v);   // 한 번도 안 바꿨고 모드가 같으면 빌드 기본 화면 그대로
+            ApplyFrameRate(v);   // QA-51 기본 수직동기
             ApplyGraphics(v);
         }
 

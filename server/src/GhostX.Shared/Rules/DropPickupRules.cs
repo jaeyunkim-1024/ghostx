@@ -28,6 +28,12 @@ namespace GhostX.Shared.Rules
         public static float RangeM(TuningDef t) => t.DropPickupRangeCm / 100f;
 
         /// <summary>
+        /// QA-45 (2026-11-30 사용자 지정 — "서버 응답 기다리지 말고 0.5초 만에 바로", 이벤트 방식): drop.instant_pick 1 이면 처치 순간 서버가 상자를
+        /// 막타 캐릭터 몫으로 정해 DropSpawn + DropDespawn(주운 사람)을 한 번에 보내고 가방 DB 는 뒤에서. 0 = 원작식 근접 자동 줍기(PickPoint)
+        /// </summary>
+        public static bool InstantPick(TuningDef t) => t.DropInstantPick == 1;
+
+        /// <summary>
         /// 지금 줍기 판정에 쓸 상자 위치. popLeft = 튀어나옴 시작까지 남은 초(양수면 아직 안 나옴), landLeft = 착지까지 남은 초.
         /// 결과 Ok = false 면 아직 줍지 못함(나오기 전 · 공중 높이 &gt; drop.pickup_height_cm).
         /// </summary>

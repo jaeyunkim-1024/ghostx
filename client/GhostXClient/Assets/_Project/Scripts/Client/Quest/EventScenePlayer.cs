@@ -90,6 +90,15 @@ namespace GhostX.Client.Quest
                 Debug.LogError("[GhostX] 이벤트 장면 몹·NPC 모델 카탈로그 없음 → 메뉴 GhostX/Client/퀘스트 연출 반입 (이펙트·장면 모델). 장면 몹·NPC 가 캡슐로 보임");
             }
 
+            // QA 39: 「나」가 나오는 장면이면 시작 때 합체 중인 진짜 캐릭터를 실제로 해제(서버에도 — Tab 해제와 같은 길), 끝나도 해제된 채로 둠.
+            //   「나」가 화면에 안 나오는 장면(es4 블러디 탕 등장 — USRINFO 정의만 있고 자리 줄이 없어 원작도 x 1000 화면 밖)은 플레이 상태를 안 건드림
+            //   — 튜토리얼 1201 Tab 합체 → es4 → 1203 A 공격 흐름이 끊기지 않게
+            var meIds = new HashSet<int>();
+            foreach (var a in scene.Actors) if (a.Kind == "USRINFO") meIds.Add(a.Id);
+            bool meShown = false;
+            foreach (var a in scene.Acts)
+                if (meIds.Contains(a.Actor) && (a.Verb == "position" || a.Verb == "land" || a.Verb == "walk" || a.Verb == "run")) { meShown = true; break; }
+            if (meShown) ctx.Disarm?.Invoke();
             foreach (var a in scene.Actors) CreateActor(a);
 
             // 진짜 내 캐릭터는 장면 동안 숨김 (원작: 장면 배우는 복사본 — 서버 위치는 그대로)
@@ -218,10 +227,10 @@ namespace GhostX.Client.Quest
                     var info = new EntityInfo { Name = "", Gender = self.Gender, Kind = EntityKind.Player, State = MoveState.Idle };
                     av.View = CharacterView.Create("장면 나", info, _ctx.Male, _ctx.Female, _ctx.Toon, av.Root);
                     av.Family = self.Family;
-                    av.Armed = self.Armed && self.Weapon > 0;
-                    if (av.Armed) { av.View.SetWeapon(self.Family, self.Weapon, _ctx.Weapons); av.View.SetArmed(true, animate: false); }
+                    // QA 39 (사용자 결정 2026-11-29): 장면 속 「나」 = 합체 해제 모습(맨손 + 옆에 요괴병기 한 벌). 원작 USRINFO 줄엔 합체 여부 칸이 없음(flag 뜻 미확인 — 27 문서 §5)
+                    //   → 정한 게 없으니 해제. 진짜 캐릭터도 장면 시작 때 실제로 해제(_ctx.Disarm, 생성자). 예전엔 플레이 때 합체 상태를 복사해 손에 무기 + petpos 요괴병기 = 두 벌(es5 옥상)
+                    av.Armed = false;
                     if (self.Weapon > 0) av.Pet = MakePet(self.Weapon, out av.PetAnim);
-                    if (av.Pet != null && av.Armed) av.Pet.SetActive(false);   // 무장 중이면 요괴병기는 손에 (장면이 pet 동작을 주면 나타남)
                     break;
                 }
                 case "CHAINFO":
@@ -456,8 +465,11 @@ namespace GhostX.Client.Quest
             if (_entityRoot != null && (_entityRescan -= dt) <= 0f) { _entityRescan = 0.5f; HideFieldEntities(_entityRoot); }
             Apply(_t);
             foreach (var av in _actors.Values) TickActor(av, dt);
-            if (_t >= _s.SceneTime) Finish();
+            if (_t >= _s.SceneTime) TimeUp = true;   // 정리(Finish)는 QuestFxRunner 가 페이드아웃 뒤에 (QA 37) — 그동안 마지막 화면 그대로
         }
+
+        /// <summary>장면 길이(scenetime)가 다 됨 — QuestFxRunner 가 페이드아웃 → Finish</summary>
+        public bool TimeUp { get; private set; }
 
         void Apply(float t)
         {
@@ -648,32 +660,61 @@ namespace GhostX.Client.Quest
 
         // ------------------------------------------------------------------ 카메라 (FollowCamera 가 QuestFx.DriveCamera 로 부름)
 
+        /// <summary>원작 세로 화각 π/3.1 rad (중국판 hmzy.exe 0x55a5f3 — 장면도 같은 투영을 씀)</summary>
+        public const float OriginalFovY = 58.06f;
+        /// <summary>원작 화면 비율 4:3 (원작 창 800×600 · 1024×768)</summary>
+        public const float OriginalAspect = 4f / 3f;
+
+        /// <summary>
+        /// 장면 세로 화각 (QA-36): 원작 4:3 화면에 보이던 범위가 어느 화면 비율에서도 전부 보이게.
+        /// 4:3 이상(16:9 · 21:9 · 에디터 2.16)은 원작 세로 화각 그대로(위아래 범위 같음, 좌우만 더 보임),
+        /// 4:3 보다 좁으면(5:4 · 세로로 긴 창) 원작 4:3 가로 범위가 들어가도록 세로 화각을 넓힘.
+        /// </summary>
+        public static float SceneFovY(float aspect)
+        {
+            if (aspect <= 0f || aspect >= OriginalAspect - 1e-4f) return OriginalFovY;
+            float ty = Mathf.Tan(OriginalFovY * 0.5f * Mathf.Deg2Rad) * OriginalAspect / aspect;
+            return 2f * Mathf.Atan(ty) * Mathf.Rad2Deg;
+        }
+
         public bool CameraAt(Transform cam)
         {
             if (Done || _s.CamT.Count == 0) return false;
             OriginalPathCamera.Sample(_t, _s.CamT, _s.CamP, _s.CamR, ref _camSeg, out var p, out var r);
             cam.SetPositionAndRotation(p, OriginalPathCamera.GameRotation(r));
-            FitPictures(cam);
+            var c = cam.GetComponent<Camera>();
+            // 장면 화각 = 원작 화각(룩뎁 시점 화각이 아니라) — 장면이 끝나면 FollowCamera 가 매 프레임 자기 화각을 다시 넣음
+            if (c != null) c.fieldOfView = SceneFovY(c.aspect);
+            FitPictures(cam, c);
             return true;
         }
 
-        // ------------------------------------------------------------------ 장면 그림 꽉 채우기 (QA-T 2026-11-29, QA #9)
-        // 원작 es1(폭발 사고 — 제노바 · Dr.X 대화)의 cam1 0~13초는 맵 11 의 판 개체 132 t_intro_01(25.6 × 21.9, 원작 (200, 0, 0))을 정면으로 보며 뒤로 물러남.
-        // 원작 화면(4:3)에서도 끝 무렵엔 판 위쪽이 화면보다 작고(카메라 높이 16.9 · 거리 11.5 · 세로 화각 58.06° → 위 23.3 > 판 21.9),
-        // 16:9 · 21:9 에선 좌우까지 판 밖이 보여 리메이크 카메라 바탕(회색)이 드러났음.
-        // → 카메라 경로가 그 판을 보는 동안의 모든 화면이 판 안에 들도록, 화면 가운데가 닿는 점을 중심으로 판을 한 번에 키움 (cover — 그림 비율 유지, 넘친 쪽만 잘림).
-        //   카메라 · 경로 · 화각은 원작 그대로, 화면 비율이 바뀌면 다시 계산. 장면이 끝나면 원래 크기로.
-        // QA-T2 2026-11-29 (3-1 QA #10 — #9 뒤에도 위쪽 띠 · 흐림): 위 계산을 화면 비율이 바뀔 때만 했는데, 첫 카메라 프레임의 화각이 아직 장면 화각이 아니면
-        //   (따라가는 카메라 · 룩뎁 시점 화각 → 다음 프레임에 바뀜) 그 작은 값으로 굳어 위쪽이 비었음 → 화각이 바뀌어도 다시 계산 + 매 프레임 지금 화면 네 모서리도 검사해
-        //   모자라면 더 키움(줄이지는 않음 — 장면 중 그림이 출렁이지 않게). 키우는 중심 = 처음 정한 점 그대로(원작 판 좌표로 계산).
-        //   판을 보는 동안엔 판 말고 다른 렌더러를 끄고(forceRenderingOff — 그림 판만 보이게) 카메라 바탕을 검정으로(혹시 남는 틈도 회색 대신 그림 가장자리 색).
-        //   그림 = 업스케일 ×2 (02.Content 03.업스케일/한국판/Map/t_intro_01.png 2048×1752 — 맵 조립이 Art/Maps/Upscale 로 반입).
+        // ------------------------------------------------------------------ 장면 그림 판 (QA-T #9 → QA-T2 #10 → QA-36 2026-11-29 다시)
+        // 원작 es1(폭발 사고 — 제노바 · Dr.X 대화) cam1 0~15초 = 맵 11 판 개체 132 t_intro_01(25.6 × 21.9, 원작 (200, 0, 0), 아래 가운데 기준)을 정면으로 보며 물러남
+        //   (0~12초 거리 6.44 → 11.48 · 높이 16.9, 13~15초 거리 16.1 · 높이 14.4 로 더 물러나며 3.4° 올려다봄, 15초에 다른 곳으로 끊김).
+        // 원작 4:3 화면(세로 화각 58.06°)이 보여 주던 판 높이 범위: 시작 61~94%(달 · 탑 꼭대기) → 12초 48~106% → 15초 31~112%(탑 밑 · 도시) — 위쪽 100% 넘는 곳은 원작도 판 밖.
+        // 예전(QA-T/T2): 와이드 화면의 판 밖(좌우 · 위)을 없애려고 판을 첫 화면 가운데(높이 77%) 기준으로 ×1.3~1.6 키움(cover) → 원작이 보여 주던 범위가 1/1.6 로 줄어
+        //   그림 아래(탑 밑 · 도시)가 화면 밖으로 밀리고, 키운 중심이 위쪽이라 위는 검은 띠(QA-36 캡처 qa36_es1_그림_아래잘림.png).
+        // QA-36: 판은 원작 그대로(원작 자리 · 크기, 키우지 않음) + 장면 화각 = 원작 4:3 범위 보장(SceneFovY) → 원작 4:3 이 보여 주던 그림 범위가 모든 화면 비율에서 잘리지 않고 그대로 보임.
+        //   판 밖(와이드의 좌우 · 원작도 비던 위쪽)은 같은 그림을 크게 · 어둡게 · 흐리게 만든 뒷판으로 채움 — 판 1m 뒤(겹친 면 없음), 판을 보는 동안만 켬.
+        //   뒷판 크기 = 카메라 경로가 판을 보는 모든 시각(0.05초 간격)의 화면 네 모서리가 뒷판 안에 들도록(판 가운데 기준 · 그림 비율 유지) + 매 프레임 지금 화면도 검사, 화면 비율이 바뀌면 다시.
+        //   판을 보는 동안엔 판 · 뒷판 · 장면 배우 말고 맵 개체를 끄고(forceRenderingOff) 카메라 바탕 검정 (QA-T2 그대로).
+        //   그림 = 업스케일 ×2 (02.Content 03.업스케일/한국판/Map/t_intro_01.png 2048×1752 → Art/Maps/Upscale). 시뮬레이터 검증 = HANDOFF「QA-36」절.
+        //   뒷판 텍스처 = 흐린 그림(가로 32px 까지 절반씩 줄였다가 128px 로 늘림 — GPU 이중 선형) + 판 밖은 가장자리 늘림(clamp) + 판 밖 거리에 따라 어둡게
+        //   (판 바로 바깥 ×0.90 → 판 크기 0.5 만큼 떨어지면 ×0.35) — 판 경계에서 그림이 이어져 보이고 멀수록 어두워짐.
+        const float BackdropGap = 1f;                                              // 뒷판 = 판 1m 뒤
+        const float BackdropEdge = 0.90f, BackdropFar = 0.35f, BackdropFade = 0.50f;
+        const int BackdropBlurPx = 32, BackdropBlurTexPx = 128, BackdropTexPx = 256;
+
         sealed class ScenePicture
         {
-            public Transform T; public Vector3 Pos0, Scale0;
-            public Vector3 O, Ax, Ay, N;            // 원래 판 (로컬 (−0.5,0) 모서리 · 가로 · 세로 · 법선, 월드)
-            public float Aspect = -1f, Fov = -1f, K = 1f;
-            public bool HasPivot; public float U0, V0;
+            public Transform T;
+            public Vector3 O, Ax, Ay, N;            // 판 (로컬 (−0.5,0) 모서리 · 가로 · 세로 · 법선, 월드)
+            public float Aspect = -1f, Fov = -1f, KB = 1f;
+            public float Side;                      // 카메라가 있는 쪽 (법선 부호, 0 = 아직 모름) — 뒷판은 반대쪽
+            public Transform Back; public Material BackMat; public Texture2D BackTex; public bool BackFailed;
+            public Color32[] Blur; public int BlurW, BlurH; public float BackK = -1f;
+            public Vector3 BackO => O - N * (Side * BackdropGap);
         }
         readonly List<ScenePicture> _pics = new List<ScenePicture>();
         readonly List<Renderer> _picHidden = new List<Renderer>();
@@ -688,51 +729,151 @@ namespace GhostX.Client.Quest
             {
                 if (mr.name.IndexOf("_t_intro", StringComparison.OrdinalIgnoreCase) < 0 || mr.GetComponent<MeshFilter>() == null) continue;   // 원작 장면 그림 판 (맵 11 t_intro_01)
                 var t = mr.transform;
-                var pic = new ScenePicture { T = t, Pos0 = t.position, Scale0 = t.localScale };
+                var pic = new ScenePicture { T = t };
                 pic.O = t.TransformPoint(new Vector3(-0.5f, 0f, 0f));
                 pic.Ax = t.TransformPoint(new Vector3(0.5f, 0f, 0f)) - pic.O;
                 pic.Ay = t.TransformPoint(new Vector3(-0.5f, 1f, 0f)) - pic.O;
                 pic.N = Vector3.Cross(pic.Ax, pic.Ay).normalized;
-                if (pic.Ax.sqrMagnitude < 1e-6f || pic.Ay.sqrMagnitude < 1e-6f) { Debug.LogError($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {t.name} 크기가 0 — 꽉 채우기 안 함"); continue; }
+                if (pic.Ax.sqrMagnitude < 1e-6f || pic.Ay.sqrMagnitude < 1e-6f) { Debug.LogError($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {t.name} 크기가 0 — 판 밖 채우기 안 함"); continue; }
                 _pics.Add(pic);
             }
         }
 
-        void FitPictures(Transform cam)
+        void FitPictures(Transform cam, Camera c)
         {
-            if (_pics.Count == 0) return;
-            var c = cam.GetComponent<Camera>();
-            if (c == null) return;
+            if (_pics.Count == 0 || c == null) return;
             bool viewing = false;
             foreach (var pic in _pics)
             {
                 if (pic.T == null) continue;
-                float k0 = pic.K;
                 if (Mathf.Abs(c.aspect - pic.Aspect) > 1e-3f || Mathf.Abs(c.fieldOfView - pic.Fov) > 0.01f)
                 {
                     pic.Aspect = c.aspect; pic.Fov = c.fieldOfView;
-                    pic.K = CoverScale(pic, c.fieldOfView, c.aspect);
-                    k0 = -1f;   // 다시 놓기
+                    pic.KB = BackdropScale(pic, c.fieldOfView, c.aspect);
+                    PlaceBackdrop(pic, c);
                 }
-                // 지금 화면 (경로 계산과 같은 판정 — 원래 판 좌표)
-                if (FrameUv(pic, cam.position, cam.rotation, c.fieldOfView, c.aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax))
+                // 지금 화면: 가운데가 원작 판을 정면으로 보면 "판을 보는 중" (판은 원작 자리 · 크기 그대로)
+                if (FrameUv(pic, cam.position, cam.rotation, c.fieldOfView, c.aspect, out _, out _, out _, out _, out _, out _))
                 {
-                    if (!pic.HasPivot) { pic.HasPivot = true; pic.U0 = cu; pic.V0 = cv; }
-                    float kNow = NeedK(pic.U0, pic.V0, umin, umax, vmin, vmax);
-                    if (kNow > pic.K) pic.K = kNow * 1.01f;
-                    // 키운 판 안을 보고 있으면 "판을 보는 중"
-                    float uLo = pic.U0 - pic.U0 * pic.K, uHi = pic.U0 + (1f - pic.U0) * pic.K, vLo = pic.V0 - pic.V0 * pic.K, vHi = pic.V0 + (1f - pic.V0) * pic.K;
-                    if (cu >= uLo && cu <= uHi && cv >= vLo && cv <= vHi) viewing = true;
-                }
-                if (Mathf.Abs(pic.K - k0) > 1e-4f && pic.HasPivot)
-                {
-                    var pivot = pic.O + pic.Ax * pic.U0 + pic.Ay * pic.V0;
-                    pic.T.position = pivot + (pic.Pos0 - pivot) * pic.K;
-                    pic.T.localScale = new Vector3(pic.Scale0.x * pic.K, pic.Scale0.y * pic.K, pic.Scale0.z);
-                    Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 을 화면 비율 {c.aspect:0.00} · 화각 {c.fieldOfView:0.#}° 에 꽉 차게 ×{pic.K:0.00} (원작 카메라 경로 그대로)");
+                    viewing = true;
+                    if (pic.Side == 0f) { pic.Side = Mathf.Sign(Vector3.Dot(cam.position - pic.O, pic.N)); PlaceBackdrop(pic, c); }
+                    float k = BackdropNeed(pic, cam.position, cam.rotation, c.fieldOfView, c.aspect);
+                    if (k > pic.KB) { pic.KB = k * 1.03f; PlaceBackdrop(pic, c); }   // 지금 화면 모서리가 뒷판 밖이면 더 키움 (줄이지는 않음)
                 }
             }
             SetPictureOnly(c, viewing);
+            foreach (var pic in _pics)
+                if (pic.Back != null && pic.Back.gameObject.activeSelf != _picViewing) pic.Back.gameObject.SetActive(_picViewing);
+        }
+
+        /// <summary>뒷판 (같은 그림을 흐리고 어둡게 · 판 1m 뒤 · 판 가운데 기준 ×KB) 만들기 · 놓기. 장면 루트 아래라 장면이 끝나면 함께 지워짐</summary>
+        void PlaceBackdrop(ScenePicture pic, Camera c)
+        {
+            if (pic.BackFailed || pic.Side == 0f) return;
+            if (pic.Back == null)
+            {
+                var mr0 = pic.T.GetComponent<MeshRenderer>();
+                var mf0 = pic.T.GetComponent<MeshFilter>();
+                var mat0 = mr0 != null ? mr0.sharedMaterial : null;
+                var src = mat0 == null ? null : mat0.HasProperty("_BaseMap") ? mat0.GetTexture("_BaseMap") : mat0.mainTexture;
+                if (src == null || mf0 == null || mf0.sharedMesh == null)
+                {
+                    pic.BackFailed = true;
+                    Debug.LogError($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 의 텍스처 · 메시가 없어 판 밖을 흐린 그림으로 못 채움 → 판 밖은 검정 (맵 11 다시 조립)");
+                    return;
+                }
+                BlurPixels(src, pic);
+                pic.BackTex = new Texture2D(BackdropTexPx, Mathf.Max(1, Mathf.RoundToInt(BackdropTexPx * (float)pic.BlurH / pic.BlurW)), TextureFormat.RGBA32, false, false)
+                { name = $"{pic.T.name} 흐린 뒷판", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                pic.BackMat = new Material(mat0) { name = $"{mat0.name} (흐린 뒷판)", renderQueue = mat0.renderQueue - 1 };   // 판보다 먼저 그림 (반투명 정렬에 맡기지 않음)
+                foreach (var prop in new[] { "_BaseMap", "_MainTex" }) if (pic.BackMat.HasProperty(prop)) pic.BackMat.SetTexture(prop, pic.BackTex);
+                foreach (var prop in new[] { "_BaseColor", "_Color" }) if (pic.BackMat.HasProperty(prop)) pic.BackMat.SetColor(prop, Color.white);
+                var go = new GameObject($"{pic.T.name} 뒷판 (흐린 그림 — QA-36)");
+                go.transform.SetParent(_root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mf0.sharedMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = pic.BackMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                go.SetActive(_picViewing);
+                pic.Back = go.transform;
+            }
+            if (Mathf.Abs(pic.BackK - pic.KB) > 1e-4f) { ComposeBackdrop(pic); pic.BackK = pic.KB; }
+            var center = pic.BackO + pic.Ax * 0.5f + pic.Ay * 0.5f;
+            pic.Back.SetPositionAndRotation(center - pic.Ay * (0.5f * pic.KB), pic.T.rotation);   // 메시 원점 = 아래 가운데
+            var ls = pic.T.lossyScale;
+            pic.Back.localScale = new Vector3(ls.x * pic.KB, ls.y * pic.KB, 1f);
+            Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 원작 크기 · 자리 그대로, 판 밖은 흐린 뒷판 ×{pic.KB:0.00} (화면 비율 {c.aspect:0.00} · 화각 {c.fieldOfView:0.#}°)");
+        }
+
+        /// <summary>
+        /// 흐린 그림 픽셀: GPU 로 절반씩 줄여 가로 <see cref="BackdropBlurPx"/> 까지 → 두 배씩 늘려 <see cref="BackdropBlurTexPx"/> (Blit 이중 선형 = 상자/텐트 필터) → 작은 텍스처로 읽어 둠.
+        /// 원본 그림은 읽기 가능일 필요 없음(GPU 에서 줄인 결과만 읽음)
+        /// </summary>
+        static void BlurPixels(Texture src, ScenePicture pic)
+        {
+            float hw = (float)src.height / Mathf.Max(1, src.width);
+            var temps = new List<RenderTexture>();
+            Texture cur = src;
+            int w = Mathf.Max(BackdropBlurPx, src.width / 2);
+            bool down = true;
+            while (true)
+            {
+                var rt = RenderTexture.GetTemporary(w, Mathf.Max(1, Mathf.RoundToInt(w * hw)), 0, RenderTextureFormat.ARGB32);
+                rt.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(cur, rt);
+                temps.Add(rt); cur = rt;
+                if (down) { if (w <= BackdropBlurPx) down = false; else { w = Mathf.Max(BackdropBlurPx, w / 2); continue; } }
+                if (w >= BackdropBlurTexPx) break;
+                w *= 2;
+            }
+            var last = (RenderTexture)cur;
+            var read = new Texture2D(last.width, last.height, TextureFormat.RGBA32, false, false);
+            var prev = RenderTexture.active;
+            RenderTexture.active = last;
+            read.ReadPixels(new Rect(0, 0, last.width, last.height), 0, 0, false);
+            RenderTexture.active = prev;
+            pic.Blur = read.GetPixels32(); pic.BlurW = last.width; pic.BlurH = last.height;
+            UnityEngine.Object.Destroy(read);
+            foreach (var t in temps) RenderTexture.ReleaseTemporary(t);
+        }
+
+        /// <summary>
+        /// 뒷판 텍스처 = 그림 좌표 [0.5 − KB/2, 0.5 + KB/2] 범위: 흐린 그림, 판 밖은 가장자리 늘림(clamp) · 판 밖 거리 d(판 크기 기준)에 따라
+        /// <see cref="BackdropEdge"/> → <see cref="BackdropFar"/> 로 어둡게(부드러운 계단 0~<see cref="BackdropFade"/>). 시뮬레이터 compose_backdrop 과 같은 식
+        /// </summary>
+        static void ComposeBackdrop(ScenePicture pic)
+        {
+            int cw = pic.BackTex.width, ch = pic.BackTex.height;
+            var px = new Color32[cw * ch];
+            for (int y = 0; y < ch; y++)
+            {
+                float iv = 0.5f + ((y + 0.5f) / ch - 0.5f) * pic.KB;   // 텍스처 행 0 = 아래
+                for (int x = 0; x < cw; x++)
+                {
+                    float iu = 0.5f + ((x + 0.5f) / cw - 0.5f) * pic.KB;
+                    var c = BlurSample(pic, Mathf.Clamp01(iu), Mathf.Clamp01(iv));
+                    float dx = Mathf.Max(0f, Mathf.Max(-iu, iu - 1f)), dy = Mathf.Max(0f, Mathf.Max(-iv, iv - 1f));
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float s = Mathf.Clamp01(d / BackdropFade);
+                    float f = BackdropEdge + (BackdropFar - BackdropEdge) * (s * s * (3f - 2f * s));
+                    px[y * cw + x] = new Color32((byte)Mathf.Clamp(c.r * f * 255f + 0.5f, 0f, 255f), (byte)Mathf.Clamp(c.g * f * 255f + 0.5f, 0f, 255f), (byte)Mathf.Clamp(c.b * f * 255f + 0.5f, 0f, 255f), 255);
+                }
+            }
+            pic.BackTex.SetPixels32(px);
+            pic.BackTex.Apply(false);
+        }
+
+        /// <summary>흐린 그림 이중 선형 표본 (u, v = 0~1, v 0 = 아래)</summary>
+        static Color BlurSample(ScenePicture pic, float u, float v)
+        {
+            int w = pic.BlurW, h = pic.BlurH;
+            float x = u * w - 0.5f, y = v * h - 0.5f;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(x), 0, w - 1), y0 = Mathf.Clamp(Mathf.FloorToInt(y), 0, h - 1);
+            int x1 = Mathf.Min(x0 + 1, w - 1), y1 = Mathf.Min(y0 + 1, h - 1);
+            float fx = Mathf.Clamp01(x - Mathf.Floor(x)), fy = Mathf.Clamp01(y - Mathf.Floor(y));
+            Color a = pic.Blur[y0 * w + x0], b = pic.Blur[y0 * w + x1], c = pic.Blur[y1 * w + x0], d = pic.Blur[y1 * w + x1];
+            return Color.Lerp(Color.Lerp(a, b, fx), Color.Lerp(c, d, fx), fy);
         }
 
         /// <summary>판을 보는 동안 판 말고 다른 렌더러 끄기 + 카메라 바탕 검정 (보는 동안만 — 판을 벗어나면 되돌림)</summary>
@@ -770,62 +911,66 @@ namespace GhostX.Client.Quest
             return false;
         }
 
-        static float NeedK(float u0, float v0, float umin, float umax, float vmin, float vmax)
-        {
-            float k = 1f;
-            if (u0 > 1e-3f) k = Mathf.Max(k, (u0 - umin) / u0);
-            if (u0 < 1f - 1e-3f) k = Mathf.Max(k, (umax - u0) / (1f - u0));
-            if (v0 > 1e-3f) k = Mathf.Max(k, (v0 - vmin) / v0);
-            if (v0 < 1f - 1e-3f) k = Mathf.Max(k, (vmax - v0) / (1f - v0));
-            return k;
-        }
-
-        /// <summary>카메라 한 자세에서: 화면 가운데가 원래 판 안을 정면(|cos| ≥ 0.5)으로 보면 true + 가운데 · 네 모서리 광선의 판 좌표 범위</summary>
+        /// <summary>카메라 한 자세에서: 화면 가운데가 원작 판 안을 정면(|cos| ≥ 0.5)으로 보면 true + 가운데 · 네 모서리 광선의 판 좌표 범위</summary>
         static bool FrameUv(ScenePicture pic, Vector3 p, Quaternion rot, float fovY, float aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax)
         {
             umin = vmin = float.MaxValue; umax = vmax = float.MinValue;
             var f = rot * Vector3.forward;
-            if (!PlaneHit(pic, p, f, out cu, out cv) || cu < 0f || cu > 1f || cv < 0f || cv > 1f || Mathf.Abs(Vector3.Dot(f, pic.N)) < 0.5f) return false;
+            if (!PlaneHit(pic, pic.O, p, f, out cu, out cv) || cu < 0f || cu > 1f || cv < 0f || cv > 1f || Mathf.Abs(Vector3.Dot(f, pic.N)) < 0.5f) return false;
             float ty = Mathf.Tan(fovY * 0.5f * Mathf.Deg2Rad), tx = ty * aspect;
             for (int sx = -1; sx <= 1; sx += 2)
                 for (int sy = -1; sy <= 1; sy += 2)
                 {
-                    if (!PlaneHit(pic, p, rot * new Vector3(sx * tx, sy * ty, 1f), out float u, out float v)) return false;
+                    if (!PlaneHit(pic, pic.O, p, rot * new Vector3(sx * tx, sy * ty, 1f), out float u, out float v)) return false;
                     umin = Mathf.Min(umin, u); umax = Mathf.Max(umax, u); vmin = Mathf.Min(vmin, v); vmax = Mathf.Max(vmax, v);
                 }
             return true;
         }
 
-        static bool PlaneHit(ScenePicture pic, Vector3 from, Vector3 dir, out float u, out float v)
+        /// <summary>판과 평행한 평면(모서리 origin, 판의 가로 · 세로 축) 위 광선이 닿는 점의 판 좌표 (u, v — 판 크기 1 기준)</summary>
+        static bool PlaneHit(ScenePicture pic, Vector3 origin, Vector3 from, Vector3 dir, out float u, out float v)
         {
             u = v = 0f;
             float den = Vector3.Dot(dir, pic.N);
             if (Mathf.Abs(den) < 1e-5f) return false;
-            float s = Vector3.Dot(pic.O - from, pic.N) / den;
+            float s = Vector3.Dot(origin - from, pic.N) / den;
             if (s <= 0f) return false;
-            var h = from + dir * s - pic.O;
+            var h = from + dir * s - origin;
             u = Vector3.Dot(h, pic.Ax) / pic.Ax.sqrMagnitude; v = Vector3.Dot(h, pic.Ay) / pic.Ay.sqrMagnitude;
             return true;
         }
 
+        /// <summary>한 카메라 자세의 화면 네 모서리가 뒷판 평면에서 판 가운데 기준 몇 배 판 크기 안에 드는지 (가로 · 세로 같은 배율 = 그림 비율 유지). 못 구하면 0</summary>
+        static float BackdropNeed(ScenePicture pic, Vector3 p, Quaternion rot, float fovY, float aspect)
+        {
+            float ty = Mathf.Tan(fovY * 0.5f * Mathf.Deg2Rad), tx = ty * aspect, k = 0f;
+            var o = pic.BackO;
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    if (!PlaneHit(pic, o, p, rot * new Vector3(sx * tx, sy * ty, 1f), out float u, out float v)) return 0f;
+                    k = Mathf.Max(k, Mathf.Max(2f * Mathf.Abs(u - 0.5f), 2f * Mathf.Abs(v - 0.5f)));
+                }
+            return k;
+        }
+
         /// <summary>
-        /// 판(원작 판 = 로컬 (±0.5, 0~1) 사각형)을 카메라 경로가 정면으로 보는 시각마다 화면 네 모서리 광선이 판 평면에 닿는 사각형을 구해,
-        /// 첫 시각의 화면 가운데 점(pivot)을 중심으로 몇 배 키워야 모두 판 안에 드는지. 판을 보지 않으면 1
+        /// 뒷판 배율: 카메라 경로가 판을 정면으로 보는 모든 시각(0.05초 간격)의 화면 네 모서리가 뒷판 안에 드는 가장 작은 배율 × 1.03 (최소 1 — 판보다 작지 않게).
+        /// 카메라가 판의 어느 쪽에 있는지(Side)도 여기서 정함
         /// </summary>
-        float CoverScale(ScenePicture pic, float fovY, float aspect)
+        float BackdropScale(ScenePicture pic, float fovY, float aspect)
         {
             float k = 1f;
-            bool have = false;
             int seg = 0;
             for (float tm = 0f; tm <= _s.SceneTime; tm += 0.05f)
             {
                 OriginalPathCamera.Sample(tm, _s.CamT, _s.CamP, _s.CamR, ref seg, out var p, out var r);
-                if (!FrameUv(pic, p, OriginalPathCamera.GameRotation(r), fovY, aspect, out float cu, out float cv, out float umin, out float umax, out float vmin, out float vmax)) continue;
-                if (!pic.HasPivot) { pic.HasPivot = true; pic.U0 = cu; pic.V0 = cv; }   // 처음 판을 보는 시각의 화면 가운데
-                have = true;
-                k = Mathf.Max(k, NeedK(pic.U0, pic.V0, umin, umax, vmin, vmax));
+                var rot = OriginalPathCamera.GameRotation(r);
+                if (!FrameUv(pic, p, rot, fovY, aspect, out _, out _, out _, out _, out _, out _)) continue;
+                if (pic.Side == 0f) pic.Side = Mathf.Sign(Vector3.Dot(p - pic.O, pic.N));
+                k = Mathf.Max(k, BackdropNeed(pic, p, rot, fovY, aspect));
             }
-            return have && k > 1f ? k * 1.01f : 1f;   // 1% 여유 (가장자리 한 줄 비침 방지)
+            return k * 1.03f;
         }
 
         /// <summary>장면 끝 (시간이 다 됨 · Esc 건너뛰기 · 맵을 떠남) — 어느 경우든 같은 정리</summary>
@@ -838,7 +983,11 @@ namespace GhostX.Client.Quest
             _caption.RemoveFromHierarchy();
             _skipHint.RemoveFromHierarchy();
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
-            foreach (var pic in _pics) if (pic.T != null) { pic.T.position = pic.Pos0; pic.T.localScale = pic.Scale0; }   // 장면 그림 원래 크기로
+            foreach (var pic in _pics)   // 흐린 뒷판 (게임 개체는 _root 와 함께 지워짐) — 재질 · 텍스처
+            {
+                if (pic.BackMat != null) UnityEngine.Object.Destroy(pic.BackMat);
+                if (pic.BackTex != null) UnityEngine.Object.Destroy(pic.BackTex);
+            }
             _pics.Clear();
             RestorePictureOnly(_picCam);   // 끈 렌더러 · 카메라 바탕 되돌림
             RestoreHud();

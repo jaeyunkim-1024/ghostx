@@ -50,7 +50,7 @@ public sealed partial class GameWorld
     }
 
     /// <summary>출구가 하나도 없는 마을 · 필드 (C2 SharedMapTraps 와 같은 판정, 로그 없음)</summary>
-    bool IsExitlessSharedMap(int mapId) => _walk.TryGetValue(mapId, out var a) && !a.Rects.Any(r => r.Code != 0);
+    bool IsExitlessSharedMap(int mapId) => _walk.TryGetValue(mapId, out var a) && !QuestMapExitRules.HasOriginalExit(a);   // 원작 출구만 — QA 52 돌아가는 출구(GameWorld.QuestExit)는 빼고 봄
 
     /// <summary>출구 없는 맵이지만 그 맵이 목표인 퀘스트가 진행 중이면 들어가도 됨 (나올 때는 QuestRouteAfterQuest)</summary>
     bool QuestOpensExitlessMap(Player p, int mapId) => IsExitlessSharedMap(mapId) && QuestNeedsMap(p, mapId);

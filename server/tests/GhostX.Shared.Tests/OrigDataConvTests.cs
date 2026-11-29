@@ -29,8 +29,11 @@ public class OrigDataConvTests
     public void Kept_rows_keep_their_ids_and_values()
     {
         var d = Data();
-        var hp = d.Items[2001];
-        Assert.Equal((ItemType.Consumable, 99, 1200, 5f, "RM", 0), (hp.Type, hp.Stack, hp.Hp, hp.Cooldown, hp.Origin, hp.OrigId));
+        // QA-43 (2026-11-30, 원작 우선): 리메이크 물약 2001 · 2002 폐기 → HP 회복 = 원작 삼각김밥 그대로 (묶음 20 · HP 1200 · 5초)
+        Assert.False(d.Items.ContainsKey(2001));
+        Assert.False(d.Items.ContainsKey(2002));
+        var hp = d.Items[100010001];
+        Assert.Equal((ItemType.Consumable, 20, 1200, 5f, "KR", 100010001), (hp.Type, hp.Stack, hp.Hp, hp.Cooldown, hp.Origin, hp.OrigId));
         Assert.Equal(79, d.Items[10001].Atk);
         Assert.Equal(("KR", 10001, 1), (d.Items[10001].Origin, d.Items[10001].OrigId, d.Items[10001].Phase));
         Assert.Equal(("CN", 30069, 2), (d.Items[30069].Origin, d.Items[30069].OrigId, d.Items[30069].Phase));
@@ -39,7 +42,8 @@ public class OrigDataConvTests
         Assert.Equal("2 13", d.ItemIcons[150000001].Png);                                    // 원작 아이콘 칸 (icon_item_02)
 
         var mig = d.Monsters[1001];
-        Assert.Equal((10, 130, 26, 10, 17 * 15, 45f), (mig.Level, mig.Hp, mig.Atk, mig.Def, mig.Exp, mig.Respawn));   // exp × k 15 (2026-11-28 PROPOSE)
+        Assert.Equal((11, 130, 26, 10, 17 * 15, 45f), (mig.Level, mig.Hp, mig.Atk, mig.Def, mig.Exp, mig.Respawn));   // 레벨 원작 11 (QA-43 — 중국판 list_mob · 도감) · exp × k 15 (2026-11-28 PROPOSE)
+        Assert.Equal((1, 3), (mig.BpMin, mig.BpMax));   // B안 공식 Lv11
         Assert.Equal(("KR", 10010008, 1), (mig.Origin, mig.OrigId, mig.Phase));
         Assert.Equal(3901, d.Monsters[1004].SkillId);
         // 원작 번호 10010008 등은 유지 행 1001~1004 로 대신 — 같은 몬스터를 두 번 넣지 않음
@@ -110,8 +114,9 @@ public class OrigDataConvTests
         var seeds = fox.Drops.Where(g => g.Entries.Count == 1 && d.Items[g.Entries[0].ItemId].Type == ItemType.Seed).ToList();
         Assert.True(seeds.Count >= 1);
         Assert.All(seeds, g => Assert.Equal(0.05f, g.Chance, 4));
-        // 유지 행 count_max 빈 칸 = count 고정
-        Assert.All(d.Monsters[1004].Drops.SelectMany(g => g.Entries), e => Assert.Equal(e.Count, e.CountMax));
+        // 원작 수량: 모스키(1004, QA-43 부터 원작 드롭) 장비 1개 고정 · 강화 1~2개
+        Assert.All(d.Monsters[1004].Drops.Single(g => g.Group == 2).Entries, e => Assert.Equal((1, 1), (e.Count, e.CountMax)));
+        Assert.All(d.Monsters[1004].Drops.Single(g => g.Group == 1).Entries, e => Assert.Equal((1, 2), (e.Count, e.CountMax)));
     }
 
     [Fact]

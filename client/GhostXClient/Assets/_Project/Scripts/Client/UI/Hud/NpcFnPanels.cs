@@ -60,7 +60,7 @@ namespace GhostX.Client.UI.Hud
         protected static void ClearSlot(OriginalPanel p, string id) => p.SetSprite(id, null);
 
         /// <summary>
-        /// 칸에 원작 아이템 아이콘 — 가방과 같은 한 곳(InventoryPanel.ItemIcon: 리메이크 전용 물약 = 원작 겉모습, 요괴병기 = 원작 초상).
+        /// 칸에 원작 아이템 아이콘 — 가방과 같은 한 곳(InventoryPanel.ItemIcon: 리메이크 전용 시험 아이템 = 원작 겉모습, 요괴병기 = 원작 초상).
         /// 아이콘이 없으면 ItemIcon 이 Error 를 남기고, 칸엔 이름 글자(원작 그림이 없을 때만)
         /// </summary>
         protected static void SetIcon(OriginalPanel p, string id, int itemId)

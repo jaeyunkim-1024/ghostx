@@ -79,6 +79,7 @@ public sealed partial class GameWorld : IHostedService
         _data = data; _chat = chat; _save = save; _walk = walk; _db = db; _opt = opt.Value; _log = log;
         foreach (var m in data.Maps.Values.Where(m => m.Kind == MapKind.Town)) _rooms[m.Id] = new Room(m);
         InitFieldRooms();   // 필드 맵 상시 룸 + 몬스터 (GameWorld.Field.cs, C7)
+        AddQuestReturnExits();   // 출구 없는 퀘스트 맵 들어온 자리 「D 나간다」 (GameWorld.QuestExit.cs, QA 52)
     }
 
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
@@ -170,7 +171,8 @@ public sealed partial class GameWorld : IHostedService
         foreach (var r in _instances.Values) UpdateAutoPickup(r, DateTime.UtcNow);   // 원작 근접 자동 줍기 (상자는 던전 인스턴스만)
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
-        foreach (var r in _instances.Values.ToList()) UpdateMonsters(r, now);
+        PauseTick(now);   // ESC 메뉴 멈춤: 나만 있는 인스턴스 방은 몬스터 AI 건너뜀 · 시각 미룸 (GameWorld.Pause.cs, QA 47)
+        foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r)) UpdateMonsters(r, now);
         UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         UpdateArmPassives(now);   // 요괴병기 패시브 중독 · 초열 지속 피해 (GameWorld.ArmPassive.cs)
@@ -243,6 +245,7 @@ public sealed partial class GameWorld : IHostedService
         p.LastSaved = p.Snapshot(IsSharedMap(room.Map.Kind));   // 마을 · 필드 = 위치 저장 (C7)
         SendEnterMap(p);
         QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
+        SceneOnJoin(p);        // 본 이벤트 장면 목록 → S2C_SceneSeenList (GameWorld.Scene.cs, QA-40)
 
         if (old?.Party is { } party)
         {
@@ -377,12 +380,14 @@ public sealed partial class GameWorld : IHostedService
                 SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
                 break;
             case C2S_Move m:
+                if (m.State != MoveState.Idle) CancelSkillHitsOnAction(p);   // QA-54: 0.5초 뒤 달리기 · 점프 · 대쉬로 스킬을 끊으면 남은 타격 취소 (GameWorld.SkillCancel.cs)
                 OnMove(p, m);
                 break;
             case C2S_Chat c:
                 OnChat(p, c);
                 break;
             case C2S_Emote em: OnEmote(p, em); break;   // 감정 표현 F5~F8 (GameWorld.Emote.cs, QA-25)
+            case C2S_GamePause gp: OnGamePause(p, gp.On); break;   // ESC 메뉴 멈춤 (GameWorld.Pause.cs, QA 47)
             case C2S_PartyInvite pi: OnPartyInvite(p, pi.TargetId); break;
             case C2S_PartyAnswer pa: OnPartyAnswer(p, pa.InviterId, pa.Accept); break;
             case C2S_PartyLeave:
@@ -428,6 +433,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_SeedRegister srg: OnSeedRegister(p, srg); break;
             case C2S_ArmSkillLearn asl: OnArmSkillLearn(p, asl); break;   // 요괴병기 스킬 트리 (GameWorld.SkillTree.cs)
             case C2S_ArmSkillReset asr: OnArmSkillReset(p, asr); break;
+            case C2S_SceneSeen ss: OnSceneSeen(p, ss); break;   // 이벤트 장면 본 기록 (GameWorld.Scene.cs, QA-40)
             case C2S_QuestAccept qa: OnQuestAccept(p, qa); break;   // 퀘스트 (GameWorld.Quest.cs)
             case C2S_QuestComplete qc: OnQuestComplete(p, qc); break;
             case C2S_QuestGiveUp qg: OnQuestGiveUp(p, qg); break;
@@ -604,11 +610,12 @@ public sealed partial class GameWorld : IHostedService
     {
         if (!room.IsInstance || room.Cleared) return;
         room.Cleared = true;
-        room.Broadcast(new S2C_DungeonClear
-        {
-            MapId = room.MapId, InstanceId = room.InstanceId,
-            ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
-        });
+        if (!RoomBossNoticed(room))   // 미션 방 보스 처치 알림을 이미 보냈으면 다시 안 보냄 (GameWorld.Scene.cs, QA-40)
+            room.Broadcast(new S2C_DungeonClear
+            {
+                MapId = room.MapId, InstanceId = room.InstanceId,
+                ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
+            });
         if (!MissionWaitsOkQuest(room)) OnMissionCleared(room);   // 미션 결과 (GameWorld.Mission.cs). 클리어 퀘스트(okquest) 진행자가 있으면 그 완료가 클리어 (GameWorld.Quest.cs)
     }
 

@@ -9,14 +9,14 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest/download/GhostXLauncher.exe"><img src="docs/showcase/img/btn_launcher.png" width="320" alt="런처 다운로드 (GhostXLauncher.exe)"></a>
+  <a href="../../releases"><img src="docs/showcase/img/btn_launcher.png" width="320" alt="런처 다운로드 (GhostXLauncher.exe)"></a>
 </p>
 
 <p align="center"><sub>Windows 전용 · 친구들끼리 하는 서버 · 비상업 — 링크와 파일을 밖으로 퍼뜨리지 말아 주세요.</sub></p>
 
 <br>
 
-1. **받기** — 위 버튼으로 `GhostXLauncher.exe` 를 받습니다 ([Releases](../../releases/latest)).
+1. **받기** — 위 버튼([Releases](../../releases))에서 맨 위(최신) 릴리스의 `GhostXLauncher.exe` 를 받습니다.
 2. **실행하면 설치** — 바탕화면에 **GhostX** 아이콘이 생깁니다. 게임 파일은 런처가 받습니다.
 3. **로그인 · 게임 시작** — 런처 창에서 가입 → 로그인 → **게임 시작**. 게임 안에는 로그인 화면이 없습니다.
 

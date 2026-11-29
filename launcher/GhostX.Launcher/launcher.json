@@ -1,4 +1,4 @@
 {
-  "apiBase": "http://127.0.0.1:5000",
+  "apiBase": "https://129-225-183-134.sslip.io",
   "releaseSource": "https://github.com/jaeyunkim-1024/ghostx/releases/latest/download/release.json"
 }

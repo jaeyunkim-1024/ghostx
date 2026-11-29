@@ -2,8 +2,8 @@
 GhostX 배포 파일 만들기 (3-1 내부테스트, LAUNCH 2026-11-29) — 런처 exe 하나 + 게임 zip 조각 + manifest
 
   사용 (리포 루트, Windows PowerShell):
-    powershell -ExecutionPolicy Bypass -File tools/dist/make_release.ps1 [-Build <번호>] [-ApiBase <주소>] [-Source local|github|<주소·경로>]
-    (배포 한 번에: tools/dist/release.ps1 — 빌드 번호 · make_release -Source github · publish_release)
+    powershell -ExecutionPolicy Bypass -File tools/dist/make_release.ps1 -Version <SemVer> [-Build <번호>] [-ApiBase <주소>] [-Source local|github|<주소·경로>]
+    (배포 한 번에: tools/dist/release.ps1 -Version 0.0.2-beta — make_release -Source github · publish_release · 서버 배포)
 
   입력:  client/GhostXClient/Build/Windows   ← Unity 메뉴 'GhostX/Build/Windows 배포 빌드' 결과 (없으면 오류로 멈춤)
          launcher/GhostX.Launcher             ← self-contained 단일 exe 로 publish (launcher.json 을 채워 exe 안에 넣음)
@@ -15,9 +15,14 @@ GhostX 배포 파일 만들기 (3-1 내부테스트, LAUNCH 2026-11-29) — 런�
          release.json                         ← 최신 릴리스 정보 (버전 · 프로토콜 · 파일 · 해시) — 런처가 읽어 자기 업데이트 · 게임 업데이트, publish_release 도 씀
   -Source: 런처의 releaseSource(release.json 위치) — local(기본, 3-1) = 이 PC 의 build/dist/release.json 절대 경로,
            github = launcher/GhostX.Launcher/launcher.json 의 GitHub Releases latest 주소(3-3), 그 밖의 값 = 그대로.
-  빌드 번호: -Build 를 안 주면 build/dist/build_number.txt + 1. 버전 = 0.3.<번호> (3단계), 태그 = v0.3.<번호>
+  버전 (DEPLOY 2026-11-30, 사용자 결정 SemVer): -Version 0.0.2-beta → 런처 exe 버전 · release.json · game_manifest.json 의 version 이 모두 이 값,
+           태그 = v<버전>, '-' 접미사가 있으면 프리릴리스(publish_release 가 GitHub Pre-release 로). 예전 0.3.<번호> 자동 번호는 없앰.
+           -Source github(친구 배포)는 -Version 필수(번호를 지어내지 않음). -Source local(3-1 원클릭 local_update.ps1)만 생략 가능 → 0.0.0-local.<빌드 번호>
+           (어떤 릴리스보다 낮은 개발 표시 — 이 PC 전용, GitHub 에 올리지 않음).
+  빌드 번호: 버전과 별개인 게임 빌드 일련번호(game_manifest build · 조각 이름 GhostX_Game_b<번호>) — -Build 를 안 주면 build/dist/build_number.txt + 1.
 #>
 param(
+    [string]$Version = '',
     [int]$Build = 0,
     [string]$ApiBase = '',
     [string]$Source = 'local',
@@ -66,9 +71,18 @@ if ($Build -le 0) {
     $Build = 1
     if (Test-Path $numFile) { $Build = [int](Get-Content $numFile -Raw).Trim() + 1 }
 }
-$version = "0.3.$Build"
+if (-not $Version) {
+    if ($Source -ne 'local') { Fail "-Version 이 필요합니다 (SemVer, 예: -Version 0.0.2-beta → 태그 v0.0.2-beta). 친구에게 가는 릴리스 번호는 지어내지 않습니다." }
+    $Version = "0.0.0-local.$Build"
+}
+$Version = $Version.Trim() -replace '^[vV]', ''
+if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+    Fail "버전이 SemVer 형식이 아닙니다: '$Version' (예: 0.0.2-beta · 0.1.0 · 1.0.0-rc.1, 앞의 v 는 빼도 됨)"
+}
+$version = $Version
 $tag = "v$version"
-Write-Host "  빌드 $Build (버전 $version, 태그 $tag)"
+$prerelease = $version.Contains('-')
+Write-Host "  빌드 $Build (버전 $version, 태그 $tag$(if ($prerelease) { ', 프리릴리스' }))"
 
 # ---------------------------------------------------------------- 2. 이전 산출물 정리
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
@@ -149,7 +163,7 @@ Copy-Item $launcherOut (Join-Path $dist 'GhostXLauncher.exe')
 # ---------------------------------------------------------------- 5. release.json · 정리
 $relFiles = @([ordered]@{ file = 'GhostXLauncher.exe'; size = (Get-Item (Join-Path $dist 'GhostXLauncher.exe')).Length; sha256 = (Sha (Join-Path $dist 'GhostXLauncher.exe')) },
               [ordered]@{ file = 'game_manifest.json'; size = (Get-Item $manifestPath).Length; sha256 = (Sha $manifestPath) }) + $parts
-$rel = [ordered]@{ build = $Build; version = $version; tag = $tag; protocol = $protocol; apiBase = $cfg.apiBase; releaseSource = $cfg.releaseSource
+$rel = [ordered]@{ build = $Build; version = $version; tag = $tag; prerelease = $prerelease; protocol = $protocol; apiBase = $cfg.apiBase; releaseSource = $cfg.releaseSource
                    createdAt = $manifest.builtAt; files = $relFiles }
 [IO.File]::WriteAllText((Join-Path $dist 'release.json'), ($rel | ConvertTo-Json -Depth 5), $utf8)
 Set-Content -Path $numFile -Value $Build -Encoding ASCII
@@ -158,7 +172,7 @@ Remove-Item -Force $zip
 
 Write-Host ''
 Write-Host "완료: $dist" -ForegroundColor Green
-Write-Host "  GhostXLauncher.exe · game_manifest.json · 조각 $($parts.Count)개 (zip $([math]::Round($zipSize / 1MB)) MB) · 빌드 $Build · 프로토콜 $protocol"
+Write-Host "  GhostXLauncher.exe · game_manifest.json · 조각 $($parts.Count)개 (zip $([math]::Round($zipSize / 1MB)) MB) · v$version · 빌드 $Build · 프로토콜 $protocol"
 if ($Source -eq 'local') {
     Write-Host '  releaseSource = 이 PC 의 로컬 경로(3-1) — 이 런처는 GitHub 에 올리지 말 것 (올릴 때는 tools/dist/release.ps1).' -ForegroundColor Yellow
 }

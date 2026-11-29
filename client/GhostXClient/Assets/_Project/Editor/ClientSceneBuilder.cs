@@ -69,6 +69,7 @@ namespace GhostX.EditorTools
                 new EditorBuildSettingsScene(DungeonPath, true),
             };
             foreach (var path in indoor) list.Add(new EditorBuildSettingsScene(path, true));
+            foreach (var path in BuildStageScenes()) list.Add(new EditorBuildSettingsScene(path, true));   // 장면 전용 무대 맵 Stage_<id> (QA-40)
             EditorBuildSettings.scenes = list.ToArray();
             RenderProfileExporter.EnsureStreamingCopy();
             AssetDatabase.SaveAssets();
@@ -190,6 +191,32 @@ namespace GhostX.EditorTools
             if (missing.Count > 0)
                 Debug.LogError($"[GhostX] 씬 만들기: 조립된 프리팹이 없는 게임 맵 {missing.Count}개 → 씬을 안 만듦 (그 맵에 들어가면 기본 Town/Dungeon 지형으로 보임). 메뉴 GhostX/Map/맵 일괄 조립 (여러 맵)… 에서 game 조립 후 씬 만들기 다시: {string.Join(", ", missing)}");
             Debug.Log($"[GhostX] 씬 만들기: data/maps.csv 기준 맵 씬 {made.Count}개");
+            return made;
+        }
+
+        /// <summary>
+        /// 장면 전용 무대 맵 씬 Stage_&lt;id&gt; (QA-40, data/scene_stage_maps.csv): 맵 프리팹 하나만 — 빛 · 카메라 · HUD · 컨트롤러 없음(지금 씬 것을 씀),
+        /// 클라 QuestFxStage 가 이벤트 장면 동안만 덧붙여(Additive) 불러옴. 프리팹이 없는 맵은 씬을 안 만들고 Error (클라는 Error + 지금 맵에서 틂)
+        /// </summary>
+        static System.Collections.Generic.List<string> BuildStageScenes()
+        {
+            var made = new System.Collections.Generic.List<string>();
+            var missing = new System.Collections.Generic.List<int>();
+            foreach (var id in MapSceneList.StageMapIds())
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAssembler.PrefabPath(id));
+                if (prefab == null) { missing.Add(id); continue; }
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var mapGo = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                mapGo.name = $"Stage {id} (장면 전용 무대 맵)";
+                var path = $"{Root}/Scenes/{MapSceneList.StageSceneName(id)}.unity";
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene, path);
+                made.Add(path);
+            }
+            if (missing.Count > 0)
+                Debug.LogError($"[GhostX] 씬 만들기: 조립된 프리팹이 없는 장면 무대 맵 {missing.Count}개 → Stage 씬을 안 만듦 (그 장면은 Error 후 지금 맵에서 틂). 메뉴 GhostX/Map/맵 일괄 조립 (여러 맵)… 에 stage 조립 후 씬 만들기 다시: {string.Join(", ", missing)}");
+            Debug.Log($"[GhostX] 씬 만들기: 장면 전용 무대 맵 씬 {made.Count}개");
             return made;
         }
 

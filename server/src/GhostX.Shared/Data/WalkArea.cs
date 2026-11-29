@@ -39,6 +39,12 @@ namespace GhostX.Shared.Data
             /// </summary>
             public float Floor { get; set; } = float.NegativeInfinity;
 
+            /// <summary>
+            /// 원작에 없는 "들어온 자리 돌아가는 출구" (QA 52 사용자 개선 — Rules/QuestMapExitRules). 출구 없는 퀘스트 맵 판정(C2 갇힘 · FIN-A 퀘스트 맵)은
+            /// 이 출구를 빼고 원작 출구만 봄 (QuestMapExitRules.HasOriginalExit)
+            /// </summary>
+            public bool ReturnExit { get; set; }
+
             public bool Contains(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
         }
 

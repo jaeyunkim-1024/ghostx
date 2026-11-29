@@ -17,20 +17,24 @@ public class ItemRulesTests
     public void Group_chance_and_weights_follow_drops_csv_over_many_rolls()
     {
         var data = Data();
-        var a = data.Monsters[1001];   // 그룹1 40% (물약 70/30), 그룹2 4%, 그룹3 10%
+        // QA-43 (2026-11-30): 1001 = 원작 미궁의 미글(10010008) — MVP 손 드롭표 대신 원작 한국판 서버 드롭(도감):
+        //   그룹1 장비 11종 2% (0.1818% × 11) · 그룹2 시드 3종 3% (drop_plus). HP·GP 음식은 원작 확률 0 → 없음
+        var a = data.Monsters[1001];
+        var g1Items = a.Drops.Single(g => g.Group == 1).Entries.Select(e => e.ItemId).ToHashSet();
+        var g2Items = a.Drops.Single(g => g.Group == 2).Entries.Select(e => e.ItemId).ToHashSet();
+        Assert.Equal((11, 3), (g1Items.Count, g2Items.Count));
         var rng = new Random(1234);
-        int n = 20000, g1 = 0, hp = 0, mat = 0;
+        int n = 40000, g1 = 0, g2 = 0;
         for (int i = 0; i < n; i++)
         {
             var got = DropRoller.Roll(a, rng);
-            var potions = got.Where(x => x.ItemId is 2001 or 2002).ToList();
-            if (potions.Count > 0) { g1++; if (potions[0].ItemId == 2001) hp++; }
-            mat += got.Count(x => x.ItemId == 2901);
-            Assert.True(got.Count(x => x.ItemId is 2001 or 2002) <= 1);   // 그룹당 최대 1개
+            int c1 = got.Count(x => g1Items.Contains(x.ItemId)), c2 = got.Count(x => g2Items.Contains(x.ItemId));
+            Assert.True(c1 <= 1 && c2 <= 1);   // 그룹당 최대 1개
+            g1 += c1; g2 += c2;
+            Assert.DoesNotContain(got, x => x.ItemId is 100010001 or 100020001);
         }
-        Assert.InRange(g1 / (double)n, 0.38, 0.42);
-        Assert.InRange(hp / (double)g1, 0.67, 0.73);
-        Assert.InRange(mat / (double)n, 0.09, 0.11);
+        Assert.InRange(g1 / (double)n, 0.017, 0.023);
+        Assert.InRange(g2 / (double)n, 0.026, 0.034);
     }
 
     [Fact]
@@ -38,9 +42,13 @@ public class ItemRulesTests
     {
         var data = Data();
         var boss = data.Monsters[1004];
-        var got = DropRoller.Roll(boss, new Random(7));
-        Assert.Contains(got, x => x.ItemId == 2001 && x.Count == 5);   // 그룹1 100% 체력×5
-        Assert.Contains(got, x => x.ItemId == 2901 && x.Count == 5);   // 그룹4 100% 재료×5
+        // QA-43 (2026-11-30): 1004 = 원작 미궁의 모스키(10010060) 원작 드롭 — 그룹1 강화 50% (1~2개) · 그룹2 장비 20% · 그룹3 시드 15%
+        Assert.Equal(new[] { 0.5f, 0.2f, 0.15f }, boss.Drops.OrderBy(g => g.Group).Select(g => g.Chance));
+        // 모든 그룹 확률을 1 로 덮어쓰면 그룹마다 정확히 하나, 강화 그룹 개수는 원작 1~2
+        var all = DropRoller.Roll(boss, new Random(7), 1f, g => 1f);
+        Assert.Equal(boss.Drops.Count, all.Count);
+        var enh = boss.Drops.Single(g => g.Group == 1).Entries.Select(e => e.ItemId).ToHashSet();
+        Assert.Contains(all, x => enh.Contains(x.ItemId) && x.Count >= 1 && x.Count <= 2);
 
         // drop.mult = 0 → 100% 그룹도 0 (배율이 곱해짐)
         Assert.Empty(DropRoller.Roll(boss, new Random(7), chanceMul: 0f));
@@ -70,17 +78,17 @@ public class ItemRulesTests
     public void Bag_planner_stacks_first_then_uses_lowest_free_slots()
     {
         var data = Data();
-        var potion = data.Items[2001];   // stack 99
+        var potion = data.Items[100010001];   // 원작 삼각김밥 stack 20 (QA-43 — 예전 리메이크 물약 2001 stack 99)
         var armor = data.Items[2201];    // stack 1
         var bag = new List<BagPlanner.Slot>
         {
-            new() { ItemUid = 10, ItemId = 2001, SlotIndex = 0, Count = 95 },
+            new() { ItemUid = 10, ItemId = 100010001, SlotIndex = 0, Count = 16 },
             new() { ItemUid = 11, ItemId = 2201, SlotIndex = 1, Count = 1 },
         };
 
         var plan = BagPlanner.PlanAdd(bag, potion, 10)!;
         Assert.Equal(2, plan.Count);
-        Assert.Equal((10L, 99, 4), (plan[0].ItemUid, plan[0].NewCount, plan[0].Added));
+        Assert.Equal((10L, 20, 4), (plan[0].ItemUid, plan[0].NewCount, plan[0].Added));
         Assert.Equal((0L, 2, 6), (plan[1].ItemUid, plan[1].SlotIndex, plan[1].Added));
 
         var armorPlan = BagPlanner.PlanAdd(bag, armor, 2)!;

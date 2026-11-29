@@ -33,6 +33,14 @@ namespace GhostX.Shared.Data
         public int DropPickupRangeCm { get; set; } = -1;
         public int DropPickupHeightCm { get; set; } = -1;
         public int DropSuckMs { get; set; } = -1;
+        /// <summary>drop.instant_pick 1 = 처치 순간 막타 캐릭터 몫으로 바로 (QA-45 사용자 지정 — 이벤트 방식), 0 = 원작식 근접 자동 줍기. −1 = 없음</summary>
+        public int DropInstantPick { get; set; } = -1;
+        /// <summary>basic.* = 기본 공격 타격 범위 (QA-46 — BasicAttackRules, 원작 서버 유실로 원작 숫자 없음). 각도 −1 = 파일에 없음(검사기가 잡음)</summary>
+        public int BasicArcDeg { get; set; } = -1;
+        /// <summary>0 = 범위 안 전부</summary>
+        public int BasicMaxTargets { get; set; } = -1;
+        /// <summary>skill.after_ms = 스킬(대쉬 공격 포함)을 쓴 뒤 다음 행동(기본 공격 · 스킬 · 이동 · 점프)까지 잠금 ms (QA-54 사용자 지정 500 — 원작은 동작 끝까지). −1 = 없음</summary>
+        public int SkillAfterMs { get; set; } = -1;
     }
 
     /// <summary>미션 점수식 가중치 · 시간 기준 · 결과 EXP 비율 (data/tuning.csv mission.*)</summary>
@@ -147,6 +155,11 @@ namespace GhostX.Shared.Data
                     case "drop.pickup_range_cm": t.DropPickupRangeCm = (int)v; break;
                     case "drop.pickup_height_cm": t.DropPickupHeightCm = (int)v; break;
                     case "drop.suck_ms": t.DropSuckMs = (int)v; break;
+                    case "drop.instant_pick": t.DropInstantPick = (int)v; break;
+                    // 기본 공격 타격 범위 (QA-46 — BasicAttackRules)
+                    case "basic.arc_deg": t.BasicArcDeg = (int)v; break;
+                    case "basic.max_targets": t.BasicMaxTargets = (int)v; break;
+                    case "skill.after_ms": t.SkillAfterMs = (int)v; break;   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
                     default:
                         if (parts.Length == 2 && parts[0] == "bpshop" && int.TryParse(parts[1], out var item)) { t.BpShop[item] = (int)v; break; }
                         d.LoadIssues.Add($"{r.Where}: 모르는 조정값 '{key}'");
@@ -197,8 +210,12 @@ namespace GhostX.Shared.Data
             // 드롭 상자 (QA-35): 범위 밖 · 없음
             foreach (var (k, v, lo, hi) in new[] { ("pop_ms", t.DropPopMs, 50, 3000), ("pop_delay_ms_per_m", t.DropPopDelayMsPerM, 0, 2000),
                                                    ("pickup_range_cm", t.DropPickupRangeCm, 10, 1000), ("pickup_height_cm", t.DropPickupHeightCm, 0, 200),
-                                                   ("suck_ms", t.DropSuckMs, 50, 3000) })
+                                                   ("suck_ms", t.DropSuckMs, 50, 3000), ("instant_pick", t.DropInstantPick, 0, 1) })
                 if (v < lo || v > hi) e.Add($"tuning.csv: drop.{k} 이 없거나 {lo}~{hi} 밖 (지금 {v})");
+            // 기본 공격 범위 (QA-46)
+            if (t.BasicArcDeg < 1 || t.BasicArcDeg > 360) e.Add($"tuning.csv: basic.arc_deg 이 없거나 1~360 밖 (지금 {t.BasicArcDeg})");
+            if (t.BasicMaxTargets < 0 || t.BasicMaxTargets > 100) e.Add($"tuning.csv: basic.max_targets 이 없거나 0~100 밖 (지금 {t.BasicMaxTargets})");
+            if (t.SkillAfterMs < 0 || t.SkillAfterMs > 20000) e.Add($"tuning.csv: skill.after_ms 이 없거나 0~20000 밖 (지금 {t.SkillAfterMs})");
             foreach (var kv in t.BpShop)
             {
                 if (!d.Items.ContainsKey(kv.Key)) e.Add($"tuning.csv: bpshop.{kv.Key} 아이템이 items.csv 에 없음");

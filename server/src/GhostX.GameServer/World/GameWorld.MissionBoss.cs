@@ -26,6 +26,7 @@ public sealed partial class GameWorld
         var room = m.Room;
         if (MissionOf(room) is not { } run) { OnDungeonCleared(room); return; }
         if (run.Over) return;
+        NoticeRoomBossDown(room);   // 이 방 보스가 다 쓰러지면 방 안에 보스 처치 알림 — 중간 보스 방 장면 (GameWorld.Scene.cs, QA-40)
         if (!_missionBossKills.TryGetValue(run.Id, out var kills)) _missionBossKills[run.Id] = kills = new HashSet<int>();
         kills.Add(m.Def.Id);
         if (MissionWaitsOkQuest(room)) return;   // 클리어 퀘스트 완료가 클리어 (원작)

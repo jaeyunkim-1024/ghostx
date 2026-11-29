@@ -11,6 +11,7 @@ namespace GhostX.Client.Town
     /// - 키 1·2 = NPC 발 + 원작 좌표 오프셋(0x40a8c0 = 단순 더하기 → 월드 고정, NPC 방향과 무관). 오프셋·각은 NPC 모델 번호(npcface, NPC +0x674)별 표.
     /// - 2.6초 뒤에는 마지막 키에 머묾 (경로 카메라 갱신 0x40b260 에 끝 처리 없음).
     /// - 끝 = 대화창 닫기·상자 이탈에서 0x43c260(1) 로 경로 카메라를 빼면 그 순간 평소 따라가는 카메라 (보간 없음).
+    ///   리메이크: 그 NPC 와의 대화 세션(TownController.NpcSession.cs)이 끝날 때 빼고, 평소 카메라로 ReturnTime 동안 부드럽게 (QA #42 사용자 지정).
     /// 보간 규칙은 합체 카메라·장면 8888 과 같은 OriginalPathCamera (06-카메라.md §10-2).
     /// FollowCamera 가 매 프레임 Apply 를 먼저 부르고, 도는 동안은 따라가는 카메라를 갱신하지 않는다 (원작 카메라 목록 맨 위만 그림).
     /// </summary>
@@ -105,6 +106,8 @@ namespace GhostX.Client.Town
             _rot[2] = new Vector3(shot.Pitch2, shot.Yaw2, 0f);
             _seg = 0;
             _start = Time.time;
+            _applied = false;
+            Returning = false;   // 돌아가는 도중 다시 말 걸면 키 0 = 지금(돌아가던) 카메라 자리
             Active = true;
             NpcId = npcId;
             Debug.Log($"[GhostX] NPC 대화 카메라 시작: {npcName} (번호 {npcId}, 모델 {number}, 원작 표 {shot.Addr}) · 1.5초 뒤 ({_pos[1].x:0.00}, {_pos[1].y:0.00}, {_pos[1].z:0.00}) · 2.6초 뒤 ({_pos[2].x:0.00}, {_pos[2].y:0.00}, {_pos[2].z:0.00})");
@@ -112,12 +115,31 @@ namespace GhostX.Client.Town
             return true;
         }
 
-        /// <summary>끝 (원작 0x43c260(1) = 경로 카메라 빼기 → 그 순간 평소 카메라)</summary>
+        /// <summary>
+        /// 대화 카메라 → 평소 카메라로 돌아가는 시간 (QA #42, 2026-11-30 사용자 지정 "창을 다 닫으면 원래 카메라로 부드럽게").
+        /// 원작은 0x43c260(1) 로 그 순간 바로 바꿈(보간 없음) — 원작 숫자 없음, 들어가는 경로(1.5초 + 1.1초)보다 짧게 정함
+        /// </summary>
+        public const float ReturnTime = 0.6f;
+
+        Vector3 _lastPos;
+        Quaternion _lastRot;
+        bool _applied;
+        float _returnStart = -10f;
+
+        /// <summary>평소 카메라로 부드럽게 돌아가는 중 (End 뒤 ReturnTime 동안)</summary>
+        public bool Returning { get; private set; }
+
+        /// <summary>
+        /// 끝 (원작 0x43c260(1) = 경로 카메라 빼기). 리메이크는 그 순간 자리에서 평소 따라가는 카메라 자리로 ReturnTime 동안 부드럽게 (QA #42 사용자 지정).
+        /// 따라가는 카메라는 대화 동안 멈춰 있었으므로 돌아가는 곳 = 대화 전 자리
+        /// </summary>
         public void End(string reason)
         {
             if (!Active) return;
             Active = false;
-            Debug.Log($"[GhostX] NPC 대화 카메라 끝 (NPC {NpcId}): {reason} → 평소 카메라로 바로 돌아감");
+            Returning = _applied;
+            _returnStart = Time.time;
+            Debug.Log($"[GhostX] NPC 대화 카메라 끝 (NPC {NpcId}): {reason} → 평소 카메라로 {ReturnTime:0.0}초 동안 부드럽게 돌아감");
         }
 
         /// <summary>FollowCamera.LateUpdate 가 맨 먼저 부름. 켜져 있으면 카메라를 경로대로 두고 true</summary>
@@ -126,9 +148,27 @@ namespace GhostX.Client.Town
             if (!Active || cam == null) return false;
             // 원작: 2.6초 뒤에도 경로 카메라는 남아 마지막 키에 머묾 (구간 n−2, u ≤ 1)
             OriginalPathCamera.Sample(Time.time - _start, _t, _pos, _rot, ref _seg, out var p, out var r);
-            cam.SetPositionAndRotation(p, OriginalPathCamera.GameRotation(r));
+            var q = OriginalPathCamera.GameRotation(r);
+            cam.SetPositionAndRotation(p, q);
+            _lastPos = p; _lastRot = q; _applied = true;
             return true;
         }
+
+        /// <summary>
+        /// FollowCamera.LateUpdate 가 평소 카메라 자리를 정한 뒤 부름: 돌아가는 중이면 대화 카메라 마지막 자리 → 지금 평소 카메라 자리 사이로 둠
+        /// (끝 자리는 매 프레임 평소 카메라를 따라가므로 도착하는 순간 이어짐, 부드러운 시작 · 끝 = smoothstep)
+        /// </summary>
+        public void ApplyReturn(Transform cam)
+        {
+            if (!Returning || cam == null) return;
+            float u = (Time.time - _returnStart) / ReturnTime;
+            if (u >= 1f) { Returning = false; return; }
+            float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u));
+            cam.SetPositionAndRotation(Vector3.Lerp(_lastPos, cam.position, s), Quaternion.Slerp(_lastRot, cam.rotation, s));
+        }
+
+        /// <summary>다른 경로 카메라(이벤트 장면 · 합체)가 카메라를 잡으면 돌아가기를 그만둠</summary>
+        public void CancelReturn() => Returning = false;
 
         /// <summary>
         /// 확인용: 원작 경로 카메라는 충돌 처리가 없어 값을 바꾸지 않는다. 키 자리가 맵 걷는 칸 밖이거나 바닥 아래면 알림

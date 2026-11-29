@@ -169,6 +169,42 @@ for mi, s in MISSION_SCENES.items():
 for r in trig_rows:
     if r['kind'] == 'escene':
         scene_links.append({'when': 'trigger', 'key': r['quest'], 'scene': int(r['index']), 'source': f'trigger_cfg {r["origin"]} success/escene'})
+# QA-40 (2026-11-30): 맵 입장 스크립트 (맵 셋업 0x56ea10 의 맵 번호 갈래 → 0x5709c3). 맵 10122(미션 1 루나의 방)만 줄을 넣음:
+#   「4 0」 바로 입력 잠금 · 「7 3 7」 3초 뒤 잠금 풀고 es7 (기지에서 깨어남 — 루나 「결정을 하면 저를 다시 찾아 오세요」 → 퀘스트 1 「결심이 섰나요?」).
+#   조건: 안내 퀘스트 [0x88f400] = 1 이면 줄을 안 넣음 (0x5709c3 cmp 1 / je) → 리메이크 cond_quest 1 = 퀘스트 1 을 받았거나 끝냈으면 안 틈.
+#   다른 맵의 type 7 줄은 정적 표 0x885258(튜토리얼 11~14 · 121 의 8 0 1 12101 — 12101/12102 처리 코드 없음)에도 셋업 갈래에도 없음 (전수 검색).
+scene_links.append({'when': 'map', 'key': 10122, 'scene': 7, 'cond_quest': 1, 'source': 'CN exe 0x5709c3 (맵 입장 줄 4 0 · 7 3 7, 안내 퀘스트 1 이면 안 함)'})
+# QA-40: 보스 처치 장면 = 미션 끝 알림 패킷 0x58a 첫 바이트 0 (0x594230 → 0x59443e) → 0x5735b0 지금 맵 번호 갈래 → 장면 (+0x24 = 9),
+#   장면이 끝나면(0x557720 → 0x557cd5) 0x4a8960 = 패킷 0x1f43(1) 로 결과를 청함 → 0x58a(1) 결과 연출. 표에 없는 맵은 바로 0x4a8960.
+#   210148 · 220203 은 안내 퀘스트 [0x88f400] 가 558 · 587 일 때만 (0x573881 · 0x5738ad) → cond_quest = 그 퀘스트 진행 중일 때만.
+BOSS_CLEAR_SCENES = [(1001, 31, 0), (1012, 34, 0), (1015, 66, 0), (1017, 102, 0), (110904, 47, 0), (120170, 55, 0),
+                     (150196, 73, 0), (151193, 71, 0), (180225, 89, 0), (210148, 107, 558), (220203, 101, 587),
+                     (230120, 114, 0), (233325, 111, 0), (241240, 119, 0), (250240, 134, 0), (251212, 131, 0),
+                     (251213, 129, 0), (271231, 125, 0), (282233, 138, 0), (290230, 143, 0), (290247, 146, 0),
+                     (290248, 148, 0), (10081915, 77, 0)]
+for mp, s, cq in BOSS_CLEAR_SCENES:
+    scene_links.append({'when': 'bossclear', 'key': mp, 'scene': s, 'cond_quest': cq, 'source': 'CN exe 0x5735b0 (미션 끝 0x58a(0) → 지금 맵 → 장면 → 0x1f43 결과 요청)'})
+# QA-40 (11-30, 사용자 지시 "86장면 지금 넣어라"): 원작 서버가 장면 번호를 보내던 장면(0x591dd5) — 원작 서버 규칙이 없어 장면마다 무대 방을 정한 표
+#   tools/data/quest_fx_server_scenes.csv (근거 열 포함) → when enter = 그 방(맵) 첫 입장 · 캐릭터마다 한 번(서버 character_scene, 027).
+srv_path = os.path.join(ROOT, 'tools', 'data', 'quest_fx_server_scenes.csv')
+with open(srv_path, encoding='utf-8') as f:
+    srv_rows = list(csv.DictReader(l for l in f if not l.startswith('#')))
+for r in srv_rows:
+    scene_links.append({'when': 'enter', 'key': int(r['map']), 'scene': int(r['scene']), 'cond_quest': int(r['cond_quest']),
+                        'source': '무대 방 첫 입장 · 1회 — ' + r['basis']})
+for r in scene_links:
+    r.setdefault('cond_quest', 0)
+# QA-40 (11-30 메인 결정): 장면 전용 무대 맵 — 배우 좌표의 무대가 트는 자리(지금 맵)와 다른 장면. 장면 동안만 그 맵(프리팹 씬 Stage_<맵>)을 불러와
+#   지금 맵을 숨기고 그 위에서 틂 (원작 0x553290 맵 불러오기와 같은 뜻 — 미션 1 · 10 · 28 · 29 클리어 장면 0x49b153 …). 걷기 · 몬스터 · 출구 없음.
+#   맵 번호 = 원작 xml 번호(조립 프리팹 map_<번호>). 리메이크 maps.csv 에 없어도 됨(맵 일괄 조립 목록 game · stage 에 들어감).
+STAGE_SCENES = [
+    (26, 1953, '무대 = 원작 맵 1953(공식대전) — 루나 「지난번에 납치 당했을 때」 배우 자리 6/6 이 그 맵 xml 개체 옆 (리메이크 게임 맵 아님)'),
+    (43, 906, '미션 10 클리어 장면 — 원작 0x49b234 가 맵 906 을 불러 틈 (리메이크 100906 은 길 없음)'),
+    (150, 26, '미션 29 클리어 장면 — 원작 0x49b3cf 가 맵 26 을 불러 틈 (리메이크 게임 맵에 없음)'),
+    (39, 90155, '퀘스트 191 수락 장면 — 배우 자리(원작 x 71~89)가 90155 걷는 칸 (수락 맵 90155, 다른 곳(휴대폰 등)에서 받으면 불러옴)'),
+    (141, 290229, '퀘스트 1240 완료 장면 — 루나 「성벽 서측2를 통해서 히말라야로」 · 배우 자리 = 290229(성벽서측1) 걷는 칸, 완료 NPC 맵 290242 걷는 칸 밖(0/11)'),
+]
+stage_rows = [{'scene': s, 'stage_map': m, 'basis': b} for s, m, b in STAGE_SCENES]
 
 # ------------------------------------------------------------------ 4. 이벤트 장면 es*.xml / cam*.xml
 ko_lines = {}
@@ -464,8 +500,13 @@ write('quest_fx_points.csv', [
     '조사 지점 (ready 의 obj 0 = 이 code, 지점이 있는 맵에서만 ready 적용). 위치 = 중국판 interface/list_maptriggerlist.xml (cm → 게임 좌표). ' + COMMON,
 ], ['quest', 'code', 'map', 'x', 'y', 'z'], points)
 write('quest_fx_scenes.csv', [
-    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음) · trigger = 조사 성공. ' + COMMON,
-], ['when', 'key', 'scene', 'source'], scene_links)
+    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음) · trigger = 조사 성공 · map = 그 맵에 들어오면 3초 입력 잠금 뒤(원작 맵 입장 줄 「4 0」 · 「7 3 N」, 0x5709c3) · bossclear = 그 방 보스 처치(미션 끝) 직후 결과 전에(0x5735b0, key = 맵 번호) · enter = 원작 서버가 보내던 장면(0x591dd5) — 그 방(key = 맵)에 처음 들어갈 때 캐릭터마다 한 번(같은 방에 여럿이면 들어올 때마다 번호 작은 것 하나, 표 tools/data/quest_fx_server_scenes.csv). ' + COMMON,
+    'cond_quest: 0 = 조건 없음 · map 줄 = 그 퀘스트를 받았거나 끝냈으면 안 틈 · bossclear 줄 = 그 퀘스트가 진행 중일 때만 틈 (원작 = 안내 퀘스트 [0x88f400] 비교) · enter 줄 = 그 퀘스트를 받았거나 끝낸 뒤에만 틈',
+], ['when', 'key', 'scene', 'source', 'cond_quest'], scene_links)
+write('scene_stage_maps.csv', [
+    '장면 전용 무대 맵 (QA-40): 이 장면은 장면 동안만 stage_map 프리팹 씬(Stage_<맵>)을 불러와 지금 맵을 숨기고 그 위에서 틂 — 지금 맵의 원래 번호(미션 방 % 10000)가 같으면 안 불러옴. ' + COMMON,
+    '무대 씬이 빌드에 없으면(맵 일괄 조립 stage → 씬 만들기 전) Error 로그 + 지금 맵에서 틂 (몰래 빈 배경으로 대체하지 않음)',
+], ['scene', 'stage_map', 'basis'], stage_rows)
 write('event_scenes.csv', [
     '원작 이벤트 장면 EventScene/es<번호>.xml (master/eventscene.csv 177개: 한국판 152 = 출처 둘다, 중국판 전용 25). ' + COMMON,
     'scenetime 초 · camera_keys = cam<번호>.xml 키 수 (event_scene_cams.csv)',

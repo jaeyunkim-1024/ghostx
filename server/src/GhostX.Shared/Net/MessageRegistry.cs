@@ -267,6 +267,8 @@ namespace GhostX.Shared.Net
             AddPartyMatch();   // 0x0A00~0x0A0F 파티 찾기 (원작 파티매칭, Messages.PartyMatch.cs)
             AddTutorial();   // 0x0605~0x0607 튜토리얼 고르기 · 끝 (Messages.Tutorial.cs, C1)
             AddEmote();    // 0x010A~0x010B 감정 표현 F5~F8 (Messages.Emote.cs, QA-25)
+            AddPause();    // 0x010C ESC 메뉴 멈춤 — 나만 있는 인스턴스 방 (Messages.Pause.cs, QA 47)
+            AddScene();    // 0x0608~0x0609 이벤트 장면 본 기록 (Messages.Scene.cs, QA-40)
         }
 
         static void Add<T>(ushort id)

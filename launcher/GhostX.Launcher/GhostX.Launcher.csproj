@@ -18,7 +18,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>GhostX</Product>
     <Company>GhostX Remake</Company>
-    <Version>0.3.0</Version>
+    <!-- 개발 빌드 기본값. 배포 버전은 make_release.ps1 -Version (SemVer, 예 0.0.2-beta) 이 -p:Version 으로 넣음 (DEPLOY 11-30) -->
+    <Version>0.0.0-dev</Version>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
     <!-- 넣을 설정 · 전시 데이터 (make_release.ps1 이 -p: 로 바꿈) -->
     <LauncherConfigFile Condition="'$(LauncherConfigFile)' == ''">launcher.json</LauncherConfigFile>

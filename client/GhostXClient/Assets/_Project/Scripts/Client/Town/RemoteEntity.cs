@@ -37,6 +37,8 @@ namespace GhostX.Client.Town
         float _lastYaw, _speedEst;
         Vector3 _lastPos;
         bool _hasLast;
+        float _groundX, _groundZ, _groundY;
+        bool _groundValid;
 
         public void Init(EntityInfo info)
         {
@@ -51,7 +53,7 @@ namespace GhostX.Client.Town
         {
             _snaps.Clear();
             transform.SetPositionAndRotation(new Vector3(x, GroundHeight.Sample(x, z, 0f), z), CharacterView.DirToRotation(dir));
-            _hasLast = false; _faceUntil = -1f; _speedEst = 0f;
+            _hasLast = false; _faceUntil = -1f; _speedEst = 0f; _groundValid = false;
             Push(x, z, dir, state);
         }
 
@@ -103,7 +105,13 @@ namespace GhostX.Client.Town
                 pos = Vector3.Lerp(from.Pos, to.Pos, t);
                 dir = Mathf.LerpAngle(from.Dir, to.Dir, t);
             }
-            pos.y = GroundHeight.Sample(pos.x, pos.z, transform.position.y);   // 서버는 x·z 만 — 높이는 바닥을 따라감
+            // 서버는 x·z 만 — 높이는 바닥을 따라감. QA-51: 서 있는 동안(x·z 그대로)은 바닥 레이를 다시 쏘지 않음 (몬스터마다 매 프레임 레이 1~2개)
+            if (_groundValid && pos.x == _groundX && pos.z == _groundZ) pos.y = _groundY;
+            else
+            {
+                pos.y = GroundHeight.Sample(pos.x, pos.z, transform.position.y);
+                _groundX = pos.x; _groundZ = pos.z; _groundY = pos.y; _groundValid = true;
+            }
             // MOVE360: 받은 방향(또는 Face 대상)으로 회전 속도만큼만 돎
             float dt = Time.deltaTime;
             bool facing = Time.time < _faceUntil;

@@ -29,16 +29,51 @@ namespace GhostX.Client.Town
                     Weapon = S != null ? S.WeaponItemId : 0,
                     Armed = _meView != null && _meView.Armed,
                 },
+                Disarm = SceneDisarm,
+                QuestStage = QuestFxQuestStage,   // QA-40 맵 입장 · 보스 처치 장면 조건
             };
             if (_me != null)
             {
                 var prev = _me.InputBlocked;   // 장면 · 조사 성공 카메라 동안 이동·점프 막기
                 _me.InputBlocked = () => QuestFx.Busy || (prev != null && prev());
             }
+            QuestFxRunner.SendSeen = id => _pump.Send(new GhostX.Shared.Net.C2S_SceneSeen { SceneId = id });   // 한 번만 트는 장면 본 기록 (QA-40)
             QuestFxRunner.Attach(ctx);
             var host = GetComponent<QuestFxHost>();
             if (host == null) host = gameObject.AddComponent<QuestFxHost>();
             host.Ctx = ctx;
+        }
+
+        /// <summary>QA-40: 퀘스트 상태 0 = 안 받음 · 1 = 진행 중(진행 · 달성) · 2 = 완료. 기록을 아직 못 받았으면 -1</summary>
+        /// <summary>QA-40: 접속 때 서버가 준 본 이벤트 장면 목록 (character_scene) → 무대 방 첫 입장 장면을 캐릭터마다 한 번</summary>
+        bool HandleSceneSeen(object msg)
+        {
+            if (msg is not GhostX.Shared.Net.S2C_SceneSeenList l) return false;
+            QuestFxRunner.SetSeenScenes(l.Scenes);
+            return true;
+        }
+
+        int QuestFxQuestStage(int q)
+        {
+            if (S == null) return -1;
+            var log = QLog;
+            if (!log.Loaded) return -1;
+            if (log.IsDone(q)) return 2;
+            var st = log.State(q);
+            return st == GhostX.Shared.Net.QuestState.Progress || st == GhostX.Shared.Net.QuestState.Ready ? 1 : 0;
+        }
+
+        /// <summary>
+        /// 이벤트 장면 시작 때 합체 해제 (QA 39, 사용자 결정 2026-11-29): 합체 중이면 Tab 해제와 같은 길(SetArmed(false) + C2S_SetArmed(false) — 서버 상태도 해제)로 풀고,
+        /// 장면이 끝나도 그대로 둠. 장면 동안 내 캐릭터는 숨겨져 있어 해제 동작은 안 틀고 바로 맨손으로(animate false). 해제했으면 true
+        /// </summary>
+        bool SceneDisarm()
+        {
+            if (_meView == null || !_meView.Armed) return false;
+            _meView.SetArmed(false, animate: false);
+            _pump.Send(new GhostX.Shared.Net.C2S_SetArmed { Armed = false });
+            Debug.Log("[GhostX] 이벤트 장면 시작: 합체 중이라 합체 해제 (서버에도 해제 요청 — QA 39)");
+            return true;
         }
     }
 

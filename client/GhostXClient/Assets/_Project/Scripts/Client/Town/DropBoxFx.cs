@@ -15,6 +15,8 @@ namespace GhostX.Client.Town
     ///  · 남이 주움·시간 지남(모드 1) = 상태 5 제자리에서 0.75초 동안 크기 0.6→0
     /// 영상 kFnlcPcfxOk 1:47.6 출현 → 1:48.3 캐릭터 발 앞 착지(동시에 획득 말풍선) → 1:49.05 사라짐 과 맞음.
     /// 서버가 바닥 상자(S2C_DropSpawn: 출발점·착지점·착지까지 ms)를 만들고 근접 자동 줍기를 판정 → S2C_DropDespawn 으로 끝.
+    /// QA-45 즉시 줍기(tuning drop.instant_pick 1 — 사용자 지정 이벤트 방식): 처치 순간 DropSpawn 과 DropDespawn(나) 이 한 번에 옴 → 받은 그 프레임에
+    /// 몬스터 자리(Wait)에서 바로 Suck(drop.suck_ms 0.5초) — 가방 반영(InventoryDelta)을 기다리지 않음. 가방 가득이면 서버가 DropSpawn 을 다시 보내 바닥에 놓임(Spawn)
     /// 모델: 02.Content/00.Blender 변환 glb (한국판 00.원본모델/glb/interface 1~30, 중국판 02.중국판원본모델/glb/interface 31~46 — 블렌더 갤러리 검수본과 같은 파일).
     /// 그래픽: 프로젝트 툰 셰이더(외곽선). 바닥 높이 위 0.02 m 에 놓아 바닥과 겹치지 않게(z-fighting 금지).
     /// </summary>
@@ -108,15 +110,13 @@ namespace GhostX.Client.Town
 
         /// <summary>
         /// 리메이크 아이템 번호 → 원작 번호. 요괴병기·부활의 생령 등 원작 번호를 그대로 쓰는 것은 그대로.
-        /// 리메이크 전용 물약만 원작의 같은 역할 아이템으로 (체력 = 삼각김밥 100010001, GP = 소다수 100020001).
-        /// 그 밖의 리메이크 전용(방어구·장신구·재료 A)은 원작 대응이 없어 원작 기본 모델(mapIcon_8)로 감 — exe 기본값과 같음.
+        /// 리메이크 전용 시험 아이템(방어구 · 장신구 · 재료 A)만 같은 종류 원작 아이템 겉모습으로.
+        /// (리메이크 물약 2001 · 2002 는 2026-11-30 QA-43 결정으로 폐기 — 드롭 · 지급이 원작 삼각김밥 100010001 · 소다수 100020001 그대로라 바꿀 것 없음)
         /// </summary>
         public static long ToOriginalId(int remakeId)
         {
             switch (remakeId)
             {
-                case 2001: return 100010001;
-                case 2002: return 100020001;
                 // 2026-11-29: 리메이크 전용 시험 아이템도 같은 종류 원작 아이템 겉모습 (tools/data/gen_items.py RM_LOOK 과 같게)
                 case 2201: return 20013004;   // 방어구 T1 = 귀 T셔츠
                 case 2202: return 20013009;   // 방어구 T2 = Y 셔츠

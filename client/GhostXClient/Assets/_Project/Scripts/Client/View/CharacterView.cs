@@ -106,11 +106,15 @@ namespace GhostX.Client.View
             var rs = GetComponentsInChildren<Renderer>(true);
             _bodyRs = rs;
             float top = 1.8f, radius = 0.5f;
-            if (rs.Length > 0)
+            // QA-51: 몬스터는 같은 모델이면 잰 값이 같음 → 모델마다 한 번만 잼 (생길 · 리스폰될 때마다 몸 전체 BakeMesh + 정점 배열 할당이 사냥 중 프레임 튐)
+            string fitKey = Kind == EntityKind.Monster && _anim != null ? _anim.gameObject.name + "|" + DisplayName : null;
+            if (rs.Length > 0 && fitKey != null && s_fitCache.TryGetValue(fitKey, out var fit)) { top = fit.x; radius = fit.y; }
+            else if (rs.Length > 0)
             {
                 var b = PosedBounds(rs);
                 top = Mathf.Clamp(b.max.y - transform.position.y, 0.8f, 12f);
                 radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z), 0.35f, 4f);
+                if (fitKey != null) s_fitCache[fitKey] = new Vector2(top, radius);
             }
             NameHeight = top + 0.3f;
             BodyTop = top;
@@ -161,6 +165,8 @@ namespace GhostX.Client.View
         public const float MonsterNameMargin = 0.15f;   // 0.25 → 0.15: 머리 바로 위 (사용자: 허공에 떠 보임)
         static readonly HashSet<string> s_plateLogged = new HashSet<string>();
         static readonly Dictionary<string, float> s_maxTopCache = new Dictionary<string, float>();
+        /// <summary>QA-51: 몬스터 모델별 대기 자세 (몸 최고점, 반지름) — FitBounds</summary>
+        static readonly Dictionary<string, Vector2> s_fitCache = new Dictionary<string, Vector2>();
 
         /// <summary>
         /// 평소 자세 클립(대기·달리기·걷기·전투 태세·예비·공격) × 8 프레임의 최고점 (모델별로 한 번만 계산해 캐시).
@@ -283,10 +289,66 @@ namespace GhostX.Client.View
             // glb 스키닝 측정: 미글 MA_STAND −6.5cm·WARMODE −5.8·RUN −2.4, 모스키 RUN −7.6·ATK −22, 앨리오 ATK_2 −19 (신발 파츠가 없어 몸 전체 최저점).
             // 띄우기(_kbLeft) 중엔 그 높이를 KnockTick 이 정하므로 건드리지 않음
             if (_dead || IsJumping || _airHold || _kbLeft > 0f || Climbing) return;   // 사다리 중엔 발이 루트(사다리 자리)와 상관없음 (QA-T)
-            var model = transform.Find("Model");
+            var model = ModelT;
             if (model == null) return;
             if (_shoes == null || _shoes.Length == 0 || _shoes[0] == null) _shoes = FindShoes(model);
             if (_shoes.Length == 0) return;
+            var lp = model.localPosition;
+            // QA-51 (몬스터 맵에서 달릴 때 끊김): 몬스터 · NPC 는 신발 파츠가 없어 _shoes = 몸 전체 스킨 메시 → 매 프레임 마리마다 몸 전체 BakeMesh(CPU 스키닝)
+            // + 모든 정점 순회가 몬스터 수만큼 쌓여 프레임 시간이 크게 흔들렸음. → 캐릭터(플레이어, 신발만이라 가벼움)는 예전처럼 매 프레임,
+            // 몬스터 · NPC 는 화면에 보일 때만 FootRebakeSec 마다(개체마다 엇갈림) 재고, 그 사이엔 잰 목표로 부드럽게 따라감
+            if (Kind != EntityKind.Player)
+            {
+                if (!AnyShoeVisible()) return;
+                bool first = _footNextBake <= 0f;
+                if (Time.time >= _footNextBake)
+                {
+                    float m0 = BakeSoleMinY();
+                    if (m0 != float.MaxValue)
+                        _footWant = Mathf.Min(Mathf.Max(0f, FootClearance - (m0 - transform.position.y - lp.y)), FootLiftMax);
+                    _footNextBake = Time.time + FootRebakeSec * (first ? UnityEngine.Random.Range(0.2f, 1f) : 1f);   // 처음 한 번은 개체마다 엇갈리게
+                }
+                float y = first ? _footWant : _modelBaseY + (_footWant - _modelBaseY) * (1f - Mathf.Exp(-FootFollowRate * Time.deltaTime));   // 처음 잰 값은 바로 (생길 때 잠겨 보이지 않게)
+                if (Mathf.Abs(_footWant - y) < 1e-4f) y = _footWant;
+                _modelBaseY = y;
+                if (Mathf.Abs(lp.y - y) > 1e-5f) model.localPosition = new Vector3(lp.x, y, lp.z);
+                return;
+            }
+            float minY = BakeSoleMinY();
+            if (minY == float.MaxValue) return;
+            float soleWithoutLift = minY - transform.position.y - lp.y;   // 지금 올린 값을 뺀 원래 밑창 높이
+            float want = Mathf.Min(Mathf.Max(0f, FootClearance - soleWithoutLift), FootLiftMax);
+            _modelBaseY = want;
+            if (Mathf.Abs(lp.y - want) > 1e-5f) model.localPosition = new Vector3(lp.x, want, lp.z);
+        }
+
+        /// <summary>QA-51: 몬스터 · NPC 발 높이를 다시 재는 간격 (초) — 원작 숫자 없음(리메이크 그래픽 보정의 비용 조절)</summary>
+        const float FootRebakeSec = 0.1f;
+        /// <summary>QA-51: 잰 발 높이로 따라가는 속도 (1/초, 0.1초에 95%)</summary>
+        const float FootFollowRate = 30f;
+        float _footNextBake, _footWant;
+        Transform _modelT;
+
+        /// <summary>"Model" 자식 (매 프레임 transform.Find 문자열 검색 대신 캐시 — 모델이 바뀌어 지워지면 다시 찾음)</summary>
+        Transform ModelT
+        {
+            get
+            {
+                if (_modelT == null || _modelT.parent != transform) _modelT = transform.Find("Model");
+                return _modelT;
+            }
+        }
+
+        bool AnyShoeVisible()
+        {
+            foreach (var s in _shoes)
+                if (s != null && s.enabled && s.isVisible) return true;
+            return false;
+        }
+
+        /// <summary>신발(없으면 몸) 스킨 메시를 지금 자세로 구워 가장 낮은 월드 y. 잴 메시가 없으면 float.MaxValue</summary>
+        float BakeSoleMinY()
+        {
             if (_shoeBake == null) _shoeBake = new Mesh();
             float minY = float.MaxValue;
             foreach (var s in _shoes)
@@ -302,12 +364,7 @@ namespace GhostX.Client.View
                     if (y < minY) minY = y;
                 }
             }
-            if (minY == float.MaxValue) return;
-            var lp = model.localPosition;
-            float soleWithoutLift = minY - transform.position.y - lp.y;   // 지금 올린 값을 뺀 원래 밑창 높이
-            float want = Mathf.Min(Mathf.Max(0f, FootClearance - soleWithoutLift), FootLiftMax);
-            _modelBaseY = want;
-            if (Mathf.Abs(lp.y - want) > 1e-5f) model.localPosition = new Vector3(lp.x, want, lp.z);
+            return minY;
         }
 
         /// <summary>
@@ -586,7 +643,9 @@ namespace GhostX.Client.View
                 _attacking = true;
                 _skillCasting = true;
                 _lungeTo = 0f;       // 기본 공격 내딛기 구간은 끔
-                _cancelAt = Time.time + _oneShotLeft;   // 끊기 없음 (끝까지)
+                // QA-54 (사용자 지정 2026-11-30, 원작은 끝까지): tuning skill.after_ms(0.5초) 뒤엔 잠금 풀림 → 기본 공격 · 다른 스킬 · 이동 · 점프가 남은 동작을 끊고 나감
+                _skillUnlockAt = Time.time + Mathf.Min(_oneShotLeft, SkillAfterSec());
+                _cancelAt = _skillUnlockAt;
                 if (SkillMotion.TryGet(anim, IsFemaleSet, out var sm))
                 {
                     _skillStart = Time.time;
@@ -662,8 +721,23 @@ namespace GhostX.Client.View
         void EndAttack() { _attacking = false; _skillCasting = false; _lungeTo = 0f; _skillSegs = null; _dashing = false; }
 
         bool _skillCasting;
-        /// <summary>스킬 동작 중 (방향키·점프 입력 무시 — LocalPlayer)</summary>
-        public bool IsSkillCasting => _skillCasting && IsAttacking;
+        /// <summary>스킬 동작 중 입력 잠금 (방향키·점프·공격·스킬 입력 무시 — LocalPlayer · TownController). QA-54: 시작 뒤 skill.after_ms(0.5초)까지만</summary>
+        public bool IsSkillCasting => _skillCasting && IsAttacking && Time.time < _skillUnlockAt;
+        /// <summary>스킬 동작이 아직 재생 중 (잠금이 풀린 뒤 남은 부분 포함 — 카메라 거리 등 연출용)</summary>
+        public bool IsSkillAnimating => _skillCasting && IsAttacking;
+
+        // ---- QA-54 스킬 뒤 행동 잠금 (사용자 지정: "스킬도 한번 쓰고 나면 딜레이가 너무 길어. 0.5초 뒤에 이어서 공격이나 스킬 또 쓸 수 있게")
+        // 원작: 스킬 상태 0x11 이면 키 처리 전체를 건너뜀(중국판 exe 0x41eec9) · 달리기 시작 안 함(0x41f618) → 동작 끝까지 잠금. 값은 data/tuning.csv skill.after_ms 한 곳
+        float _skillUnlockAt;
+        static bool s_skillAfterErr;
+
+        static float SkillAfterSec()
+        {
+            int ms = ClientData.Data != null ? ClientData.Data.Tuning.SkillAfterMs : -1;
+            if (ms >= 0) return ms / 1000f;
+            if (!s_skillAfterErr) { s_skillAfterErr = true; Debug.LogError("[GhostX] 스킬 뒤 잠금: StreamingAssets/data/tuning.csv 에 skill.after_ms 가 없음 — 원작처럼 동작 끝까지 잠금. GhostX.Shared 다시 빌드(데이터 복사) 필요"); }
+            return float.MaxValue;
+        }
 
         // ---- 공격 캔슬 (사용자 2026-11-25: "첫 공격 누르고 방향키·점프 누르면 바로 그 동작이 나가야 한다")
         // 중국판 exe(같은 엔진) 확인:
@@ -752,6 +826,8 @@ namespace GhostX.Client.View
         public (int step, ComboTiming.Hit hit) PlayComboHit()
         {
             int fam = Mathf.Max(1, WeaponFamily);
+            // QA-54: 잠금이 풀린(skill.after_ms 지난) 스킬 동작 중 A → 남은 스킬 동작을 끊고 1타부터 (끊는 보간 = 달리기 캔슬과 같은 0.1초)
+            if (_skillCasting) { _skillCasting = false; _hitQueued = false; _skillSegs = null; _comboStep = 0; _airStep = 0; _cancelFadeNext = LastHitRestartFade; }
             if (IsJumping)
             {
                 BeginAirHold();
@@ -1174,7 +1250,7 @@ namespace GhostX.Client.View
         void SetHopHeight(float y)
         {
             _hopY = y;
-            var model = transform.Find("Model");
+            var model = ModelT;   // QA-51 캐시
             float baseY = _modelBaseY;
             if (model == null) { model = transform.Find("Model (캡슐)"); baseY = model != null ? model.localScale.y : 0f; }
             if (model == null) return;
@@ -1348,6 +1424,8 @@ namespace GhostX.Client.View
                 // 원작 (중국판 exe 합체 함수 0x4328a0): 발밑에 gx_arm 이펙트 + 본체 XA_ARMS + 캐릭터 CA_X_ARMS.
                 // 무기는 tran_arm 시각에 손에 생기고(0x41d3c8) 0 에서 자라남 (영상, SummonFx). 근거: 02-요괴병기_동작.md
                 SummonFx.PlayArm(transform, WeaponFamily);
+                // 원작 0x432aa5: c_combine_<계열> 음량 0.9 (동작 시작과 같은 때, 함수가 직접 냄 — QA-50). 탑승(4)은 원작 파일이 없어 공용 c_combine (예전 규칙 그대로)
+                GhostX.Client.Audio.GxAudio.Play(GhostX.Client.Audio.GxAudio.Has($"c_combine_{WeaponFamily}") ? $"c_combine_{WeaponFamily}" : "c_combine", 0.9f, transform.position);
                 SetWeaponPartsVisible(false);
                 ResetWeaponGrow();
                 _weaponShowAt = Time.time + SummonFx.TranArm(WeaponFamily);
@@ -1363,6 +1441,8 @@ namespace GhostX.Client.View
             {
                 // 원작: 발밑 gx_disarm 이펙트, 무기는 CA_X_PET 의 tran_pet 시각에 사라짐 (sap 이벤트)
                 SummonFx.PlayDisarm(transform, WeaponFamily);
+                // 원작 해제 0x432d5c~0x432d7c: c_free 음량 0.9 (QA-50 — 예전엔 빠져 해제 때 소리가 없었음). 파일 없으면 GxAudio 가 Error 로그
+                GhostX.Client.Audio.GxAudio.Play("c_free", 0.9f, transform.position);
                 _weaponShowAt = -1f;
                 ResetWeaponGrow();
                 foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.Once);

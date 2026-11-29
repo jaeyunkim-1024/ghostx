@@ -26,7 +26,7 @@ public class EquipRulesTests
         // 리메이크 전용 방어구 → 상의, 장신구 → 악세서리 (원작 분류가 없는 칸)
         Assert.Equal(new[] { 12 }, EquipRules.SlotsFor(D.Items[2201]));
         Assert.Equal(new[] { 16 }, EquipRules.SlotsFor(D.Items[2301]));
-        Assert.Empty(EquipRules.SlotsFor(D.Items[2001]));
+        Assert.Empty(EquipRules.SlotsFor(D.Items[100010001]));   // 소비 = 원작 삼각김밥 (QA-43 — 예전 리메이크 물약 2001)
         Assert.Equal((12, 16), (BagPlanner.EquipArmor, BagPlanner.EquipAccessory));
     }
 
@@ -37,7 +37,7 @@ public class EquipRulesTests
         Assert.Equal(EquipCode.LowLevel, EquipRules.CanWear(top, 11, 1));
         Assert.Equal(EquipCode.WrongGender, EquipRules.CanWear(top, 12, 0));
         Assert.Equal(EquipCode.Ok, EquipRules.CanWear(top, 12, 1));
-        Assert.Equal(EquipCode.NotEquipment, EquipRules.CanWear(D.Items[2001], 60, 0));
+        Assert.Equal(EquipCode.NotEquipment, EquipRules.CanWear(D.Items[100010001], 60, 0));
         // 반지: A 비면 A → B → 둘 다 차면 A, 칸을 지정하면 그 칸
         var ring = D.Items[60110102];
         Assert.Equal(19, EquipRules.PickSlot(ring, 0, _ => false));

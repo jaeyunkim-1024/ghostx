@@ -11,8 +11,9 @@ namespace GhostX.Client.Town
     ///   **사용자 결정 2026-11-28: 원작의 자동 대화(상자에 들어서면 바로 열림)는 하지 않음 — 근처 D 안내 → D 로 대화 + 카메라.**
     /// - 겹친 상자: NPC 번호 오름차순으로 검사해 나중(큰 번호)이 말 걸 NPC (원작은 나중에 갱신된 NPC 가 이김, 차례는 추정 — 원작 NPC 표 = 번호 키 std::map 0x53a61c).
     ///   지금 배치 35명에는 겹치는 상자 없음.
-    /// - 대화 카메라는 대화창 · 상점 · 요괴병기 메뉴 · NPC 기능 창이 모두 닫히면 그 순간 끝 (닫기 단추·ESC — 원작 0x711743·0x712208 → 0x43c260(1)).
-    ///   창이 열린 동안은 이동 잠금(TownController.Npc InputBlocked = NpcUiOpen)이라 상자를 걸어 나가는 일은 없음.
+    /// - 대화 카메라는 그 NPC 와의 대화 세션(TownController.NpcSession.cs — 대화창 · 퀘스트 대화 · 상점 · 요괴병기 메뉴 · NPC 기능 창 · 이어 연 공용 창)이
+    ///   끝나면 끝 (닫기 단추·ESC — 원작 0x711743·0x712208 → 0x43c260(1)), 평소 카메라로 부드럽게 돌아감 (QA #42 사용자 지정).
+    ///   세션 동안은 이동 잠금(TownController.Npc InputBlocked)이라 상자를 걸어 나가는 일은 없음.
     /// </summary>
     public sealed partial class TownController
     {
@@ -65,6 +66,7 @@ namespace GhostX.Client.Town
             Debug.Log($"[GhostX] NPC 대화: {n.Def.Name} (번호 {n.Def.Id}) · 내 레벨 {S.Level}");
             _dlg.PlayerName = S.Name;
             _dlg.Open(n.Def, S.Level);
+            BeginNpcTalkSession(n);   // 대화 세션: 이어 연 창이 모두 닫힐 때까지 카메라 · 안내 · 머리 표시 (TownController.NpcSession.cs, QA #42)
             BeginNpcTalkCamera(n);
             if (n.Anim != null && n.Anim["NA_TALK"] != null)
             {
@@ -89,13 +91,7 @@ namespace GhostX.Client.Town
             else _camNpc = null;
         }
 
-        /// <summary>UpdateNpcs 끝에서 매 프레임 — 대화 카메라 끝 조건</summary>
-        void UpdateNpcTalkCamera()
-        {
-            var cam = FollowCam != null ? FollowCam.NpcTalk : null;
-            if (cam == null || !cam.Active) { _camNpc = null; return; }
-            if (!NpcUiOpen) { cam.End("대화창·NPC 창이 모두 닫힘"); _camNpc = null; return; }
-            if (_camNpc == null || _camNpc.View == null) { cam.End("찍던 NPC 가 사라짐"); _camNpc = null; }
-        }
+        // 대화 카메라 끝 조건은 NPC 대화 세션(TownController.NpcSession.cs UpdateNpcTalkSession)이 정함 — 예전 NpcUiOpen 기준은
+        // 퀘스트 대화창(QuestDialogPanel)을 몰라 [퀘스트] 를 고르면 카메라가 풀렸음 (QA #42)
     }
 }

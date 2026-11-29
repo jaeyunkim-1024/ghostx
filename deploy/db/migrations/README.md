@@ -23,3 +23,5 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 | `002_character_soft_delete.sql` | 삭제된 캐릭터가 슬롯·이름을 막지 않게: slot·name NULL 허용(삭제 시 slot NULL, 이름은 7일 뒤 NULL) |
 | `024_feedback_board.sql` | 런처 「피드백」 게시판(전시 피드백 W7): feedback_post · feedback_comment (작성자 account_id, 물리 삭제 · 글 삭제 시 댓글 CASCADE) — API `/feedback` |
 | `025_invite_code.sql` | 초대 코드 가입(전시 피드백 W10): invite_code(code · max_uses · used_count · expires_at · disabled · note) + account.invite_code. 코드는 DB 에 직접 INSERT(시드 없음) |
+| `026_potion_to_original_food.sql` | QA-43(원작 우선): 리메이크 물약 2001 · 2002 폐기 → 원작 삼각김밥 100010001 · 소다수 100020001. 가방 · 창고는 원작 칸 먼저 20 씩 다시 채우고(남은 옛 칸 지움) 모자라면 빈 칸, 빈 칸도 없으면 남는 개수를 쪽지(31일)로. 쪽지 첨부 · 마켓 · 퀵슬롯(kind 2) · item_log 도 원작 번호로 |
+| `027_character_scene.sql` | QA-40: 캐릭터가 이미 본 이벤트 장면 character_scene(char_id · scene_id · seen_at) — 원작 서버가 보내던 장면(맵 첫 입장 트리거)을 캐릭터마다 한 번만 |

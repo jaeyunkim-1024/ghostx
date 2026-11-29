@@ -211,14 +211,7 @@ namespace GhostX.Client.UI
             p.Add(UiKit.Btn("닫기", CloseCenter));
         }
 
-        void Quit()
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
-        }
+        void Quit() => ScreenFade.QuitFaded("시작화면 [종료]");   // QA 53: 페이드아웃 → 종료
 
         /// <summary>원작 옵션 창(option.xml)은 아직 없음 — 알림만</summary>
         void ShowOptions()

@@ -44,6 +44,9 @@ namespace GhostX.Client.Town
         /// <summary>NPC 대화 카메라 (TownController.NpcCam.cs 가 켜고 끔). 켜져 있으면 따라가는 카메라는 멈춰 있다가 끝나면 대화 전 자리에서 이어짐</summary>
         public readonly NpcTalkCamera NpcTalk = new NpcTalkCamera();
 
+        /// <summary>ESC 메뉴 멈춤 중 (TownController.EscPause.cs 가 켜고 끔) — 카메라 모드 키(`) · F9 무시</summary>
+        public static bool KeysLocked;
+
         /// <summary>원작 카메라 모드 (장면 +0xd08). 장면은 프로그램 시작 때 한 번 만들어져 0 (0x551aaa) → 맵이 바뀌어도 유지</summary>
         public static int OriginalMode { get; private set; }
 
@@ -125,7 +128,7 @@ namespace GhostX.Client.Town
         void LateUpdate()
         {
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !KeysLocked)   // ESC 메뉴 멈춤 중엔 카메라 키도 막음 (원작 0x472b5f: ESC 메뉴가 열려 있으면 ESC 말고 키를 버림, QA 47)
             {
                 // ` = 원작 key_camera(192) 카메라 모드 0→1→2 순환 (사용자 결정 2026-11-26: "원작처럼")
                 if (kb.backquoteKey.wasPressedThisFrame) CycleOriginalMode();
@@ -140,17 +143,19 @@ namespace GhostX.Client.Town
             if (area != _parsedFor) Parse(area);
 
             // 이벤트 장면(cam*.xml) · 퀘스트 조사 성공 카메라 (원작 경로 카메라, 27-이벤트장면_트리거_연출.md) — 도는 동안 따라가는 카메라 멈춤
-            if (GhostX.Client.QuestFx.DriveCamera(transform)) { _pathStart = -10f; return; }
+            if (GhostX.Client.QuestFx.DriveCamera(transform)) { _pathStart = -10f; NpcTalk.CancelReturn(); return; }
 
             // NPC 대화 카메라 (원작 경로 카메라, 32-NPC_대화_카메라.md): 시작 때 원작은 도는 경로 카메라를 모두 뺌(0x41e310) → 합체 카메라도 끊음
             if (NpcTalk.Apply(transform)) { _pathStart = -10f; return; }
 
             // 합체 경로 카메라가 도는 동안은 따라가는 카메라를 멈춰 둠 (원작: 카메라 얻기 0x43d930 → 0x43f0b0 이 경로 카메라를 먼저 돌려줌 →
             // 따라가는 카메라는 갱신되지 않고, 경로 마지막 키 = 시작 때 카메라 자리라 끝나면 그 자리에서 그대로 이어서 따라감)
-            if (SummonPath()) return;
+            if (SummonPath()) { NpcTalk.CancelReturn(); return; }
 
             if (UseOriginal && _hasOriginal) Original(area);
             else Lookdev();
+            // NPC 대화가 끝난 직후: 대화 카메라 마지막 자리 → 방금 정한 평소 카메라 자리로 부드럽게 (QA #42 사용자 지정, 원작은 즉시)
+            NpcTalk.ApplyReturn(transform);
         }
 
         // ------------------------------------------------------------------ 합체 카메라 연출 (본인만) — 원작 경로 카메라
@@ -379,7 +384,7 @@ namespace GhostX.Client.Town
             float combat = 3.8f, normal = 6.5f;   // 0x416098·0x41609f
             // 계열 3 + 특정 대상 종류(0xb, 0x4160a9~0x4160d1) → 전투 거리 6.5: 리메이크에 대응 값이 없어 넣지 않음 (06 문서 §9)
             // 스킬 ID(+0x1f20) 는 대기 복귀(0x423358)에서 0 이 됨 → 스킬 시전 중에만 봄
-            if (v.IsSkillCasting)
+            if (v.IsSkillAnimating)   // QA-54: 입력 잠금(IsSkillCasting)은 0.5초에 풀려도 동작이 남아 있는 동안은 스킬 거리
             {
                 if (SkillDist5.Contains(v.CurrentSkillId)) combat = 5f;
                 else if (SkillDist7.Contains(v.CurrentSkillId)) combat = 7f;

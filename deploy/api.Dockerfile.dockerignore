@@ -1,0 +1,9 @@
+# api.Dockerfile 전용 (BuildKit: <Dockerfile 이름>.dockerignore). 컨텍스트 = 리포 루트 → 허용 목록 방식
+*
+!server/Directory.Build.props
+!server/src/GhostX.Shared/**
+!server/src/GhostX.Server.Core/**
+!server/src/GhostX.Api/**
+!deploy/db/migrations/**
+**/bin/
+**/obj/

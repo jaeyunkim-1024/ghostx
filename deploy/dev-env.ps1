@@ -24,6 +24,7 @@ $vals = Read-GxEnv
 
 $user = $vals['MYSQL_USER']; $pw = $vals['MYSQL_PASSWORD']
 if (-not $user -or -not $pw) { Write-Error "deploy/.env 에 MYSQL_USER / MYSQL_PASSWORD 가 필요합니다."; return }
+# DB = 운영 DB ghostx 직접 (사용자 결정 2026-11-30: 로컬 · 개발계 DB 없음, 개발도 클라우드 ghostx 에 직접 연결)
 $env:ConnectionStrings__GhostX = "Server=127.0.0.1;Port=3306;Database=ghostx;User ID=$user;Password=$pw;SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"
 # API 통합 테스트용 별도 DB (테스트가 테이블을 비우므로 개발 DB 와 분리). 없으면 DB 테스트는 건너뜀
 $env:GX_TEST_DB = "Server=127.0.0.1;Port=3306;Database=ghostx_test;User ID=$user;Password=$pw;SslMode=None;AllowPublicKeyRetrieval=True;CharSet=utf8mb4"

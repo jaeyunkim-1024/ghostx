@@ -148,7 +148,18 @@ namespace GhostX.Client.Town
             uiRoot.Add(_screen);
             _screen.BringToFront();
             Apply(0f);
+            // QA 37 (사용자 2026-11-29 — 화면 전환은 전부 공통 페이드): 페이드아웃 → 장면 화면 보이기 → 페이드인. 덮이는 동안은 시간을 세지 않음(Tick)
+            _screen.style.display = DisplayStyle.None;
+            GhostX.Client.UI.ScreenFade.Transition(() =>
+            {
+                if (Done) return;
+                _shown = true;
+                _screen.style.display = DisplayStyle.Flex;
+                _screen.BringToFront();
+            });
         }
+
+        bool _shown, _ending;
 
         GameObject Pet(int weaponId, ModelCatalog weapons, Shader toon, out Animation anim)
         {
@@ -213,10 +224,15 @@ namespace GhostX.Client.Town
 
         public void Tick(float dt)
         {
-            if (Done) return;
+            if (Done || !_shown) return;
+            if (_ending) { CameraAt(SceneSeconds); return; }   // 끝 페이드아웃 동안 마지막 화면 그대로
             _t += dt;
             Apply(_t);
-            if (_t >= SceneSeconds) Finish();
+            if (_t >= SceneSeconds)
+            {
+                _ending = true;   // QA 37: 페이드아웃 → 정리 → 잠깐 뒤 페이드인 (이벤트 장면과 같은 0.1초)
+                GhostX.Client.UI.ScreenFade.Transition(Finish, 0.1f);
+            }
         }
 
         void Apply(float t)
@@ -271,6 +287,7 @@ namespace GhostX.Client.Town
 
         void Finish()
         {
+            if (Done) return;
             Done = true;
             foreach (var f in _fx) if (f != null) UnityEngine.Object.Destroy(f.gameObject);
             _screen.RemoveFromHierarchy();

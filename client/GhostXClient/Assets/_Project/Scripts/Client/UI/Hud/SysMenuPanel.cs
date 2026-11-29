@@ -29,6 +29,8 @@ namespace GhostX.Client.UI.Hud
         public Action OnQuit, OnGiveUpMission, OnChangeChar, OnKeyInfo, OnOption;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
+        /// <summary>메뉴 겹 (ESC 멈춤 딤을 바로 뒤에 깔 때 — TownController.EscPause.cs, QA 47)</summary>
+        public VisualElement Layer => _layer;
 
         public SysMenuPanel(VisualElement root)
         {

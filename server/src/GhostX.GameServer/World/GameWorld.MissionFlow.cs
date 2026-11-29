@@ -50,7 +50,7 @@ public sealed partial class GameWorld
     /// </summary>
     bool SharedMapTraps(int mapId)
     {
-        if (!_walk.TryGetValue(mapId, out var a) || a.Rects.Any(r => r.Code != 0)) return false;
+        if (!_walk.TryGetValue(mapId, out var a) || QuestMapExitRules.HasOriginalExit(a)) return false;   // 원작 출구만 (QA 52 들어온 자리 돌아가는 출구는 빼고 — 들어가는 조건은 예전 그대로)
         if (_trapLogged.Add(mapId))
             _log.LogError("맵 {Map}: 출구가 하나도 없는 마을 · 필드라 들어가면 나올 수 없음 → 그 맵으로 가는 출구를 막음 (원작 나가는 길 자료 없음)", mapId);
         return true;

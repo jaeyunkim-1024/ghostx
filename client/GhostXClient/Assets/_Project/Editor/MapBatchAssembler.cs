@@ -21,7 +21,8 @@ namespace GhostX.EditorTools
     ///   m1001            미션 맵 = 맵 번호 / 10000 == 미션 번호 (10010004 = 1001 × 10000 + 4)
     ///   kr               1차 = master/map_xml.csv 출처 "둘다"·"한국판"
     ///   cn               2차 = 출처 "중국판"
-    ///   game             data/maps.csv 에 들어간 맵
+    ///   game             data/maps.csv 에 들어간 맵 + 장면 전용 무대 맵(data/scene_stage_maps.csv — QA-40)
+    ///   stage            장면 전용 무대 맵만 (1953 · 906 · 26 · 90155 · 290229)
     /// master/map_xml.csv model_available 이 N 이면 조립하지 않고 실패, "부분" 이면 조립은 하되 실패로 표시 (몰래 건너뛰지 않음).
     /// </summary>
     public sealed class MapBatchWindow : EditorWindow
@@ -166,7 +167,8 @@ namespace GhostX.EditorTools
                 Match m;
                 if (t == "kr") ids.AddRange(meta.Where(kv => kv.Value.Source == "둘다" || kv.Value.Source == "한국판").Select(kv => kv.Key).OrderBy(x => x));
                 else if (t == "cn") ids.AddRange(meta.Where(kv => kv.Value.Source == "중국판").Select(kv => kv.Key).OrderBy(x => x));
-                else if (t == "game") ids.AddRange(GameMapIds());
+                else if (t == "game") { ids.AddRange(GameMapIds()); ids.AddRange(MapSceneList.StageMapIds()); }   // + 장면 전용 무대 맵 (QA-40)
+                else if (t == "stage") ids.AddRange(MapSceneList.StageMapIds());   // 장면 전용 무대 맵만 (data/scene_stage_maps.csv, QA-40)
                 else if ((m = Regex.Match(t, @"^m(\d+)$")).Success)
                 {
                     int n = int.Parse(m.Groups[1].Value);

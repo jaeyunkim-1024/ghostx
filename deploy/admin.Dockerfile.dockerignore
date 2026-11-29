@@ -1,0 +1,9 @@
+# admin.Dockerfile 전용 (BuildKit: <Dockerfile 이름>.dockerignore). 컨텍스트 = 리포 루트 → 허용 목록 방식
+*
+!admin-server/gradlew
+!admin-server/settings.gradle.kts
+!admin-server/build.gradle.kts
+!admin-server/gradle/**
+!admin-server/src/main/**
+admin-server/build/
+admin-server/.gradle/

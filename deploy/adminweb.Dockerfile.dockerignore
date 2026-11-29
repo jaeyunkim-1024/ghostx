@@ -1,0 +1,8 @@
+# adminweb.Dockerfile 전용 (BuildKit: <Dockerfile 이름>.dockerignore). 컨텍스트 = 리포 루트 → 허용 목록 방식
+*
+!admin-web/**
+admin-web/node_modules/
+admin-web/.next/
+admin-web/out/
+admin-web/.env*.local
+admin-web/tsconfig.tsbuildinfo

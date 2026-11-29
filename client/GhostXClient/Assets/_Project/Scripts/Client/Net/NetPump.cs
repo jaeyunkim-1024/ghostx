@@ -121,7 +121,10 @@ namespace GhostX.Client.Net
 
         string _ticket;
 
-        public void Send(object msg) => Connection?.Send(msg);
+        public void Send(object msg) { SentCount++; Connection?.Send(msg); }
+
+        /// <summary>보낸 메시지 수 (QA #42 NPC 대화 세션: 선택지가 서버 요청을 보냈는지 — 답장에서 창을 여는 기능 동안 대화 카메라 유지)</summary>
+        public int SentCount { get; private set; }
 
         /// <summary>연결 끊고 (reason 이 있으면) 로그인 화면으로</summary>
         public void Disconnect(string reason)
@@ -136,7 +139,8 @@ namespace GhostX.Client.Net
         void GoToBoot(string reason)
         {
             LastNotice = reason;
-            GhostX.Client.UI.ScreenFade.Clear();   // 맵 이동 화면 전환 중에 끊겨도 로그인 화면이 검게 남지 않게
+            // 맵 이동 화면 전환 중에 끊겨도 로그인 화면이 검게 남지 않게 — 캐릭터 변경처럼 일부러 덮고 온 경우는 Boot 를 불러온 뒤 페이드인 (QA 53)
+            GhostX.Client.UI.ScreenFade.RevealSoon(0.2f);
             _entering?.TrySetResult(reason);
             if (SceneManager.GetActiveScene().name != BootScene) SceneManager.LoadScene(BootScene);
         }
@@ -170,7 +174,7 @@ namespace GhostX.Client.Net
 
         /// <summary>
         /// 두 맵이 같은 미션의 방인지 (QA-FLOW #34, 2026-11-29). 미션 방은 원작 마을 맵을 복제한 인스턴스(미션×10000 + 원래 맵)라
-        /// 화면은 마을 이동과 같음 → 마을↔마을 페이드 규칙을 씀. 튜토리얼 11~14 · 미션 입장(마을 → 미션) · 귀환(미션 → 마을)은 해당 없음(바로 전환)
+        /// 화면은 마을 이동과 같음 → 페이드 (FadeOnEnter — QA 37 부터 기본이 페이드라 여기서는 "미션 입장 예외가 아님" 판정에만 씀)
         /// </summary>
         static bool SameMissionRooms(int fromMap, int toMap)
         {
@@ -178,6 +182,27 @@ namespace GhostX.Client.Net
             if (d == null) return false;
             var a = d.MissionOfMap(fromMap);
             return a != null && ReferenceEquals(a, d.MissionOfMap(toMap));
+        }
+
+        /// <summary>
+        /// 맵 이동 화면 페이드 규칙 — 한 곳 (QA 37, 사용자 2026-11-29 "콕 집은 곳만이 아니라 비슷한 곳 전부 공통"). <b>기본 = 페이드</b>, 예외는 딱 둘:
+        ///   ① 첫 입장 (로그인 직후 첫 맵 — 이전 맵 없음)
+        ///   ② 던전(미션) 입장 = 미션 밖(마을 · 필드)에서 미션 방으로 — 원작처럼 바로 (사용자 지정 2026-11-28 "던전은 원래처럼")
+        /// 페이드가 걸리는 것(서버 S2C_EnterMap 으로 오는 모든 맵 바뀜): 마을↔마을 · 마을↔필드 · 시티맵 지역 이동 · 같은 미션 안 방↔방(QA 34) ·
+        ///   미션 귀환(클리어 · 포기 · 던전 나가기 → 마을 — 판단: 결과 창 뒤 화면 전환이라 페이드가 자연스러움) · 부활 후송 이동 · 같은 맵 다시 들어감 ·
+        ///   튜토리얼 11↔14 · 11→12 · 12→13 · 튜토리얼 끝 13 → 미션 1(흐름 이동이라 예외 ② 아님) · 퀘스트 흐름 이동(C2) · 클리어 장면 무대 맵 이동 · 다른 미션으로 바로.
+        /// 이벤트 장면 시작 · 끝은 QuestFxRunner 가 ScreenFade.Transition 으로 (맵이 안 바뀜). 페이드가 연달아 오면 ScreenFade 가 한 번으로 이음.
+        /// </summary>
+        public static bool FadeOnEnter(int fromMap, int toMap)
+        {
+            if (fromMap == 0) return false;                                       // ① 첫 입장
+            var d = ClientData.Data;
+            var toMission = d != null ? d.MissionOfMap(toMap) : null;
+            if (toMission != null && !SameMissionRooms(fromMap, toMap)
+                && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(fromMap)
+                && (d.MissionOfMap(fromMap) == null))                             // ② 마을 · 필드 → 미션 입장
+                return false;
+            return true;
         }
 
         static bool IsFlowMessage(object m) =>
@@ -219,11 +244,7 @@ namespace GhostX.Client.Net
                     _loadingTown = true;
                     _entering?.TrySetResult(null);
                     var kind = ClientData.Data.Maps.TryGetValue(e.MapId, out var map) ? map.Kind : GhostX.Shared.Data.MapKind.Town;
-                    // 페이드는 마을↔마을(던전 · 몬스터 맵이 아닌 맵 사이) 이동에만 (사용자 지정 2026-11-28).
-                    // 첫 입장 · 던전 입장/귀환은 원작처럼 바로 씬 전환.
-                    bool fade = State != null && State.MapId != 0 && State.MapId != e.MapId
-                                && ((State.MapKind != GhostX.Shared.Data.MapKind.Dungeon && kind != GhostX.Shared.Data.MapKind.Dungeon)   // 마을 · 필드 사이 (C7 필드 맵 = 마을↔마을 이동처럼)
-                                    || SameMissionRooms(State.MapId, e.MapId));   // QA-FLOW #34: 같은 미션 안 방 사이(10122 루나의 방 → 10121 기지 → 10120 쇼핑타운 …)도 마을↔마을처럼 — 미션 입장 · 귀환은 그대로 바로
+                    bool fade = FadeOnEnter(State != null ? State.MapId : 0, e.MapId);
                     if (State != null)
                     {
                         State.MapId = e.MapId;
@@ -240,7 +261,7 @@ namespace GhostX.Client.Net
                         if (op == null) { Disconnect($"{scene} 씬을 불러올 수 없습니다 (메뉴 GhostX/Client/씬 만들기 → Build Settings 확인)."); return; }
                         op.completed += _ => _loadingTown = false;
                     }
-                    // 마을↔마을: 페이드아웃 → 씬 로드 → TownController 진입 완료 때 ScreenFade.MapReady() → 페이드인
+                    // 페이드아웃 → 씬 로드 → TownController 진입 완료 때 ScreenFade.MapReady() → 페이드인 (장면 끝 등으로 이미 덮여 있으면 바로 로드 — 페이드 한 번)
                     if (fade) GhostX.Client.UI.ScreenFade.FadeOut(Load);
                     else { GhostX.Client.UI.ScreenFade.Clear(); Load(); }
                     return;

@@ -72,6 +72,12 @@ namespace GhostX.Client.UI.Hud
         public Color WonLabelColor = new Color(1f, 0.86f, 0.35f, 1f);
         public Color BpLabelColor = new Color(0.49f, 1f, 0.54f, 1f);
 
+        [Header("ESC 메뉴 딤 (QA 47 — 리메이크 표시, 원작은 딤 없음)")]
+        [Tooltip("ESC 메뉴 · 그 메뉴에서 연 창(옵션 · 도움말 · 확인) 뒤 게임 화면을 덮는 색 (알파 = 어두운 정도). 원작 단추 몸통 검정 계열")]
+        public Color EscDimColor = new Color(0.025f, 0.025f, 0.035f, 0.6f);
+        [Tooltip("딤이 깔리고 걷히는 시간 (초). 걷히는 동안까지 입력 잠금")]
+        [Range(0f, 1f)] public float EscDimFadeSec = 0.25f;
+
         const string ResourcePath = "GhostXSettings/UibigSettings";
         static UibigSettings s_inst;
 

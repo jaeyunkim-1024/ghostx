@@ -61,6 +61,29 @@ namespace GhostX.EditorTools
             return ids.ToArray();
         }
 
+        /// <summary>
+        /// 장면 전용 무대 맵 (QA-40 — data/scene_stage_maps.csv stage_map 열, 중복 없음). 맵 일괄 조립 game · stage 목록에 들어가고
+        /// 씬 만들기가 맵마다 프리팹만 든 Stage_&lt;id&gt; 씬을 만든다 (클라 QuestFxStage 가 장면 동안 덧붙여 불러옴). 표가 없으면 Error 후 빈 목록
+        /// </summary>
+        public static List<int> StageMapIds()
+        {
+            var ids = new List<int>();
+            var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../data/scene_stage_maps.csv"));
+            if (!File.Exists(path)) { Debug.LogError($"[GhostX] 장면 무대 맵 표 data/scene_stage_maps.csv 가 없음: {path} (tools/data/gen_quest_fx.py)"); return ids; }
+            int col = -1;
+            foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                if (line.StartsWith("#") || line.Trim().Length == 0) continue;
+                var c = line.Split(',');
+                if (c[0].Trim() == "scene") { col = System.Array.IndexOf(c, "stage_map"); continue; }
+                if (col < 0 || c.Length <= col || !int.TryParse(c[col].Trim(), out var id)) continue;
+                if (!ids.Contains(id)) ids.Add(id);
+            }
+            return ids;
+        }
+
+        public static string StageSceneName(int id) => $"Stage_{id}";
+
         /// <summary>맵 하나의 씬 이름. 120 · 10010004 는 기본 씬(Town · Dungeon — 따로 만듦), 모르는 종류는 null</summary>
         public static string SceneName(int id, string kind)
         {
