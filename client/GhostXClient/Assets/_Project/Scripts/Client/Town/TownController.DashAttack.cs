@@ -44,7 +44,9 @@ namespace GhostX.Client.Town
         {
             if (skillId == 0) return;   // 이도 · 대검: 원작 0x42897d 기본 갈래 = 아무것도 안 함
             if (S.Dead || !_meView.Armed) return;
+            long held = _meView.SeizeTarget;   // 던지기는 시작하면 놓으므로 먼저 (QA-55 예측 대상)
             if (!_meView.StartDashAttack(skillId, _me != null ? _me.MoveSpeed : 0f)) return;
+            PredictDashHit(skillId, held);   // QA-55 원작 타격 시각에 서버 왕복 없이 연출 (TownController.HitPredict.cs)
             Debug.Log($"[GhostX] 대쉬 공격: {DashName(skillId)} (계열 {_meView.WeaponFamily})");
             _pump.Send(new C2S_UseSkill { Seq = ++_skillSeq, SkillId = skillId, TargetId = 0, Dir = CharacterView.RotationToDir(_meView.transform.rotation) });
         }

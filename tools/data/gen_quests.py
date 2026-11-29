@@ -458,6 +458,12 @@ def main():
                 w.writerow(rec)
         print('씀', name, len(recs))
 
+    # QA-57 (2026-11-30, 사용자 "메리크리스마스 뜨지 않게"): 원작 기간 한정 시즌 이벤트 퀘스트 — 원작 퀘스트 xml 에 기간 · 종류 태그는 없음(22 §2 태그 사전 전수)
+    #   → 원작 서버가 시즌에만 열었다고 봄. 식별 근거 = 제목 · 대사의 시즌 단어(크리스마스 · 산타) + 독립 사슬(선행 없음 reqQuest 0 · 레벨 1 · 휴대폰 수락 phone 1 ·
+    #   미션 아님) + 다른 어떤 퀘스트의 선행/진행/다음으로도 안 쓰임. 한국판 퀘스트 1,080 전부 시즌 단어 검색(설날 · 추석 · 할로윈 · 발렌타인 · 화이트데이 · 어린이날 · 생일 · 오픈 …)
+    #   → 시즌 이벤트는 크리스마스 사슬 둘(839~843 · 같은 내용 사본 1986~1990)뿐 (1127 「해피 버쓰 데이」· 327 「어린이날」은 본 이야기 사슬 안의 대사 — 이벤트 아님).
+    #   event 1 = 제안 · 휴대폰 전화 · NPC 목록 · 머리 위 표시 · 진행창 안내에서 빠짐 (공용 규칙 QuestRules.CanAccept), 이미 받은 것은 진행 · 완료 그대로.
+    EVENT_QUESTS = {839, 840, 841, 842, 843, 1986, 1987, 1988, 1989, 1990}
     src = '근거 01.Rebuild/03.원작_동작_분석/22-퀘스트_시스템.md · tools/data/gen_quests.py 로 만듦 — 손으로 고치지 말 것'
     fmt = lambda v: ('%.2f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else v
     write('quests.csv', [
@@ -469,13 +475,14 @@ def main():
         'time_limit 초 (0 = 없음) · exp · money(원) · mb_money(중국판 전용, 안 씀) · sel_count 선택 보상 개수 (0 = 전부) · finish_msg 달성 순간 내 말풍선',
         'guide_listed 1 = fieldquest.xml 에 있음 (진행창 "받을 수 있는 퀘스트" 안내) · 목표 = quest_objectives.csv · 보상 아이템 = quest_rewards.csv · 대사 = quest_dialogs.csv',
         'story 1 = 메인스토리 (리메이크 표시 — 원작 미션 줄기 · 미션 입장 퀘스트 · 시나리오 문서 장면, gen_quests.py STORY_* · 01.Rebuild/00.설계/10-메인스토리_미션_구분.md), 0 = 일반 미션',
+        'event 1 = 원작 기간 한정 시즌 이벤트 퀘스트 (크리스마스 사슬 — gen_quests.py EVENT_QUESTS, QA-57): 새로 받을 수 없음(제안 · 전화 · NPC 목록 · 안내에서 빠짐), 이미 받은 것은 그대로',
     ], ['id', 'origin', 'orig_id', 'phase', 'title', 'mission', 'field_mission', 'mission_main', 'req_level', 'end_level', 'rec_level',
         'req_quest', 'pro_quest', 'activate_map', 'accept_npc', 'accept_phone', 'delay', 'link_quest', 'auto_next', 'repeatable', 'special',
-        'finish_npc', 'finish_phone', 'finish_auto', 'time_limit', 'exp', 'money', 'mb_money', 'sel_count', 'finish_msg', 'guide_listed', 'story'],
+        'finish_npc', 'finish_phone', 'finish_auto', 'time_limit', 'exp', 'money', 'mb_money', 'sel_count', 'finish_msg', 'guide_listed', 'story', 'event'],
         [[q.id, q.origin, q.orig_id, 1 if q.origin == 'KR' else 2, q.title, q.mission, q.field_mission, q.mission_main, q.req_level, q.end_level,
           q.rec_level, q.req_quest, q.pro_quest, q.activate_map, q.accept_npc, q.accept_phone, q.delay, q.link_quest, q.auto_next,
           q.repeatable, q.special, q.finish_npc, q.finish_phone, q.finish_auto, q.time_limit, q.exp, q.money, q.mb_money, q.sel_count,
-          q.finish_msg, q.guide_listed, q.story] for q in sorted(quests, key=lambda x: x.id)])
+          q.finish_msg, q.guide_listed, q.story, 1 if (q.origin == 'KR' and q.id in EVENT_QUESTS) else 0] for q in sorted(quests, key=lambda x: x.id)])
     write('quest_objectives.csv', [
         f'퀘스트 목표 칸 (원작 objective/obj_1~3, 빈 칸(type 0) 뺌). {src}',
         'type: 1·11 몬스터 처치(code = 몬스터) · 2 몬스터 드롭 수집(code = 몬스터, prob = 만분율 10000 = 100%, name = 모을 것 이름 — 가방 아이템 아님, 퀘스트 기록 수)',

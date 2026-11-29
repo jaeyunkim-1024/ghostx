@@ -124,6 +124,8 @@ namespace GhostX.Shared.Rules
             var st = book.StateOf(q.Id);
             if (st != QuestState.None) return QuestAcceptResult.InProgress;
             if (book.IsDone(q.Id) && !q.Repeatable) return QuestAcceptResult.AlreadyDone;
+            // QA-57: 원작 기간 한정 시즌 이벤트(크리스마스 사슬)는 새로 안 줌 → 원작 −13 "받는 조건이 맞지 않습니다" (제안 · 전화 · NPC 목록 · 머리 위 표시 · 안내 모두 이 규칙)
+            if (q.Event) return QuestAcceptResult.Condition;
             if (level < q.ReqLevel || (q.EndLevel > 0 && level > q.EndLevel)) return QuestAcceptResult.Level;
             if (q.ReqQuest != 0 && !book.IsDone(q.ReqQuest)) return QuestAcceptResult.ReqQuest;
             if (q.ProQuest != 0 && book.StateOf(q.ProQuest) == QuestState.None) return QuestAcceptResult.Condition;

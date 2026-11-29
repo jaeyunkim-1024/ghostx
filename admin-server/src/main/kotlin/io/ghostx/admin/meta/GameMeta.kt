@@ -166,6 +166,9 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 			1 to "모자·헤어", 2 to "상의", 3 to "하의", 4 to "장갑", 5 to "신발", 6 to "반지", 7 to "목걸이", 9 to "장신구",
 			10 to "소비", 11 to "강화", 12 to "큐브", 13 to "요혼", 15 to "부활", 16 to "요괴병기 씨앗", 17 to "재료", 18 to "보석(옥)",
 			19 to "소마(진)", 20 to "소마(인)", 21 to "특수", 22 to "천연석", 23 to "봉인의 궤적", 24 to "캐시 사용", 25 to "촉매", 26 to "계약", 53 to "패키지",
+			// tools/data/gen_items.py 머리 설명에 이름이 적힌 것만 (52 서비스 · 중국판 전용 = 번호 앞 세 자리 270 촉매 · 310 경험치 알 · 380 선물상자).
+			// 그 밖 중국판 전용 분류(251 · 252 · 600 …)는 이름 자료가 없어 화면에 「중국판 분류 번호」로 (지어내지 않음)
+			52 to "서비스", 270 to "촉매", 310 to "경험치 알", 380 to "선물상자",
 		)
 
 		fun resolve(configured: String): Path {

@@ -85,18 +85,30 @@ public sealed partial class GameWorld
                     _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(t), Dir = p.Dir, TargetId = 0, Split = DashAttackRules.WindmillHits.Length, Basic = true, Cancelable = true, CastAt = now });
                 break;
             case DashAttackRules.Seize:
-                _seize[p.CharId] = new SeizeHold { P = p, Room = p.Room, GrabAt = now.AddSeconds(DashAttackRules.SeizeAt), Until = now.AddSeconds(DashAttackRules.SeizeLen) };
+                _seize[p.CharId] = new SeizeHold { P = p, Room = p.Room, GrabAt = now.AddSeconds(DashHitAt(DashAttackRules.SeizeLen, DashAttackRules.SeizeAt)), Until = now.AddSeconds(DashAttackRules.SeizeLen) };
                 break;
             case DashAttackRules.SeizeAtk:
-                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(DashAttackRules.SeizeAtkHit), Dir = p.Dir, TargetId = hold!.M!.EntityId, Split = 1, Basic = true, Cancelable = true, CastAt = now });
+                _skillHits.Add(new PendingSkillHit { Caster = p, Room = p.Room, Skill = sk, At = now.AddSeconds(DashHitAt(DashAttackRules.SeizeAtkLen, DashAttackRules.SeizeAtkHit)), Dir = p.Dir, TargetId = hold!.M!.EntityId, Split = 1, Basic = true, Cancelable = true, CastAt = now });
                 break;
             case DashAttackRules.Throw:
-                _pendingThrows.Add((p, hold!.M!, now.AddSeconds(DashAttackRules.ThrowAt)));
+                _pendingThrows.Add((p, hold!.M!, now.AddSeconds(DashHitAt(DashAttackRules.ThrowLen, DashAttackRules.ThrowAt))));
                 break;
         }
     }
 
     readonly List<(Player P, Monster M, DateTime At)> _pendingThrows = new();
+
+    /// <summary>
+    /// QA-55 (2026-11-30 메인 결정): 대쉬 공격 한 타(잡기 3005 · 잡고 치기 3006 · 던지기 3007) 타격 = tuning basic.hit_at_pct 0(기본) 이면 원작 시각,
+    /// 0 보다 크면 동작 길이 × %. 대쉬 연타 3004 는 한 동작에 원작 타격 두 번(0.167 · 0.500)이라 늘 원작 시각. 값이 없으면 Error 로그 후 원작 시각
+    /// </summary>
+    double DashHitAt(float len, float original)
+    {
+        var s = BasicAttackRules.HitAtSeconds(_data.Tuning, len, original);
+        if (s >= 0) return s;
+        _log.LogError("타격 시점: tuning.csv basic.hit_at_pct 가 없음 — 대쉬 공격을 원작 타격 시각 {Orig}초로 판정", original);
+        return original;
+    }
 
     /// <summary>틱마다 (UpdateSkillHits 앞에서): 잡기 판정 · 잡힌 몬스터 붙이기 · 놓기 · 던지기</summary>
     void UpdateDashAttack(DateTime now)

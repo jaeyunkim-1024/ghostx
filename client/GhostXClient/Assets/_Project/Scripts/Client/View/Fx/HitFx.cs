@@ -65,6 +65,17 @@ namespace GhostX.Client.View.Fx
         // ------------------------------------------------------------------ 몬스터 피격
 
         /// <summary>
+        /// QA-55: 타격 예측으로 보통 히트 연출을 이미 낸 뒤 서버가 내 치명타라고 알려 오면 치명 섬광만 더함 (번쩍임 · 피격음은 반복하지 않음).
+        /// 원작 critical 은 위치 + (0, 1.5, 0) (exe 0x528290 종류 10), 모델 0x73 은 히트 이펙트 없음 (0x5282df)
+        /// </summary>
+        public static void CritBurst(Transform mon, int model)
+        {
+            if (mon == null || model == 0x73) return;
+            if (OriginalFx.Play(HitCritical, mon, new Vector3(0f, 1.5f, 0f)) == null && s_missing.Add(HitCritical))
+                Debug.LogError($"[GhostX] 몬스터 히트 이펙트 {HitCritical} 재생 실패 (반입 안 됨) → 메뉴 GhostX/Client/원작 타격 이펙트 반입");
+        }
+
+        /// <summary>
         /// 몬스터가 맞은 순간 (죽는 타도 같음 — exe 는 처치 타에도 같은 이펙트·피격음). myCrit = 내가 친 치명타
         /// (원작: 남의 치명타는 보통 히트로 보임), mine = 내가 친 타격, model = 원작 몬스터 모델 번호
         /// </summary>

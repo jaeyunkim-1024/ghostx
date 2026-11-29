@@ -58,6 +58,33 @@ namespace GhostX.Shared.Rules
 
         public static float ArcDeg(TuningDef t, int skillId) => skillId == DashAttackRules.Windmill ? WindmillArcDeg : t.BasicArcDeg;
 
+        /// <summary>판정 거리 여유 (지연으로 클라가 본 위치와 어긋나는 몫, m) — 서버 GameWorld.RangeSlack · 클라 타격 예측이 같은 값</summary>
+        public const float RangeSlack = 0.5f;
+
+        /// <summary>
+        /// QA-55 (2026-11-30 메인 결정): 기본 공격 · 대쉬 공격 한 타의 타격 시점(초). tuning basic.hit_at_pct = 0 이면 <b>원작 sap atk 시각</b>(originalAtk, 01 문서 §4-2),
+        /// 0 보다 크면 그 동작 길이 × % (사용자가 바꿔 볼 수 있게 남김). 값이 없으면(−1) −1 (호출 쪽이 Error 로그)
+        /// </summary>
+        public static double HitAtSeconds(TuningDef t, float clipLenSec, float originalAtk) =>
+            t.BasicHitAtPct < 0 ? -1 : t.BasicHitAtPct == 0 ? Math.Max(0f, originalAtk) : Math.Max(0f, clipLenSec) * t.BasicHitAtPct / 100.0;
+
+        /// <summary>HitAtSeconds 를 ms 로 (C2S_UseSkill.HitDelayMs). 서버 상한(700ms)은 서버가 자름</summary>
+        public static int HitDelayMs(TuningDef t, float clipLenSec, float originalAtk)
+        {
+            var s = HitAtSeconds(t, clipLenSec, originalAtk);
+            return s < 0 ? -1 : (int)Math.Round(s * 1000.0);
+        }
+
+        /// <summary>전방 직선 스킬 판정 (길이 len, 폭 width, dir 0 = +Z 시계) — 서버 LineTargets · 클라 타격 예측 공용</summary>
+        public static bool InLine(float px, float pz, float dirDeg, float tx, float tz, float len, float width)
+        {
+            double rad = dirDeg * Math.PI / 180.0;
+            double fx = Math.Sin(rad), fz = Math.Cos(rad);
+            double dx = tx - px, dz = tz - pz;
+            double along = dx * fx + dz * fz, side = Math.Abs(dx * fz - dz * fx);
+            return along >= -0.5 && along <= len + RangeSlack && side <= width * 0.5 + RangeSlack;
+        }
+
         /// <summary>tuning.csv basic.max_targets (0 = 범위 안 전부)</summary>
         public static int MaxTargets(TuningDef t) => t.BasicMaxTargets;
     }

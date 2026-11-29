@@ -39,11 +39,12 @@ public class Qa40StorySceneTests
         var acts = Csv("event_scene_actions.csv").Rows.Select(r => r.Int("scene")).ToHashSet();
         // 원작 서버가 보내던 장면(0x591dd5) 86개 = when enter, 1차(한국판) 장면만 · 한국판 152장면 모두 어딘가에 연결 (튜토리얼 1~5 · 진화 8888 은 클라 코드)
         var enter = links.Where(l => l.w == "enter").ToList();
-        Assert.Equal(86, enter.Select(l => l.s).Distinct().Count());
+        Assert.Equal(84, enter.Select(l => l.s).Distinct().Count());   // 86 − es902(캡슐 구출 이벤트, 조건 없음) − es79(배우 모델 원작에 없음) — QA-58
+        Assert.DoesNotContain(enter, l => l.s == 902 || l.s == 79);
         var kr = sceneRows.Where(r => r.Str("origin") == "KR").Select(r => r.Int("scene")).ToHashSet();
         Assert.All(enter, l => Assert.Contains(l.s, kr));
         var linked = links.Select(l => l.s).ToHashSet();
-        linked.UnionWith(new[] { 1, 2, 3, 4, 5, 8888 });
+        linked.UnionWith(new[] { 1, 2, 3, 4, 5, 8888, 79, 902 });   // 79 · 902 = 일부러 안 틈 (QA-58)
         Assert.Empty(kr.Where(s => !linked.Contains(s)).OrderBy(s => s));
         // 장면 전용 무대 맵 (es26 → 1953 · 미션 10/29 클리어 es43 → 906 · es150 → 26 · es39 → 90155 · es141 → 290229): 장면이 있고 무대 맵 걷는 칸 json 이 있음(조립 가능)
         var stages = Csv("scene_stage_maps.csv").Rows.Select(r => (s: r.Int("scene"), m: r.Int("stage_map"))).ToList();

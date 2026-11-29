@@ -5,10 +5,10 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api, CharacterDetail, CharacterRow, CharStatRow, CommandPage, formatDate, formatPlayTime, ItemRow, n } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
-import { CONTAINER, FAMILY, GRADE, ITEM_TYPE, MAP_KIND, mapName, MetaIndex, useMeta } from "@/lib/meta";
+import { CONTAINER, FAMILY, GRADE, itemClass, MAP_KIND, mapName, MetaIndex, useMeta } from "@/lib/meta";
 import { Message, Notice, toNotice } from "@/components/Message";
 import CommandTable from "@/components/CommandTable";
-import { Pager, Pic, Picker, slicePage } from "@/components/Ui";
+import { Pager, Pic, PickEntry, PickModal, Picker, slicePage } from "@/components/Ui";
 
 const ITEM_PAGE = 24; // 6 × 4 카드
 const STAT_NAMES = ["힘", "기", "체", "속", "인"];
@@ -376,6 +376,7 @@ function Items({ meta, items, deleted, command }: { meta: MetaIndex | null; item
         <h3>아이템</h3>
         <span className="muted">{items.length}칸 · 그림 = 게임과 같은 원작 아이콘</span>
       </div>
+      {!deleted && <RevokePanel meta={meta} items={items} command={command} />}
       <div className="tabs">
         {tabs.map((k) => (
           <button key={String(k)} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setPage(0); }}>
@@ -394,10 +395,87 @@ function Items({ meta, items, deleted, command }: { meta: MetaIndex | null; item
   );
 }
 
+/** A8: 회수할 아이템 고르기 — 같은 고르기 팝업(이 캐릭터가 가진 칸만, 위치별 탭) → 개수 → 회수 / 칸 삭제 */
+function RevokePanel({ meta, items, command }: { meta: MetaIndex | null; items: ItemRow[]; command: Cmd }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<ItemRow | null>(null);
+  const [count, setCount] = useState(1);
+  const entries: PickEntry[] = items
+    .filter((i) => !(i.container === 1 && i.slot === 0)) // 활성 요괴병기는 회수 불가
+    .map((i) => {
+      const def = meta?.itemById.get(i.itemId);
+      return {
+        key: String(i.itemUid),
+        id: i.itemId,
+        name: def?.name ?? i.itemName ?? `아이템 ${i.itemId}`,
+        icon: !!def?.icon,
+        cls: itemClass(def),
+        lines: [`${CONTAINER[i.container] ?? `칸 ${i.container}`} ${i.slot}`, `개수 ${i.count}`, i.enhance ? `강화 ${i.enhance}` : ""].filter(Boolean),
+        tab: ["all", `c${i.container}`],
+        tag: `${CONTAINER[i.container] ?? i.container} ${i.slot}`,
+        count: i.count,
+      };
+    });
+  const tabs = [{ key: "all", label: "전체" }, ...[1, 0, 2, 3].map((k) => ({ key: `c${k}`, label: CONTAINER[k] }))];
+  const name = picked ? meta?.itemById.get(picked.itemId)?.name ?? picked.itemName ?? `아이템 ${picked.itemId}` : "";
+  return (
+    <div className="panel">
+      <div className="qty-row">
+        <b>아이템 회수</b>
+        {picked ? (
+          <span className="picked">
+            {name} <span className="muted">· {CONTAINER[picked.container]} {picked.slot} · 가진 개수 {picked.count}</span>
+            <button className="secondary" style={{ padding: "2px 8px" }} onClick={() => setOpen(true)}>
+              바꾸기
+            </button>
+          </span>
+        ) : (
+          <button className="secondary" onClick={() => setOpen(true)}>
+            회수할 아이템 고르기…
+          </button>
+        )}
+        {picked && (
+          <>
+            <input type="number" min={1} max={picked.count} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ width: 90 }} />
+            <button
+              disabled={count < 1 || count > picked.count}
+              onClick={() => {
+                if (confirm(`${name} ×${count} 을(를) 회수할까요? (되돌릴 수 없음)`)) void command(`${name} ×${count} 회수`, `items/${picked.itemUid}/remove`, { count });
+              }}
+            >
+              회수
+            </button>
+            <button
+              className="danger"
+              onClick={() => {
+                if (confirm(`${name} 칸(×${picked.count})을 통째로 삭제할까요? (되돌릴 수 없음)`)) void command(`${name} 삭제`, `items/${picked.itemUid}/remove`, {});
+              }}
+            >
+              칸 삭제
+            </button>
+          </>
+        )}
+        <span className="muted">아래 카드의 [회수] · [삭제] 와 같음 · 활성 요괴병기는 안 됨</span>
+      </div>
+      {open && (
+        <PickModal
+          title="회수할 아이템 고르기"
+          kind="item"
+          entries={entries}
+          tabs={tabs}
+          note="이 캐릭터가 가진 칸만 보입니다."
+          onPick={(e) => { const it = items.find((x) => String(x.itemUid) === e.key) ?? null; setPicked(it); setCount(1); setOpen(false); }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
 function ItemCard({ meta, i, deleted, command }: { meta: MetaIndex | null; i: ItemRow; deleted: boolean; command: Cmd }) {
   const def = meta?.itemById.get(i.itemId);
   const name = def?.name ?? i.itemName ?? `아이템 ${i.itemId} (표에 없음)`;
-  const kind = def ? def.kindName || ITEM_TYPE[def.type] || def.type : "-";
+  const kind = itemClass(def);
   const activeWeapon = i.container === 1 && i.slot === 0;
   return (
     <div className="card">

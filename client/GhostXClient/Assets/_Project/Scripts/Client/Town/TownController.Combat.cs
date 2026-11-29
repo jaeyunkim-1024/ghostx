@@ -92,6 +92,7 @@ namespace GhostX.Client.Town
         {
             if (_me == null || S == null) return;
             CombatInput();
+            UpdateHitPredict();   // QA-55 예약된 타격 예측 연출 (TownController.HitPredict.cs)
             UpdateSkillLock();   // QA-32 레벨이 닿은 스킬 칸 바로 채움
             CooldownHud();
             UpdateItems();
@@ -252,12 +253,17 @@ namespace GhostX.Client.Town
                 _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? (_lastBasicAir ? hit.Len : hit.Restart) : hit.Combo);
                 // 휘두름 이펙트는 동작 시작과 함께 (베기 궤적 시각은 이펙트 안에 있음), 판정은 이 타의 atk 시각에 서버가 (13-타격_연출_영상분석.md)
                 GhostX.Client.View.Fx.HitFx.Swing(_meView, step, _meView.IsJumping);
-                hitDelayMs = (ushort)Mathf.Clamp(Mathf.RoundToInt(hit.Atk * 1000f), 0, 700);
+                // QA-55 (메인 결정 2026-11-30): 타격 = 원작 sap atk 시각(tuning basic.hit_at_pct 0) — 0 보다 크면 그 타 동작 길이 × %
+                int hitMs = GhostX.Shared.Rules.BasicAttackRules.HitDelayMs(ClientData.Data.Tuning, hit.Len, hit.Atk);
+                if (hitMs < 0) { hitMs = Mathf.RoundToInt(hit.Atk * 1000f); Debug.LogError("[GhostX] 타격 시점: StreamingAssets/data/tuning.csv 에 basic.hit_at_pct 가 없음 — 원작 sap atk 시각으로 보냄. GhostX.Shared 다시 빌드(데이터 복사) 필요"); }
+                hitDelayMs = (ushort)Mathf.Clamp(hitMs, 0, 700);
+                PredictBasicHit(hitDelayMs / 1000f);   // QA-55 서버 왕복을 기다리지 않는 타격 연출 (TownController.HitPredict.cs)
             }
             else
             {
                 _readyAt[skillId] = Time.time + _cooldown[skillId];
                 PlaySkillVisual(_meView, sk);
+                PredictSkillHits(sk, target);   // QA-55 원작 타격 시각마다 예측 연출 (TownController.HitPredict.cs)
             }
             _pump.Send(new C2S_UseSkill
             {
@@ -543,13 +549,16 @@ namespace GhostX.Client.Town
                 h.Crit ? TownHud.NumKind.Crit : FontFor(d, false) == DamageFont.Skill ? TownHud.NumKind.Skill : TownHud.NumKind.Mob);
             Hud?.SetTagHp(r.View, r.Hp, r.MaxHp);
             // 원작 넉백 패킷이면 MA_KB + 띄우기 (exe 0x527c73 → 0x524d50), 아니면 MA_ATKD. 처치 타도 띄움 (영상 3:09.300 처치된 몬스터가 떠오름)
+            // QA-55: 내 타격을 이미 원작 타격 시각에 예측 연출(피격 동작 · 번쩍임 · 이펙트 · 소리)했으면 같은 타는 다시 재생하지 않음 — 숫자 · HP · 띄우기 · 치명만 서버 결과로
+            bool predicted = r.Kind == EntityKind.Monster && d.SourceId == S.CharId && ConsumePredictedHit(h.TargetId, d.SkillId);
             if (r.Kind == EntityKind.Monster && h.KnockHeight > 0) r.View.KnockUp(h.KnockHeight, h.KnockMs / 1000f);
-            else if (h.Hp > 0) r.View.PlayHit();
+            else if (h.Hp > 0 && !predicted) r.View.PlayHit();
             // 원작 히트 이펙트·피격음: 데미지를 받은 이 순간 (숫자와 같은 프레임). 내가 친 치명타만 critical (13-타격_연출_영상분석.md)
             if (r.Kind == EntityKind.Monster)
             {
                 bool mine = d.SourceId == S.CharId;
-                GhostX.Client.View.Fx.HitFx.MonsterHit(r.View.transform, mine && h.Crit, mine, MonsterModelNo(r));
+                if (!predicted) GhostX.Client.View.Fx.HitFx.MonsterHit(r.View.transform, mine && h.Crit, mine, MonsterModelNo(r));
+                else if (h.Crit) GhostX.Client.View.Fx.HitFx.CritBurst(r.View.transform, MonsterModelNo(r));   // 예측은 보통 섬광이었으니 치명 섬광만 더함
             }
             if (r.Kind == EntityKind.Player && IsPartyMember(r.Id)) Hud?.SetParty(S, PartyHp);
         }

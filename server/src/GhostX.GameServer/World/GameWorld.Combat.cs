@@ -12,7 +12,7 @@ namespace GhostX.GameServer.World;
 public sealed partial class GameWorld
 {
     /// <summary>판정 거리 여유 (지연으로 클라가 본 위치와 어긋나는 몫, m) — 임시</summary>
-    public const float RangeSlack = 0.5f;
+    public const float RangeSlack = BasicAttackRules.RangeSlack;   // 클라 타격 예측과 같은 값 (QA-55)
     /// <summary>몬스터 공격 사거리 안으로 붙을 때 멈추는 비율</summary>
     const float ChaseStopRatio = 0.85f;
     /// <summary>몬스터 치명 (설계에 없음 — 플레이어 기본값과 같게, 임시)</summary>
@@ -241,15 +241,8 @@ public sealed partial class GameWorld
     /// <summary>전방 직선 (길이 len, 폭 width). dir = 도(°), 0 = +z (클라 RotationToDir 와 같은 기준)</summary>
     static IEnumerable<Monster> LineTargets(Room room, float x, float z, short dir, float len, float width)
     {
-        var rad = dir * MathF.PI / 180f;
-        float fx = MathF.Sin(rad), fz = MathF.Cos(rad);
-        foreach (var m in room.Monsters)
-        {
-            if (!m.Alive) continue;
-            float dx = m.X - x, dz = m.Z - z;
-            float along = dx * fx + dz * fz, side = MathF.Abs(dx * fz - dz * fx);
-            if (along >= -0.5f && along <= len + RangeSlack && side <= width * 0.5f + RangeSlack) yield return m;
-        }
+        foreach (var m in room.Monsters)   // 판정 수학 = Shared BasicAttackRules.InLine (클라 타격 예측과 같음 — QA-55)
+            if (m.Alive && BasicAttackRules.InLine(x, z, dir, m.X, m.Z, len, width)) yield return m;
     }
 
     /// <summary>예약된 스킬 타격 처리 (틱마다). 타격 시점의 위치로 다시 판정</summary>

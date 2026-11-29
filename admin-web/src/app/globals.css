@@ -144,6 +144,19 @@ button, .badge, .nowrap, td.num, th.num { white-space: nowrap; }
 .picker .opt .id { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); margin-left: auto; }
 .picked { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 
+/* ---- 고르기 팝업 (A8) */
+.modal-back { position: fixed; inset: 0; z-index: 100; background: rgba(15, 20, 30, .45); display: flex; align-items: flex-start; justify-content: center; padding: 4vh 24px; }
+.modal { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.25); width: min(1180px, 100%); max-height: 92vh; display: flex; flex-direction: column; padding: 16px 18px 6px; }
+.modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.modal-head h3 { margin: 0; }
+.modal-body { overflow-y: auto; min-height: 200px; padding: 2px; }
+.card.pick { color: var(--text); text-align: left; cursor: pointer; font: inherit; white-space: normal; padding: 8px; gap: 3px; }
+.card.pick:hover { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.card.pick .name { font-size: 13px; }
+.card.pick .cls { font-size: 12px; color: var(--accent); }
+.card.pick .lines { font-size: 11px; color: var(--muted); }
+.qty-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .form-grid input, .form-grid select { width: 100%; }

@@ -88,6 +88,34 @@ export const CONTAINER: Record<number, string> = { 0: "가방", 1: "장비", 2: 
 /** 요괴병기 계열 (data/families.csv) */
 export const FAMILY: Record<number, string> = { 1: "세검", 2: "이도", 3: "대검", 4: "탑승", 5: "너클" };
 
+/**
+ * 아이템 분류 한글 (A8 — 영어 type 그대로 보이지 않게): 원작 종류 이름(kindName, 도감 item_kinds) → 없으면 리메이크 type 한글
+ * → 이름 자료가 없는 중국판 전용 분류는 번호 그대로 (지어내지 않음)
+ */
+export function itemClass(i: MetaItem | undefined): string {
+  if (!i) return "-";
+  if (i.kindName) return i.kindName;
+  if (i.type === "etc" && i.kind > 0) return `중국판 분류 ${i.kind}`;
+  return ITEM_TYPE[i.type] ?? i.type;
+}
+
+/**
+ * 아이템 고르기 탭 (A8) — items.csv · arm_items.csv 의 실제 분류(type · 원작 kind)로만 나눔.
+ * ※ 「퀘스트」 분류는 아이템 표에 없음(원작 종류 번호에도 없음) → 탭을 만들지 않음.
+ */
+export const ITEM_TABS: { key: string; label: string; test: (i: MetaItem) => boolean }[] = [
+  { key: "all", label: "전체", test: () => true },
+  { key: "weapon", label: "요괴병기", test: (i) => i.type === "weapon" },
+  { key: "costume", label: "의상", test: (i) => i.type === "costume" },
+  { key: "gear", label: "장비(반지 · 목걸이 · 장신구)", test: (i) => (i.type === "gear" && i.kind !== 19 && i.kind !== 20) || i.type === "armor" || i.type === "accessory" },
+  { key: "soma", label: "소마", test: (i) => i.type === "gear" && (i.kind === 19 || i.kind === 20) },
+  { key: "use", label: "소비 · 부활", test: (i) => i.type === "consumable" || i.type === "revive" },
+  { key: "material", label: "재료 · 천연석", test: (i) => i.type === "material" },
+  { key: "seed", label: "GX-Seed", test: (i) => i.type === "seed" },
+  { key: "cube", label: "큐브 · 요혼", test: (i) => i.type === "cube" || i.type === "soul" },
+  { key: "etc", label: "그 밖 (강화 · 보석 · 계약 …)", test: (i) => i.type === "etc" },
+];
+
 /** 검색 (이름 일부 · 번호) */
 export function matches(q: string, id: number, name: string): boolean {
   const s = q.trim().toLowerCase();

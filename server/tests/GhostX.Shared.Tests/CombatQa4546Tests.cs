@@ -28,6 +28,19 @@ public class CombatQa4546Tests
         Assert.Equal(new[] { 5, 2, 1, 0, 4 }, BasicAttackRules.Pick(mobs, 0, 0, 0, 2f, BasicAttackRules.ArcDeg(t, DashAttackRules.Windmill), 0));
     }
 
+    /// <summary>QA-55: basic.hit_at_pct 0(기본) = 원작 sap 타격 시각, 0 보다 크면 동작 길이 × % (예: 40 이면 5초 동작 → 2초). 직선 판정은 서버 · 클라 공용</summary>
+    [Fact]
+    public void Basic_hit_time_original_unless_pct_set()
+    {
+        var t = Tuning();
+        Assert.Equal(0, t.BasicHitAtPct);
+        Assert.Equal(167, BasicAttackRules.HitDelayMs(t, 0.900f, 0.167f));   // 세검 1타 = 원작 atk 0.167
+        var pct = new TuningDef { BasicHitAtPct = 40 };
+        Assert.Equal(2.0, BasicAttackRules.HitAtSeconds(pct, 5f, 0.1f), 3);
+        Assert.True(BasicAttackRules.InLine(0, 0, 0, 0.3f, 4f, 4f, 1f));     // 앞 직선 안
+        Assert.False(BasicAttackRules.InLine(0, 0, 0, 2f, 2f, 4f, 1f));      // 옆으로 벗어남
+    }
+
     /// <summary>QA-54: 시전 skill.after_ms 전엔 끊기 아님(남은 타격 유지), 뒤에 온 행동은 끊기(남은 타격 취소)</summary>
     [Fact]
     public void Skill_cancel_only_after_unlock()
