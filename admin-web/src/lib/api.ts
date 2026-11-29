@@ -25,6 +25,10 @@ export type FeedbackRow = {
 export type FeedbackComment = { commentId: number; author: string; admin: boolean; body: string; createdAt: string; updatedAt?: string | null };
 export type FeedbackDetail = { post: FeedbackRow; body: string; comments: FeedbackComment[] };
 export type FeedbackPage = Page<FeedbackRow> & { counts: Record<string, number> };
+/** 명예칭호 (CharacterController /titles · titles.csv) — openapi.json 재생성 전이라 직접 적음 */
+export type TitleDef = { id: number; name: string; unique: boolean; ability: string; explain: string };
+export type OwnedTitle = { titleId: number; name?: string | null; standby: boolean; expiresAt?: string | null; createdAt: string };
+export type TitlesView = { current: number; owned: OwnedTitle[]; all: TitleDef[] };
 /** 상태 번호 → 이름 · 배지 색 (런처 칩과 같은 이름) */
 export const FEEDBACK_STATUS: { label: string; cls: string }[] = [
   { label: "요청", cls: "" },
@@ -74,6 +78,9 @@ export const COMMAND_TYPE: Record<string, string> = {
   INVITE_CREATE: "초대 코드 발급",
   INVITE_UPDATE: "초대 코드 수정",
   FEEDBACK_STATUS: "피드백 상태 변경",
+  TITLE_GRANT: "명예칭호 지급",
+  TITLE_REMOVE: "명예칭호 회수",
+  TITLE_EQUIP: "명예칭호 장착",
 };
 
 export const ACCOUNT_STATUS: Record<number, { label: string; cls: string }> = {

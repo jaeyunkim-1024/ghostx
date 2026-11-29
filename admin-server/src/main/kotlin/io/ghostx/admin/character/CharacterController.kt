@@ -170,6 +170,51 @@ class CharacterController(
 		return CommandAccepted(commands.enqueue(CommandType.ITEM_GRANT, c.accountId, id, mapOf("itemId" to req.itemId, "count" to req.count)))
 	}
 
+	data class OwnedTitle(val titleId: Int, val name: String?, val standby: Boolean, val expiresAt: LocalDateTime?, val createdAt: LocalDateTime)
+	/** current = 장착한 칭호 (0 = 없음) · owned = 가진 칭호(받은 순서) · all = titles.csv 전체 (고르기용) */
+	data class TitlesView(val current: Int, val owned: List<OwnedTitle>, val all: List<GameMeta.Title>)
+	data class TitleGrantRequest(val titleId: Int, val equip: Boolean = false)
+	data class TitleEquipRequest(val titleId: Int)
+
+	/** 명예칭호 — 읽기는 DB 그대로, 바꾸기는 게임 서버 명령 (접속 중이면 바로, 아니면 다음 접속 때) */
+	@GetMapping("/{id}/titles")
+	fun titles(@PathVariable id: Long): TitlesView {
+		find(id)
+		val current = jdbc.sql("SELECT title_id FROM `character` WHERE char_id = :id").param("id", id).query(Int::class.java).single()
+		val owned = jdbc.sql("SELECT title_id, standby, expires_at, created_at FROM character_title WHERE char_id = :id ORDER BY created_at, title_id")
+			.param("id", id).query { rs, _ ->
+				val tid = rs.getInt("title_id")
+				OwnedTitle(tid, meta.title(tid)?.name, rs.getInt("standby") != 0,
+					rs.getObject("expires_at", LocalDateTime::class.java), rs.getObject("created_at", LocalDateTime::class.java))
+			}.list()
+		return TitlesView(current, owned, meta.titles)
+	}
+
+	/** 칭호 지급 (equip = 같이 장착 — 목록이 가득 차 대기열로 가게 되면 지급도 안 하고 실패) */
+	@PostMapping("/{id}/titles/grant")
+	fun grantTitle(@PathVariable id: Long, @RequestBody req: TitleGrantRequest): CommandAccepted {
+		val c = alive(id)
+		meta.title(req.titleId) ?: badRequest("칭호 ${req.titleId} 이 titles.csv 에 없습니다.")
+		return CommandAccepted(commands.enqueue(CommandType.TITLE_GRANT, c.accountId, id, mapOf("titleId" to req.titleId, "equip" to req.equip)))
+	}
+
+	/** 가진 칭호 회수 (장착 중이면 해제까지) */
+	@PostMapping("/{id}/titles/{titleId}/remove")
+	fun removeTitle(@PathVariable id: Long, @PathVariable titleId: Int): CommandAccepted {
+		val c = alive(id)
+		val has = jdbc.sql("SELECT COUNT(*) FROM character_title WHERE char_id = :id AND title_id = :t").param("id", id).param("t", titleId).query(Int::class.java).single()
+		if (has == 0) badRequest("이 캐릭터가 가진 칭호가 아닙니다 ($titleId).")
+		return CommandAccepted(commands.enqueue(CommandType.TITLE_REMOVE, c.accountId, id, mapOf("titleId" to titleId)))
+	}
+
+	/** 장착 · 해제 (titleId 0 = 해제) */
+	@PostMapping("/{id}/titles/equip")
+	fun equipTitle(@PathVariable id: Long, @RequestBody req: TitleEquipRequest): CommandAccepted {
+		val c = alive(id)
+		if (req.titleId != 0) meta.title(req.titleId) ?: badRequest("칭호 ${req.titleId} 이 titles.csv 에 없습니다.")
+		return CommandAccepted(commands.enqueue(CommandType.TITLE_EQUIP, c.accountId, id, mapOf("titleId" to req.titleId)))
+	}
+
 	/** 레벨 · 경험치 · 소지금(원) · BP · 다섯 스탯 직접 수정 → 게임 서버 CHAR_EDIT (접속 중 즉시, 아니면 DB) */
 	@PostMapping("/{id}/edit")
 	fun edit(@PathVariable id: Long, @RequestBody req: EditRequest): CommandAccepted {

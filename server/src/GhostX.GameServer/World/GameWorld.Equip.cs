@@ -306,6 +306,18 @@ public sealed partial class GameWorld
 
     int TitleListCount(Player p) => p.Equip.Titles.Count(t => !t.Standby);
 
+    /// <summary>새 칭호를 넣을 자리 (GrantTitle · 관리자 TITLE_GRANT 공용): 목록이 차면 대기열, 대기열도 차면 가장 먼저 들어온 대기 칭호를 지움. titles = 받은 순서</summary>
+    readonly record struct TitleGrantPlan(bool Standby, int Dropped, bool Full);
+    TitleGrantPlan PlanTitleGrant(IReadOnlyList<TitleInfo> titles)
+    {
+        var cs = CS;
+        bool standby = titles.Count(t => !t.Standby) >= cs.TitleMax;
+        if (standby && cs.TitleStandby <= 0) return new TitleGrantPlan(true, 0, true);
+        var standbys = titles.Where(t => t.Standby).ToList();
+        int dropped = standby && standbys.Count >= cs.TitleStandby ? standbys[0].TitleId : 0;
+        return new TitleGrantPlan(standby, dropped, false);
+    }
+
     /// <summary>
     /// 명예칭호 주기 (다른 작업이 부름 — 미션 퍼펙트 = titles.csv cond mission · ref 미션 번호 등).
     /// 목록이 차 있으면 대기 명예칭호로, 대기도 차 있으면 가장 먼저 들어온 대기 칭호를 지움 (원작 s_01926 — 추정)
@@ -319,17 +331,16 @@ public sealed partial class GameWorld
             return;
         }
         if (!p.Equip.Granting.Add(titleId)) return;
-        var cs = CS;
-        bool standby = TitleListCount(p) >= cs.TitleMax;
-        var standbys = p.Equip.Titles.Where(t => t.Standby).ToList();
-        if (standby && cs.TitleStandby <= 0)
+        var plan = PlanTitleGrant(p.Equip.Titles);
+        bool standby = plan.Standby;
+        if (plan.Full)
         {
             p.Equip.Granting.Remove(titleId);
             _log.LogInformation("명예칭호 지급 못 함: {Name} {Title} {TitleName} → 목록 가득 (대기열 없음)", p.Name, titleId, def.Name);
             p.Session.Send(new S2C_TitleGained { Result = TitleGainFull, TitleId = titleId });
             return;
         }
-        int dropped = standby && standbys.Count >= cs.TitleStandby ? standbys[0].TitleId : 0;
+        int dropped = plan.Dropped;
         if (def.Unique) _log.LogWarning("UNIQUE 명예칭호 {Title} {TitleName} 지급 (서버 전체 한 명 규칙은 결정 필요 — 지금은 검사 안 함): {Name}", titleId, def.Name, p.Name);
         long charId = p.CharId;
         RunDb(p, "명예칭호 지급", async (c, tx) =>

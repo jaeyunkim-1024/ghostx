@@ -16,6 +16,7 @@ public sealed record ServerCommandRow(long CmdId, string Type, long? AccountId, 
 /// W14 server_command 처리 (설계 06 §4-8): 폴러가 5초마다 읽어 로직 큐로 → 다음 틱에 실행 → status 1/2 + result + processed_at.
 /// 게임 서버는 누가 시켰는지 모르고 범용 명령만 실행한다. payload 형식은 admin-server(ServerCommands·CharacterController) 와 같음:
 ///   CHAR_MOVE {mapId, x?, z?} · CHAR_RENAME {name} · ITEM_GRANT {itemId, count} · ACCOUNT_KICK (account_id) · SETTINGS_RELOAD
+///   TITLE_GRANT {titleId, equip?} · TITLE_REMOVE {titleId} · TITLE_EQUIP {titleId (0 = 해제)}
 /// 두 번 실행 방지: 결과 기록은 `WHERE status = 0` 조건이라 이미 처리된 행이면 0행 → 트랜잭션 롤백.
 /// DB 효과가 있는 명령(오프라인 이동·이름 변경·아이템 지급)은 효과와 결과 기록을 같은 트랜잭션에 넣어, 중간에 죽어도 반만 되지 않는다.
 /// </summary>
@@ -50,6 +51,10 @@ public sealed partial class GameWorld
                 case "ITEM_ENHANCE": CmdItemEnhance(cmd, done); break;
                 case "MAIL_SEND": CmdMailSend(cmd, done); break;
                 case "CHAR_MISSION": CmdMission(cmd, done); break;
+                // 명예칭호 지급 · 회수 · 장착 (2026-11-30 — GameWorld.AdminTitles.cs)
+                case "TITLE_GRANT": CmdTitleGrant(cmd, done); break;
+                case "TITLE_REMOVE": CmdTitleRemove(cmd, done); break;
+                case "TITLE_EQUIP": CmdTitleEquip(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }

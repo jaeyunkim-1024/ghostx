@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { api, CharacterDetail, CharacterRow, CharStatRow, CommandPage, formatDate, formatPlayTime, ItemRow, n } from "@/lib/api";
+import { api, CharacterDetail, CharacterRow, CharStatRow, CommandPage, formatDate, formatPlayTime, ItemRow, n, TitlesView } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
 import { CONTAINER, FAMILY, GRADE, itemClass, MAP_KIND, mapName, MetaIndex, useMeta } from "@/lib/meta";
 import { Message, Notice, toNotice } from "@/components/Message";
@@ -104,6 +104,7 @@ export default function CharacterPage() {
         <>
           <MovePanel meta={meta} c={c} command={command} />
           <GrantPanel meta={meta} command={command} />
+          <TitlePanel charId={id} command={command} />
           <EditPanel key={`${c.level}-${c.exp}-${c.gold}-${c.bp}-${c.stats.join(",")}`} meta={meta} c={c} command={command} />
           <MailPanel meta={meta} command={command} />
         </>
@@ -190,6 +191,114 @@ function GrantPanel({ meta, command }: { meta: MetaIndex | null; command: Cmd })
         </button>
         {item && <span className="muted">한 번에 최대 {item.stack}개</span>}
       </div>
+    </div>
+  );
+}
+
+/** 명예칭호 지급 · 장착 · 회수 (2026-11-30) — titles.csv 이름으로 검색해 고름. 게임 서버가 처리(접속 중이면 바로, 아니면 다음 접속 때) */
+function TitlePanel({ charId, command }: { charId: string; command: Cmd }) {
+  const view = useApiData<TitlesView>(`/characters/${charId}/titles`);
+  const [q, setQ] = useState("");
+  const [pick, setPick] = useState<number | null>(null);
+  const [equip, setEquip] = useState(true);
+  const v = view.data;
+  const run = async (label: string, path: string, body: unknown) => {
+    await command(label, path, body);
+    setTimeout(() => view.reload(), 6000);
+  };
+  if (!v) return <div className="panel"><h3>명예칭호</h3><p className="muted">{view.error ?? "읽는 중…"}</p></div>;
+  const owned = new Set(v.owned.map((t) => t.titleId));
+  const needle = q.trim();
+  const matches = v.all.filter((t) => !needle || t.name.includes(needle) || String(t.id).includes(needle));
+  const picked = pick != null ? v.all.find((t) => t.id === pick) : undefined;
+  const titleName = (id: number) => v.all.find((t) => t.id === id)?.name ?? `칭호 ${id} (titles.csv 에 없음)`;
+  return (
+    <div className="panel">
+      <div className="section-title">
+        <h3>명예칭호</h3>
+        <span className="muted">
+          장착 중: {v.current ? <b>{titleName(v.current)}</b> : "없음"} · 가진 칭호 {v.owned.length}개 · 목록이 가득 차면 대기열로 (게임과 같은 규칙)
+        </span>
+      </div>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="칭호 이름 또는 번호로 검색 (예: GM)" style={{ width: 240 }} />
+        <select value={pick ?? ""} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : null)} style={{ minWidth: 300 }}>
+          <option value="">칭호 고르기 ({matches.length}개)</option>
+          {matches.map((t) => (
+            <option key={t.id} value={t.id} disabled={owned.has(t.id) && !equip}>
+              {t.name} · {t.id}{owned.has(t.id) ? " (가지고 있음)" : ""}
+            </option>
+          ))}
+        </select>
+        <label className="row" style={{ gap: 4 }}>
+          <input type="checkbox" checked={equip} onChange={(e) => setEquip(e.target.checked)} /> 같이 장착
+        </label>
+        <button
+          disabled={!picked || (owned.has(picked.id) && (!equip || v.current === picked.id))}
+          onClick={() => {
+            if (!picked) return;
+            const has = owned.has(picked.id);
+            if (confirm(`${picked.name} 을(를) ${has ? "장착" : equip ? "지급하고 장착" : "지급"}할까요?`))
+              void run(`명예칭호 ${picked.name} ${has ? "장착" : "지급"}`, has ? "titles/equip" : "titles/grant", has ? { titleId: picked.id } : { titleId: picked.id, equip });
+          }}
+        >
+          {picked && owned.has(picked.id) ? "장착" : "지급"}
+        </button>
+      </div>
+      {picked && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          {picked.explain || "얻는 조건 없음"} · 능력치(옵션종류:값) <span className="mono">{picked.ability || "없음"}</span>
+          {picked.unique ? " · 원작 서버 전체 한 명 칭호" : ""}
+        </p>
+      )}
+      {v.owned.length === 0 ? (
+        <p className="muted">가진 칭호가 없습니다.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>칭호</th>
+              <th>상태</th>
+              <th>받은 때</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {v.owned.map((t) => {
+              const name = t.name ?? titleName(t.titleId);
+              const cur = v.current === t.titleId;
+              return (
+                <tr key={t.titleId}>
+                  <td>
+                    {name} <span className="muted mono">{t.titleId}</span>
+                  </td>
+                  <td>{cur ? <span className="badge ok">장착 중</span> : t.standby ? <span className="badge wait">대기열</span> : <span className="badge">목록</span>}</td>
+                  <td>{formatDate(t.createdAt)}</td>
+                  <td className="row" style={{ gap: 6 }}>
+                    {cur ? (
+                      <button className="secondary" onClick={() => void run("명예칭호 장착 해제", "titles/equip", { titleId: 0 })}>
+                        해제
+                      </button>
+                    ) : (
+                      <button className="secondary" disabled={t.standby} title={t.standby ? "대기열 칭호는 장착할 수 없음" : ""} onClick={() => void run(`명예칭호 ${name} 장착`, "titles/equip", { titleId: t.titleId })}>
+                        장착
+                      </button>
+                    )}
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        if (confirm(`${name} 을(를) 회수할까요?${cur ? " (장착 중 — 해제됨)" : ""}`)) void run(`명예칭호 ${name} 회수`, `titles/${t.titleId}/remove`, {});
+                      }}
+                    >
+                      회수
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

@@ -77,6 +77,26 @@ namespace GhostX.Client.Town
                 if (n.MapId == _mapId) SpawnNpc(n);
         }
 
+        /// <summary>원작 NPC 높이가 리메이크 바닥보다 이만큼 넘게 위면 원작 높이에 세움 (tools/maps/npc_bury_check.py 와 같은 값)</summary>
+        const float NpcAboveFloorTol = 0.05f;
+
+        /// <summary>
+        /// NPC 발 높이. 원작은 list_mapnpclist npcposy 그대로 세움 — 카운터 · 단 · 지붕 위 NPC 의 y 가 그 물건 윗면과 맞음
+        /// (히파히파 0.91 = 쇼핑타운 s_counter_01 윗면 0.92, 셰랍 9.0 = t_top_01 8.99 등 29명, npc_bury_check.py).
+        /// 리메이크 MapGround 콜라이더는 바닥 메시(IsFloor)뿐이라 바닥으로 내리면 물건 속에 잠김 (2026-11-30 히파히파 파묻힘)
+        /// → 바닥이 원작 높이보다 낮으면 원작 높이, 아니면(원작 높이 ≤ 바닥 — 바닥 판 몇 mm 올림 등) 바닥
+        /// </summary>
+        static float NpcSpawnY(NpcDef n)
+        {
+            float ground = GroundHeight.Sample(n.X, n.Z, n.Y);
+            if (n.Y - ground > NpcAboveFloorTol)
+            {
+                Debug.Log($"[GhostX] NPC {n.Id} {n.Name}: 원작 높이 {n.Y:0.00}m 가 바닥 {ground:0.00}m 보다 위 (물건 위에 선 NPC) → 원작 높이에 세움");
+                return n.Y;
+            }
+            return ground;
+        }
+
         void SpawnNpc(NpcDef n)
         {
             var entry = NpcCatalog != null ? NpcCatalog.Find(n.Model) : null;
@@ -89,7 +109,7 @@ namespace GhostX.Client.Town
             var view = CharacterView.CreateMonster(info, cat, ToonShader, _entityRoot);
             view.gameObject.name = $"NPC {n.Id} {n.Name} ({n.Model})";
             var pos = new Vector3(n.X, 0f, n.Z);
-            pos.y = GroundHeight.Sample(n.X, n.Z, n.Y);
+            pos.y = NpcSpawnY(n);
             view.transform.SetPositionAndRotation(pos, CharacterView.DirToRotation(n.Dir));
             if (entry != null && entry.Prefab != null) NpcCatalog.UseUpscaled(view.gameObject, entry);
             var nv = new NpcView { Def = n, View = view, Anim = view.GetComponentInChildren<Animation>(true) };

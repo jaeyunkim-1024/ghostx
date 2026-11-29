@@ -51,6 +51,8 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 		val drops: List<DropGroup>,
 	)
 	data class MapInfo(val id: Int, val name: String, val kind: String)
+	/** 명예칭호 (titles.csv) — ability = 옵션종류:값;… · explain = 원작 얻는 조건 */
+	data class Title(val id: Int, val name: String, val unique: Boolean, val ability: String, val explain: String)
 	data class Mission(val id: Int, val title: String, val phase: Int, val startMap: Int, val level: Int)
 	data class Meta(
 		val items: List<Item>, val monsters: List<Monster>, val maps: List<MapInfo>, val missions: List<Mission>,
@@ -67,12 +69,16 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 	@Volatile private var itemById: Map<Int, Item> = current.items.associateBy { it.id }
 	@Volatile private var monsterById: Map<Int, Monster> = current.monsters.associateBy { it.id }
 	@Volatile private var mapById: Map<Int, MapInfo> = current.maps.associateBy { it.id }
+	/** 명예칭호 목록 (Meta 와 따로 — /admin/characters/{id}/titles 가 함께 내려 줌) */
+	@Volatile private var titleList: List<Title> = loadTitles()
+	val titles: List<Title> get() = titleList
 
 	fun reload(): Meta {
 		current = load()
 		itemById = current.items.associateBy { it.id }
 		monsterById = current.monsters.associateBy { it.id }
 		mapById = current.maps.associateBy { it.id }
+		titleList = loadTitles()
 		return current
 	}
 
@@ -80,6 +86,11 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 	fun monster(id: Int) = monsterById[id]
 	fun map(id: Int) = mapById[id]
 	fun mission(id: Int) = current.missions.firstOrNull { it.id == id }
+	fun title(id: Int) = titles.firstOrNull { it.id == id }
+
+	private fun loadTitles(): List<Title> = rows("titles.csv").map {
+		Title(it.int("id"), it["name"], it.intOr("unique") != 0, it.strOr("ability"), it.strOr("explain"))
+	}
 
 	private fun load(): Meta {
 		val items = rows("items.csv").map {
