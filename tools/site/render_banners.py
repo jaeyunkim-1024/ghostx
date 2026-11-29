@@ -42,7 +42,7 @@ BROWSERS = [r'C:\Program Files\Google\Chrome\Application\chrome.exe',
 SPECS = [
     ('launcher_hero', 'hero.html', 860, 480, 'dark', {'layout': 'l'}),      # 런처 대문 키 아트 (글자 없음 — showcase.json hero.image)
     ('hero', 'hero.html', 880, 460, 'dark', {}),                             # README · showcase.json hero.image_wide
-    ('hero_m', 'hero.html', 440, 620, 'dark', {'layout': 'm'}),              # README 폰 폭 (<picture> max-width: 640px)
+    ('hero_m', 'hero.html', 440, 500, 'dark', {'layout': 'm'}),              # README 폰 폭 (<picture> max-width: 640px) — 지표 줄 뺀 뒤 500 (전시 피드백 W4)
     ('btn_launcher', 'button.html', 320, 72, 'dark', {'v': 'primary', 'label': '런처 다운로드', 'sub': 'WINDOWS · GhostXLauncher.exe'}),
     ('guide_combine', 'panel.html', 430, 210, 'dark', {'k': 'combine', 'en': 'COMBINE', 'title': '요괴병기 합성표', 'sub': '합성 45개 · 생성 101종'}),
     ('guide_story', 'panel.html', 430, 210, 'dark', {'k': 'story', 'en': 'STORY', 'title': '대략적인 스토리', 'sub': '서울 · 빼마 · 히말라야'}),

@@ -28,7 +28,7 @@
                 <Border Grid.Row="0" Background="{StaticResource SPage}" BorderBrush="{StaticResource SLine}" BorderThickness="0,0,0,1">
                     <DockPanel LastChildFill="False">
                         <Image DockPanel.Dock="Left" Source="pack://application:,,,/Art/ghostx.ico" Width="22" Height="22" Margin="14,0,8,0" />
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontFamily="{StaticResource GxTech}" FontSize="13" Margin="0,0,22,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
+                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="17" Margin="0,1,22,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
                         <StackPanel x:Name="NavBar" DockPanel.Dock="Left" Orientation="Horizontal" />
                     </DockPanel>
                 </Border>
@@ -47,7 +47,7 @@
                 <Rectangle Grid.RowSpan="4" Width="1" HorizontalAlignment="Left" Fill="#FF22324A" />
 
                 <DockPanel Grid.Row="0" LastChildFill="False">
-                    <TextBlock DockPanel.Dock="Left" Margin="22,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource GxTech}" FontSize="11"
+                    <TextBlock DockPanel.Dock="Left" Margin="22,0,0,0" VerticalAlignment="Center" FontSize="13"
                                Foreground="{StaticResource Muted}" Text="LAUNCHER" />
                     <Button DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="Close_Click" ToolTip="닫기" Content="✕" />
                     <Button DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="Minimize_Click" ToolTip="최소화" Content="—" />
@@ -60,7 +60,7 @@
                 <Grid Grid.Row="2" Margin="40,10,40,0">
                     <!-- 설치 (받은 exe 를 처음 실행했을 때) -->
                     <StackPanel x:Name="InstallPanel" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock FontFamily="{StaticResource GxTech}" FontSize="11" Foreground="{StaticResource Cyan}" Text="SETUP" />
+                        <TextBlock FontSize="13" Foreground="{StaticResource Cyan}" Text="SETUP" />
                         <TextBlock x:Name="InstallTitle" FontSize="30" Margin="0,4,0,0" Text="GhostX 설치" />
                         <Rectangle Height="3" Width="56" HorizontalAlignment="Left" Fill="{StaticResource NeonGrad}" Margin="0,6,0,8" />
                         <TextBlock x:Name="InstallDesc" FontSize="14" Foreground="{StaticResource Muted}" TextWrapping="Wrap" LineHeight="21"
@@ -136,7 +136,7 @@
 
                     <!-- 로그인됨: 게임 받기 · 시작 -->
                     <StackPanel x:Name="ReadyPanel" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock FontFamily="{StaticResource GxTech}" FontSize="11" Foreground="{StaticResource Lime}" Text="ACCESS GRANTED" />
+                        <TextBlock FontSize="13" Foreground="{StaticResource Lime}" Text="ACCESS GRANTED" />
                         <TextBlock x:Name="WelcomeText" FontSize="30" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="WelcomeEmail" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" />
                         <Rectangle Height="3" Width="56" HorizontalAlignment="Left" Fill="{StaticResource NeonGrad}" Margin="0,12,0,0" />
@@ -149,7 +149,7 @@
                                 </Rectangle>
                             </Grid>
                             <DockPanel Margin="0,8,0,0">
-                                <TextBlock x:Name="PercentText" DockPanel.Dock="Right" FontFamily="{StaticResource GxTech}" FontSize="13" Foreground="{StaticResource Cyan}" Text="0%" />
+                                <TextBlock x:Name="PercentText" DockPanel.Dock="Right" FontSize="14" Foreground="{StaticResource Cyan}" Text="0%" />
                                 <TextBlock x:Name="DownloadDetail" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <Button x:Name="CancelDownloadButton" Style="{StaticResource LinkButton}" Margin="0,6,0,0" HorizontalAlignment="Left" Content="받기 멈춤 (다음에 이어받기)" Click="CancelDownload_Click" />
@@ -171,11 +171,11 @@
                                 <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="{StaticResource Muted}" VerticalAlignment="Center">
                                     <Ellipse.Effect><DropShadowEffect x:Name="StatusGlow" Color="#FF7C8BA5" BlurRadius="8" ShadowDepth="0" /></Ellipse.Effect>
                                 </Ellipse>
-                                <TextBlock x:Name="StatusText" Margin="8,0,0,0" FontSize="13" Text="서버 확인 중…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="290" />
+                                <TextBlock x:Name="StatusText" Margin="8,0,0,0" FontSize="13" Text="서버 확인 중…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="370" />
                             </StackPanel>
                             <TextBlock x:Name="VersionText" Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button x:Name="SiteButton" Grid.Column="1" Style="{StaticResource GhostButton}" Height="32" FontSize="13" VerticalAlignment="Center" Content="홈페이지" Click="Site_Click" />
+                        <!-- [홈페이지] 버튼은 전시 피드백 W3(2026-11-29)로 삭제 — 서버 상태 · 버전 줄만 -->
                     </Grid>
                 </Border>
             </Grid>

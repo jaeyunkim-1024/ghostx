@@ -38,7 +38,8 @@
   <ItemGroup>
     <!-- 공통 글꼴 도현체 (클라와 같은 파일, OFL) -->
     <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\DoHyeon-Regular.ttf" Link="Fonts\DoHyeon-Regular.ttf" />
-    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\Orbitron-Black.ttf" Link="Fonts\Orbitron-Black.ttf" />
+    <!-- 인게임 대체 글꼴 (도현체에 없는 글자, 클라 UiKit 과 같은 순서) -->
+    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\Pretendard-Regular.otf" Link="Fonts\Pretendard-Regular.otf" />
     <Resource Include="..\Art\ghostx.ico" Link="Art\ghostx.ico" />
     <!-- 기본 설정 (exe 안) -->
     <EmbeddedResource Include="$(LauncherConfigFile)" LogicalName="launcher.json" />

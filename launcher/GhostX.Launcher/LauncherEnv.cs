@@ -76,7 +76,7 @@ public static class LauncherEnv
     public sealed class Config
     {
         public string ApiBase { get; set; } = "";
-        public string SiteUrl { get; set; } = "";
+        // siteUrl([홈페이지] 버튼)은 전시 피드백 W3(2026-11-29)로 버튼과 함께 삭제 — 옛 launcher.json 에 남아 있어도 무시됨(모르는 키)
         public string ReleaseSource { get; set; } = "";
     }
 

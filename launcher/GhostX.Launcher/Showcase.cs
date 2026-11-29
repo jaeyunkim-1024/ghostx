@@ -10,7 +10,7 @@ namespace GhostX.Launcher;
 /// 런처 왼쪽 전시 영역 데이터 — launcher/GhostX.Launcher/Showcase/showcase.json.
 /// 만드는 쪽 = 작업자 WEB 의 tools/site/gen_showcase.py (형식 설명 = HANDOFF WEB 절). 런처는 version 1 을 읽는다.
 /// 그림 경로는 asset_root(docs/showcase) 기준("icons/x.png", "img/hero.png") — csproj 가 docs/showcase/{icons,img}/*.png 를 Showcase/... 리소스로 넣는다.
-/// 주요 칸: hero(image · tag · title · lead · meta · about · features · keys · tiles · headers) · families · changes(note · highlights · details · decided)
+/// 주요 칸: hero(image · tag · title · lead · about · copyright · copyright_note · keys · tiles · headers) · families
 ///          · phases · combine[](a · b · result · chance) · create[](weapon · req_level · seed · materials) · story(intro · terms · part1.chapters · part2)
 /// </summary>
 public sealed class Showcase
@@ -19,7 +19,6 @@ public sealed class Showcase
     [JsonPropertyName("asset_root")] public string AssetRoot { get; set; } = "";
     public HeroData Hero { get; set; } = new();
     public List<Family> Families { get; set; } = new();
-    public ChangesData Changes { get; set; } = new();
     public List<Phase> Phases { get; set; } = new();
     public List<Recipe> Combine { get; set; } = new();
     public List<CreateRow> Create { get; set; } = new();
@@ -43,16 +42,7 @@ public sealed class Showcase
     public sealed class SpecsData { public string Note { get; set; } = ""; public SpecTable Remake { get; set; } = new(); public SpecTable? Original { get; set; } }
 
     // ---- hero
-    public sealed class Meta { public string Label { get; set; } = ""; public string Value { get; set; } = ""; }
-    public sealed class Feature
-    {
-        public string No { get; set; } = "";
-        public string En { get; set; } = "";
-        public string Title { get; set; } = "";
-        public string Text { get; set; } = "";
-        public List<string> Icons { get; set; } = new();
-        public string Image { get; set; } = "";
-    }
+    // 지표 줄(meta) · 특징 카드(features)는 전시 피드백 W4 · W1(2026-11-29)로 삭제 — 대신 copyright 한 줄
     public sealed class Key { [JsonPropertyName("key")] public string Name { get; set; } = ""; public string Action { get; set; } = ""; }
     public sealed class HeroData
     {
@@ -63,27 +53,16 @@ public sealed class Showcase
         public string Tag { get; set; } = "";
         public string Title { get; set; } = "";
         public string Lead { get; set; } = "";
-        public List<Meta> Meta { get; set; } = new();
         public string About { get; set; } = "";
-        public List<Feature> Features { get; set; } = new();
+        /// <summary>대문 아래 제작자 표기 (사용자 문구 그대로) · 원작 권리 표기</summary>
+        public string Copyright { get; set; } = "";
+        [JsonPropertyName("copyright_note")] public string CopyrightNote { get; set; } = "";
         public List<Key> Keys { get; set; } = new();
     }
 
     public sealed class Family { public string Id { get; set; } = ""; public string Name { get; set; } = ""; }
 
-    // ---- changes
-    /// <summary>color = 제목 색을 정해 둔 칸 (예: [메인스토리] #FF5CD6 — 게임과 같은 색). 없으면 런처 기본 강조색</summary>
-    public sealed class Highlight { public string Before { get; set; } = ""; public string Title { get; set; } = ""; public string Text { get; set; } = ""; public string Color { get; set; } = ""; }
-    public sealed class Row { public string Before { get; set; } = ""; public string After { get; set; } = ""; }
-    public sealed class Detail { public string Group { get; set; } = ""; public List<Row> Rows { get; set; } = new(); }
-    public sealed class Decided { public string Title { get; set; } = ""; public string Text { get; set; } = ""; public List<string> Items { get; set; } = new(); }
-    public sealed class ChangesData
-    {
-        public string Note { get; set; } = "";
-        public List<Highlight> Highlights { get; set; } = new();
-        public List<Detail> Details { get; set; } = new();
-        public Decided? Decided { get; set; }
-    }
+    // 원작과 다른 점(changes)은 전시 피드백 W2(2026-11-29)로 탭과 함께 삭제
 
     public sealed class Phase
     {

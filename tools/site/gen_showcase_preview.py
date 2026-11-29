@@ -7,9 +7,10 @@
   - 내용 = 런처와 같은 launcher/GhostX.Launcher/Showcase/showcase.json (HTML 안에 그대로 넣음).
   - 색 = 런처 App.xaml 의 <Color x:Key="C…"> 값을 그대로 읽어 CSS 변수로 (색은 App.xaml 한 곳에서만 고침).
   - 배치 · 글자 크기 · 간격 = ShowcaseView.cs 의 WPF 값(DIP = px)을 그대로 옮김. 창 = 1280×760 (왼쪽 전시 848 · 오른쪽 패널 430).
-  - 그림 = 리포 docs/showcase/{img,icons} 를 상대 경로로, 글꼴 = 클라 Fonts 폴더 도현체 · Orbitron (외부 CDN 없음 → 더블클릭으로 열림).
+  - 그림 = 리포 docs/showcase/{img,icons} 를 상대 경로로, 글꼴 = 인게임과 같은 클라 Fonts 폴더 도현체 하나
+    (없는 글자는 인게임처럼 Pretendard, 영문 장식 글꼴 없음 — 전시 피드백 W5) (외부 CDN 없음 → 더블클릭으로 열림).
   - 오른쪽 로그인 패널은 모양만(입력 · 버튼 동작 없음) — 전시 영역과의 경계 · 어울림을 같이 보려고 둠.
-  - 주소 뒤 #tab=2&s=50&q=블루&mode=create&fam=대검 로 탭 · 스크롤(%) · 검색 · 합성/생성 · 계열을 바로 고름 (캡처 · 비교용).
+  - 주소 뒤 #tab=1&s=50&q=블루&mode=create&fam=대검 로 탭 · 스크롤(%) · 검색 · 합성/생성 · 계열을 바로 고름 (캡처 · 비교용).
 ShowcaseView.cs 의 화면을 바꾸면 이 파일의 같은 부분도 같이 고칠 것 (각 함수 이름을 C# 과 같게 둠).
 """
 import json
@@ -75,13 +76,13 @@ def write_preview(data=None, out=DEFAULT_OUT):
     cols = xaml_colors()
     asset_url = rel_url(ASSETS, out_dir)
     font_do = rel_url(os.path.join(FONTS, 'DoHyeon-Regular.ttf'), out_dir)
-    font_or = rel_url(os.path.join(FONTS, 'Orbitron-Black.ttf'), out_dir)
+    font_pre = rel_url(os.path.join(FONTS, 'Pretendard-Regular.otf'), out_dir)
     icon = rel_url(ICON, out_dir)
     css_vars = '\n'.join(f'  --{k}: {v};' for k, v in sorted(cols.items()))
     blob = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')
     html = (TEMPLATE
             .replace('/*@VARS@*/', css_vars)
-            .replace('@FONT_DO@', font_do).replace('@FONT_OR@', font_or).replace('@ICON@', icon)
+            .replace('@FONT_DO@', font_do).replace('@FONT_PRE@', font_pre).replace('@ICON@', icon)
             .replace('@ASSET@', asset_url)
             .replace('@DATA@', blob))
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
@@ -97,22 +98,21 @@ TEMPLATE = r'''<!doctype html>
 <!-- 생성물: tools/site/gen_showcase_preview.py (gen_showcase.py 가 같이 부름). 손으로 고치지 말 것 — 다시 만들면 덮어씀. -->
 <style>
 @font-face { font-family: "GxDoHyeon"; src: url("@FONT_DO@"); }
-@font-face { font-family: "GxOrbitron"; src: url("@FONT_OR@"); }
+@font-face { font-family: "GxPretendard"; src: url("@FONT_PRE@"); }
 :root {
 /*@VARS@*/
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
-body { background: #3a3f47; font-family: "GxDoHyeon", "Malgun Gothic", sans-serif; display: flex; align-items: center; justify-content: center; min-height: 760px; }
+body { background: #3a3f47; font-family: "GxDoHyeon", "GxPretendard", "Malgun Gothic", sans-serif; display: flex; align-items: center; justify-content: center; min-height: 760px; }
 .win { width: 1280px; height: 760px; border: 1px solid #1A2638; display: flex; overflow: hidden; flex: none; }
-.tech { font-family: "GxOrbitron", "GxDoHyeon", sans-serif; }
 img { display: block; }
 
 /* ---------- 왼쪽 전시 (밝은 테마) ---------- */
 .left { flex: 1; min-width: 0; background: var(--CSPage); color: var(--CSInk); display: flex; flex-direction: column; }
 .nav { height: 40px; flex: none; display: flex; align-items: stretch; border-bottom: 1px solid var(--CSLine); }
 .nav .ico { width: 22px; height: 22px; margin: 9px 8px 0 14px; }
-.nav .brand { font-size: 13px; margin-right: 22px; align-self: center; color: var(--CSInk); }
+.nav .brand { font-size: 17px; margin: 1px 22px 0 0; align-self: center; color: var(--CSInk); }
 .nav .tab { font-size: 15px; color: var(--CSMuted); padding: 2px 14px 0; margin-right: 4px; cursor: pointer; display: flex; align-items: center; position: relative; user-select: none; }
 .nav .tab:hover { color: var(--CSInk); }
 .nav .tab.on { color: var(--CSInk); }
@@ -127,7 +127,7 @@ img { display: block; }
 .scroll::-webkit-scrollbar-thumb:hover { background: var(--CSCyan); background-clip: padding-box; }
 
 .t { white-space: pre-wrap; overflow-wrap: anywhere; }
-.kicker { font-family: "GxOrbitron", "GxDoHyeon", sans-serif; font-size: 11px; margin-bottom: 4px; color: var(--CSCyan); }
+.kicker { font-size: 13px; margin-bottom: 2px; color: var(--CSCyan); }
 .sec { margin: 30px 0 14px; }
 .sec .ttl { font-size: 26px; line-height: 39px; color: var(--CSInk); }
 .sec .bar { width: 56px; height: 3px; background: var(--CSCyan); margin-top: 6px; }
@@ -135,7 +135,6 @@ img { display: block; }
 .grid { display: grid; margin: 0 -5px; }
 .grid > .card, .grid > .tile { margin: 0 5px 10px; }
 .row { display: flex; justify-content: space-between; align-items: flex-start; }
-.num { font-family: "GxOrbitron", sans-serif; font-size: 13px; color: var(--CSMuted); }
 .err { color: var(--CSError); font-size: 11px; }
 
 /* 홈 대문 (어두운 키 비주얼 그대로) */
@@ -144,11 +143,8 @@ img { display: block; }
 .hero .over { position: absolute; left: 40px; right: 40px; bottom: 26px; }
 .hero .title { font-size: 46px; color: var(--CText); text-shadow: 0 0 16px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); line-height: 1.25; }
 .hero .title b { font-weight: normal; color: var(--CLime); }
-.hero .meta { display: flex; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-.hero .meta .sq { width: 10px; height: 10px; background: var(--CLime); margin-right: 18px; }
-.hero .meta .it { display: flex; align-items: center; margin: 0 26px 4px 0; }
-.hero .meta .lb { font-family: "GxOrbitron", "GxDoHyeon", sans-serif; font-size: 11px; color: var(--CMuted); margin-right: 8px; }
-.hero .meta .vl { font-size: 17px; color: var(--CText); }
+.hero .cr { margin-top: 12px; font-size: 13px; line-height: 18px; color: var(--CText); }
+.hero .cr span { color: var(--CMuted); white-space: pre; }
 .tile { border: 1px solid transparent; cursor: pointer; }
 .tile:hover { border-color: var(--CSCyan); }
 .tile img { width: 100%; }
@@ -158,10 +154,6 @@ img { display: block; }
 .key .act { font-size: 14px; margin-left: 12px; line-height: 21px; color: var(--CSInk); }
 
 /* 표 */
-table.tbl { width: 100%; border-collapse: collapse; margin: 6px 0 18px; }
-table.tbl td { border-bottom: 1px solid var(--CSLine); padding: 9px 12px; vertical-align: top; font-size: 14px; line-height: 21px; }
-table.tbl tr.head td { background: var(--CSHead); font-size: 13px; color: var(--CSCyan); }
-table.tbl tr.z td { background: var(--CSSub); }
 
 /* 합성표 */
 .cmb { display: flex; flex-direction: column; height: 100%; }
@@ -189,7 +181,7 @@ table.tbl tr.z td { background: var(--CSSub); }
 .sym { font-size: 18px; color: var(--CSCyan); text-align: center; }
 .chance { font-size: 14px; text-align: right; white-space: nowrap; }
 .mrow { display: grid; grid-template-columns: 200px 62px 1fr; align-items: center; }
-.lv { font-family: "GxOrbitron", sans-serif; font-size: 13px; color: var(--CSLime); }
+.lv { font-size: 15px; color: var(--CSLime); }
 .mats { display: flex; flex-wrap: wrap; align-items: center; }
 .ichip { display: flex; align-items: center; padding: 3px 8px 3px 4px; margin: 2px 6px 2px 0; border: 1px solid var(--CSLine); background: var(--CSSub); }
 .ichip.seed { border-color: var(--CSLime); }
@@ -218,7 +210,7 @@ table.tbl tr.z td { background: var(--CSSub); }
 /* ---------- 오른쪽 패널 (모양만, 어두운 테마) ---------- */
 .right { width: 430px; flex: none; background: var(--CBg); color: var(--CText); position: relative; display: flex; flex-direction: column; border-left: 1px solid #22324A; }
 .right .cap1 { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; }
-.right .cap1 .lt { font-size: 11px; color: var(--CMuted); margin-left: 21px; }
+.right .cap1 .lt { font-size: 13px; color: var(--CMuted); margin-left: 21px; }
 .right .cap1 .bt { display: flex; }
 .right .cap1 .bt span { width: 46px; height: 34px; display: flex; align-items: center; justify-content: center; color: var(--CMuted); font-size: 14px; }
 .right .body { flex: 1; display: flex; align-items: center; margin: 10px 40px 0; }
@@ -238,17 +230,16 @@ table.tbl tr.z td { background: var(--CSSub); }
 .right .foot .st { font-size: 13px; display: flex; align-items: center; }
 .right .foot .st i { width: 9px; height: 9px; border-radius: 50%; background: var(--CMuted); margin-right: 8px; }
 .right .foot .ver { font-size: 12px; color: var(--CMuted); margin-top: 4px; }
-.right .foot .gb { height: 32px; padding: 0 14px; border: 1px solid var(--CCyan); color: var(--CCyan); font-size: 13px; display: flex; align-items: center; background: rgba(12,26,42,.078); }
 .pv { position: absolute; left: 28px; right: 28px; top: 48px; font-size: 12px; color: var(--CMuted); border: 1px dashed #2A3446; padding: 6px 10px; line-height: 18px; }
 </style></head>
 <body>
 <div class="win">
   <div class="left">
-    <div class="nav"><img class="ico" src="@ICON@" alt=""><span class="brand tech">GHOST X</span><div id="nav" style="display:flex"></div></div>
+    <div class="nav"><img class="ico" src="@ICON@" alt=""><span class="brand">GHOST X</span><div id="nav" style="display:flex"></div></div>
     <div class="host" id="host"></div>
   </div>
   <div class="right">
-    <div class="cap1"><span class="lt tech">LAUNCHER</span><span class="bt"><span>—</span><span>✕</span></span></div>
+    <div class="cap1"><span class="lt">LAUNCHER</span><span class="bt"><span>—</span><span>✕</span></span></div>
     <div class="pv">미리보기 — 오른쪽 패널은 모양만 보여 줍니다(로그인 · 게임 받기 동작 없음).</div>
     <div class="body"><div class="lp">
       <h2>로그인</h2><div class="nbar"></div>
@@ -258,7 +249,7 @@ table.tbl tr.z td { background: var(--CSSub); }
       <div class="glow"><div class="pbtn">로그인</div></div>
       <div class="sign">계정이 없나요?<b>회원가입</b></div>
     </div></div>
-    <div class="foot"><div><div class="st"><i></i>서버 확인 안 함 (미리보기)</div><div class="ver">런처 동작 없음 · showcase.json 그대로</div></div><div class="gb">홈페이지</div></div>
+    <div class="foot"><div><div class="st"><i></i>서버 확인 안 함 (미리보기)</div><div class="ver">런처 동작 없음 · showcase.json 그대로</div></div></div>
   </div>
 </div>
 <script id="data" type="application/json">@DATA@</script>
@@ -268,7 +259,8 @@ table.tbl tr.z td { background: var(--CSSub); }
 'use strict';
 const D = JSON.parse(document.getElementById('data').textContent);
 const A = '@ASSET@/';
-const TABS = ['홈', '원작과 다른 점', '요괴병기 합성표', '대략적인 스토리', '실행 사양'];
+const TABS = ['홈', '요괴병기 합성표', '대략적인 스토리', '실행 사양'];   // 원작과 다른 점 탭은 전시 피드백 W2 로 삭제
+const TAB_COMBINE = 1, TAB_STORY = 2;
 const pages = [];
 const nav = document.getElementById('nav'), host = document.getElementById('host');
 
@@ -282,13 +274,6 @@ function SectionTitle(k, title, top = 30) { const p = css(el('div', 'sec'), `mar
 function Img(rel, w, h) { if (!rel) return null; const i = el('img'); i.src = A + rel; if (w) i.style.width = w + 'px'; if (h) i.style.height = h + 'px'; i.onerror = () => { const e = el('div', 'err', '그림 없음: ' + rel); i.replaceWith(e); console.error('그림 없음: ' + rel); }; return i; }
 function Card(child, margin, border) { const c = el('div', 'card'); if (margin) c.style.margin = margin; if (border) c.style.borderColor = `var(--${border})`; add(c, child); return c; }
 function Scroll(content) { const s = el('div', 'scroll'); add(s, content); return s; }
-function readableOnWhite(hex) {  // ShowcaseView.ReadableOnWhite 와 같은 식
-  let r = parseInt(hex.slice(-6, -4), 16), g = parseInt(hex.slice(-4, -2), 16), b = parseInt(hex.slice(-2), 16);
-  const F = v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
-  const L = () => 0.2126 * F(r) + 0.7152 * F(g) + 0.0722 * F(b);
-  for (let i = 0; i < 40 && 1.05 / (L() + 0.05) < 4.5; i++) { r = Math.floor(r * 0.93); g = Math.floor(g * 0.93); b = Math.floor(b * 0.93); }
-  return `rgb(${r},${g},${b})`;
-}
 
 // ================================================================ 홈
 function BuildHome() {
@@ -300,31 +285,20 @@ function BuildHome() {
   if (i >= 0) { title.append(h.title.slice(0, i)); add(title, el('b', null, '합체')); title.append(h.title.slice(i + 2)); } else title.textContent = h.title;
   add(over, title);
   if (h.lead && h.lead.trim()) add(over, css(Text(h.lead, 16, 'CText'), 'margin-top:8px;opacity:.85;max-width:620px'));
-  if ((h.meta || []).length) {
-    const meta = el('div', 'meta'); if (h.lead && h.lead.trim()) meta.style.marginTop = '18px';
-    add(meta, el('i', 'sq'));
-    h.meta.forEach(m => { const it = el('div', 'it'); add(it, el('span', 'lb', m.label), el('span', 'vl', m.value)); add(meta, it); });
-    add(over, meta);
+  // 지표 줄 자리 = 카피라이트 한 줄 (전시 피드백 W4)
+  if ((h.copyright && h.copyright.trim()) || (h.copyright_note && h.copyright_note.trim())) {
+    const cr = el('div', 'cr'); if (h.lead && h.lead.trim()) cr.style.marginTop = '18px';
+    if (h.copyright) cr.append(h.copyright);
+    if (h.copyright_note) add(cr, el('span', null, (h.copyright ? '   ·   ' : '') + h.copyright_note));
+    add(over, cr);
   }
   add(hero, over); add(root, hero);
 
   const body = css(el('div'), 'margin:0 36px 32px');
   if (h.about && h.about.trim()) add(body, SectionTitle('ABOUT', '고스트X 리메이크'), Text(h.about, 15, 'CSInk2'));
-  if ((h.features || []).length) {
-    add(body, SectionTitle('FEATURES', '이런 게임입니다'));
-    const g = css(el('div', 'grid'), `grid-template-columns:repeat(${Math.min(3, h.features.length)},1fr)`);
-    h.features.forEach(f => {
-      const sp = el('div'), top = el('div', 'row');
-      add(top, Kicker(f.en), el('span', 'num', f.no)); add(sp, top, Text(f.title, 19));
-      if (f.image) { const im = Img(f.image); css(im, 'margin:8px 0 4px;max-height:110px'); add(sp, im); }
-      if ((f.icons || []).length) { const ic = css(el('div'), 'display:flex;margin:8px 0 4px'); f.icons.forEach(x => add(ic, css(Img(x, 44, 44), 'margin-right:6px'))); add(sp, ic); }
-      add(sp, Text(f.text, 13, 'CSInk2'));
-      add(g, Card(sp));
-    });
-    add(body, g);
-  }
-  const tiles = css(el('div', 'grid'), 'grid-template-columns:1fr 1fr;margin-top:10px');
-  [['combine', 2], ['story', 3]].forEach(([k, tab]) => {
+  // 특징 카드(FEATURES)는 전시 피드백 W1 로 삭제 — 바로 가기가 대문 바로 아래 (위 여백 30)
+  const tiles = css(el('div', 'grid'), 'grid-template-columns:1fr 1fr;margin-top:30px');
+  [['combine', TAB_COMBINE], ['story', TAB_STORY]].forEach(([k, tab]) => {
     if (!h.tiles || !h.tiles[k]) return;
     const t = el('div', 'tile'); add(t, Img(h.tiles[k])); t.style.margin = '0 5px'; t.onclick = () => Show(tab); add(tiles, t);
   });
@@ -348,45 +322,6 @@ function BuildHome() {
   }
   add(root, body);
   return Scroll(root);
-}
-
-// ================================================================ 원작과 다른 점
-function BuildChanges() {
-  const c = D.changes, p = css(el('div'), 'margin:0 36px 32px');
-  add(p, SectionTitle('ORIGINAL → REMAKE', '원작과 다른 점', 24));
-  if (c.note && c.note.trim()) add(p, Text(c.note, 15, 'CSInk2'));
-  const g = css(el('div', 'grid'), 'grid-template-columns:1fr 1fr;margin-top:14px');
-  c.highlights.forEach((hl, i) => {
-    const accent = i % 2 === 0 ? 'CSCyan' : 'CSMagenta', sp = el('div');
-    add(sp, css(el('div'), `height:3px;width:40px;background:var(--${accent});margin-bottom:10px`));
-    const top = el('div', 'row'), orig = css(el('div'), 'font-size:13px;color:var(--CSMuted)');
-    orig.append('원작  '); add(orig, css(el('span', null, hl.before), 'text-decoration:line-through;color:var(--CSOrange)'));
-    add(top, css(orig, 'white-space:pre'), el('span', 'num', String(i + 1).padStart(2, '0')));
-    const t = css(Text(hl.title, 23, accent), 'margin:4px 0 2px');
-    if (hl.color) t.style.color = readableOnWhite(hl.color);
-    add(sp, top, t, Text(hl.text, 14, 'CSInk2'));
-    add(g, Card(sp));
-  });
-  add(p, g);
-  if ((c.details || []).length) add(p, SectionTitle('DETAILS', '바뀐 점 전체'));
-  (c.details || []).forEach(gr => {
-    add(p, Text(gr.group, 18, 'CSInk'));
-    const tb = el('table', 'tbl'); let r = 0;
-    const Row = (a, b, head) => {
-      const tr = el('tr', head ? 'head' : (r % 2 === 0 ? 'z' : ''));
-      const ta = css(el('td', 't', a), `width:40%;${head ? '' : 'color:var(--CSInk2)'}`), tbb = css(el('td', 't', b), head ? '' : 'color:var(--CSInk)');
-      add(tr, ta, tbb); add(tb, tr); r++;
-    };
-    Row('원작', '리메이크', true); gr.rows.forEach(x => Row(x.before, x.after, false));
-    add(p, tb);
-  });
-  if (c.decided) {
-    const sp = el('div');
-    add(sp, Kicker('NEW NUMBERS', 'CSMagenta'), Text(c.decided.title, 18), Text(c.decided.text, 14, 'CSInk2'));
-    c.decided.items.forEach(it => add(sp, css(Text('·  ' + it, 14, 'CSInk'), 'margin-top:6px')));
-    add(p, Card(sp, '6px 0 0', 'CSMagenta'));
-  }
-  return Scroll(p);
 }
 
 // ================================================================ 합성표
@@ -540,7 +475,7 @@ function BuildSpecs() {
 }
 
 // ================================================================ 탭
-const builders = [BuildHome, BuildChanges, BuildCombine, BuildStory, BuildSpecs];
+const builders = [BuildHome, BuildCombine, BuildStory, BuildSpecs];
 const tabEls = TABS.map((name, i) => { const t = el('div', 'tab', name); t.onclick = () => Show(i); add(nav, t); return t; });
 function Show(i) {
   tabEls.forEach((t, k) => t.classList.toggle('on', k === i));
@@ -554,7 +489,7 @@ const hp = new URLSearchParams(location.hash.slice(1));
 if (hp.get('q')) st.query = hp.get('q');
 if (hp.get('mode') === 'create') st.create = true;
 if (hp.get('fam')) { const f = D.families.find(x => x.name === hp.get('fam')); if (f) st.family = f.id; }
-const pg = Show(Math.max(0, Math.min(4, parseInt(hp.get('tab') || '0', 10) || 0)));
+const pg = Show(Math.max(0, Math.min(TABS.length - 1, parseInt(hp.get('tab') || '0', 10) || 0)));
 if (hp.get('s')) { const sc = pg.querySelector('.cmb .list, .scroll'); const go = () => { sc.scrollTop = (sc.scrollHeight - sc.clientHeight) * parseFloat(hp.get('s')) / 100; };
   if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }
 })();

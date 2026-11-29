@@ -56,7 +56,6 @@ public partial class MainWindow : Window
         (_cfg, _cfgError) = LauncherEnv.LoadConfig();
         if (_cfgError != null) LauncherEnv.Error(_cfgError);
         if (_cfg != null) _api = LauncherApi.Create(_cfg.ApiBase);
-        SiteButton.IsEnabled = _cfg != null && !string.IsNullOrWhiteSpace(_cfg.SiteUrl);
 
         _ = new ShowcaseView(ShowcaseHost, NavBar);
         _healthTimer.Tick += async (_, _) => await RefreshHealthAsync();
@@ -653,18 +652,6 @@ public partial class MainWindow : Window
         Topmost = true;
         Topmost = false;
         Focus();
-    }
-
-    void Site_Click(object sender, RoutedEventArgs e)
-    {
-        var url = _cfg?.SiteUrl ?? "";
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
-        {
-            Fail($"설정의 siteUrl 이 올바른 주소가 아닙니다: \"{url}\"");
-            return;
-        }
-        try { Process.Start(new ProcessStartInfo(u.ToString()) { UseShellExecute = true }); }
-        catch (Exception ex) { Fail($"홈페이지를 열지 못했습니다: {ex.Message}"); }
     }
 
     void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

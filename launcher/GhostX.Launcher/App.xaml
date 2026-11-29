@@ -68,8 +68,10 @@
             <GradientStop Color="#FFB4E62A" Offset="1" />
         </LinearGradientBrush>
 
-        <FontFamily x:Key="GxFont">pack://application:,,,/Fonts/#Do Hyeon</FontFamily>
-        <FontFamily x:Key="GxTech">pack://application:,,,/Fonts/#Orbitron</FontFamily>
+        <!-- 도현체에 없는 글자(한자 · 일부 기호)는 인게임처럼 Pretendard 로 (UiKit.KoreanFontAsset 대체 순서와 같음) -->
+        <FontFamily x:Key="GxFont">pack://application:,,,/Fonts/#Do Hyeon, pack://application:,,,/Fonts/#Pretendard</FontFamily>
+        <!-- 글꼴은 인게임과 같은 도현체 하나(클라 UiKit.MainFont = GhostXFonts/DoHyeon-Regular — UI · 팝업 값 글씨 · 제목 전부).
+             영문 장식 글꼴 Orbitron(GxTech)은 전시 피드백 W5(2026-11-29)로 뺌 — 영문 라벨 · 숫자도 도현체 -->
 
         <Style x:Key="Label" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource GxFont}" />
