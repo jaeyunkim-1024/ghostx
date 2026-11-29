@@ -58,7 +58,9 @@ namespace GhostX.EditorTools
         {
             message = null;
             if (EditorApplication.isPlayingOrWillChangePlaymode) { Fail("플레이 모드를 끄고 다시 실행하세요."); return false; }
-            if (EditorApplication.isCompiling) { Fail("스크립트 컴파일이 끝난 뒤 다시 실행하세요."); return false; }
+            // batchmode(원클릭 업데이트 · Unity 꺼짐)는 시작 때 이미 컴파일 끝 + BuildPlayer 가 플레이어 스크립트를 따로 컴파일 → 에디터 재컴파일 대기 표시로 막지 않음 (2026-11-29 메인)
+            if (EditorApplication.isCompiling && !Application.isBatchMode) { Fail("스크립트 컴파일이 끝난 뒤 다시 실행하세요."); return false; }
+            if (EditorUtility.scriptCompilationFailed) { Fail("스크립트 컴파일 오류가 있습니다 — Console(배치 모드는 로그 파일)의 error CS 줄을 고친 뒤 다시 실행하세요."); return false; }
             if (s_interactive)
             {
                 if (!GxDialog.SaveCurrentModifiedScenesIfUserWantsTo()) { message = "씬 저장 확인에서 취소"; return false; }
