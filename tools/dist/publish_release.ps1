@@ -69,7 +69,6 @@ GhostX 리메이크 · v$($rel.version)$(if ($prerelease) { ' (베타 — 사전
 3. 새 빌드가 나오면 런처를 켤 때 런처 · 게임 모두 알아서 업데이트됩니다.
 
 나머지 파일(release.json · game_manifest.json · GhostX_Game_*.zip.*)은 런처가 쓰는 업데이트 파일입니다 — 직접 받을 필요 없음.
-API: $($rel.apiBase)
 $Notes
 "@
 $notesFile = Join-Path $dist 'release_notes.md'
