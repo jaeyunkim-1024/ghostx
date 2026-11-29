@@ -111,8 +111,8 @@ namespace GhostX.Client.UI.Hud
                 var o = _st.Other.Items.FirstOrDefault(x => x.Slot == i);
                 SocialKit.PaintItem(_p.Get($"ID_USERDEAL_SPR_MINE{i + 1}"), m?.ItemId ?? 0, m?.Count ?? 0, _mineCnt[i]);
                 SocialKit.PaintItem(_p.Get($"ID_USERDEAL_SPR_OTHER{i + 1}"), o?.ItemId ?? 0, o?.Count ?? 0, _otherCnt[i]);
-                _p.SetText($"ID_USERDEAL_TXT_MINE{i + 1}", m != null ? $"{SocialKit.ItemName(m.ItemId)}{(m.Count > 1 ? $" {m.Count}개" : "")}" : "");
-                _p.SetText($"ID_USERDEAL_TXT_OTHER{i + 1}", o != null ? $"{SocialKit.ItemName(o.ItemId)}{(o.Count > 1 ? $" {o.Count}개" : "")}" : "");
+                _p.SetTextEllipsis($"ID_USERDEAL_TXT_MINE{i + 1}", m != null ? $"{SocialKit.ItemName(m.ItemId)}{(m.Count > 1 ? $" {m.Count}개" : "")}" : "");
+                _p.SetTextEllipsis($"ID_USERDEAL_TXT_OTHER{i + 1}", o != null ? $"{SocialKit.ItemName(o.ItemId)}{(o.Count > 1 ? $" {o.Count}개" : "")}" : "");
             }
             _p.SetText("ID_USERDEAL_TXT_MONEYOTHER", SocialKit.Won(_st.Other.Gold));   // 원작 견본 "333만 3333원" — 단위까지 (UIBIG: 숫자만이면 원인지 구분 안 됨)
             var money = _p.Get<TextField>("ID_USERDEAL_EDT_MONEY");

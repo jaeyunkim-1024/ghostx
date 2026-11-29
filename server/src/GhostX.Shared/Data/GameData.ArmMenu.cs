@@ -83,23 +83,39 @@ namespace GhostX.Shared.Data
             RenameSeeds(d);
         }
 
+        static readonly System.Text.RegularExpressions.Regex SeedPrefix =
+            new System.Text.RegularExpressions.Regex(@"^\s*GX-seed\s*:\s*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex SeedSerial =
-            new System.Text.RegularExpressions.Regex(@"^(GX-seed\s*:\s*)GX-\d+[A-Z]*\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            new System.Text.RegularExpressions.Regex(@"^(GX-\d+[A-Z]*)\s+(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        /// <summary>한자 괄호 "(破軍星)" — 원작 이름 정리용</summary>
+        static readonly System.Text.RegularExpressions.Regex HanjaParen =
+            new System.Text.RegularExpressions.Regex(@"\s*\([^)]*[㐀-鿿豈-﫿][^)]*\)");
 
         /// <summary>
-        /// 시드 화면 이름 = "GX-seed : 요괴병기 이름" (사용자 QA 2026-11-30: 시리얼번호 GX-101W 말고 요괴병기 이름).
-        /// 리메이크 요괴병기가 있으면(arm_create seed) 그 요괴병기 이름, 없으면 원작 이름에서 시리얼만 뺌. csv 는 원작 이름 그대로 둠.
+        /// 시드 화면 이름 = "요괴병기 이름(원작 시드 번호)" 예 비류(GX-101W) — 사용자 결정 2026-11-30 ("GX-seed :" 접두어 뺌).
+        /// 리메이크 요괴병기가 있으면(arm_create seed) 그 요괴병기 이름, 없으면 원작 이름(한자 괄호 정리). 번호 없는 원작 이름은 이름만.
+        /// csv 는 원작 이름 그대로 둠 (gen_arm_menu.py · gen_items.py 생성물).
         /// </summary>
         static void RenameSeeds(GameData d)
         {
             foreach (var it in d.Items.Values)
             {
                 if (it.Type != ItemType.Seed) continue;
-                if (d.SeedWeapons.TryGetValue(it.Id, out var wid) && d.Items.TryGetValue(wid, out var w) && w.Name.Length > 0)
-                    it.Name = "GX-seed : " + w.Name;
-                else
-                    it.Name = SeedSerial.Replace(it.Name, "$1");
+                it.Name = SeedDisplayName(it.Name,
+                    d.SeedWeapons.TryGetValue(it.Id, out var wid) && d.Items.TryGetValue(wid, out var w) ? w.Name : null);
             }
+        }
+
+        /// <summary>원작 시드 이름 "GX-seed : GX-101W 비류(飛流)" + 리메이크 요괴병기 이름 → "비류(GX-101W)"</summary>
+        public static string SeedDisplayName(string original, string? weaponName)
+        {
+            var rest = SeedPrefix.Replace(original ?? "", "").Trim();
+            string? serial = null;
+            var m = SeedSerial.Match(rest);
+            if (m.Success) { serial = m.Groups[1].Value; rest = m.Groups[2].Value.Trim(); }
+            var name = !string.IsNullOrWhiteSpace(weaponName) ? weaponName!.Trim() : HanjaParen.Replace(rest, "").Trim();
+            if (name.Length == 0) name = rest;
+            return serial != null ? $"{name}({serial})" : name;
         }
 
         /// <summary>요괴병기 메뉴 표 검사 (GameDataValidator 가 부름)</summary>

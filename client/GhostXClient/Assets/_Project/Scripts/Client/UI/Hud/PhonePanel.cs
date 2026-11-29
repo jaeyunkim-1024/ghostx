@@ -478,7 +478,7 @@ namespace GhostX.Client.UI.Hud
             if (_mailText != null) _mailText.text = m?.Text ?? "";
             var exp = m != null ? (m.ItemId != 0 ? "메시지 수신 후 31일 후에 자동삭제 됩니다." : "메시지 수신 후 3일 후에 자동삭제 됩니다.") : "";   // s_00395 · s_00394
             _inbox.SetText("ID_MSGTAB31_TXT_MSGTIME", m != null ? DateTimeOffset.FromUnixTimeMilliseconds(m.SentAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "");
-            _inbox.SetText("ID_MSGTAB31_TXT_MSGITEM", m != null && m.ItemId != 0 ? $"{SocialKit.ItemName(m.ItemId)}" : exp.Replace("\n", " "));
+            _inbox.SetTextEllipsis("ID_MSGTAB31_TXT_MSGITEM", m != null && m.ItemId != 0 ? $"{SocialKit.ItemName(m.ItemId)}" : exp.Replace("\n", " "));
             SocialKit.PaintItem(_inbox.Get("ID_MSGTAB31_SPR_ITEM"), m?.ItemId ?? 0, m?.Count ?? 0, _inboxItemCnt);
             if (m != null && !m.Read) { m.Read = true; OnMailRead?.Invoke(m.MailId); }
         }

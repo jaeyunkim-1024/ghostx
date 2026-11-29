@@ -217,7 +217,7 @@ namespace GhostX.Client.UI.Hud
                 {
                     var l = Text(cols[c], 14, color);
                     l.style.position = Position.Absolute; l.style.left = ColX[c] + 15; l.style.width = ColW[c]; l.style.top = 0; l.style.height = RowH;
-                    l.style.whiteSpace = WhiteSpace.NoWrap; l.style.overflow = Overflow.Hidden; l.style.textOverflow = TextOverflow.Ellipsis;
+                    UiKit.Ellipsis(l);
                     l.style.unityTextAlign = c == 3 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
                     row.Add(l);
                 }

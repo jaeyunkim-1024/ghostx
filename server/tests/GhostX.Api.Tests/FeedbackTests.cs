@@ -52,4 +52,33 @@ public class FeedbackTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync($"/feedback/{id}")).StatusCode);
         Assert.Equal(0, _f.Scalar<int>("SELECT COUNT(*) FROM feedback_comment WHERE comment_id = @cid", new { cid }));
     }
+
+    /// <summary>처리 상태 · 관리자 댓글 (028) — 관리자 서버가 DB 에 쓴 것을 런처 API 가 그대로 보여 줌, 관리자 댓글은 회원이 못 고침</summary>
+    [DbFact]
+    public async Task Status_and_admin_comment_are_shown_and_admin_comment_is_read_only()
+    {
+        var a = await _f.RegisteredClientAsync();
+        var res = await a.PostAsJsonAsync("/feedback", new PostRequest { Title = "창고에서 못 나가요", Body = "미션 끝나고 갇힘" });
+        var id = (await res.Content.ReadFromJsonAsync<Created>())!.Id;
+        Assert.Equal(0, (await a.GetFromJsonAsync<Post>($"/feedback/{id}"))!.Status);   // 새 글 = 요청
+
+        // 관리자 서버의 거절 처리와 같은 쓰기 (FeedbackController.updateStatus)
+        var cid = _f.Scalar<long>(
+            "UPDATE feedback_post SET status = 3, status_updated_at = NOW(), status_admin = 'admin' WHERE post_id = @id; " +
+            "INSERT INTO feedback_comment (post_id, account_id, admin_login, body) VALUES (@id, NULL, 'admin', '원작과 같아서 그대로 둡니다.'); SELECT LAST_INSERT_ID();",
+            new { id });
+
+        var list = (await a.GetFromJsonAsync<PostList>("/feedback"))!;
+        Assert.Equal(3, Assert.Single(list.Posts, p => p.Id == id).Status);
+        var post = (await a.GetFromJsonAsync<Post>($"/feedback/{id}"))!;
+        Assert.Equal(3, post.Status);
+        var c = Assert.Single(post.Comments);
+        Assert.True(c.Admin);
+        Assert.False(c.Mine);
+        Assert.Equal("관리자 admin", c.Author);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/feedback/comments/{cid}", new CommentRequest { Body = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.DeleteAsync($"/feedback/comments/{cid}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{id}")).StatusCode);
+    }
 }

@@ -26,6 +26,7 @@ PNG 는 표준 라이브러리만으로 읽고 자름 (python -I 에서 PIL 을 
 import csv
 import json
 import os
+import re
 import struct
 import sys
 import zlib
@@ -252,6 +253,24 @@ def mission_pic(png):
 
 # ---------------------------------------------------------------- 데이터
 
+_SEED_PREFIX = re.compile(r'^\s*GX-seed\s*:\s*', re.I)
+_SEED_SERIAL = re.compile(r'^(GX-\d+[A-Z]*)\s+(.+)$', re.I)
+_HANJA_PAREN = re.compile(r'\s*\([^)]*[㐀-鿿豈-﫿][^)]*\)')
+
+
+def seed_display_name(original, weapon_name):
+    """C# GameData.SeedDisplayName 과 같은 규칙 (사용자 결정 2026-11-30): "GX-seed : GX-101W 비류(飛流)" + 비류 → "비류(GX-101W)\""""
+    rest = _SEED_PREFIX.sub('', original or '', count=1).strip()
+    serial = None
+    m = _SEED_SERIAL.match(rest)
+    if m:
+        serial, rest = m.group(1), m.group(2).strip()
+    name = weapon_name.strip() if weapon_name and weapon_name.strip() else _HANJA_PAREN.sub('', rest).strip()
+    if not name:
+        name = rest
+    return f'{name}({serial})' if serial else name
+
+
 def main():
     global MANIFEST
     MANIFEST = load_manifest()
@@ -268,6 +287,13 @@ def main():
     fams = {r['id']: r['name'] for r in rd('families.csv')}
     combine = rd('arm_combine.csv')
     create = rd('arm_create.csv')
+    # 시드 화면 이름 = 게임과 똑같이 "비류(GX-101W)" (GhostX.Shared GameData.SeedDisplayName — Shared 테스트가 showcase.json 과 대조)
+    seed_wid = {r['seed']: r['weapon_id'] for r in create if r['seed'] not in ('', '0')}
+    for t in (items, arm_items):
+        for iid, r in t.items():
+            if r['type'] == 'seed':
+                w = items.get(seed_wid.get(iid, ''))
+                r['name'] = seed_display_name(r['name'], w['name'] if w and w['name'] else None)
 
     def phase1(wid):
         it = items.get(wid)

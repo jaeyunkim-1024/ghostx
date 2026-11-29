@@ -893,8 +893,10 @@ namespace GhostX.Client.Town
             _box.style.paddingLeft = 9; _box.style.paddingRight = 12; _box.style.paddingTop = 8; _box.style.paddingBottom = 10;
             _box.style.maxWidth = MaxW;
             _name = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
-            _name.style.fontSize = 14; _name.style.color = Color.white; _name.style.whiteSpace = WhiteSpace.Normal;
+            _name.style.fontSize = 14; _name.style.color = Color.white;
             _name.style.marginBottom = 4;
+            GhostX.Client.UI.UiKit.Ellipsis(_name);   // 이름 = 한 줄, 설명창 폭(MaxW)을 넘치면 … (시드 "비류(GX-101W)" 등)
+            _name.style.maxWidth = MaxW - 21;          // 안쪽 여백 9 + 12
             _box.Add(_name);
             _info = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
             _info.style.fontSize = 12; _info.style.color = Color.white; _info.style.whiteSpace = WhiteSpace.Normal;

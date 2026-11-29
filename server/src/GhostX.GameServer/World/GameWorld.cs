@@ -376,10 +376,16 @@ public sealed partial class GameWorld : IHostedService
             case C2S_MapReady:
                 if (p.Ready) return;
                 p.Ready = true;
+                if (p.MissionLeaving && MissionOf(p.Room) == null)   // 미션 밖 맵 도착 = 자동 나가기 끝 (GameWorld.Mission.cs)
+                {
+                    p.MissionLeaving = false;
+                    _log.LogInformation("미션 자동 나가기 끝: {Name} 맵 {Map} 도착 — 몬스터 · 입력 잠금 풂", p.Name, p.Room.MapId);
+                }
                 p.Room.Broadcast(new S2C_EntitySpawn { Entity = p.ToInfo() }, except: p);
                 SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
                 break;
             case C2S_Move m:
+                if (p.MissionLeaving) break;   // 미션 클리어 뒤 자동 나가기 중 이동 무시 (사용자 결정 2026-11-30)
                 if (m.State != MoveState.Idle) CancelSkillHitsOnAction(p);   // QA-54: 0.5초 뒤 달리기 · 점프 · 대쉬로 스킬을 끊으면 남은 타격 취소 (GameWorld.SkillCancel.cs)
                 OnMove(p, m);
                 break;

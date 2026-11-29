@@ -17,6 +17,22 @@ export type CharStatRow = Schemas["Row"];
 export type HistoryRow = Schemas["Entry"];
 export type Page<T> = { items: T[]; total: number; page: number; size: number };
 
+/** 피드백 처리 상태 (028 · FeedbackController) — openapi.json 재생성 전이라 직접 적음 (관리자 서버 data class 와 같음) */
+export type FeedbackRow = {
+  postId: number; title: string; accountId: number; author: string; status: number; statusLabel: string;
+  comments: number; createdAt: string; updatedAt?: string | null; statusUpdatedAt?: string | null; statusAdmin?: string | null;
+};
+export type FeedbackComment = { commentId: number; author: string; admin: boolean; body: string; createdAt: string; updatedAt?: string | null };
+export type FeedbackDetail = { post: FeedbackRow; body: string; comments: FeedbackComment[] };
+export type FeedbackPage = Page<FeedbackRow> & { counts: Record<string, number> };
+/** 상태 번호 → 이름 · 배지 색 (런처 칩과 같은 이름) */
+export const FEEDBACK_STATUS: { label: string; cls: string }[] = [
+  { label: "요청", cls: "" },
+  { label: "진행 중", cls: "wait" },
+  { label: "처리 완료", cls: "ok" },
+  { label: "거절", cls: "bad" },
+];
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -57,6 +73,7 @@ export const COMMAND_TYPE: Record<string, string> = {
   ACCOUNT_RESTORE: "계정 복구",
   INVITE_CREATE: "초대 코드 발급",
   INVITE_UPDATE: "초대 코드 수정",
+  FEEDBACK_STATUS: "피드백 상태 변경",
 };
 
 export const ACCOUNT_STATUS: Record<number, { label: string; cls: string }> = {

@@ -244,6 +244,12 @@ namespace GhostX.Client.UI.Hud
             if (Get(id) is Label l) { l.text = text ?? ""; UibigOnText(l); }
         }
 
+        /// <summary>SetText + 한 줄 말줄임 (아이템 이름 칸 — 원작 칸 폭을 넘치면 …, 줄바꿈 없음)</summary>
+        public void SetTextEllipsis(string id, string text)
+        {
+            if (Get(id) is Label l) { UiKit.Ellipsis(l); l.text = text ?? ""; UibigOnText(l); }
+        }
+
         /// <summary>막대 채움 0~1 (왼쪽부터)</summary>
         public void SetBar(string id, float frac)
         {

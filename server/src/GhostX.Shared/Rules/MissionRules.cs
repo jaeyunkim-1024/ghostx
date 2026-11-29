@@ -21,6 +21,19 @@ namespace GhostX.Shared.Rules
         /// 원작은 그 맵에 캐릭터를 세움(장면 끝 0x557720: es9 → 120 · es43 → 906) → 리메이크는 클리어 뒤 나가기 목적지로 씀 (리메이크 게임 맵에 있을 때만).
         /// 그 밖 미션은 원작이 클리어 뒤 어디로 옮기는지 자료 없음 → ok_map (30 문서 §5)
         /// </summary>
+        /// <summary>클리어 결과 창 자동 [확인] 초 (사용자 결정 2026-11-30 자동 나가기 — 원작은 누를 때까지, **추정**: 값 8칸 × 0.5초 + CLICK 5.5초 뒤)</summary>
+        public const float ResultAutoOkSeconds = 12f;
+        /// <summary>랭킹2 자동 닫기 초 (**추정**)</summary>
+        public const float Ranking2AutoCloseSeconds = 6f;
+        /// <summary>결과 연출 missionscene 합 (30 문서 §6 단계 합 약 5.5초, **추정**)</summary>
+        public const float ResultSceneSeconds = 5.5f;
+        /// <summary>
+        /// 클리어 뒤 서버가 직접 옮기기까지 (클라가 나가기를 못 보냈을 때의 보증). 어떤 장면도 끊지 않게:
+        /// 미션 방에서 트는 보스 처치 장면 + 클리어 장면 scenetime 최대 합 57초(미션 27 = 보스 처치 es125 10 + 클리어 es127 47, event_scenes.csv) + 결과 연출 5.5 + 결과 창 12 + 랭킹2 6
+        /// + 장면 페이드 (0.35 + 0.45) × 2 + 여유 → 120초. 장면이 길어지면 Shared 테스트(MissionAutoLeaveTests)가 깨짐
+        /// </summary>
+        public const double AutoLeaveFallbackSeconds = 120;
+
         public static int ClearStageMap(int missionId) => missionId switch { 1 => 120, 10 => 906, 28 => 235, 29 => 26, _ => 0 };
 
         /// <summary>

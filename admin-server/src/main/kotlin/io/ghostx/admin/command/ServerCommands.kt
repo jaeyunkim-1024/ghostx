@@ -22,6 +22,8 @@ enum class CommandType {
 	CHAR_EDIT, ITEM_REMOVE, ITEM_ENHANCE, MAIL_SEND, CHAR_MISSION,
 	// A7 — 관리자 서버가 DB 에 직접 처리하고 기록만 남김 (status 1 로 넣어 게임 서버가 집지 않음). 계정 · 삭제 · 초대 코드는 게임 서버 메모리와 무관
 	CHAR_DELETE, CHAR_RESTORE, ACCOUNT_DELETE, ACCOUNT_RESTORE, INVITE_CREATE, INVITE_UPDATE,
+	// 2026-11-30 — 피드백 처리 상태 (관리자 서버 직접, FeedbackController)
+	FEEDBACK_STATUS,
 }
 
 data class CommandView(

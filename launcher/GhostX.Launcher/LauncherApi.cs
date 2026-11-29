@@ -53,15 +53,17 @@ public sealed class LauncherApi
         Send<LoginResult>(HttpMethod.Post, "auth/login", new { email, password }, ct);
 
     // ---- 피드백 게시판 (전시 피드백 W7 — server/src/GhostX.Api/FeedbackEndpoints.cs, 로그인 토큰 필요) ----
-    public sealed class FeedbackSummary { public long Id { get; set; } public string Title { get; set; } = ""; public string Author { get; set; } = ""; public int Comments { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } }
+    public sealed class FeedbackSummary { public long Id { get; set; } public string Title { get; set; } = ""; public string Author { get; set; } = ""; public int Comments { get; set; } /** 처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028) */ public int Status { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } }
     public sealed class FeedbackList { public int Page { get; set; } public int PageSize { get; set; } public int Total { get; set; } public List<FeedbackSummary> Posts { get; set; } = new(); }
-    public sealed class FeedbackComment { public long Id { get; set; } public string Body { get; set; } = ""; public string Author { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } }
+    public sealed class FeedbackComment { public long Id { get; set; } public string Body { get; set; } = ""; public string Author { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } /** 관리자 댓글 (거절 사유 등 — 028) */ public bool Admin { get; set; } }
     public sealed class FeedbackPost
     {
         public long Id { get; set; }
         public string Title { get; set; } = "";
         public string Body { get; set; } = "";
         public string Author { get; set; } = "";
+        /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
+        public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public bool Mine { get; set; }

@@ -19,6 +19,9 @@ public static class FeedbackEndpoints
     public const int CommentMax = 1000;
     public const int PageSize = 15;
 
+    /// <summary>처리 상태 (028 feedback_post.status) — 관리자 메뉴 「피드백」이 바꿈, 런처는 제목 옆 칩으로 보여 줌</summary>
+    public static readonly string[] StatusLabels = { "요청", "진행 중", "처리 완료", "거절" };
+
     // ---- DTO ----
     public sealed class PostRequest { public string? Title { get; set; } public string? Body { get; set; } }
     public sealed class CommentRequest { public string? Body { get; set; } }
@@ -29,6 +32,8 @@ public static class FeedbackEndpoints
         public string Title { get; set; } = "";
         public string Author { get; set; } = "";
         public int Comments { get; set; }
+        /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
+        public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public bool Mine { get; set; }
@@ -50,6 +55,8 @@ public static class FeedbackEndpoints
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public bool Mine { get; set; }
+        /// <summary>관리자 댓글 (거절 사유 등 — 028). 런처에서 고치거나 지울 수 없음</summary>
+        public bool Admin { get; set; }
     }
 
     public sealed class Post
@@ -58,6 +65,8 @@ public static class FeedbackEndpoints
         public string Title { get; set; } = "";
         public string Body { get; set; } = "";
         public string Author { get; set; } = "";
+        /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
+        public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public bool Mine { get; set; }
@@ -113,7 +122,7 @@ public static class FeedbackEndpoints
         var total = await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM feedback_post");
         var rows = await c.QueryAsync<PostSummary>(
             """
-            SELECT p.post_id AS Id, p.title AS Title, a.name AS Author, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
+            SELECT p.post_id AS Id, p.title AS Title, a.name AS Author, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
                    (SELECT COUNT(*) FROM feedback_comment fc WHERE fc.post_id = p.post_id) AS Comments,
                    (p.account_id = @acc) AS Mine
             FROM feedback_post p JOIN account a ON a.account_id = p.account_id
@@ -129,7 +138,7 @@ public static class FeedbackEndpoints
         await using var c = await db.OpenAsync(ct);
         var post = await c.QuerySingleOrDefaultAsync<Post>(
             """
-            SELECT p.post_id AS Id, p.title AS Title, p.body AS Body, a.name AS Author, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
+            SELECT p.post_id AS Id, p.title AS Title, p.body AS Body, a.name AS Author, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
                    (p.account_id = @acc) AS Mine
             FROM feedback_post p JOIN account a ON a.account_id = p.account_id
             WHERE p.post_id = @id
@@ -137,9 +146,10 @@ public static class FeedbackEndpoints
         if (post == null) return NoPost();
         post.Comments = (await c.QueryAsync<Comment>(
             """
-            SELECT fc.comment_id AS Id, fc.body AS Body, a.name AS Author, fc.created_at AS CreatedAt, fc.updated_at AS UpdatedAt,
-                   (fc.account_id = @acc) AS Mine
-            FROM feedback_comment fc JOIN account a ON a.account_id = fc.account_id
+            SELECT fc.comment_id AS Id, fc.body AS Body, COALESCE(a.name, CONCAT('관리자 ', fc.admin_login)) AS Author,
+                   fc.created_at AS CreatedAt, fc.updated_at AS UpdatedAt,
+                   COALESCE(fc.account_id = @acc, 0) AS Mine, (fc.admin_login IS NOT NULL) AS Admin
+            FROM feedback_comment fc LEFT JOIN account a ON a.account_id = fc.account_id
             WHERE fc.post_id = @id
             ORDER BY fc.comment_id
             """, new { acc, id })).ToList();
@@ -206,10 +216,12 @@ public static class FeedbackEndpoints
         return Results.Json(new { id = cid }, statusCode: 201);
     }
 
+    /// <summary>작성자 확인: null = 댓글 없음, false = 남의 댓글 (관리자 댓글 = account_id NULL 도 남의 것)</summary>
     static async Task<bool?> OwnsComment(System.Data.Common.DbConnection c, long cid, long acc)
     {
-        var owner = await c.ExecuteScalarAsync<long?>("SELECT account_id FROM feedback_comment WHERE comment_id = @cid", new { cid });
-        return owner == null ? null : owner == acc;
+        var rows = (await c.QueryAsync<long?>("SELECT account_id FROM feedback_comment WHERE comment_id = @cid", new { cid })).ToList();
+        if (rows.Count == 0) return null;
+        return rows[0] == acc;
     }
 
     static async Task<IResult> UpdateComment(long cid, CommentRequest req, HttpContext http, GxDb db, CancellationToken ct)

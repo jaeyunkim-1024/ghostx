@@ -129,6 +129,17 @@ namespace GhostX.Client.UI
             return l;
         }
 
+        /// <summary>한 줄 + 칸을 넘치면 말줄임(…) — 줄바꿈·칸 밖 넘침 없음 (시드 이름 "비류(GX-101W)" 등 긴 이름 칸 공용)</summary>
+        public static T Ellipsis<T>(T e) where T : VisualElement
+        {
+            e.style.whiteSpace = WhiteSpace.NoWrap;
+            e.style.overflow = Overflow.Hidden;
+            e.style.textOverflow = TextOverflow.Ellipsis;
+            e.style.flexShrink = 1;
+            e.style.minWidth = 0;
+            return e;
+        }
+
         public static Label Line(string text, Color? color = null)
         {
             var l = new Label(text);

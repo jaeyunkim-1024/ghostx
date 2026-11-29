@@ -82,7 +82,7 @@ namespace GhostX.Client.UI.Hud
                 cell.Add(icon);
                 var name = new Label { name = "name", pickingMode = PickingMode.Ignore };
                 name.style.position = Position.Absolute; name.style.left = 52; name.style.top = 5; name.style.width = 96;
-                name.style.fontSize = 13; name.style.color = Color.white; name.style.whiteSpace = WhiteSpace.NoWrap; name.style.overflow = Overflow.Hidden;
+                name.style.fontSize = 13; name.style.color = Color.white; UiKit.Ellipsis(name);   // 넘치면 … (시드 이름 등)
                 cell.Add(name);
                 var price = new Label { name = "price", pickingMode = PickingMode.Ignore };
                 price.style.position = Position.Absolute; price.style.left = 52; price.style.top = 26; price.style.width = 96;

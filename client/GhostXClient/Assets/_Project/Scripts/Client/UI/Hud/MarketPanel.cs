@@ -200,7 +200,7 @@ namespace GhostX.Client.UI.Hud
                 var e = i <= _list.Entries.Count ? _list.Entries[i - 1] : null;
                 SocialKit.PaintItem(_main.Get($"ID_MARKET_SPR_LISTITEM{i}"), e?.ItemId ?? 0, e?.Count ?? 0);
                 _main.SetText($"ID_MARKET_TXT_LISTITEMNUM{i}", e != null && e.Count > 1 ? e.Count.ToString() : "");
-                _main.SetText($"ID_MARKET_TXT_ITEMNAME{i}1", e != null ? ItemLine(e) : "");
+                _main.SetTextEllipsis($"ID_MARKET_TXT_ITEMNAME{i}1", e != null ? ItemLine(e) : "");
                 _main.SetText($"ID_MARKET_TXT_ITEMNAME{i}2", e != null ? $"판매개수 : {e.Count}개" : "");
                 _main.SetText($"ID_MARKET_TXT_SELLER{i}", e?.SellerName ?? "");
                 _main.SetText($"ID_MARKET_TXT_PRICE{i}", e != null ? SocialKit.Won(e.Price) : "");
@@ -372,7 +372,7 @@ namespace GhostX.Client.UI.Hud
             _sellEntry = e; _sellPrice = 0;
             SocialKit.PaintItem(_sell.Get("ID_MARKETSELL_SPR_ITEM"), e.ItemId, e.Count);
             _sell.SetText("ID_MARKETSELL_TXT_ITEMNUM", e.Count > 1 ? e.Count.ToString() : "");
-            _sell.SetText("ID_MARKETSELL_TXT_ITEMNAME1", ItemLine(e));
+            _sell.SetTextEllipsis("ID_MARKETSELL_TXT_ITEMNAME1", ItemLine(e));
             _sell.SetText("ID_MARKETSELL_TXT_ITEMNAME2", $"{e.Count}개");
             _sell.SetText("ID_MARKETSELL_TXT_ITEMNAME3", "");
             _sell.SetText("ID_MARKETSELL_TXT_DUE", "개당가격:");
@@ -431,7 +431,7 @@ namespace GhostX.Client.UI.Hud
         {
             var e = _buyEntry;
             if (e == null) return;
-            _buy.SetText("ID_MARKETBUY_TXT_ITEMNAME1", ItemLine(e));
+            _buy.SetTextEllipsis("ID_MARKETBUY_TXT_ITEMNAME1", ItemLine(e));
             _buy.SetText("ID_MARKETBUY_TXT_ITEMNAME2", $"판매액: 개당 {SocialKit.Won(e.Price)}");   // s_00787
             _buy.SetText("ID_MARKETBUY_TXT_ITEMNAME3", $"판매자 : {e.SellerName}");
             _buy.SetText("ID_MARKETBUY_TXT_SELLCOUNT", $"판매개수 : {e.Count}개");

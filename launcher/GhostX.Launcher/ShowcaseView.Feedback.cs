@@ -77,6 +77,29 @@ public sealed partial class ShowcaseView
 
     static string When(DateTime t) => t.ToString("yyyy.MM.dd HH:mm");
 
+    /// <summary>처리 상태 칩 (028 — 관리자 메뉴 「피드백」이 바꿈): 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절. 제목 옆에 붙임</summary>
+    static readonly (string Label, string Brush)[] FbStatusChips = { ("요청", "SMuted"), ("진행 중", "SOrange"), ("처리 완료", "SLime"), ("거절", "SError") };
+
+    static Border FbChip(string label, string brush, double size = 12) => new()
+    {
+        BorderBrush = B(brush), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2),
+        Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = label, FontFamily = Font, FontSize = Fs(size), Foreground = B(brush) },
+    };
+
+    static Border FbStatusChip(int status, double size = 12)
+    {
+        if (status < 0 || status >= FbStatusChips.Length)
+        {
+            LauncherEnv.Error($"피드백 처리 상태 값이 이상함: {status} (0~3 이어야 함) — '알 수 없음' 칩으로 표시");
+            return FbChip($"알 수 없음({status})", "SMuted", size);
+        }
+        var (label, brush) = FbStatusChips[status];
+        return FbChip(label, brush, size);
+    }
+
+    static InlineUIContainer FbInlineChip(Border chip) => new(chip) { BaselineAlignment = BaselineAlignment.Center };
+
     // ---------------------------------------------------------------- 목록
 
     async Task FbListAsync(int page)
@@ -136,6 +159,7 @@ public sealed partial class ShowcaseView
         {
             var id = post.Id;
             var title = Cell(post.Title, 15, "SInk");
+            title.Inlines.Add(FbInlineChip(FbStatusChip(post.Status)));
             if (post.Comments > 0) title.Inlines.Add(new Run($"  [{post.Comments}]") { Foreground = B("SCyan") });
             if (post.Mine) title.Inlines.Add(new Run("  내 글") { Foreground = B("SLime"), FontSize = Fs(12) });
             Row(n++, new UIElement[] { Cell(id.ToString(), 13, "SMuted", TextAlignment.Center), title, Cell(post.Author, 14, "SInk2", TextAlignment.Center), Cell(post.CreatedAt.ToString("yyyy.MM.dd"), 13, "SMuted", TextAlignment.Center) },
@@ -178,7 +202,9 @@ public sealed partial class ShowcaseView
 
         var head = new Border { BorderBrush = B("SInk"), BorderThickness = new Thickness(0, 2, 0, 1), Padding = new Thickness(4, 12, 4, 12), Background = HeadBg };
         var hs = new StackPanel();
-        hs.Children.Add(Text(post.Title, 22, "SInk"));
+        var htitle = Text(post.Title, 22, "SInk");
+        htitle.Inlines.Add(FbInlineChip(FbStatusChip(post.Status, 13)));
+        hs.Children.Add(htitle);
         hs.Children.Add(Label($"{post.Author}   ·   {When(post.CreatedAt)}" + (post.UpdatedAt is { } u ? $"   ·   수정 {When(u)}" : ""), 13, "SMuted"));
         head.Child = hs;
         _fb.Children.Add(head);
@@ -266,7 +292,8 @@ public sealed partial class ShowcaseView
         DockPanel.SetDock(actions, Dock.Right);
         head.Children.Add(actions);
         var who = new TextBlock { FontFamily = Font, FontSize = Fs(14), Foreground = B("SInk"), VerticalAlignment = VerticalAlignment.Center };
-        who.Inlines.Add(new Run(c.Author));
+        who.Inlines.Add(new Run(c.Author) { Foreground = c.Admin ? B("SCyan") : B("SInk") });
+        if (c.Admin) who.Inlines.Add(FbInlineChip(FbChip("관리자", "SCyan", 11)));
         who.Inlines.Add(new Run($"   {When(c.CreatedAt)}" + (c.UpdatedAt is { } u ? $" · 수정 {When(u)}" : "")) { Foreground = B("SMuted"), FontSize = Fs(12) });
         head.Children.Add(who);
         sp.Children.Add(head);
@@ -317,7 +344,10 @@ public sealed partial class ShowcaseView
             });
             actions.Children.Add(edit); actions.Children.Add(del);
         }
-        return new Border { BorderBrush = B("SLine"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 10, 4, 10), Child = sp };
+        // 관리자 댓글(거절 사유 등)은 왼쪽 시안 줄 + 옅은 바탕으로 구분 — 회원은 고치거나 지울 수 없음(Mine = false)
+        return c.Admin
+            ? new Border { BorderBrush = B("SCyan"), BorderThickness = new Thickness(3, 0, 0, 1), Background = B("SCyanTint"), Padding = new Thickness(10, 10, 4, 10), Child = sp }
+            : new Border { BorderBrush = B("SLine"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 10, 4, 10), Child = sp };
     }
 
     // ---------------------------------------------------------------- 쓰기 · 수정

@@ -83,7 +83,7 @@ public sealed partial class GameWorld
     /// <summary>설계 §3-5 (C): 쿨타임·MP·사거리·대상 생존 검사 → CombatFormula (난수는 서버만)</summary>
     void OnUseSkill(Player p, C2S_UseSkill u)
     {
-        if (!p.Ready) { Fail(p, u, SkillFailReason.NotReady); return; }
+        if (!p.Ready || p.MissionLeaving) { Fail(p, u, SkillFailReason.NotReady); return; }   // 미션 클리어 뒤 자동 나가기 중 공격 · 스킬 무시 (사용자 결정 2026-11-30)
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
         // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만
         if (!p.Armed) { Fail(p, u, SkillFailReason.NotArmed); return; }
@@ -436,6 +436,7 @@ public sealed partial class GameWorld
     void Aggro(Monster m, Player p, DateTime now)
     {
         if (m.AiPhase == Monster.Phase.Return || !m.Alive) return;
+        if (p.MissionLeaving) return;   // 미션 클리어 뒤 자동 나가기 중 = 몬스터 상호작용 없음 (사용자 결정 2026-11-30)
         if (!m.Threat.ContainsKey(p.CharId)) m.Threat[p.CharId] = 0;
         if (m.AiPhase == Monster.Phase.Idle)
         {
@@ -455,7 +456,7 @@ public sealed partial class GameWorld
         foreach (var (id, t) in m.Threat)
         {
             var p = m.Room.FindPlayer(id);
-            if (p == null || p.Dead || !p.Ready) continue;
+            if (p == null || p.Dead || !p.Ready || p.MissionLeaving) continue;   // 미션 자동 나가기 중이면 노리지 않음
             if (t > bestT) { best = p; bestT = t; }
         }
         return best;
@@ -618,7 +619,7 @@ public sealed partial class GameWorld
         {
             m.SwingHitsDone++;
             var t = m.Room.FindPlayer(m.SwingTargetId);
-            if (t != null && !t.Dead && t.Ready && Dist(m.X, m.Z, t.X, t.Z) <= m.Def.AttackRange + RangeSlack)
+            if (t != null && !t.Dead && t.Ready && !t.MissionLeaving && Dist(m.X, m.Z, t.X, t.Z) <= m.Def.AttackRange + RangeSlack)
                 MonsterHit(m, new[] { t }, 1.0 / a.Hits.Count, 0, 0, now, castAnim: false);   // 여러 타면 나눠서 한 번 공격 총량 유지 (추정)
         }
         if (now >= m.SwingPhaseEndAt && m.SwingHitsDone >= a.Hits.Count) m.ClearSwing();
@@ -642,6 +643,7 @@ public sealed partial class GameWorld
         foreach (var p in targets)
         {
             if (p.Dead) continue;
+            if (p.MissionLeaving) continue;   // 미션 클리어 뒤 자동 나가기 중 = 피해 0 · 피격 반응 없음 (패킷에 안 넣음, 사용자 결정 2026-11-30)
             if (ArmTransforming(p, now)) continue;   // QA-49: 합체 · 해제 동작 중 = 피해 · 숫자 · 피격 반응 · 패시브 없음 (패킷에 안 넣음 — 클라는 서버 결과대로)
             (hurt ??= new()).Add(p);
             var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, _rng);

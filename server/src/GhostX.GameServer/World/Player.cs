@@ -66,6 +66,10 @@ public sealed class Player
 
     /// <summary>C2S_MapReady 를 받았는지. 받기 전에는 남에게 안 보이고 이동도 무시</summary>
     public bool Ready { get; set; }
+    /// <summary>
+    /// 미션 클리어 뒤 자동 나가기 중 (클리어 확정 → 미션 밖 맵에서 C2S_MapReady 까지, 사용자 결정 2026-11-30): 몬스터가 노리지 않고 피해 0, 이동 · 공격 · 스킬 요청 무시
+    /// </summary>
+    public bool MissionLeaving { get; set; }
     /// <summary>이번 틱에 움직였는지 (MoveBatch 대상)</summary>
     public bool Dirty { get; set; }
     public DateTime LastMoveAt { get; set; } = DateTime.UtcNow;

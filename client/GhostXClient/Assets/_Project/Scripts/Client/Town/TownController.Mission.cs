@@ -28,6 +28,17 @@ namespace GhostX.Client.Town
         static bool s_missionCleared;
         /// <summary>클리어 결과를 받고 아직 못 튼 미션 클리어 장면의 미션 번호 (랭킹2 를 닫을 때, 그 전에 방이 바뀌어 창이 사라졌으면 새 방에서 틈 — QA-FLOW)</summary>
         static int s_clearScenePending;
+        /// <summary>
+        /// 클리어 결과를 받은 뒤 미션 밖 맵에 들어갈 때까지 = 자동 나가기 중 (사용자 결정 2026-11-30): 이동 · 점프 · 공격 · 스킬 입력 잠금.
+        /// 서버도 같은 동안 이동 · 스킬 무시 · 몬스터 피해 0 (GameWorld Player.MissionLeaving)
+        /// </summary>
+        static bool s_missionLeaving;
+        bool MissionLeaving => s_missionLeaving;
+        /// <summary>결과 창 · 랭킹2 자동 닫기 타이머 (창이 열린 뒤 흐른 초)</summary>
+        float _resultOpenFor, _ranking2OpenFor;
+        /// <summary>결과 창 자동 [확인] · 랭킹2 자동 닫기 초 — 서버 보증 시간과 같은 표 (Shared MissionRules, **추정**: 원작은 누를 때까지)</summary>
+        const float ResultAutoOkSeconds = GhostX.Shared.Rules.MissionRules.ResultAutoOkSeconds;
+        const float Ranking2AutoCloseSeconds = GhostX.Shared.Rules.MissionRules.Ranking2AutoCloseSeconds;
 
         MissionTitleFx _missionTitle;
         MissionSceneFx _missionScene;
@@ -47,7 +58,11 @@ namespace GhostX.Client.Town
         void InitMission()
         {
             // 미션 맵이 아니면 진행 상태를 비움 (미션에서 나와 마을에 옴)
-            if (ClientData.Data.MissionOfMap(_mapId) == null) { s_missionId = 0; s_missionCleared = false; }
+            if (ClientData.Data.MissionOfMap(_mapId) == null)
+            {
+                if (s_missionLeaving) Debug.Log($"[GhostX] 미션 자동 나가기 끝: 맵 {_mapId} 도착 — 입력 잠금 풂");
+                s_missionId = 0; s_missionCleared = false; s_missionLeaving = false;
+            }
             if (Hud == null) return;
             var root = Hud.UiRoot;
             _missionTitle = new MissionTitleFx(root);
@@ -102,7 +117,7 @@ namespace GhostX.Client.Town
             if (_me != null)
             {
                 var prev = _me.InputBlocked;   // 결과 연출 · 결과 창 · 랭킹 · 부활 창이 열려 있는 동안 이동 막기
-                _me.InputBlocked = () => MissionUiOpen || (prev != null && prev());
+                _me.InputBlocked = () => MissionUiOpen || s_missionLeaving || (prev != null && prev());
             }
         }
 
@@ -158,6 +173,7 @@ namespace GhostX.Client.Town
 
         void OnMissionResult(S2C_MissionResult r)
         {
+            if (r.Kind != 0 && !s_missionLeaving) { s_missionLeaving = true; Debug.Log($"[GhostX] 미션 {r.MissionId} 클리어 → 자동 나가기 시작 (이동 · 공격 · 스킬 잠금)"); }
             if (GhostX.Client.QuestFx.ScenePending)
             {
                 _resultAfterScene = r;
@@ -190,20 +206,24 @@ namespace GhostX.Client.Town
 
         /// <summary>
         /// 미션 클리어 장면 전에 원작이 무대 맵을 불러옴(0x49b153 등의 0x553290(120 …) — 27 문서 §2-3) = 캐릭터가 그 맵으로 옮겨짐.
-        /// 그 무대 맵이 리메이크 게임 맵이면(미션 1 → 120 쇼핑타운 · 28 → 235 히말라야) 여기서 나가기 요청 → 서버가 그 맵으로 옮기고(MissionLeaveTarget · 페이드) 도착하면 클리어 장면.
-        /// 안 하면 출구 없는 막다른 방(미션 1 창고 1006 등)에 갇힘 (사용자 QA 2026-11-30).
-        /// 무대가 게임 맵이 아닌 미션(10 → 906 · 29 → 26 — 장면 동안만 무대 씬, scene_stage_maps.csv)은 원작 도착지가 리메이크에 없어 자동 이동 안 함(Warning) — ESC [미션포기] 로 ok_map
+        /// 그 맵이 리메이크 게임 맵이면(미션 1 → 120 쇼핑타운 · 28 → 235 히말라야) 서버가 그 맵으로, 아니면(10 → 906 · 29 → 26 · 그 밖 전부) 원작 ok_map 으로 옮김 (GameWorld.Mission.MissionLeaveTarget · 페이드).
+        /// 사용자 결정 2026-11-30: 클리어한 미션은 전부 이 흐름(결과 창 → 랭킹2 닫힘, 자동으로도 닫힘)에서 자동으로 나감 — 출구 없는 막다른 방(미션 1 창고 1006 등)에 갇히지 않게. 서버도 60초 보증
         /// </summary>
         void ReturnToStageMap(int m)
         {
+            if (!s_missionLeaving || !InDungeon) return;
+            _leaveAfterScene = m;   // 지금 방에서 트는 클리어 장면(무대가 지금 방 · 장면 전용 무대 씬)이 있으면 그게 끝난 뒤 보냄 (UpdateMission)
+        }
+
+        /// <summary>장면이 끝나길 기다리는 자동 나가기의 미션 번호 (0 = 없음)</summary>
+        int _leaveAfterScene;
+
+        void SendAutoLeave(int m)
+        {
             int stage = GhostX.Shared.Rules.MissionRules.ClearStageMap(m);
-            if (stage == 0 || !InDungeon) return;
-            if (!ClientData.Data.Maps.TryGetValue(stage, out var sm) || ClientData.Data.MissionOfMap(stage) != null)
-            {
-                Debug.LogWarning($"[GhostX] 미션 {m} 클리어: 원작이 불러오는 맵 {stage} 이 리메이크 게임 맵에 없음 → 자동 이동 안 함 (ESC [미션포기] = 귀환 맵)");
-                return;
-            }
-            Debug.Log($"[GhostX] 미션 {m} 클리어 장면 전 원작 맵 불러오기(0x553290 → {stage} {sm.Name}) → 그 맵으로 이동 요청");
+            Debug.Log(stage != 0
+                ? $"[GhostX] 미션 {m} 클리어 → 자동 나가기 요청 (원작 0x553290 맵 {stage} — 게임 맵이 아니면 서버가 귀환 맵으로)"
+                : $"[GhostX] 미션 {m} 클리어 → 자동 나가기 요청 (귀환 맵)");
             _pump.Send(new C2S_DungeonLeave());
         }
 
@@ -264,6 +284,19 @@ namespace GhostX.Client.Town
             _missionScene?.Tick(dt);
             _missionResult?.Tick(dt);
             _missionRanking2?.Tick(dt);
+            // 자동 나가기 중 결과 창 · 랭킹2 는 사용자가 안 닫아도 닫힘 (사용자 결정 2026-11-30 — 창을 띄운 채 버티지 못하게)
+            if (_leaveAfterScene != 0 && !GhostX.Client.QuestFx.ScenePending && !GhostX.Client.QuestFx.Busy)
+            {
+                int lm = _leaveAfterScene; _leaveAfterScene = 0;
+                if (s_missionLeaving && InDungeon) SendAutoLeave(lm);
+            }
+            if (s_missionLeaving)
+            {
+                _resultOpenFor = _missionResult != null && _missionResult.Visible ? _resultOpenFor + dt : 0f;
+                _ranking2OpenFor = _missionRanking2 != null && _missionRanking2.Visible ? _ranking2OpenFor + dt : 0f;
+                if (_resultOpenFor >= ResultAutoOkSeconds) { _resultOpenFor = 0f; Debug.Log("[GhostX] 미션 결과 창 자동 [확인] (자동 나가기)"); _missionResult.Close(); }
+                else if (_ranking2OpenFor >= Ranking2AutoCloseSeconds) { _ranking2OpenFor = 0f; Debug.Log("[GhostX] 미션 랭킹 창 자동 닫기 (자동 나가기)"); _missionRanking2.Close(); }
+            }
             var kb = Keyboard.current;
             if (kb == null || !kb.escapeKey.wasPressedThisFrame || (Hud != null && Hud.IsTyping)) return;
             if (_missionConfirm != null && _missionConfirm.Visible) _missionConfirm.Close(false);

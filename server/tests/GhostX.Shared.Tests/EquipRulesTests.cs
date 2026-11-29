@@ -145,6 +145,43 @@ public class EquipRulesTests
     }
 
     [Fact]
+    public void Seed_display_name_is_weapon_name_then_serial()
+    {
+        // 사용자 결정 2026-11-30: "비류(GX-101W)" — 요괴병기 이름 먼저, 괄호에 원작 시드 번호, "GX-seed :" 없음
+        Assert.Equal("비류(GX-101W)", GameData.SeedDisplayName("GX-seed : GX-101W 비류(飛流)", "비류"));
+        Assert.Equal("파군성(GX-310W)", GameData.SeedDisplayName("GX-seed : GX-310W 파군성(破軍星)", null));
+        Assert.Equal("북극곰", GameData.SeedDisplayName("GX-seed : 북극곰", null));
+        Assert.Equal("비류(GX-101W)", D.Items[160000001].Name);
+        Assert.DoesNotContain(D.Items.Values, i => i.Type == ItemType.Seed && i.Name.StartsWith("GX-seed", System.StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Showcase_seed_names_match_game()
+    {
+        // 런처 전시(tools/site/gen_showcase.py seed_display_name)가 게임(SeedDisplayName)과 같은 이름을 쓰는지 — 어긋나면 생성기 다시 돌리기
+        var path = System.IO.Path.Combine(TestRepo.Root()!.FullName, "launcher", "GhostX.Launcher", "Showcase", "showcase.json");
+        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(path));
+        int checkedSeeds = 0;
+        var bad = new List<string>();
+        void Walk(System.Text.Json.JsonElement e)
+        {
+            if (e.ValueKind == System.Text.Json.JsonValueKind.Array) { foreach (var x in e.EnumerateArray()) Walk(x); return; }
+            if (e.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+            if (e.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.Number && id.TryGetInt32(out var iid)
+                && e.TryGetProperty("name", out var nm) && nm.ValueKind == System.Text.Json.JsonValueKind.String
+                && D.Items.TryGetValue(iid, out var it) && it.Type == ItemType.Seed)
+            {
+                checkedSeeds++;
+                if (nm.GetString() != it.Name) bad.Add($"{iid}: 전시 '{nm.GetString()}' ≠ 게임 '{it.Name}'");
+            }
+            foreach (var p in e.EnumerateObject()) Walk(p.Value);
+        }
+        Walk(doc.RootElement);
+        Assert.True(checkedSeeds > 0, "showcase.json 에 시드가 없음");
+        Assert.True(bad.Count == 0, "python -I -X utf8 tools/site/gen_showcase.py 다시 돌리기:\n" + string.Join("\n", bad.Take(10)));
+    }
+
+    [Fact]
     public void Titles_loaded_from_original_reputation()
     {
         // 한국판 list_reputation 64 + 예외 GM 칭호 50216 (운영자 지급 전용, 2026-11-30) = 1차 65 — 도감 조건 10종 (40001~40010)

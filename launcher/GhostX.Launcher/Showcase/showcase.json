@@ -1043,7 +1043,7 @@
    "req_level": 1,
    "seed": {
     "id": 160000001,
-    "name": "GX-seed : GX-101W 비류(飛流)",
+    "name": "비류(GX-101W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1083,7 +1083,7 @@
    "req_level": 5,
    "seed": {
     "id": 160000004,
-    "name": "GX-seed : GX-103W 섬뢰(閃雷)",
+    "name": "섬뢰(閃雷)(GX-103W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1123,7 +1123,7 @@
    "req_level": 8,
    "seed": {
     "id": 160000007,
-    "name": "GX-seed : GX-102X 로렐라이",
+    "name": "로렐라이(GX-102X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1163,7 +1163,7 @@
    "req_level": 10,
    "seed": {
     "id": 160000010,
-    "name": "GX-seed : GX-104W 블루문",
+    "name": "블루문(GX-104W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1209,7 +1209,7 @@
    "req_level": 11,
    "seed": {
     "id": 160900095,
-    "name": "GX-seed : GX-113W 분뢰(分雷)",
+    "name": "분뢰(分雷)(GX-113W)",
     "icon": "icons/cn_icon_item_02_10_7.png"
    },
    "materials": [
@@ -1255,7 +1255,7 @@
    "req_level": 13,
    "seed": {
     "id": 160000013,
-    "name": "GX-seed : GX-105X 옥토퍼스",
+    "name": "옥토퍼스(GX-105X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1301,7 +1301,7 @@
    "req_level": 15,
    "seed": {
     "id": 160000016,
-    "name": "GX-seed : GX-106W 뢰절(雷切)",
+    "name": "뢰절(雷切)(GX-106W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1347,7 +1347,7 @@
    "req_level": 17,
    "seed": {
     "id": 160000020,
-    "name": "GX-seed : GX-107W 소드피쉬",
+    "name": "소드피쉬(GX-107W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1393,7 +1393,7 @@
    "req_level": 19,
    "seed": {
     "id": 160000021,
-    "name": "GX-seed : GX-108W 청월",
+    "name": "청월(GX-108W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1439,7 +1439,7 @@
    "req_level": 23,
    "seed": {
     "id": 160000028,
-    "name": "GX-seed : GX-109W 적월",
+    "name": "적월(GX-109W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1485,7 +1485,7 @@
    "req_level": 25,
    "seed": {
     "id": 160000045,
-    "name": "GX-seed : GX-114W 거북이",
+    "name": "거북이(GX-114W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1531,7 +1531,7 @@
    "req_level": 26,
    "seed": {
     "id": 160000032,
-    "name": "GX-seed : GX-110W 블루나이트",
+    "name": "블루나이트(GX-110W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1577,7 +1577,7 @@
    "req_level": 27,
    "seed": {
     "id": 160000046,
-    "name": "GX-seed : GX-115T 기타맨",
+    "name": "기타맨(GX-115T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1623,7 +1623,7 @@
    "req_level": 29,
    "seed": {
     "id": 160000079,
-    "name": "GX-seed : GX-119W 악어거북",
+    "name": "악어거북(GX-119W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1675,7 +1675,7 @@
    "req_level": 30,
    "seed": {
     "id": 160000038,
-    "name": "GX-seed : GX-111W 블라디미르",
+    "name": "블라디미르(GX-111W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1721,7 +1721,7 @@
    "req_level": 31,
    "seed": {
     "id": 160000081,
-    "name": "GX-seed : GX-120T 락스타",
+    "name": "락스타(GX-120T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1773,7 +1773,7 @@
    "req_level": 32,
    "seed": {
     "id": 160000055,
-    "name": "GX-seed : GX-116T 백기사",
+    "name": "백기사(GX-116T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1819,7 +1819,7 @@
    "req_level": 33,
    "seed": {
     "id": 160000042,
-    "name": "GX-seed : GX-112W 마사무네",
+    "name": "마사무네(GX-112W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1871,7 +1871,7 @@
    "req_level": 34,
    "seed": {
     "id": 160000070,
-    "name": "GX-seed : GX-122T 라이트세이버",
+    "name": "라이트세이버(GX-122T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1923,7 +1923,7 @@
    "req_level": 35,
    "seed": {
     "id": 160000080,
-    "name": "GX-seed : GX-121X 칠지도",
+    "name": "칠지도(GX-121X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -1975,7 +1975,7 @@
    "req_level": 38,
    "seed": {
     "id": 160000065,
-    "name": "GX-seed : GX-117W 마사무네(改)",
+    "name": "마사무네(改)(GX-117W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2027,7 +2027,7 @@
    "req_level": 39,
    "seed": {
     "id": 160000068,
-    "name": "GX-seed : GX-118W 마사무네(眞)",
+    "name": "마사무네(眞)(GX-118W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2079,7 +2079,7 @@
    "req_level": 40,
    "seed": {
     "id": 160000071,
-    "name": "GX-seed : GX-123T 데빌블레이드",
+    "name": "데빌블레이드(GX-123T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2131,7 +2131,7 @@
    "req_level": 41,
    "seed": {
     "id": 160000088,
-    "name": "GX-seed : GX-124X 암야(暗夜)",
+    "name": "암야(暗夜)(GX-124X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2183,7 +2183,7 @@
    "req_level": 44,
    "seed": {
     "id": 160000094,
-    "name": "GX-seed : GX-126X 바이퍼",
+    "name": "바이퍼(GX-126X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2229,7 +2229,7 @@
    "req_level": 45,
    "seed": {
     "id": 160000093,
-    "name": "GX-seed : GX-125W 서큐버스",
+    "name": "서큐버스(GX-125W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2275,7 +2275,7 @@
    "req_level": 10,
    "seed": {
     "id": 160000011,
-    "name": "GX-seed : GX-201W 무사시",
+    "name": "무사시(GX-201W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2321,7 +2321,7 @@
    "req_level": 13,
    "seed": {
     "id": 160000014,
-    "name": "GX-seed : GX-202W 레드윙",
+    "name": "레드윙(GX-202W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2367,7 +2367,7 @@
    "req_level": 16,
    "seed": {
     "id": 160000018,
-    "name": "GX-seed : GX-203W 무사시(改)",
+    "name": "무사시(改)(GX-203W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2413,7 +2413,7 @@
    "req_level": 19,
    "seed": {
     "id": 160000022,
-    "name": "GX-seed : GX-204W 켈베로스",
+    "name": "켈베로스(GX-204W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2459,7 +2459,7 @@
    "req_level": 21,
    "seed": {
     "id": 160000024,
-    "name": "GX-seed : GX-205X 하늬바람",
+    "name": "하늬바람(GX-205X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2505,7 +2505,7 @@
    "req_level": 24,
    "seed": {
     "id": 160000029,
-    "name": "GX-seed : GX-206W 스콜피온",
+    "name": "스콜피온(GX-206W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2551,7 +2551,7 @@
    "req_level": 26,
    "seed": {
     "id": 160000033,
-    "name": "GX-seed : GX-207T 트윈브레이커",
+    "name": "트윈브레이커(GX-207T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2597,7 +2597,7 @@
    "req_level": 27,
    "seed": {
     "id": 160000047,
-    "name": "GX-seed : GX-209X 산들바람",
+    "name": "산들바람(GX-209X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2643,7 +2643,7 @@
    "req_level": 28,
    "seed": {
     "id": 160000050,
-    "name": "GX-seed : GX-210W 적각궁",
+    "name": "적각궁(GX-210W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2689,7 +2689,7 @@
    "req_level": 30,
    "seed": {
     "id": 160000051,
-    "name": "GX-seed : GX-211X 포이즌",
+    "name": "포이즌(GX-211X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2735,7 +2735,7 @@
    "req_level": 31,
    "seed": {
     "id": 160000039,
-    "name": "GX-seed : GX-208T 듀얼세이버",
+    "name": "듀얼세이버(GX-208T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2787,7 +2787,7 @@
    "req_level": 33,
    "seed": {
     "id": 160000056,
-    "name": "GX-seed : GX-212T 헌터킬러",
+    "name": "헌터킬러(GX-212T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2833,7 +2833,7 @@
    "req_level": 34,
    "seed": {
     "id": 160000058,
-    "name": "GX-seed : GX-213W 언월",
+    "name": "언월(GX-213W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2879,7 +2879,7 @@
    "req_level": 35,
    "seed": {
     "id": 160000083,
-    "name": "GX-seed : GX-217W 흑선풍",
+    "name": "흑선풍(GX-217W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2931,7 +2931,7 @@
    "req_level": 36,
    "seed": {
     "id": 160000060,
-    "name": "GX-seed : GX-214T 블루윙",
+    "name": "블루윙(GX-214T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -2983,7 +2983,7 @@
    "req_level": 38,
    "seed": {
     "id": 160000066,
-    "name": "GX-seed : GX-215X 아그니",
+    "name": "아그니(GX-215X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3035,7 +3035,7 @@
    "req_level": 38,
    "seed": {
     "id": 160000082,
-    "name": "GX-seed : GX-218W 해태",
+    "name": "해태(GX-218W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3087,7 +3087,7 @@
    "req_level": 40,
    "seed": {
     "id": 160000077,
-    "name": "GX-seed : GX-219T 섀도폭스",
+    "name": "섀도폭스(GX-219T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3139,7 +3139,7 @@
    "req_level": 41,
    "seed": {
     "id": 160000078,
-    "name": "GX-seed : GX-220T 블랙나이트",
+    "name": "블랙나이트(GX-220T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3191,7 +3191,7 @@
    "req_level": 45,
    "seed": {
     "id": 160000095,
-    "name": "GX-seed : GX-221W 쿠니시게",
+    "name": "쿠니시게(GX-221W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3231,7 +3231,7 @@
    "req_level": 1,
    "seed": {
     "id": 160000002,
-    "name": "GX-seed : GX-301W 모비딕",
+    "name": "모비딕(GX-301W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3271,7 +3271,7 @@
    "req_level": 5,
    "seed": {
     "id": 160000005,
-    "name": "GX-seed : GX-303W 타이거샤크",
+    "name": "타이거샤크(GX-303W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3311,7 +3311,7 @@
    "req_level": 8,
    "seed": {
     "id": 160000008,
-    "name": "GX-seed : GX-302T 프로토",
+    "name": "프로토(GX-302T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3351,7 +3351,7 @@
    "req_level": 11,
    "seed": {
     "id": 160900093,
-    "name": "GX-seed : GX-314W 블랙샤크",
+    "name": "블랙샤크(GX-314W)",
     "icon": "icons/cn_icon_item_02_10_7.png"
    },
    "materials": [
@@ -3397,7 +3397,7 @@
    "req_level": 12,
    "seed": {
     "id": 160000012,
-    "name": "GX-seed : GX-304T 매그넘",
+    "name": "매그넘(GX-304T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3443,7 +3443,7 @@
    "req_level": 15,
    "seed": {
     "id": 160000017,
-    "name": "GX-seed : GX-305W 베오울프",
+    "name": "베오울프(GX-305W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3489,7 +3489,7 @@
    "req_level": 19,
    "seed": {
     "id": 160000023,
-    "name": "GX-seed : GX-306T 개틀링",
+    "name": "개틀링(GX-306T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3541,7 +3541,7 @@
    "req_level": 21,
    "seed": {
     "id": 160000025,
-    "name": "GX-seed : GX-307T 잭나이프",
+    "name": "잭나이프(GX-307T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3587,7 +3587,7 @@
    "req_level": 24,
    "seed": {
     "id": 160000030,
-    "name": "GX-seed : GX-308X 티르빙",
+    "name": "티르빙(GX-308X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3633,7 +3633,7 @@
    "req_level": 26,
    "seed": {
     "id": 160000034,
-    "name": "GX-seed : GX-309T 캐논드라이버",
+    "name": "캐논드라이버(GX-309T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3685,7 +3685,7 @@
    "req_level": 27,
    "seed": {
     "id": 160000048,
-    "name": "GX-seed : GX-315W 본드래건",
+    "name": "본드래건(GX-315W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3731,7 +3731,7 @@
    "req_level": 28,
    "seed": {
     "id": 160000036,
-    "name": "GX-seed : GX-310W 파군성(破軍星)",
+    "name": "파군성(破軍星)(GX-310W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3777,7 +3777,7 @@
    "req_level": 30,
    "seed": {
     "id": 160000052,
-    "name": "GX-seed : GX-316X 자하크",
+    "name": "자하크(GX-316X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3823,7 +3823,7 @@
    "req_level": 31,
    "seed": {
     "id": 160000040,
-    "name": "GX-seed : GX-311X 베히모스",
+    "name": "베히모스(GX-311X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3875,7 +3875,7 @@
    "req_level": 31,
    "seed": {
     "id": 160000053,
-    "name": "GX-seed : GX-317T 건블레이드캅",
+    "name": "건블레이드캅(GX-317T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3921,7 +3921,7 @@
    "req_level": 33,
    "seed": {
     "id": 160000043,
-    "name": "GX-seed : GX-312T 익스큐서너",
+    "name": "익스큐서너(GX-312T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -3973,7 +3973,7 @@
    "req_level": 34,
    "seed": {
     "id": 160000044,
-    "name": "GX-seed : GX-313X 스톰블링거",
+    "name": "스톰블링거(GX-313X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4025,7 +4025,7 @@
    "req_level": 34,
    "seed": {
     "id": 160000072,
-    "name": "GX-seed : GX-322T 체인블레이더",
+    "name": "체인블레이더(GX-322T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4077,7 +4077,7 @@
    "req_level": 35,
    "seed": {
     "id": 160000089,
-    "name": "GX-seed : GX-326T 캐논드라이버II",
+    "name": "캐논드라이버II(GX-326T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4129,7 +4129,7 @@
    "req_level": 36,
    "seed": {
     "id": 160000061,
-    "name": "GX-seed : GX-318X 바하무트",
+    "name": "바하무트(GX-318X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4181,7 +4181,7 @@
    "req_level": 37,
    "seed": {
     "id": 160000062,
-    "name": "GX-seed : GX-320T 토르",
+    "name": "토르(GX-320T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4233,7 +4233,7 @@
    "req_level": 37,
    "seed": {
     "id": 160000063,
-    "name": "GX-seed : GX-319X 레비아탄",
+    "name": "레비아탄(GX-319X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4285,7 +4285,7 @@
    "req_level": 39,
    "seed": {
     "id": 160000069,
-    "name": "GX-seed : GX-321W 치우",
+    "name": "치우(GX-321W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4337,7 +4337,7 @@
    "req_level": 39,
    "seed": {
     "id": 160000073,
-    "name": "GX-seed : GX-323T 그레네이더",
+    "name": "그레네이더(GX-323T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4389,7 +4389,7 @@
    "req_level": 40,
    "seed": {
     "id": 160000074,
-    "name": "GX-seed : GX-324W 하이랜더",
+    "name": "하이랜더(GX-324W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4441,7 +4441,7 @@
    "req_level": 41,
    "seed": {
     "id": 160000075,
-    "name": "GX-seed : GX-325X 두억시니",
+    "name": "두억시니(GX-325X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4493,7 +4493,7 @@
    "req_level": 10,
    "seed": {
     "id": 160000097,
-    "name": "GX-seed : GX-402V 메카울프",
+    "name": "메카울프(GX-402V)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4539,7 +4539,7 @@
    "req_level": 10,
    "seed": {
     "id": 160000098,
-    "name": "GX-seed : GX-403V 레오파드",
+    "name": "레오파드(GX-403V)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4585,7 +4585,7 @@
    "req_level": 45,
    "seed": {
     "id": 160000092,
-    "name": "GX-seed : GX-401V 화이트타이거",
+    "name": "화이트타이거(GX-401V)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4637,7 +4637,7 @@
    "req_level": 1,
    "seed": {
     "id": 160000003,
-    "name": "GX-seed : GX-501W 용아(龍牙)",
+    "name": "용아(GX-501W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4677,7 +4677,7 @@
    "req_level": 5,
    "seed": {
     "id": 160000006,
-    "name": "GX-seed : GX-503W 비룡(飛龍)",
+    "name": "비룡(飛龍)(GX-503W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4717,7 +4717,7 @@
    "req_level": 8,
    "seed": {
     "id": 160000009,
-    "name": "GX-seed : GX-502T 썬더볼트",
+    "name": "썬더볼트(GX-502T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4757,7 +4757,7 @@
    "req_level": 11,
    "seed": {
     "id": 160900094,
-    "name": "GX-seed : GX-513W 철권(鐵拳)",
+    "name": "철권(鐵拳)(GX-513W)",
     "icon": "icons/cn_icon_item_02_10_7.png"
    },
    "materials": [
@@ -4803,7 +4803,7 @@
    "req_level": 13,
    "seed": {
     "id": 160000015,
-    "name": "GX-seed : GX-504T 블레이드",
+    "name": "블레이드(GX-504T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4849,7 +4849,7 @@
    "req_level": 16,
    "seed": {
     "id": 160000019,
-    "name": "GX-seed : GX-505T 권왕(拳王)",
+    "name": "권왕(拳王)(GX-505T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4895,7 +4895,7 @@
    "req_level": 19,
    "seed": {
     "id": 160000084,
-    "name": "GX-seed : GX-519W 펜릴",
+    "name": "펜릴(GX-519W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4947,7 +4947,7 @@
    "req_level": 21,
    "seed": {
     "id": 160000026,
-    "name": "GX-seed : GX-506W 불카누스",
+    "name": "불카누스(GX-506W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -4993,7 +4993,7 @@
    "req_level": 22,
    "seed": {
     "id": 160000027,
-    "name": "GX-seed : GX-507T 제트윙",
+    "name": "제트윙(GX-507T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5039,7 +5039,7 @@
    "req_level": 24,
    "seed": {
     "id": 160000031,
-    "name": "GX-seed : GX-508X 풀꽃이",
+    "name": "풀꽃이(GX-508X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5091,7 +5091,7 @@
    "req_level": 26,
    "seed": {
     "id": 160000035,
-    "name": "GX-seed : GX-509T 워터캐논",
+    "name": "워터캐논(GX-509T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5137,7 +5137,7 @@
    "req_level": 27,
    "seed": {
     "id": 160000049,
-    "name": "GX-seed : GX-511W 마르스",
+    "name": "마르스(GX-511W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5183,7 +5183,7 @@
    "req_level": 29,
    "seed": {
     "id": 160000037,
-    "name": "GX-seed : GX-510T 기가클로",
+    "name": "기가클로(GX-510T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5229,7 +5229,7 @@
    "req_level": 30,
    "seed": {
     "id": 160000085,
-    "name": "GX-seed : GX-520T 화랑MK1",
+    "name": "화랑MK1(GX-520T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5281,7 +5281,7 @@
    "req_level": 31,
    "seed": {
     "id": 160000054,
-    "name": "GX-seed : GX-514W 이프리트",
+    "name": "이프리트(GX-514W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5327,7 +5327,7 @@
    "req_level": 32,
    "seed": {
     "id": 160000041,
-    "name": "GX-seed : GX-512W 금강(金剛)",
+    "name": "금강(金剛)(GX-512W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5379,7 +5379,7 @@
    "req_level": 33,
    "seed": {
     "id": 160000057,
-    "name": "GX-seed : GX-516T 블루크리스탈",
+    "name": "블루크리스탈(GX-516T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5425,7 +5425,7 @@
    "req_level": 34,
    "seed": {
     "id": 160000090,
-    "name": "GX-seed : GX-524X 들꽃이",
+    "name": "들꽃이(GX-524X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5477,7 +5477,7 @@
    "req_level": 35,
    "seed": {
     "id": 160000059,
-    "name": "GX-seed : GX-517W 빅보스",
+    "name": "빅보스(GX-517W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5523,7 +5523,7 @@
    "req_level": 37,
    "seed": {
     "id": 160000064,
-    "name": "GX-seed : GX-518W 금강야차",
+    "name": "금강야차(GX-518W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5575,7 +5575,7 @@
    "req_level": 37,
    "seed": {
     "id": 160000086,
-    "name": "GX-seed : GX-521X 플루토",
+    "name": "플루토(GX-521X)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5627,7 +5627,7 @@
    "req_level": 38,
    "seed": {
     "id": 160000067,
-    "name": "GX-seed : GX-515W 염마왕",
+    "name": "염마왕(GX-515W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5679,7 +5679,7 @@
    "req_level": 39,
    "seed": {
     "id": 160000087,
-    "name": "GX-seed : GX-522T 빅보스(改)",
+    "name": "빅보스(改)(GX-522T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5731,7 +5731,7 @@
    "req_level": 40,
    "seed": {
     "id": 160000076,
-    "name": "GX-seed : GX-523T 화랑Mk2",
+    "name": "화랑Mk2(GX-523T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5783,7 +5783,7 @@
    "req_level": 41,
    "seed": {
     "id": 160000091,
-    "name": "GX-seed : GX-525W 적룡왕(赤龍王)",
+    "name": "적룡왕(赤龍王)(GX-525W)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -5835,7 +5835,7 @@
    "req_level": 44,
    "seed": {
     "id": 160000096,
-    "name": "GX-seed : GX-526T 트리플너클",
+    "name": "트리플너클(GX-526T)",
     "icon": "icons/icon_item_02_10_7.png"
    },
    "materials": [
@@ -6359,7 +6359,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 8 부터 · GX-Seed 「GX-seed : GX-102X 로렐라이」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 탕의 칼날파편 ×20, 놀의 요력석 ×15, 순도 1% 요혼 ×47",
+     "text": "Lv 8 부터 · GX-Seed 「로렐라이(GX-102X)」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 탕의 칼날파편 ×20, 놀의 요력석 ×15, 순도 1% 요혼 ×47",
      "tab": "create"
     },
     {
@@ -6452,7 +6452,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 1 부터 · GX-Seed 「GX-seed : GX-101W 비류(飛流)」 를 도감에 등록하고 재료 모레의 낡은 철판조각 ×5, 드라크의 날개가죽 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
+     "text": "Lv 1 부터 · GX-Seed 「비류(GX-101W)」 를 도감에 등록하고 재료 모레의 낡은 철판조각 ×5, 드라크의 날개가죽 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
      "tab": "create"
     },
     {
@@ -6535,7 +6535,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 10 부터 · GX-Seed 「GX-seed : GX-104W 블루문」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 샛바라무의 나무조각 ×20, 무지의 오염된 피 ×10, 미글의 어깨근육 ×5, 순도 1% 요혼 ×89",
+     "text": "Lv 10 부터 · GX-Seed 「블루문(GX-104W)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 샛바라무의 나무조각 ×20, 무지의 오염된 피 ×10, 미글의 어깨근육 ×5, 순도 1% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -6629,7 +6629,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 15 부터 · GX-Seed 「GX-seed : GX-106W 뢰절(雷切)」 를 도감에 등록하고 재료 험비의 푸른 피 ×2, 앨리오의 나무조각 ×20, 미글의 어깨근육 ×25, 마리오의 나무팔 ×8, 순도 10% 요혼 ×3",
+     "text": "Lv 15 부터 · GX-Seed 「뢰절(雷切)(GX-106W)」 를 도감에 등록하고 재료 험비의 푸른 피 ×2, 앨리오의 나무조각 ×20, 미글의 어깨근육 ×25, 마리오의 나무팔 ×8, 순도 10% 요혼 ×3",
      "tab": "create"
     },
     {
@@ -6727,7 +6727,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 13 부터 · GX-Seed 「GX-seed : GX-105X 옥토퍼스」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×2, 아스타로의 갈퀴발톱 ×1, 드라크의 날개가죽 ×25, 무지의 오염된 피 ×5, 순도 10% 요혼 ×2",
+     "text": "Lv 13 부터 · GX-Seed 「옥토퍼스(GX-105X)」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×2, 아스타로의 갈퀴발톱 ×1, 드라크의 날개가죽 ×25, 무지의 오염된 피 ×5, 순도 10% 요혼 ×2",
      "tab": "create"
     },
     {
@@ -6829,7 +6829,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 17 부터 · GX-Seed 「GX-seed : GX-107W 소드피쉬」 를 도감에 등록하고 재료 Mr.머독의 리모콘 ×2, 세에르의 강철팔 ×1, 블랙의 칼날조각 ×40, 뱀피의 날개가죽 ×15, 순도 10% 요혼 ×5",
+     "text": "Lv 17 부터 · GX-Seed 「소드피쉬(GX-107W)」 를 도감에 등록하고 재료 Mr.머독의 리모콘 ×2, 세에르의 강철팔 ×1, 블랙의 칼날조각 ×40, 뱀피의 날개가죽 ×15, 순도 10% 요혼 ×5",
      "tab": "create"
     },
     {
@@ -6937,7 +6937,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 30 부터 · GX-Seed 「GX-seed : GX-111W 블라디미르」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, 펜리의 송곳니 ×2, 탕의 칼날파편 ×80, 칸의 갑옷조각 ×50, 순도 10% 요혼 ×34",
+     "text": "Lv 30 부터 · GX-Seed 「블라디미르(GX-111W)」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, 펜리의 송곳니 ×2, 탕의 칼날파편 ×80, 칸의 갑옷조각 ×50, 순도 10% 요혼 ×34",
      "tab": "create"
     },
     {
@@ -7050,7 +7050,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 19 부터 · GX-Seed 「GX-seed : GX-108W 청월」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×2, Mr.머독의 리모콘 ×2, 블랙의 칼날조각 ×40, 뱀피의 날개가죽 ×20, 순도 10% 요혼 ×7",
+     "text": "Lv 19 부터 · GX-Seed 「청월(GX-108W)」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×2, Mr.머독의 리모콘 ×2, 블랙의 칼날조각 ×40, 뱀피의 날개가죽 ×20, 순도 10% 요혼 ×7",
      "tab": "create"
     },
     {
@@ -7151,7 +7151,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 5 부터 · GX-Seed 「GX-seed : GX-103W 섬뢰(閃雷)」 를 도감에 등록하고 재료 놀의 요력석 ×10, 베미의 날카로운 이빨 ×15, 드라크의 날개가죽 ×3, 순도 1% 요혼 ×15",
+     "text": "Lv 5 부터 · GX-Seed 「섬뢰(閃雷)(GX-103W)」 를 도감에 등록하고 재료 놀의 요력석 ×10, 베미의 날카로운 이빨 ×15, 드라크의 날개가죽 ×3, 순도 1% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -7266,7 +7266,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 33 부터 · GX-Seed 「GX-seed : GX-112W 마사무네」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 플리전드의 원혼 ×4, 승려의 사리 ×100, 샤기아의 표창파편 ×100, 빼마주민의 원혼 ×160, 순도 10% 요혼 ×48",
+     "text": "Lv 33 부터 · GX-Seed 「마사무네(GX-112W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 플리전드의 원혼 ×4, 승려의 사리 ×100, 샤기아의 표창파편 ×100, 빼마주민의 원혼 ×160, 순도 10% 요혼 ×48",
      "tab": "create"
     },
     {
@@ -7366,7 +7366,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 26 부터 · GX-Seed 「GX-seed : GX-110W 블루나이트」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 탕의 칼날파편 ×80, 페이의 더듬이칼날 ×80, 베이퍼의 결정석 ×40, 순도 10% 요혼 ×20",
+     "text": "Lv 26 부터 · GX-Seed 「블루나이트(GX-110W)」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 탕의 칼날파편 ×80, 페이의 더듬이칼날 ×80, 베이퍼의 결정석 ×40, 순도 10% 요혼 ×20",
      "tab": "create"
     },
     {
@@ -7479,7 +7479,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 23 부터 · GX-Seed 「GX-seed : GX-109W 적월」 를 도감에 등록하고 재료 펜리의 송곳니 ×3, 블랙의 칼날조각 ×60, 그레이의 요력탄창 ×30, 카미아의 진동날개가죽 ×30, 순도 10% 요혼 ×13",
+     "text": "Lv 23 부터 · GX-Seed 「적월(GX-109W)」 를 도감에 등록하고 재료 펜리의 송곳니 ×3, 블랙의 칼날조각 ×60, 그레이의 요력탄창 ×30, 카미아의 진동날개가죽 ×30, 순도 10% 요혼 ×13",
      "tab": "create"
     },
     {
@@ -7586,7 +7586,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 27 부터 · GX-Seed 「GX-seed : GX-115T 기타맨」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, G의 기타파편 ×2, 드로케의 하전입자생성기 ×20, X시리즈 요력엔진 ×80, 순도 10% 요혼 ×23",
+     "text": "Lv 27 부터 · GX-Seed 「기타맨(GX-115T)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, G의 기타파편 ×2, 드로케의 하전입자생성기 ×20, X시리즈 요력엔진 ×80, 순도 10% 요혼 ×23",
      "tab": "create"
     },
     {
@@ -7681,7 +7681,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 25 부터 · GX-Seed 「GX-seed : GX-114W 거북이」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 무지의 오염된 피 ×45, 미글의 어깨근육 ×60, 페이의 더듬이칼날 ×60, 순도 10% 요혼 ×18",
+     "text": "Lv 25 부터 · GX-Seed 「거북이(GX-114W)」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 무지의 오염된 피 ×45, 미글의 어깨근육 ×60, 페이의 더듬이칼날 ×60, 순도 10% 요혼 ×18",
      "tab": "create"
     },
     {
@@ -7775,7 +7775,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 32 부터 · GX-Seed 「GX-seed : GX-116T 백기사」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 나이프잽의 칼날 ×60, 탕의 칼날파편 ×100, 칸의 갑옷조각 ×100, 순도 10% 요혼 ×43",
+     "text": "Lv 32 부터 · GX-Seed 「백기사(GX-116T)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 나이프잽의 칼날 ×60, 탕의 칼날파편 ×100, 칸의 갑옷조각 ×100, 순도 10% 요혼 ×43",
      "tab": "create"
     },
     {
@@ -7876,7 +7876,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 11 부터 · GX-Seed 「GX-seed : GX-113W 분뢰(分雷)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 샛바라무의 나무조각 ×25, 그루의 뿌리조각 ×15, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
+     "text": "Lv 11 부터 · GX-Seed 「분뢰(分雷)(GX-113W)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 샛바라무의 나무조각 ×25, 그루의 뿌리조각 ×15, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -7969,7 +7969,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 39 부터 · GX-Seed 「GX-seed : GX-118W 마사무네(眞)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 타리아의 나무가면 ×150, 지크의 등뼈 ×160, 모르모의 이빨 ×120, 순도 10% 요혼 ×89",
+     "text": "Lv 39 부터 · GX-Seed 「마사무네(眞)(GX-118W)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 타리아의 나무가면 ×150, 지크의 등뼈 ×160, 모르모의 이빨 ×120, 순도 10% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -8065,7 +8065,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 38 부터 · GX-Seed 「GX-seed : GX-117W 마사무네(改)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×10, 모르모의 이빨 ×250, 샤기아의 표창파편 ×240, 승려의 사리 ×240, 순도 10% 요혼 ×81",
+     "text": "Lv 38 부터 · GX-Seed 「마사무네(改)(GX-117W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×10, 모르모의 이빨 ×250, 샤기아의 표창파편 ×240, 승려의 사리 ×240, 순도 10% 요혼 ×81",
      "tab": "create"
     },
     {
@@ -8170,7 +8170,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 29 부터 · GX-Seed 「GX-seed : GX-119W 악어거북」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, 퀴샤크의 차원이동기 ×2, 무지의 오염된 피 ×60, 카미아의 진동날개가죽 ×40, 블랙의 칼날조각 ×40, 순도 10% 요혼 ×30",
+     "text": "Lv 29 부터 · GX-Seed 「악어거북(GX-119W)」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, 퀴샤크의 차원이동기 ×2, 무지의 오염된 피 ×60, 카미아의 진동날개가죽 ×40, 블랙의 칼날조각 ×40, 순도 10% 요혼 ×30",
      "tab": "create"
     },
     {
@@ -8275,7 +8275,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 35 부터 · GX-Seed 「GX-seed : GX-121X 칠지도」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 플리전드의 원혼 ×4, 타리아의 나무가면 ×60, 빼마주민의 원혼 ×120, 승려의 사리 ×60, 순도 10% 요혼 ×60",
+     "text": "Lv 35 부터 · GX-Seed 「칠지도(GX-121X)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 플리전드의 원혼 ×4, 타리아의 나무가면 ×60, 빼마주민의 원혼 ×120, 승려의 사리 ×60, 순도 10% 요혼 ×60",
      "tab": "create"
     },
     {
@@ -8375,7 +8375,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 31 부터 · GX-Seed 「GX-seed : GX-120T 락스타」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 퀴샤크의 차원이동기 ×2, 나이프잽의 칼날 ×40, 갈쿠이의 창날 ×60, 탕의 칼날파편 ×100, 순도 10% 요혼 ×38",
+     "text": "Lv 31 부터 · GX-Seed 「락스타(GX-120T)」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 퀴샤크의 차원이동기 ×2, 나이프잽의 칼날 ×40, 갈쿠이의 창날 ×60, 탕의 칼날파편 ×100, 순도 10% 요혼 ×38",
      "tab": "create"
     },
     {
@@ -8485,7 +8485,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 34 부터 · GX-Seed 「GX-seed : GX-122T 라이트세이버」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 플리전드의 원혼 ×6, G의 기타파편 ×25, 빼마주민의 원혼 ×120, 재프의 리볼버부속 ×120, 순도 10% 요혼 ×53",
+     "text": "Lv 34 부터 · GX-Seed 「라이트세이버(GX-122T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 플리전드의 원혼 ×6, G의 기타파편 ×25, 빼마주민의 원혼 ×120, 재프의 리볼버부속 ×120, 순도 10% 요혼 ×53",
      "tab": "create"
     },
     {
@@ -8584,7 +8584,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 40 부터 · GX-Seed 「GX-seed : GX-123T 데빌블레이드」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 메라의 플레임하트 ×7, 승려의 사리 ×120, 나무아의 껍질 ×120, 지크의 등뼈 ×120, 순도 10% 요혼 ×98",
+     "text": "Lv 40 부터 · GX-Seed 「데빌블레이드(GX-123T)」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 메라의 플레임하트 ×7, 승려의 사리 ×120, 나무아의 껍질 ×120, 지크의 등뼈 ×120, 순도 10% 요혼 ×98",
      "tab": "create"
     },
     {
@@ -8685,7 +8685,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 41 부터 · GX-Seed 「GX-seed : GX-124X 암야(暗夜)」 를 도감에 등록하고 재료 Z의 건틀릿파편 ×10, G의 요괴병기칩 ×15, 제니아의 목걸이파편 ×8, 지아기언의 어금니 ×160, 기동대의 산탄총부속 ×120, 순도 100% 요혼 ×1",
+     "text": "Lv 41 부터 · GX-Seed 「암야(暗夜)(GX-124X)」 를 도감에 등록하고 재료 Z의 건틀릿파편 ×10, G의 요괴병기칩 ×15, 제니아의 목걸이파편 ×8, 지아기언의 어금니 ×160, 기동대의 산탄총부속 ×120, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -8779,7 +8779,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 45 부터 · GX-Seed 「GX-seed : GX-125W 서큐버스」 를 도감에 등록하고 재료 야크 브로의 도끼파편 ×5, 제왕 모르모의 등뼈 ×3, 지크의 등뼈 ×150, 야크의 단단한 뿔 ×75, 순도 100% 요혼 ×1",
+     "text": "Lv 45 부터 · GX-Seed 「서큐버스(GX-125W)」 를 도감에 등록하고 재료 야크 브로의 도끼파편 ×5, 제왕 모르모의 등뼈 ×3, 지크의 등뼈 ×150, 야크의 단단한 뿔 ×75, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -8873,7 +8873,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 44 부터 · GX-Seed 「GX-seed : GX-126X 바이퍼」 를 도감에 등록하고 재료 고레머의 암석파편 ×8, 디뮤얼의 심장 ×15, 챠미의 아즈나차크라 ×200, 아후라의 정혈 ×100, 순도 100% 요혼 ×1",
+     "text": "Lv 44 부터 · GX-Seed 「바이퍼(GX-126X)」 를 도감에 등록하고 재료 고레머의 암석파편 ×8, 디뮤얼의 심장 ×15, 챠미의 아즈나차크라 ×200, 아후라의 정혈 ×100, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -8960,7 +8960,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 10 부터 · GX-Seed 「GX-seed : GX-201W 무사시」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 베미의 날카로운 이빨 ×30, 그루의 뿌리조각 ×10, 미글의 어깨근육 ×5, 순도 1% 요혼 ×89",
+     "text": "Lv 10 부터 · GX-Seed 「무사시(GX-201W)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 베미의 날카로운 이빨 ×30, 그루의 뿌리조각 ×10, 미글의 어깨근육 ×5, 순도 1% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -9064,7 +9064,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 13 부터 · GX-Seed 「GX-seed : GX-202W 레드윙」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×1, 마리오의 나무팔 ×10, 그루의 뿌리조각 ×15, 샛바라무의 나무조각 ×5, 순도 10% 요혼 ×2",
+     "text": "Lv 13 부터 · GX-Seed 「레드윙(GX-202W)」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×1, 마리오의 나무팔 ×10, 그루의 뿌리조각 ×15, 샛바라무의 나무조각 ×5, 순도 10% 요혼 ×2",
      "tab": "create"
     },
     {
@@ -9168,7 +9168,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 19 부터 · GX-Seed 「GX-seed : GX-204W 켈베로스」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×2, 탕의 칼날파편 ×40, 베미의 날카로운 이빨 ×40, 앨리오의 나무조각 ×20, 순도 10% 요혼 ×7",
+     "text": "Lv 19 부터 · GX-Seed 「켈베로스(GX-204W)」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×2, 탕의 칼날파편 ×40, 베미의 날카로운 이빨 ×40, 앨리오의 나무조각 ×20, 순도 10% 요혼 ×7",
      "tab": "create"
     },
     {
@@ -9267,7 +9267,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 16 부터 · GX-Seed 「GX-seed : GX-203W 무사시(改)」 를 도감에 등록하고 재료 세에르의 강철팔 ×2, 탕의 칼날파편 ×30, X시리즈 요력엔진 ×40, 바쿠이의 수레바퀴 ×15, 순도 10% 요혼 ×4",
+     "text": "Lv 16 부터 · GX-Seed 「무사시(改)(GX-203W)」 를 도감에 등록하고 재료 세에르의 강철팔 ×2, 탕의 칼날파편 ×30, X시리즈 요력엔진 ×40, 바쿠이의 수레바퀴 ×15, 순도 10% 요혼 ×4",
      "tab": "create"
     },
     {
@@ -9377,7 +9377,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 24 부터 · GX-Seed 「GX-seed : GX-206W 스콜피온」 를 도감에 등록하고 재료 망령의 원혼 ×3, 탕의 칼날파편 ×60, 지그리의 오염된 피 ×20, 무지의 오염된 피 ×40, 순도 10% 요혼 ×15",
+     "text": "Lv 24 부터 · GX-Seed 「스콜피온(GX-206W)」 를 도감에 등록하고 재료 망령의 원혼 ×3, 탕의 칼날파편 ×60, 지그리의 오염된 피 ×20, 무지의 오염된 피 ×40, 순도 10% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -9488,7 +9488,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 26 부터 · GX-Seed 「GX-seed : GX-207T 트윈브레이커」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×40, 페이의 더듬이칼날 ×80, 순도 10% 요혼 ×20",
+     "text": "Lv 26 부터 · GX-Seed 「트윈브레이커(GX-207T)」 를 도감에 등록하고 재료 마왕의 봉인석 ×4, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×40, 페이의 더듬이칼날 ×80, 순도 10% 요혼 ×20",
      "tab": "create"
     },
     {
@@ -9595,7 +9595,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 21 부터 · GX-Seed 「GX-seed : GX-205X 하늬바람」 를 도감에 등록하고 재료 세에르의 터보엔진 ×3, 카미아의 진동날개가죽 ×15, 블랙의 칼날조각 ×60, 거너의 권총부속 ×10, 순도 10% 요혼 ×10",
+     "text": "Lv 21 부터 · GX-Seed 「하늬바람(GX-205X)」 를 도감에 등록하고 재료 세에르의 터보엔진 ×3, 카미아의 진동날개가죽 ×15, 블랙의 칼날조각 ×60, 거너의 권총부속 ×10, 순도 10% 요혼 ×10",
      "tab": "create"
     },
     {
@@ -9707,7 +9707,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 31 부터 · GX-Seed 「GX-seed : GX-208T 듀얼세이버」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 퀴샤크의 차원이동기 ×3, 보보의 심장 ×70, 재프의 리볼버부속 ×60, 탕의 칼날파편 ×100, 순도 10% 요혼 ×38",
+     "text": "Lv 31 부터 · GX-Seed 「듀얼세이버(GX-208T)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 퀴샤크의 차원이동기 ×3, 보보의 심장 ×70, 재프의 리볼버부속 ×60, 탕의 칼날파편 ×100, 순도 10% 요혼 ×38",
      "tab": "create"
     },
     {
@@ -9819,7 +9819,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 34 부터 · GX-Seed 「GX-seed : GX-213W 언월」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 샤기아의 표창파편 ×100, 나이프잽의 칼날 ×100, 탕의 칼날파편 ×320, 순도 10% 요혼 ×54",
+     "text": "Lv 34 부터 · GX-Seed 「언월(GX-213W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 샤기아의 표창파편 ×100, 나이프잽의 칼날 ×100, 탕의 칼날파편 ×320, 순도 10% 요혼 ×54",
      "tab": "create"
     },
     {
@@ -9928,7 +9928,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 28 부터 · GX-Seed 「GX-seed : GX-210W 적각궁」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×5, 카미아의 진동날개가죽 ×45, 무지의 오염된 피 ×80, 블랙의 칼날조각 ×60, 순도 10% 요혼 ×27",
+     "text": "Lv 28 부터 · GX-Seed 「적각궁(GX-210W)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×5, 카미아의 진동날개가죽 ×45, 무지의 오염된 피 ×80, 블랙의 칼날조각 ×60, 순도 10% 요혼 ×27",
      "tab": "create"
     },
     {
@@ -10026,7 +10026,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 36 부터 · GX-Seed 「GX-seed : GX-214T 블루윙」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 플리전드의 원혼 ×5, 퀴샤크의 차원이동기 ×3, 모르모의 이빨 ×120, 탕의 칼날파편 ×320, 순도 10% 요혼 ×66",
+     "text": "Lv 36 부터 · GX-Seed 「블루윙(GX-214T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 플리전드의 원혼 ×5, 퀴샤크의 차원이동기 ×3, 모르모의 이빨 ×120, 탕의 칼날파편 ×320, 순도 10% 요혼 ×66",
      "tab": "create"
     },
     {
@@ -10132,7 +10132,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 38 부터 · GX-Seed 「GX-seed : GX-215X 아그니」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×10, 나무아의 껍질 ×250, 시마닌의 인피부적 ×240, 스레의 무쇠바퀴 ×360, 순도 10% 요혼 ×81",
+     "text": "Lv 38 부터 · GX-Seed 「아그니(GX-215X)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×10, 나무아의 껍질 ×250, 시마닌의 인피부적 ×240, 스레의 무쇠바퀴 ×360, 순도 10% 요혼 ×81",
      "tab": "create"
     },
     {
@@ -10227,7 +10227,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 27 부터 · GX-Seed 「GX-seed : GX-209X 산들바람」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 탕의 칼날파편 ×80, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×50, 순도 10% 요혼 ×23",
+     "text": "Lv 27 부터 · GX-Seed 「산들바람(GX-209X)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 탕의 칼날파편 ×80, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×50, 순도 10% 요혼 ×23",
      "tab": "create"
     },
     {
@@ -10333,7 +10333,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 33 부터 · GX-Seed 「GX-seed : GX-212T 헌터킬러」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 샤기아의 표창파편 ×100, 나이프잽의 칼날 ×75, 탕의 칼날파편 ×320, 순도 10% 요혼 ×48",
+     "text": "Lv 33 부터 · GX-Seed 「헌터킬러(GX-212T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 샤기아의 표창파편 ×100, 나이프잽의 칼날 ×75, 탕의 칼날파편 ×320, 순도 10% 요혼 ×48",
      "tab": "create"
     },
     {
@@ -10441,7 +10441,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 30 부터 · GX-Seed 「GX-seed : GX-211X 포이즌」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 로버의 뜨거운 피 ×75, 미티글의 지느러미 ×80, 뱀피의 날개가죽 ×75, 순도 10% 요혼 ×34",
+     "text": "Lv 30 부터 · GX-Seed 「포이즌(GX-211X)」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 로버의 뜨거운 피 ×75, 미티글의 지느러미 ×80, 뱀피의 날개가죽 ×75, 순도 10% 요혼 ×34",
      "tab": "create"
     },
     {
@@ -10551,7 +10551,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 41 부터 · GX-Seed 「GX-seed : GX-220T 블랙나이트」 를 도감에 등록하고 재료 로기아의 등뼈 ×10, 불룬의 정혈 ×15, 디뮤얼의 심장 ×8, 모르모의 이빨 ×200, 승려의 사리 ×200, 순도 100% 요혼 ×1",
+     "text": "Lv 41 부터 · GX-Seed 「블랙나이트(GX-220T)」 를 도감에 등록하고 재료 로기아의 등뼈 ×10, 불룬의 정혈 ×15, 디뮤얼의 심장 ×8, 모르모의 이빨 ×200, 승려의 사리 ×200, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -10650,7 +10650,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 38 부터 · GX-Seed 「GX-seed : GX-218W 해태」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×4, 샤기아의 표창파편 ×80, 미기의 고농축 혈액 ×100, 챠미의 아즈나차크라 ×70, 순도 10% 요혼 ×81",
+     "text": "Lv 38 부터 · GX-Seed 「해태(GX-218W)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×4, 샤기아의 표창파편 ×80, 미기의 고농축 혈액 ×100, 챠미의 아즈나차크라 ×70, 순도 10% 요혼 ×81",
      "tab": "create"
     },
     {
@@ -10749,7 +10749,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 35 부터 · GX-Seed 「GX-seed : GX-217W 흑선풍」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 나이프잽의 칼날 ×75, 시마닌의 인피부적 ×70, 승려의 사리 ×60, 순도 10% 요혼 ×60",
+     "text": "Lv 35 부터 · GX-Seed 「흑선풍(GX-217W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 나이프잽의 칼날 ×75, 시마닌의 인피부적 ×70, 승려의 사리 ×60, 순도 10% 요혼 ×60",
      "tab": "create"
     },
     {
@@ -10854,7 +10854,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 40 부터 · GX-Seed 「GX-seed : GX-219T 섀도폭스」 를 도감에 등록하고 재료 로기아의 등뼈 ×8, 불룬의 정혈 ×13, 승려의 사리 ×120, 지크의 등뼈 ×120, 나무아의 껍질 ×120, 순도 10% 요혼 ×98",
+     "text": "Lv 40 부터 · GX-Seed 「섀도폭스(GX-219T)」 를 도감에 등록하고 재료 로기아의 등뼈 ×8, 불룬의 정혈 ×13, 승려의 사리 ×120, 지크의 등뼈 ×120, 나무아의 껍질 ×120, 순도 10% 요혼 ×98",
      "tab": "create"
     },
     {
@@ -10944,7 +10944,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 45 부터 · GX-Seed 「GX-seed : GX-221W 쿠니시게」 를 도감에 등록하고 재료 데이즈의 날개가죽 ×10, 가루라의 요력석 파편 ×50, 지크의 등뼈 ×200, 순도 100% 요혼 ×1",
+     "text": "Lv 45 부터 · GX-Seed 「쿠니시게(GX-221W)」 를 도감에 등록하고 재료 데이즈의 날개가죽 ×10, 가루라의 요력석 파편 ×50, 지크의 등뼈 ×200, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -11031,7 +11031,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 1 부터 · GX-Seed 「GX-seed : GX-301W 모비딕」 를 도감에 등록하고 재료 모레의 낡은 철판조각 ×5, 미글의 어깨근육 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
+     "text": "Lv 1 부터 · GX-Seed 「모비딕(GX-301W)」 를 도감에 등록하고 재료 모레의 낡은 철판조각 ×5, 미글의 어깨근육 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
      "tab": "create"
     },
     {
@@ -11114,7 +11114,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 5 부터 · GX-Seed 「GX-seed : GX-303W 타이거샤크」 를 도감에 등록하고 재료 놀의 요력석 ×10, 미글의 어깨근육 ×10, X시리즈 요력엔진 ×3, 순도 1% 요혼 ×15",
+     "text": "Lv 5 부터 · GX-Seed 「타이거샤크(GX-303W)」 를 도감에 등록하고 재료 놀의 요력석 ×10, 미글의 어깨근육 ×10, X시리즈 요력엔진 ×3, 순도 1% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -11215,7 +11215,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 8 부터 · GX-Seed 「GX-seed : GX-302T 프로토」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 탕의 칼날파편 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×47",
+     "text": "Lv 8 부터 · GX-Seed 「프로토(GX-302T)」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 탕의 칼날파편 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×47",
      "tab": "create"
     },
     {
@@ -11309,7 +11309,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 12 부터 · GX-Seed 「GX-seed : GX-304T 매그넘」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 모스키의 빛나는 요력석 ×1, 블랙의 칼날조각 ×5, 페이의 더듬이칼날 ×20, 순도 10% 요혼 ×2",
+     "text": "Lv 12 부터 · GX-Seed 「매그넘(GX-304T)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 모스키의 빛나는 요력석 ×1, 블랙의 칼날조각 ×5, 페이의 더듬이칼날 ×20, 순도 10% 요혼 ×2",
      "tab": "create"
     },
     {
@@ -11424,7 +11424,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 26 부터 · GX-Seed 「GX-seed : GX-309T 캐논드라이버」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×5, 마왕의 봉인석 ×2, G의 기타파편 ×1, 카미아의 진동날개가죽 ×30, 무지의 오염된 피 ×70, 순도 10% 요혼 ×20",
+     "text": "Lv 26 부터 · GX-Seed 「캐논드라이버(GX-309T)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×5, 마왕의 봉인석 ×2, G의 기타파편 ×1, 카미아의 진동날개가죽 ×30, 무지의 오염된 피 ×70, 순도 10% 요혼 ×20",
      "tab": "create"
     },
     {
@@ -11521,7 +11521,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 21 부터 · GX-Seed 「GX-seed : GX-307T 잭나이프」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×4, X시리즈 요력엔진 ×60, 드로케의 하전입자생성기 ×30, 그레이의 요력탄창 ×30, 순도 10% 요혼 ×10",
+     "text": "Lv 21 부터 · GX-Seed 「잭나이프(GX-307T)」 를 도감에 등록하고 재료 GX-0의 티타늄엔진 ×4, X시리즈 요력엔진 ×60, 드로케의 하전입자생성기 ×30, 그레이의 요력탄창 ×30, 순도 10% 요혼 ×10",
      "tab": "create"
     },
     {
@@ -11632,7 +11632,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 15 부터 · GX-Seed 「GX-seed : GX-305W 베오울프」 를 도감에 등록하고 재료 험비의 푸른 피 ×2, 놀의 요력석 ×40, 드라크의 날개가죽 ×25, 앨리오의 나무조각 ×8, 순도 10% 요혼 ×3",
+     "text": "Lv 15 부터 · GX-Seed 「베오울프(GX-305W)」 를 도감에 등록하고 재료 험비의 푸른 피 ×2, 놀의 요력석 ×40, 드라크의 날개가죽 ×25, 앨리오의 나무조각 ×8, 순도 10% 요혼 ×3",
      "tab": "create"
     },
     {
@@ -11746,7 +11746,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 31 부터 · GX-Seed 「GX-seed : GX-311X 베히모스」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 플리전드의 원혼 ×2, 나이프잽의 칼날 ×60, 로버의 뜨거운 피 ×100, 갈쿠이의 창날 ×90, 순도 10% 요혼 ×38",
+     "text": "Lv 31 부터 · GX-Seed 「베히모스(GX-311X)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 플리전드의 원혼 ×2, 나이프잽의 칼날 ×60, 로버의 뜨거운 피 ×100, 갈쿠이의 창날 ×90, 순도 10% 요혼 ×38",
      "tab": "create"
     },
     {
@@ -11844,7 +11844,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 33 부터 · GX-Seed 「GX-seed : GX-312T 익스큐서너」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 플리전드의 원혼 ×4, 시마닌의 인피부적 ×100, 재프의 리볼버부속 ×120, 빼마주민의 원혼 ×160, 순도 10% 요혼 ×47",
+     "text": "Lv 33 부터 · GX-Seed 「익스큐서너(GX-312T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 플리전드의 원혼 ×4, 시마닌의 인피부적 ×100, 재프의 리볼버부속 ×120, 빼마주민의 원혼 ×160, 순도 10% 요혼 ×47",
      "tab": "create"
     },
     {
@@ -11953,7 +11953,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 19 부터 · GX-Seed 「GX-seed : GX-306T 개틀링」 를 도감에 등록하고 재료 세에르의 터보엔진 ×2, GX-0의 티타늄엔진 ×2, 바쿠이의 수레바퀴 ×15, X시리즈 요력엔진 ×40, 거너의 권총부속 ×30, 순도 10% 요혼 ×7",
+     "text": "Lv 19 부터 · GX-Seed 「개틀링(GX-306T)」 를 도감에 등록하고 재료 세에르의 터보엔진 ×2, GX-0의 티타늄엔진 ×2, 바쿠이의 수레바퀴 ×15, X시리즈 요력엔진 ×40, 거너의 권총부속 ×30, 순도 10% 요혼 ×7",
      "tab": "create"
     },
     {
@@ -12061,7 +12061,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 24 부터 · GX-Seed 「GX-seed : GX-308X 티르빙」 를 도감에 등록하고 재료 망령의 원혼 ×4, 펜리의 송곳니 ×2, 지그리의 오염된 피 ×30, 탕의 칼날파편 ×60, 순도 10% 요혼 ×15",
+     "text": "Lv 24 부터 · GX-Seed 「티르빙(GX-308X)」 를 도감에 등록하고 재료 망령의 원혼 ×4, 펜리의 송곳니 ×2, 지그리의 오염된 피 ×30, 탕의 칼날파편 ×60, 순도 10% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -12169,7 +12169,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 34 부터 · GX-Seed 「GX-seed : GX-313X 스톰블링거」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 시마닌의 인피부적 ×100, 승려의 사리 ×100, 빼마주민의 원혼 ×240, 순도 10% 요혼 ×53",
+     "text": "Lv 34 부터 · GX-Seed 「스톰블링거(GX-313X)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 시마닌의 인피부적 ×100, 승려의 사리 ×100, 빼마주민의 원혼 ×240, 순도 10% 요혼 ×53",
      "tab": "create"
     },
     {
@@ -12272,7 +12272,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 28 부터 · GX-Seed 「GX-seed : GX-310W 파군성(破軍星)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 베미의 날카로운 이빨 ×80, 블랙의 칼날조각 ×60, 카미아의 진동날개가죽 ×40, 순도 10% 요혼 ×26",
+     "text": "Lv 28 부터 · GX-Seed 「파군성(破軍星)(GX-310W)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 베미의 날카로운 이빨 ×80, 블랙의 칼날조각 ×60, 카미아의 진동날개가죽 ×40, 순도 10% 요혼 ×26",
      "tab": "create"
     },
     {
@@ -12370,7 +12370,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 27 부터 · GX-Seed 「GX-seed : GX-315W 본드래건」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 베미의 날카로운 이빨 ×60, 블랙의 칼날조각 ×50, 베이퍼의 결정석 ×60, 순도 10% 요혼 ×23",
+     "text": "Lv 27 부터 · GX-Seed 「본드래건(GX-315W)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 베미의 날카로운 이빨 ×60, 블랙의 칼날조각 ×50, 베이퍼의 결정석 ×60, 순도 10% 요혼 ×23",
      "tab": "create"
     },
     {
@@ -12478,7 +12478,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 30 부터 · GX-Seed 「GX-seed : GX-316X 자하크」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 보보의 심장 ×60, 칸의 갑옷조각 ×50, 갈쿠이의 창날 ×75, 순도 10% 요혼 ×34",
+     "text": "Lv 30 부터 · GX-Seed 「자하크(GX-316X)」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 보보의 심장 ×60, 칸의 갑옷조각 ×50, 갈쿠이의 창날 ×75, 순도 10% 요혼 ×34",
      "tab": "create"
     },
     {
@@ -12592,7 +12592,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 31 부터 · GX-Seed 「GX-seed : GX-317T 건블레이드캅」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 재프의 리볼버부속 ×60, 칸의 갑옷조각 ×90, 보보의 심장 ×50, 순도 10% 요혼 ×38",
+     "text": "Lv 31 부터 · GX-Seed 「건블레이드캅(GX-317T)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 재프의 리볼버부속 ×60, 칸의 갑옷조각 ×90, 보보의 심장 ×50, 순도 10% 요혼 ×38",
      "tab": "create"
     },
     {
@@ -12688,7 +12688,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 11 부터 · GX-Seed 「GX-seed : GX-314W 블랙샤크」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 무지의 오염된 피 ×25, 미글의 어깨근육 ×8, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
+     "text": "Lv 11 부터 · GX-Seed 「블랙샤크(GX-314W)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 무지의 오염된 피 ×25, 미글의 어깨근육 ×8, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -12769,7 +12769,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 37 부터 · GX-Seed 「GX-seed : GX-320T 토르」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 유클라이의 정혈 ×5, 샤기아의 표창파편 ×120, 닌닌의 칼날파편 ×50, 탕의 칼날파편 ×160, 순도 10% 요혼 ×73",
+     "text": "Lv 37 부터 · GX-Seed 「토르(GX-320T)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 유클라이의 정혈 ×5, 샤기아의 표창파편 ×120, 닌닌의 칼날파편 ×50, 탕의 칼날파편 ×160, 순도 10% 요혼 ×73",
      "tab": "create"
     },
     {
@@ -12864,7 +12864,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 36 부터 · GX-Seed 「GX-seed : GX-318X 바하무트」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×5, 시마닌의 인피부적 ×150, 모르모의 이빨 ×120, 타리아의 나무가면 ×120, 순도 10% 요혼 ×66",
+     "text": "Lv 36 부터 · GX-Seed 「바하무트(GX-318X)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×5, 시마닌의 인피부적 ×150, 모르모의 이빨 ×120, 타리아의 나무가면 ×120, 순도 10% 요혼 ×66",
      "tab": "create"
     },
     {
@@ -12958,7 +12958,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 39 부터 · GX-Seed 「GX-seed : GX-321W 치우」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 챠미의 아즈나차크라 ×100, 승려의 사리 ×160, 미기의 고농축 혈액 ×120, 순도 10% 요혼 ×89",
+     "text": "Lv 39 부터 · GX-Seed 「치우(GX-321W)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 챠미의 아즈나차크라 ×100, 승려의 사리 ×160, 미기의 고농축 혈액 ×120, 순도 10% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -13047,7 +13047,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 37 부터 · GX-Seed 「GX-seed : GX-319X 레비아탄」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×4, 미기의 고농축 혈액 ×60, 모르모의 이빨 ×100, 승려의 사리 ×120, 순도 10% 요혼 ×73",
+     "text": "Lv 37 부터 · GX-Seed 「레비아탄(GX-319X)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×4, 미기의 고농축 혈액 ×60, 모르모의 이빨 ×100, 승려의 사리 ×120, 순도 10% 요혼 ×73",
      "tab": "create"
     },
     {
@@ -13152,7 +13152,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 34 부터 · GX-Seed 「GX-seed : GX-322T 체인블레이더」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 타리아의 나무가면 ×150, 승려의 사리 ×100, 나이프잽의 칼날 ×75, 순도 10% 요혼 ×53",
+     "text": "Lv 34 부터 · GX-Seed 「체인블레이더(GX-322T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×4, 타리아의 나무가면 ×150, 승려의 사리 ×100, 나이프잽의 칼날 ×75, 순도 10% 요혼 ×53",
      "tab": "create"
     },
     {
@@ -13253,7 +13253,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 39 부터 · GX-Seed 「GX-seed : GX-323T 그레네이더」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 디뮤얼의 심장 ×10, 타리아의 나무가면 ×200, 나무아의 껍질 ×100, 지크의 등뼈 ×120, 순도 10% 요혼 ×89",
+     "text": "Lv 39 부터 · GX-Seed 「그레네이더(GX-323T)」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 디뮤얼의 심장 ×10, 타리아의 나무가면 ×200, 나무아의 껍질 ×100, 지크의 등뼈 ×120, 순도 10% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -13358,7 +13358,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 40 부터 · GX-Seed 「GX-seed : GX-324W 하이랜더」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 디뮤얼의 심장 ×13, 챠미의 아즈나차크라 ×120, 닌닌의 칼날파편 ×100, 미기의 고농축 혈액 ×120, 순도 10% 요혼 ×98",
+     "text": "Lv 40 부터 · GX-Seed 「하이랜더(GX-324W)」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 디뮤얼의 심장 ×13, 챠미의 아즈나차크라 ×120, 닌닌의 칼날파편 ×100, 미기의 고농축 혈액 ×120, 순도 10% 요혼 ×98",
      "tab": "create"
     },
     {
@@ -13459,7 +13459,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 41 부터 · GX-Seed 「GX-seed : GX-325X 두억시니」 를 도감에 등록하고 재료 로기아의 등뼈 ×10, 트위너의 요력증폭기 ×8, 타리아의 나무가면 ×250, 나무아의 껍질 ×140, 승려의 사리 ×200, 순도 100% 요혼 ×1",
+     "text": "Lv 41 부터 · GX-Seed 「두억시니(GX-325X)」 를 도감에 등록하고 재료 로기아의 등뼈 ×10, 트위너의 요력증폭기 ×8, 타리아의 나무가면 ×250, 나무아의 껍질 ×140, 승려의 사리 ×200, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -13559,7 +13559,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 35 부터 · GX-Seed 「GX-seed : GX-326T 캐논드라이버II」 를 도감에 등록하고 재료 유클리안의 심장 ×7, 유클리안의 봉인석 ×5, 기동대의 산탄총부속 ×100, 기동대의 유탄발사기 ×25, 기동대의 방탄판 ×15, 순도 10% 요혼 ×60",
+     "text": "Lv 35 부터 · GX-Seed 「캐논드라이버II(GX-326T)」 를 도감에 등록하고 재료 유클리안의 심장 ×7, 유클리안의 봉인석 ×5, 기동대의 산탄총부속 ×100, 기동대의 유탄발사기 ×25, 기동대의 방탄판 ×15, 순도 10% 요혼 ×60",
      "tab": "create"
     },
     {
@@ -13628,7 +13628,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 10 부터 · GX-Seed 「GX-seed : GX-402V 메카울프」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 샛바라무의 나무조각 ×40, 무지의 오염된 피 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×89",
+     "text": "Lv 10 부터 · GX-Seed 「메카울프(GX-402V)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 샛바라무의 나무조각 ×40, 무지의 오염된 피 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -13693,7 +13693,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 10 부터 · GX-Seed 「GX-seed : GX-403V 레오파드」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 베미의 날카로운 이빨 ×60, 그루의 뿌리조각 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×89",
+     "text": "Lv 10 부터 · GX-Seed 「레오파드(GX-403V)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×2, 베미의 날카로운 이빨 ×60, 그루의 뿌리조각 ×20, 미글의 어깨근육 ×10, 순도 1% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -13750,7 +13750,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 45 부터 · GX-Seed 「GX-seed : GX-401V 화이트타이거」 를 도감에 등록하고 재료 고레머의 암석파편 ×3, 제왕 모르모의 등뼈 ×5, 로기통의 나무조각 ×40, 포바크의 발톱 ×40, 야크의 단단한 뿔 ×100, 순도 100% 요혼 ×5",
+     "text": "Lv 45 부터 · GX-Seed 「화이트타이거(GX-401V)」 를 도감에 등록하고 재료 고레머의 암석파편 ×3, 제왕 모르모의 등뼈 ×5, 로기통의 나무조각 ×40, 포바크의 발톱 ×40, 야크의 단단한 뿔 ×100, 순도 100% 요혼 ×5",
      "tab": "create"
     },
     {
@@ -13841,7 +13841,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 1 부터 · GX-Seed 「GX-seed : GX-501W 용아(龍牙)」 를 도감에 등록하고 재료 베미의 날카로운 이빨 ×3, 드라크의 날개가죽 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
+     "text": "Lv 1 부터 · GX-Seed 「용아(GX-501W)」 를 도감에 등록하고 재료 베미의 날카로운 이빨 ×3, 드라크의 날개가죽 ×2, X시리즈 요력엔진 ×1, 순도 1% 요혼 ×3",
      "tab": "create"
     },
     {
@@ -13924,7 +13924,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 8 부터 · GX-Seed 「GX-seed : GX-502T 썬더볼트」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 놀의 요력석 ×15, 모레의 낡은 철판조각 ×15, 순도 1% 요혼 ×47",
+     "text": "Lv 8 부터 · GX-Seed 「썬더볼트(GX-502T)」 를 도감에 등록하고 재료 모스키의 빛나는 요력석 ×1, 놀의 요력석 ×15, 모레의 낡은 철판조각 ×15, 순도 1% 요혼 ×47",
      "tab": "create"
     },
     {
@@ -14033,7 +14033,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 26 부터 · GX-Seed 「GX-seed : GX-509T 워터캐논」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 세에르의 터보엔진 ×3, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×40, 순도 10% 요혼 ×20",
+     "text": "Lv 26 부터 · GX-Seed 「워터캐논(GX-509T)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 세에르의 터보엔진 ×3, 세이버의 소마하트 ×60, 로버의 뜨거운 피 ×40, 순도 10% 요혼 ×20",
      "tab": "create"
     },
     {
@@ -14146,7 +14146,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 21 부터 · GX-Seed 「GX-seed : GX-506W 불카누스」 를 도감에 등록하고 재료 세에르의 터보엔진 ×3, 드로케의 하전입자생성기 ×40, 카미아의 진동날개가죽 ×20, 블랙의 칼날조각 ×60, 순도 10% 요혼 ×10",
+     "text": "Lv 21 부터 · GX-Seed 「불카누스(GX-506W)」 를 도감에 등록하고 재료 세에르의 터보엔진 ×3, 드로케의 하전입자생성기 ×40, 카미아의 진동날개가죽 ×20, 블랙의 칼날조각 ×60, 순도 10% 요혼 ×10",
      "tab": "create"
     },
     {
@@ -14248,7 +14248,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 13 부터 · GX-Seed 「GX-seed : GX-504T 블레이드」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×2, 아스타로의 갈퀴발톱 ×1, 놀의 요력석 ×20, 무지의 오염된 피 ×5, 순도 10% 요혼 ×2",
+     "text": "Lv 13 부터 · GX-Seed 「블레이드(GX-504T)」 를 도감에 등록하고 재료 뮈르의 소닉윙 가죽 ×2, 아스타로의 갈퀴발톱 ×1, 놀의 요력석 ×20, 무지의 오염된 피 ×5, 순도 10% 요혼 ×2",
      "tab": "create"
     },
     {
@@ -14359,7 +14359,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 24 부터 · GX-Seed 「GX-seed : GX-508X 풀꽃이」 를 도감에 등록하고 재료 G의 기타파편 ×4, 망령의 원혼 ×2, 펜리의 송곳니 ×1, 카미아의 진동날개가죽 ×40, 미글의 어깨근육 ×40, 순도 10% 요혼 ×15",
+     "text": "Lv 24 부터 · GX-Seed 「풀꽃이(GX-508X)」 를 도감에 등록하고 재료 G의 기타파편 ×4, 망령의 원혼 ×2, 펜리의 송곳니 ×1, 카미아의 진동날개가죽 ×40, 미글의 어깨근육 ×40, 순도 10% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -14458,7 +14458,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 22 부터 · GX-Seed 「GX-seed : GX-507T 제트윙」 를 도감에 등록하고 재료 펜리의 송곳니 ×4, 세에르의 터보엔진 ×2, 드로케의 하전입자생성기 ×50, 블랙의 칼날조각 ×50, 순도 10% 요혼 ×11",
+     "text": "Lv 22 부터 · GX-Seed 「제트윙(GX-507T)」 를 도감에 등록하고 재료 펜리의 송곳니 ×4, 세에르의 터보엔진 ×2, 드로케의 하전입자생성기 ×50, 블랙의 칼날조각 ×50, 순도 10% 요혼 ×11",
      "tab": "create"
     },
     {
@@ -14561,7 +14561,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 16 부터 · GX-Seed 「GX-seed : GX-505T 권왕(拳王)」 를 도감에 등록하고 재료 세에르의 강철팔 ×2, 미글의 어깨근육 ×30, X시리즈 요력엔진 ×40, 스레의 무쇠바퀴 ×20, 순도 10% 요혼 ×4",
+     "text": "Lv 16 부터 · GX-Seed 「권왕(拳王)(GX-505T)」 를 도감에 등록하고 재료 세에르의 강철팔 ×2, 미글의 어깨근육 ×30, X시리즈 요력엔진 ×40, 스레의 무쇠바퀴 ×20, 순도 10% 요혼 ×4",
      "tab": "create"
     },
     {
@@ -14662,7 +14662,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 5 부터 · GX-Seed 「GX-seed : GX-503W 비룡(飛龍)」 를 도감에 등록하고 재료 놀의 요력석 ×10, 베미의 날카로운 이빨 ×15, 드라크의 날개가죽 ×3, 순도 1% 요혼 ×15",
+     "text": "Lv 5 부터 · GX-Seed 「비룡(飛龍)(GX-503W)」 를 도감에 등록하고 재료 놀의 요력석 ×10, 베미의 날카로운 이빨 ×15, 드라크의 날개가죽 ×3, 순도 1% 요혼 ×15",
      "tab": "create"
     },
     {
@@ -14781,7 +14781,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 32 부터 · GX-Seed 「GX-seed : GX-512W 금강(金剛)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 퀴샤크의 차원이동기 ×4, 마왕의 봉인석 ×2, 미글의 어깨근육 ×100, 칸의 갑옷조각 ×100, 순도 10% 요혼 ×43",
+     "text": "Lv 32 부터 · GX-Seed 「금강(金剛)(GX-512W)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 퀴샤크의 차원이동기 ×4, 마왕의 봉인석 ×2, 미글의 어깨근육 ×100, 칸의 갑옷조각 ×100, 순도 10% 요혼 ×43",
      "tab": "create"
     },
     {
@@ -14885,7 +14885,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 29 부터 · GX-Seed 「GX-seed : GX-510T 기가클로」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, G의 기타파편 ×2, 페이의 더듬이칼날 ×80, 갈쿠이의 창날 ×45, 순도 10% 요혼 ×30",
+     "text": "Lv 29 부터 · GX-Seed 「기가클로(GX-510T)」 를 도감에 등록하고 재료 플리전드의 원혼 ×4, G의 기타파편 ×2, 페이의 더듬이칼날 ×80, 갈쿠이의 창날 ×45, 순도 10% 요혼 ×30",
      "tab": "create"
     },
     {
@@ -14987,7 +14987,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 33 부터 · GX-Seed 「GX-seed : GX-516T 블루크리스탈」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 승려의 사리 ×100, 샤기아의 표창파편 ×100, 탕의 칼날파편 ×320, 순도 10% 요혼 ×48",
+     "text": "Lv 33 부터 · GX-Seed 「블루크리스탈(GX-516T)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×6, 승려의 사리 ×100, 샤기아의 표창파편 ×100, 탕의 칼날파편 ×320, 순도 10% 요혼 ×48",
      "tab": "create"
     },
     {
@@ -15089,7 +15089,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 38 부터 · GX-Seed 「GX-seed : GX-515W 염마왕」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×5, 나무아의 껍질 ×100, 닌닌의 칼날파편 ×75, 스레의 무쇠바퀴 ×100, 순도 10% 요혼 ×81",
+     "text": "Lv 38 부터 · GX-Seed 「염마왕(GX-515W)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×5, 나무아의 껍질 ×100, 닌닌의 칼날파편 ×75, 스레의 무쇠바퀴 ×100, 순도 10% 요혼 ×81",
      "tab": "create"
     },
     {
@@ -15178,7 +15178,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 27 부터 · GX-Seed 「GX-seed : GX-511W 마르스」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 그레이의 요력탄창 ×45, 탕의 칼날파편 ×80, 베미의 날카로운 이빨 ×60, 순도 10% 요혼 ×23",
+     "text": "Lv 27 부터 · GX-Seed 「마르스(GX-511W)」 를 도감에 등록하고 재료 퀴샤크의 차원이동기 ×4, 그레이의 요력탄창 ×45, 탕의 칼날파편 ×80, 베미의 날카로운 이빨 ×60, 순도 10% 요혼 ×23",
      "tab": "create"
     },
     {
@@ -15279,7 +15279,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 11 부터 · GX-Seed 「GX-seed : GX-513W 철권(鐵拳)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 베미의 날카로운 이빨 ×35, 미글의 어깨근육 ×8, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
+     "text": "Lv 11 부터 · GX-Seed 「철권(鐵拳)(GX-513W)」 를 도감에 등록하고 재료 아스타로의 갈퀴발톱 ×1, 베미의 날카로운 이빨 ×35, 미글의 어깨근육 ×8, 탕의 칼날파편 ×15, 순도 10% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -15372,7 +15372,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 31 부터 · GX-Seed 「GX-seed : GX-514W 이프리트」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 보보의 심장 ×50, 미글의 어깨근육 ×75, 미티글의 지느러미 ×75, 순도 10% 요혼 ×38",
+     "text": "Lv 31 부터 · GX-Seed 「이프리트(GX-514W)」 를 도감에 등록하고 재료 유클라이의 정혈 ×5, 보보의 심장 ×50, 미글의 어깨근육 ×75, 미티글의 지느러미 ×75, 순도 10% 요혼 ×38",
      "tab": "create"
     },
     {
@@ -15483,7 +15483,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 35 부터 · GX-Seed 「GX-seed : GX-517W 빅보스」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×5, 타리아의 나무가면 ×100, 빼마주민의 원혼 ×240, 순도 10% 요혼 ×60",
+     "text": "Lv 35 부터 · GX-Seed 「빅보스(GX-517W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×7, 유클라이의 정혈 ×5, 타리아의 나무가면 ×100, 빼마주민의 원혼 ×240, 순도 10% 요혼 ×60",
      "tab": "create"
     },
     {
@@ -15589,7 +15589,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 37 부터 · GX-Seed 「GX-seed : GX-518W 금강야차」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×7, 나무아의 껍질 ×150, 시마닌의 인피부적 ×160, 스레의 무쇠바퀴 ×320, 순도 10% 요혼 ×73",
+     "text": "Lv 37 부터 · GX-Seed 「금강야차(GX-518W)」 를 도감에 등록하고 재료 디뮤얼의 티타늄칼날 ×8, 유클라이의 정혈 ×7, 나무아의 껍질 ×150, 시마닌의 인피부적 ×160, 스레의 무쇠바퀴 ×320, 순도 10% 요혼 ×73",
      "tab": "create"
     },
     {
@@ -15687,7 +15687,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 19 부터 · GX-Seed 「GX-seed : GX-519W 펜릴」 를 도감에 등록하고 재료 세에르의 터보엔진 ×2, GX-0의 티타늄엔진 ×2, 베미의 날카로운 이빨 ×30, 뱀피의 날개가죽 ×20, 앨리오의 나무조각 ×20, 순도 10% 요혼 ×7",
+     "text": "Lv 19 부터 · GX-Seed 「펜릴(GX-519W)」 를 도감에 등록하고 재료 세에르의 터보엔진 ×2, GX-0의 티타늄엔진 ×2, 베미의 날카로운 이빨 ×30, 뱀피의 날개가죽 ×20, 앨리오의 나무조각 ×20, 순도 10% 요혼 ×7",
      "tab": "create"
     },
     {
@@ -15792,7 +15792,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 30 부터 · GX-Seed 「GX-seed : GX-520T 화랑MK1」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 플리전드의 원혼 ×2, 보보의 심장 ×40, 칸의 갑옷조각 ×50, 뱀피의 날개가죽 ×50, 순도 10% 요혼 ×34",
+     "text": "Lv 30 부터 · GX-Seed 「화랑MK1(GX-520T)」 를 도감에 등록하고 재료 유클라이의 정혈 ×4, 플리전드의 원혼 ×2, 보보의 심장 ×40, 칸의 갑옷조각 ×50, 뱀피의 날개가죽 ×50, 순도 10% 요혼 ×34",
      "tab": "create"
     },
     {
@@ -15906,7 +15906,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 37 부터 · GX-Seed 「GX-seed : GX-521X 플루토」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 유클라이의 정혈 ×5, 챠미의 아즈나차크라 ×60, 지크의 등뼈 ×100, 모르모의 이빨 ×125, 순도 10% 요혼 ×73",
+     "text": "Lv 37 부터 · GX-Seed 「플루토(GX-521X)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 유클라이의 정혈 ×5, 챠미의 아즈나차크라 ×60, 지크의 등뼈 ×100, 모르모의 이빨 ×125, 순도 10% 요혼 ×73",
      "tab": "create"
     },
     {
@@ -16001,7 +16001,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 39 부터 · GX-Seed 「GX-seed : GX-522T 빅보스(改)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 지크의 등뼈 ×120, 나무아의 껍질 ×100, 모르모의 이빨 ×120, 순도 10% 요혼 ×89",
+     "text": "Lv 39 부터 · GX-Seed 「빅보스(改)(GX-522T)」 를 도감에 등록하고 재료 메라의 플레임하트 ×8, 디뮤얼의 티타늄칼날 ×6, 지크의 등뼈 ×120, 나무아의 껍질 ×100, 모르모의 이빨 ×120, 순도 10% 요혼 ×89",
      "tab": "create"
     },
     {
@@ -16117,7 +16117,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 40 부터 · GX-Seed 「GX-seed : GX-523T 화랑Mk2」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 메라의 플레임하트 ×9, 지크의 등뼈 ×120, 샤기아의 표창파편 ×100, 챠미의 아즈나차크라 ×120, 순도 10% 요혼 ×98",
+     "text": "Lv 40 부터 · GX-Seed 「화랑Mk2(GX-523T)」 를 도감에 등록하고 재료 트위너의 요력증폭기 ×8, 메라의 플레임하트 ×9, 지크의 등뼈 ×120, 샤기아의 표창파편 ×100, 챠미의 아즈나차크라 ×120, 순도 10% 요혼 ×98",
      "tab": "create"
     },
     {
@@ -16227,7 +16227,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 34 부터 · GX-Seed 「GX-seed : GX-524X 들꽃이」 를 도감에 등록하고 재료 유클리안의 심장 ×7, 유클리안의 봉인석 ×4, 지아기언의 어금니 ×75, 미기의 고농축 혈액 ×60, 기동대의 방탄판 ×10, 순도 10% 요혼 ×54",
+     "text": "Lv 34 부터 · GX-Seed 「들꽃이(GX-524X)」 를 도감에 등록하고 재료 유클리안의 심장 ×7, 유클리안의 봉인석 ×4, 지아기언의 어금니 ×75, 미기의 고농축 혈액 ×60, 기동대의 방탄판 ×10, 순도 10% 요혼 ×54",
      "tab": "create"
     },
     {
@@ -16328,7 +16328,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 41 부터 · GX-Seed 「GX-seed : GX-525W 적룡왕(赤龍王)」 를 도감에 등록하고 재료 데이즈의 독침 ×10, 제니아의 목걸이파편 ×5, 아후라의 정혈 ×100, 로펠의 파편조각 ×25, 카미아의 진동석 ×25, 순도 100% 요혼 ×1",
+     "text": "Lv 41 부터 · GX-Seed 「적룡왕(赤龍王)(GX-525W)」 를 도감에 등록하고 재료 데이즈의 독침 ×10, 제니아의 목걸이파편 ×5, 아후라의 정혈 ×100, 로펠의 파편조각 ×25, 카미아의 진동석 ×25, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -16427,7 +16427,7 @@
    "get": [
     {
      "how": "생성",
-     "text": "Lv 44 부터 · GX-Seed 「GX-seed : GX-526T 트리플너클」 를 도감에 등록하고 재료 데이즈의 독침 ×5, 로펠의 파편조각 ×50, 기동대의 산탄총부속 ×100, 지아기언의 어금니 ×100, 순도 100% 요혼 ×1",
+     "text": "Lv 44 부터 · GX-Seed 「트리플너클(GX-526T)」 를 도감에 등록하고 재료 데이즈의 독침 ×5, 로펠의 파편조각 ×50, 기동대의 산탄총부속 ×100, 지아기언의 어금니 ×100, 순도 100% 요혼 ×1",
      "tab": "create"
     },
     {
@@ -18116,574 +18116,574 @@
     },
     {
      "id": 160000012,
-     "name": "GX-seed : GX-304T 매그넘",
+     "name": "매그넘(GX-304T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 60
     },
     {
      "id": 160000013,
-     "name": "GX-seed : GX-105X 옥토퍼스",
+     "name": "옥토퍼스(GX-105X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 65
     },
     {
      "id": 160000015,
-     "name": "GX-seed : GX-504T 블레이드",
+     "name": "블레이드(GX-504T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 65
     },
     {
      "id": 160000018,
-     "name": "GX-seed : GX-203W 무사시(改)",
+     "name": "무사시(改)(GX-203W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 80
     },
     {
      "id": 160000020,
-     "name": "GX-seed : GX-107W 소드피쉬",
+     "name": "소드피쉬(GX-107W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 85
     },
     {
      "id": 160000021,
-     "name": "GX-seed : GX-108W 청월",
+     "name": "청월(GX-108W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000023,
-     "name": "GX-seed : GX-306T 개틀링",
+     "name": "개틀링(GX-306T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000024,
-     "name": "GX-seed : GX-205X 하늬바람",
+     "name": "하늬바람(GX-205X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000025,
-     "name": "GX-seed : GX-307T 잭나이프",
+     "name": "잭나이프(GX-307T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000026,
-     "name": "GX-seed : GX-506W 불카누스",
+     "name": "불카누스(GX-506W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000027,
-     "name": "GX-seed : GX-507T 제트윙",
+     "name": "제트윙(GX-507T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 110
     },
     {
      "id": 160000028,
-     "name": "GX-seed : GX-109W 적월",
+     "name": "적월(GX-109W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 115
     },
     {
      "id": 160000029,
-     "name": "GX-seed : GX-206W 스콜피온",
+     "name": "스콜피온(GX-206W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000030,
-     "name": "GX-seed : GX-308X 티르빙",
+     "name": "티르빙(GX-308X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000031,
-     "name": "GX-seed : GX-508X 풀꽃이",
+     "name": "풀꽃이(GX-508X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000032,
-     "name": "GX-seed : GX-110W 블루나이트",
+     "name": "블루나이트(GX-110W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000033,
-     "name": "GX-seed : GX-207T 트윈브레이커",
+     "name": "트윈브레이커(GX-207T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000034,
-     "name": "GX-seed : GX-309T 캐논드라이버",
+     "name": "캐논드라이버(GX-309T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000035,
-     "name": "GX-seed : GX-509T 워터캐논",
+     "name": "워터캐논(GX-509T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000036,
-     "name": "GX-seed : GX-310W 파군성(破軍星)",
+     "name": "파군성(破軍星)(GX-310W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 140
     },
     {
      "id": 160000037,
-     "name": "GX-seed : GX-510T 기가클로",
+     "name": "기가클로(GX-510T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 145
     },
     {
      "id": 160000038,
-     "name": "GX-seed : GX-111W 블라디미르",
+     "name": "블라디미르(GX-111W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000039,
-     "name": "GX-seed : GX-208T 듀얼세이버",
+     "name": "듀얼세이버(GX-208T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000040,
-     "name": "GX-seed : GX-311X 베히모스",
+     "name": "베히모스(GX-311X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000041,
-     "name": "GX-seed : GX-512W 금강(金剛)",
+     "name": "금강(金剛)(GX-512W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 160
     },
     {
      "id": 160000042,
-     "name": "GX-seed : GX-112W 마사무네",
+     "name": "마사무네(GX-112W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000043,
-     "name": "GX-seed : GX-312T 익스큐서너",
+     "name": "익스큐서너(GX-312T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000044,
-     "name": "GX-seed : GX-313X 스톰블링거",
+     "name": "스톰블링거(GX-313X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000045,
-     "name": "GX-seed : GX-114W 거북이",
+     "name": "거북이(GX-114W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 125
     },
     {
      "id": 160000046,
-     "name": "GX-seed : GX-115T 기타맨",
+     "name": "기타맨(GX-115T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000047,
-     "name": "GX-seed : GX-209X 산들바람",
+     "name": "산들바람(GX-209X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000048,
-     "name": "GX-seed : GX-315W 본드래건",
+     "name": "본드래건(GX-315W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000049,
-     "name": "GX-seed : GX-511W 마르스",
+     "name": "마르스(GX-511W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000050,
-     "name": "GX-seed : GX-210W 적각궁",
+     "name": "적각궁(GX-210W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 140
     },
     {
      "id": 160000051,
-     "name": "GX-seed : GX-211X 포이즌",
+     "name": "포이즌(GX-211X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000052,
-     "name": "GX-seed : GX-316X 자하크",
+     "name": "자하크(GX-316X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000053,
-     "name": "GX-seed : GX-317T 건블레이드캅",
+     "name": "건블레이드캅(GX-317T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000054,
-     "name": "GX-seed : GX-514W 이프리트",
+     "name": "이프리트(GX-514W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000055,
-     "name": "GX-seed : GX-116T 백기사",
+     "name": "백기사(GX-116T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 160
     },
     {
      "id": 160000056,
-     "name": "GX-seed : GX-212T 헌터킬러",
+     "name": "헌터킬러(GX-212T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000057,
-     "name": "GX-seed : GX-516T 블루크리스탈",
+     "name": "블루크리스탈(GX-516T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000058,
-     "name": "GX-seed : GX-213W 언월",
+     "name": "언월(GX-213W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000059,
-     "name": "GX-seed : GX-517W 빅보스",
+     "name": "빅보스(GX-517W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000060,
-     "name": "GX-seed : GX-214T 블루윙",
+     "name": "블루윙(GX-214T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 180
     },
     {
      "id": 160000061,
-     "name": "GX-seed : GX-318X 바하무트",
+     "name": "바하무트(GX-318X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 180
     },
     {
      "id": 160000062,
-     "name": "GX-seed : GX-320T 토르",
+     "name": "토르(GX-320T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000063,
-     "name": "GX-seed : GX-319X 레비아탄",
+     "name": "레비아탄(GX-319X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000064,
-     "name": "GX-seed : GX-518W 금강야차",
+     "name": "금강야차(GX-518W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000065,
-     "name": "GX-seed : GX-117W 마사무네(改)",
+     "name": "마사무네(改)(GX-117W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000066,
-     "name": "GX-seed : GX-215X 아그니",
+     "name": "아그니(GX-215X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000067,
-     "name": "GX-seed : GX-515W 염마왕",
+     "name": "염마왕(GX-515W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000068,
-     "name": "GX-seed : GX-118W 마사무네(眞)",
+     "name": "마사무네(眞)(GX-118W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000069,
-     "name": "GX-seed : GX-321W 치우",
+     "name": "치우(GX-321W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000070,
-     "name": "GX-seed : GX-122T 라이트세이버",
+     "name": "라이트세이버(GX-122T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000071,
-     "name": "GX-seed : GX-123T 데빌블레이드",
+     "name": "데빌블레이드(GX-123T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000072,
-     "name": "GX-seed : GX-322T 체인블레이더",
+     "name": "체인블레이더(GX-322T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000073,
-     "name": "GX-seed : GX-323T 그레네이더",
+     "name": "그레네이더(GX-323T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000074,
-     "name": "GX-seed : GX-324W 하이랜더",
+     "name": "하이랜더(GX-324W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000075,
-     "name": "GX-seed : GX-325X 두억시니",
+     "name": "두억시니(GX-325X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000076,
-     "name": "GX-seed : GX-523T 화랑Mk2",
+     "name": "화랑Mk2(GX-523T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000077,
-     "name": "GX-seed : GX-219T 섀도폭스",
+     "name": "섀도폭스(GX-219T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000078,
-     "name": "GX-seed : GX-220T 블랙나이트",
+     "name": "블랙나이트(GX-220T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000079,
-     "name": "GX-seed : GX-119W 악어거북",
+     "name": "악어거북(GX-119W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 145
     },
     {
      "id": 160000080,
-     "name": "GX-seed : GX-121X 칠지도",
+     "name": "칠지도(GX-121X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000081,
-     "name": "GX-seed : GX-120T 락스타",
+     "name": "락스타(GX-120T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000082,
-     "name": "GX-seed : GX-218W 해태",
+     "name": "해태(GX-218W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000083,
-     "name": "GX-seed : GX-217W 흑선풍",
+     "name": "흑선풍(GX-217W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000084,
-     "name": "GX-seed : GX-519W 펜릴",
+     "name": "펜릴(GX-519W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000085,
-     "name": "GX-seed : GX-520T 화랑MK1",
+     "name": "화랑MK1(GX-520T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000086,
-     "name": "GX-seed : GX-521X 플루토",
+     "name": "플루토(GX-521X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000087,
-     "name": "GX-seed : GX-522T 빅보스(改)",
+     "name": "빅보스(改)(GX-522T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000088,
-     "name": "GX-seed : GX-124X 암야(暗夜)",
+     "name": "암야(暗夜)(GX-124X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000089,
-     "name": "GX-seed : GX-326T 캐논드라이버II",
+     "name": "캐논드라이버II(GX-326T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000090,
-     "name": "GX-seed : GX-524X 들꽃이",
+     "name": "들꽃이(GX-524X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000091,
-     "name": "GX-seed : GX-525W 적룡왕(赤龍王)",
+     "name": "적룡왕(赤龍王)(GX-525W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000092,
-     "name": "GX-seed : GX-401V 화이트타이거",
+     "name": "화이트타이거(GX-401V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000093,
-     "name": "GX-seed : GX-125W 서큐버스",
+     "name": "서큐버스(GX-125W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000094,
-     "name": "GX-seed : GX-126X 바이퍼",
+     "name": "바이퍼(GX-126X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 220
     },
     {
      "id": 160000095,
-     "name": "GX-seed : GX-221W 쿠니시게",
+     "name": "쿠니시게(GX-221W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000096,
-     "name": "GX-seed : GX-526T 트리플너클",
+     "name": "트리플너클(GX-526T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 220
     },
     {
      "id": 160000097,
-     "name": "GX-seed : GX-402V 메카울프",
+     "name": "메카울프(GX-402V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 50
     },
     {
      "id": 160000098,
-     "name": "GX-seed : GX-403V 레오파드",
+     "name": "레오파드(GX-403V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 50
@@ -20398,574 +20398,574 @@
     },
     {
      "id": 160000012,
-     "name": "GX-seed : GX-304T 매그넘",
+     "name": "매그넘(GX-304T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 60
     },
     {
      "id": 160000013,
-     "name": "GX-seed : GX-105X 옥토퍼스",
+     "name": "옥토퍼스(GX-105X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 65
     },
     {
      "id": 160000015,
-     "name": "GX-seed : GX-504T 블레이드",
+     "name": "블레이드(GX-504T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 65
     },
     {
      "id": 160000018,
-     "name": "GX-seed : GX-203W 무사시(改)",
+     "name": "무사시(改)(GX-203W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 80
     },
     {
      "id": 160000020,
-     "name": "GX-seed : GX-107W 소드피쉬",
+     "name": "소드피쉬(GX-107W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 85
     },
     {
      "id": 160000021,
-     "name": "GX-seed : GX-108W 청월",
+     "name": "청월(GX-108W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000023,
-     "name": "GX-seed : GX-306T 개틀링",
+     "name": "개틀링(GX-306T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000024,
-     "name": "GX-seed : GX-205X 하늬바람",
+     "name": "하늬바람(GX-205X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000025,
-     "name": "GX-seed : GX-307T 잭나이프",
+     "name": "잭나이프(GX-307T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000026,
-     "name": "GX-seed : GX-506W 불카누스",
+     "name": "불카누스(GX-506W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 105
     },
     {
      "id": 160000027,
-     "name": "GX-seed : GX-507T 제트윙",
+     "name": "제트윙(GX-507T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 110
     },
     {
      "id": 160000028,
-     "name": "GX-seed : GX-109W 적월",
+     "name": "적월(GX-109W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 115
     },
     {
      "id": 160000029,
-     "name": "GX-seed : GX-206W 스콜피온",
+     "name": "스콜피온(GX-206W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000030,
-     "name": "GX-seed : GX-308X 티르빙",
+     "name": "티르빙(GX-308X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000031,
-     "name": "GX-seed : GX-508X 풀꽃이",
+     "name": "풀꽃이(GX-508X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 120
     },
     {
      "id": 160000032,
-     "name": "GX-seed : GX-110W 블루나이트",
+     "name": "블루나이트(GX-110W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000033,
-     "name": "GX-seed : GX-207T 트윈브레이커",
+     "name": "트윈브레이커(GX-207T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000034,
-     "name": "GX-seed : GX-309T 캐논드라이버",
+     "name": "캐논드라이버(GX-309T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000035,
-     "name": "GX-seed : GX-509T 워터캐논",
+     "name": "워터캐논(GX-509T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 130
     },
     {
      "id": 160000036,
-     "name": "GX-seed : GX-310W 파군성(破軍星)",
+     "name": "파군성(破軍星)(GX-310W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 140
     },
     {
      "id": 160000037,
-     "name": "GX-seed : GX-510T 기가클로",
+     "name": "기가클로(GX-510T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 145
     },
     {
      "id": 160000038,
-     "name": "GX-seed : GX-111W 블라디미르",
+     "name": "블라디미르(GX-111W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000039,
-     "name": "GX-seed : GX-208T 듀얼세이버",
+     "name": "듀얼세이버(GX-208T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000040,
-     "name": "GX-seed : GX-311X 베히모스",
+     "name": "베히모스(GX-311X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000041,
-     "name": "GX-seed : GX-512W 금강(金剛)",
+     "name": "금강(金剛)(GX-512W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 160
     },
     {
      "id": 160000042,
-     "name": "GX-seed : GX-112W 마사무네",
+     "name": "마사무네(GX-112W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000043,
-     "name": "GX-seed : GX-312T 익스큐서너",
+     "name": "익스큐서너(GX-312T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000044,
-     "name": "GX-seed : GX-313X 스톰블링거",
+     "name": "스톰블링거(GX-313X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000045,
-     "name": "GX-seed : GX-114W 거북이",
+     "name": "거북이(GX-114W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 125
     },
     {
      "id": 160000046,
-     "name": "GX-seed : GX-115T 기타맨",
+     "name": "기타맨(GX-115T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000047,
-     "name": "GX-seed : GX-209X 산들바람",
+     "name": "산들바람(GX-209X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000048,
-     "name": "GX-seed : GX-315W 본드래건",
+     "name": "본드래건(GX-315W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000049,
-     "name": "GX-seed : GX-511W 마르스",
+     "name": "마르스(GX-511W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 135
     },
     {
      "id": 160000050,
-     "name": "GX-seed : GX-210W 적각궁",
+     "name": "적각궁(GX-210W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 140
     },
     {
      "id": 160000051,
-     "name": "GX-seed : GX-211X 포이즌",
+     "name": "포이즌(GX-211X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000052,
-     "name": "GX-seed : GX-316X 자하크",
+     "name": "자하크(GX-316X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000053,
-     "name": "GX-seed : GX-317T 건블레이드캅",
+     "name": "건블레이드캅(GX-317T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000054,
-     "name": "GX-seed : GX-514W 이프리트",
+     "name": "이프리트(GX-514W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000055,
-     "name": "GX-seed : GX-116T 백기사",
+     "name": "백기사(GX-116T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 160
     },
     {
      "id": 160000056,
-     "name": "GX-seed : GX-212T 헌터킬러",
+     "name": "헌터킬러(GX-212T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000057,
-     "name": "GX-seed : GX-516T 블루크리스탈",
+     "name": "블루크리스탈(GX-516T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 165
     },
     {
      "id": 160000058,
-     "name": "GX-seed : GX-213W 언월",
+     "name": "언월(GX-213W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000059,
-     "name": "GX-seed : GX-517W 빅보스",
+     "name": "빅보스(GX-517W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000060,
-     "name": "GX-seed : GX-214T 블루윙",
+     "name": "블루윙(GX-214T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 180
     },
     {
      "id": 160000061,
-     "name": "GX-seed : GX-318X 바하무트",
+     "name": "바하무트(GX-318X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 180
     },
     {
      "id": 160000062,
-     "name": "GX-seed : GX-320T 토르",
+     "name": "토르(GX-320T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000063,
-     "name": "GX-seed : GX-319X 레비아탄",
+     "name": "레비아탄(GX-319X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000064,
-     "name": "GX-seed : GX-518W 금강야차",
+     "name": "금강야차(GX-518W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000065,
-     "name": "GX-seed : GX-117W 마사무네(改)",
+     "name": "마사무네(改)(GX-117W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000066,
-     "name": "GX-seed : GX-215X 아그니",
+     "name": "아그니(GX-215X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000067,
-     "name": "GX-seed : GX-515W 염마왕",
+     "name": "염마왕(GX-515W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000068,
-     "name": "GX-seed : GX-118W 마사무네(眞)",
+     "name": "마사무네(眞)(GX-118W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000069,
-     "name": "GX-seed : GX-321W 치우",
+     "name": "치우(GX-321W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000070,
-     "name": "GX-seed : GX-122T 라이트세이버",
+     "name": "라이트세이버(GX-122T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000071,
-     "name": "GX-seed : GX-123T 데빌블레이드",
+     "name": "데빌블레이드(GX-123T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000072,
-     "name": "GX-seed : GX-322T 체인블레이더",
+     "name": "체인블레이더(GX-322T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000073,
-     "name": "GX-seed : GX-323T 그레네이더",
+     "name": "그레네이더(GX-323T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000074,
-     "name": "GX-seed : GX-324W 하이랜더",
+     "name": "하이랜더(GX-324W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000075,
-     "name": "GX-seed : GX-325X 두억시니",
+     "name": "두억시니(GX-325X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000076,
-     "name": "GX-seed : GX-523T 화랑Mk2",
+     "name": "화랑Mk2(GX-523T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000077,
-     "name": "GX-seed : GX-219T 섀도폭스",
+     "name": "섀도폭스(GX-219T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 200
     },
     {
      "id": 160000078,
-     "name": "GX-seed : GX-220T 블랙나이트",
+     "name": "블랙나이트(GX-220T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000079,
-     "name": "GX-seed : GX-119W 악어거북",
+     "name": "악어거북(GX-119W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 145
     },
     {
      "id": 160000080,
-     "name": "GX-seed : GX-121X 칠지도",
+     "name": "칠지도(GX-121X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000081,
-     "name": "GX-seed : GX-120T 락스타",
+     "name": "락스타(GX-120T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 155
     },
     {
      "id": 160000082,
-     "name": "GX-seed : GX-218W 해태",
+     "name": "해태(GX-218W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 190
     },
     {
      "id": 160000083,
-     "name": "GX-seed : GX-217W 흑선풍",
+     "name": "흑선풍(GX-217W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000084,
-     "name": "GX-seed : GX-519W 펜릴",
+     "name": "펜릴(GX-519W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 95
     },
     {
      "id": 160000085,
-     "name": "GX-seed : GX-520T 화랑MK1",
+     "name": "화랑MK1(GX-520T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 150
     },
     {
      "id": 160000086,
-     "name": "GX-seed : GX-521X 플루토",
+     "name": "플루토(GX-521X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 185
     },
     {
      "id": 160000087,
-     "name": "GX-seed : GX-522T 빅보스(改)",
+     "name": "빅보스(改)(GX-522T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 195
     },
     {
      "id": 160000088,
-     "name": "GX-seed : GX-124X 암야(暗夜)",
+     "name": "암야(暗夜)(GX-124X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000089,
-     "name": "GX-seed : GX-326T 캐논드라이버II",
+     "name": "캐논드라이버II(GX-326T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 175
     },
     {
      "id": 160000090,
-     "name": "GX-seed : GX-524X 들꽃이",
+     "name": "들꽃이(GX-524X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 170
     },
     {
      "id": 160000091,
-     "name": "GX-seed : GX-525W 적룡왕(赤龍王)",
+     "name": "적룡왕(赤龍王)(GX-525W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 205
     },
     {
      "id": 160000092,
-     "name": "GX-seed : GX-401V 화이트타이거",
+     "name": "화이트타이거(GX-401V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000093,
-     "name": "GX-seed : GX-125W 서큐버스",
+     "name": "서큐버스(GX-125W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000094,
-     "name": "GX-seed : GX-126X 바이퍼",
+     "name": "바이퍼(GX-126X)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 220
     },
     {
      "id": 160000095,
-     "name": "GX-seed : GX-221W 쿠니시게",
+     "name": "쿠니시게(GX-221W)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 225
     },
     {
      "id": 160000096,
-     "name": "GX-seed : GX-526T 트리플너클",
+     "name": "트리플너클(GX-526T)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 220
     },
     {
      "id": 160000097,
-     "name": "GX-seed : GX-402V 메카울프",
+     "name": "메카울프(GX-402V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 50
     },
     {
      "id": 160000098,
-     "name": "GX-seed : GX-403V 레오파드",
+     "name": "레오파드(GX-403V)",
      "icon": "icons/icon_item_02_10_7.png",
      "kind": "GX-Seed",
      "price": 50
@@ -21259,7 +21259,7 @@
      "min": "4.2GB (게임 4.1GB + 런처 75MB) · 받는 동안 여유 6.2GB",
      "rec": "같은 용량 · SSD 권장",
      "rec_est": true,
-     "basis": "게임 빌드 2 실측 (build/dist/game_manifest.json · 런처 exe). 받는 동안 = 조각 zip + 푼 크기 × 1.05 + 200MB (런처 공간 검사와 같은 식), 다 받으면 조각은 지움"
+     "basis": "게임 빌드 5 실측 (build/dist/game_manifest.json · 런처 exe). 받는 동안 = 조각 zip + 푼 크기 × 1.05 + 200MB (런처 공간 검사와 같은 식), 다 받으면 조각은 지움"
     },
     {
      "label": "해상도",
@@ -21271,7 +21271,7 @@
      "label": "인터넷",
      "min": "상시 연결 · 첫 받기 1.7GB",
      "rec": "같음 (새 빌드가 나오면 게임 zip 을 다시 받음)",
-     "basis": "게임 빌드 2 zip 실측 · 서버 접속형 온라인 게임"
+     "basis": "게임 빌드 5 zip 실측 · 서버 접속형 온라인 게임"
     }
    ]
   },

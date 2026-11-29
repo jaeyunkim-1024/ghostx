@@ -296,6 +296,9 @@ public sealed partial class GameWorld
         var players = run.Rooms.Values.SelectMany(r => r.Players).ToList();
         var (kills, boss) = MissionTotals(run);
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 클리어 · {Sec}초 · {Count}명", run.Def.Id, run.Def.Title, run.Id, seconds, players.Count);
+        // 사용자 결정 2026-11-30: 클리어 확정 ~ 미션 밖 맵 도착(C2S_MapReady)까지 몬스터 상호작용 · 이동 · 공격 · 스킬 잠금 (Player.MissionLeaving)
+        foreach (var p in players) p.MissionLeaving = true;
+        ScheduleMissionAutoLeave(run, players);
         foreach (var p in players)
         {
             var s = run.StatOf(p.CharId);
@@ -316,6 +319,26 @@ public sealed partial class GameWorld
             if (exp > 0) AddExp(p, exp);   // 파티원 각자 · 클리어마다 (레벨업 · S2C_ExpGain 은 AddExp)
             if (res.Kind == MissionRules.Perfect) GrantMissionPerfectTitle(p, run.Def);   // 원작 list_mission rewardTitle = PERFECT CLEAR 보상칭호 (GameWorld.Equip.cs)
         }
+    }
+
+    /// <summary>
+    /// 클리어 뒤 자동 나가기의 서버 보증 (사용자 결정 2026-11-30): 클라는 결과 창 → 랭킹2 가 닫히면(자동으로도 닫힘) 나가기를 보냄(TownController.Mission.ReturnToStageMap).
+    /// 그래도 이 시간 안에 안 나갔으면(보스 처치 장면 · 결과 연출이 멈춤, 클라 문제 등) 서버가 직접 나가기 목적지로 옮김.
+    /// **원작 숫자 없음** — 가장 긴 장면 흐름도 안 끊는 MissionRules.AutoLeaveFallbackSeconds (120초)
+    /// </summary>
+    static readonly TimeSpan MissionAutoLeaveFallback = TimeSpan.FromSeconds(MissionRules.AutoLeaveFallbackSeconds);
+
+    void ScheduleMissionAutoLeave(MissionRun run, List<Player> players)
+    {
+        Schedule(MissionAutoLeaveFallback, () =>
+        {
+            foreach (var p in players)
+            {
+                if (!_players.TryGetValue(p.CharId, out var cur) || cur != p || !p.MissionLeaving || MissionOf(p.Room) != run) continue;
+                _log.LogWarning("미션 {Mission} 진행 {Run}: {Name} 이 클리어 {Sec}초 뒤에도 미션 방 {Map} 에 있음 → 서버가 자동 나가기", run.Def.Id, run.Id, p.Name, MissionAutoLeaveFallback.TotalSeconds, p.Room.MapId);
+                OnDungeonLeave(p);
+            }
+        });
     }
 
     void SaveMissionRecord(Player p, S2C_MissionResult res)
