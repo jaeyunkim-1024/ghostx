@@ -265,6 +265,7 @@ namespace GhostX.Shared.Net
             AddMapUi();    // 0x0110~ 시티맵·월드맵 이동 (Messages.MapUi.cs)
             AddEquip();    // 0x0360~ 장비 10칸 · 스탯 포인트 · 명예칭호 (Messages.Equip.cs)
             AddPartyMatch();   // 0x0A00~0x0A0F 파티 찾기 (원작 파티매칭, Messages.PartyMatch.cs)
+            AddTutorial();   // 0x0605~0x0607 튜토리얼 고르기 · 끝 (Messages.Tutorial.cs, C1)
         }
 
         static void Add<T>(ushort id)

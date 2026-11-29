@@ -75,9 +75,21 @@ def main():
         x, y, z = -int(e.get('npcposx')) / 100, int(e.get('npcposy')) / 100, -int(e.get('npcposz')) / 100
         rows.append(dict(id=nid, name=name, map=mp, x=x, y=y, z=z, model=model, mo=mo, mission=mission,
                          origin=m['origin'], dlg_origin='KR' if os.path.isfile(os.path.join(KR_UI, f'{nid}.xml')) else 'CN'))
+    # 원작 배치표에 없는데 퀘스트가 부르는 미션 NPC (메인 결정 2026-11-29, C5 — 추정):
+    #   212011 루나 = 퀘스트 558 완료 · 559(미션 21 okquest) 수락/완료 NPC 인데 list_mapnpclist 에 줄이 없음 → 559 activate_map 211145(마천루거리2,
+    #   자기 xml 없음 → map_145 = 210145 와 같은 판)의 같은 미션 루나 210011 자리 · 얼굴(npcface 1)을 그대로 씀. 대사 파일 212011.xml 도 없음 → 인사말 없음
+    for nid, mp, like in ((212011, 211145, 210011),):
+        if nid in seen:
+            continue   # 원작 줄이 생기면 그쪽
+        src = next((r for r in rows if r['id'] == like), None)
+        if src is None:
+            errors.append(f'추가 미션 NPC {nid}: 본뜰 NPC {like} 가 없음')
+            continue
+        rows.append(dict(src, id=nid, map=mp, mission=nid // 10000,
+                         dlg_origin='KR' if os.path.isfile(os.path.join(KR_UI, f'{nid}.xml')) else 'CN'))
     rows.sort(key=lambda r: r['id'])
 
-    cn = nd.load_cn_strings() if any(r['dlg_origin'] == 'CN' for r in rows) else {}
+    cn =nd.load_cn_strings() if any(r['dlg_origin'] == 'CN' for r in rows) else {}
     dlg_rows, no_dlg, no_ko = [], [], []
     for r in rows:
         try:

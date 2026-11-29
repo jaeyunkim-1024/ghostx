@@ -187,7 +187,7 @@ namespace GhostX.Client.UI.Hud
             _pageNo = Mathf.Clamp(_pageNo, 0, PageCount - 1);
             bool reward = _rewardPage && _pageNo == _pages.Count;
             bool last = _pageNo >= PageCount - 1;
-            _p.SetText("ID_DLG_TXT_TITLE", QuestRules.Plain(_q.Title));
+            GhostX.Client.Quest.StoryQuestLabel.SetTitle(_p, "ID_DLG_TXT_TITLE", _q, QuestRules.Plain(_q.Title));   // 메인스토리 태그 (STORY)
             foreach (var id in RewardIds) _p.Show(id, reward);
             if (reward) ShowReward();
             QuestPageDef pg = !reward && _pageNo < _pages.Count ? _pages[_pageNo] : null;

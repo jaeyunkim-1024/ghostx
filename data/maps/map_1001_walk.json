@@ -56,7 +56,18 @@
     -14.0,
     0.0
    ],
-   "route": null
+   "route": {
+    "event": 127,
+    "toMap": 121,
+    "flag": 1,
+    "name": "화이트오로라 기지",
+    "pos": [
+     -13.5,
+     0.6,
+     0.0
+    ],
+    "cn": true
+   }
   }
  ],
  "keepouts": [

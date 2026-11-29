@@ -160,6 +160,27 @@ ANIM = {
     510050004: ("N_MULNIR", [0.83], "exe"),                                   # 묠니르 (클립 길이 남 1.90 / 여 2.20, 타격 같음)
     510050011: ("N_TEARSP", [1.50], "exe"),                                   # 공간단열
     520050014: ("N_CANNON", [0.87], "exe"),                                   # 레이저빔포 (하전입자포와 같은 동작)
+    # ---- 한국판 요괴병기 37종 (2026-11-29 C7 — 원작 경로: BP상점 시드 · 드랍 · 퀘스트 · 진화 · 합성 · 큐브). 동작 = 중국판 exe 스위치 0x424c49 (갈래 0x425d79 · 0x425da3),
+    #      타격 = 같은 클립의 한국판 sap atk (위 비천검린 · 폭우검린 줄과 같은 클립 → 같은 값, 남녀 같음)
+    110030018: ("W_SCALE2", [1.33, 1.43, 1.53, 1.63, 1.73], "exe"),         # 식신:아귀 (칠지도 · 서큐버스)
+    110030019: ("W_SCALE", [0.90, 1.00, 1.10, 1.20, 1.30, 1.40], "exe"),     # 식신:백귀소환 (칠지도)
+    #      아래 셋은 예전엔 트리로만 얻었음(gen_skill_tree.TREE_ANIM 과 같은 값 — 21 문서 §6). 37종이 기본 칸에 가져서 skills.csv 로 옮김 (gen_skill_tree 다시 돌리면 skills_tree.csv 에서 빠짐)
+    310150019: ("B_YUTAN", [0.43], "exe"),                 # 유탄포 — 건슬링거 형태 전용 (그레네이더)
+    520030009: ("N_CANNON", [0.87], "exe"),                # 굉뢰(轟雷) — 하전입자포와 같은 동작 (워터캐논 · 금강 · 금강야차 · 적룡왕)
+    510050013: ("N_DGWIND", [1.20, 1.77], "exe·throw"),    # 용권풍 — sap atk 없음, throw 0.545·0.803 × 2.2 (빅보스 · 빅보스(改) · 트리플너클)
+}
+
+# 캐릭터 동작이 없는 원작 능동 공격 스킬 (2026-11-29 C7, 메인 결정으로 사용 가능하게): 근거 C7 분석 문서 §4
+#   - 동작: 중국판 exe 스위치 0x424c49 → 기본 갈래 0x4270d4 (스킬ID ÷ 10⁷ == 96 만 동작) → 캐릭터 동작 없음 (확인).
+#   - 원작 설명(한국판 list_skill.gml comment): 「절대중력이 발동되는 결계를 만들어 적들을 찌부라트린다」 · 「요계의 저주받은 혜성을 지면에 충돌시킨다」 = 공격.
+#     value(skill_list.xml <info>): damagemulti 93 · damageadditional 5 · energycost 60 · cooltime 912 · atktype 92/91 · rangemax 500 · indexbuff 91002/91001.
+#   - indexbuff = 특수 연출 번호: 중국판 exe 0x4fb8b0 버프 연출 스위치 → 0x508c60: 91001 = 발밑(Bip01 Footsteps) gx_spc_met_1 + gx_spc_met_0 · 소리 gx_91001,
+#     91002 = gx_spc_qua_2 + gx_spc_qua_0 · 소리 gx_91002, 둘 다 연출 시간 +0xe90 = 6.0초 (확인). fx 열 = 두 이펙트 ';' (클라가 차례로 재생).
+#   - 판정 모양: atktype 9x 는 원작 분류 자료 없음 → 시전자 둘레 원형 반지름 rangemax ÷ 100 = 5m (추정: "결계" · "지면 충돌").
+#     타격 시각 · 횟수 = 원작 숫자 없음(서버 값) → 시전 즉시 1회 (서버 즉시 판정 경로, 추정).
+NO_MOTION_SPECIAL = {
+    990001001: ("gx_spc_qua_2;gx_spc_qua_0", "절대중력결계 — 특수 연출 91002 (스톰블링거 · 금강 · 금강야차)"),
+    990002001: ("gx_spc_met_1;gx_spc_met_0", "붉은혜성 — 특수 연출 91001 (데빌블레이드)"),
 }
 
 def shape_of(atktype, rmax, rmin):
@@ -179,18 +200,20 @@ def main():
         r = sk[str(sid)]
         v = [int(x) for x in r["value"].split()]
         level, mp, dmul, _em, dadd, _ea, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
-        name = r["ko_name"].replace("1Lv", "").strip()
+        name = re.sub(r"Lv1$", "", r["ko_name"].replace("1Lv", "")).strip()   # 원작 이름 끝 "1Lv" · "Lv1"(99 계열) 둘 다 뗌 (2026-11-29 C7)
         active = int(r["SkillActive"] or 0)
         anim, hits, src = ANIM.get(sid, ("", [], "없음"))
         form = 9 if sid % 1000000 == 0 else (1 if (sid // 100000) % 10 == 1 else 0)   # x1x0xxxx = 두 번째 형태 전용
         if not active: form = 8   # 패시브·버프 (원작 SkillActive=0) — 키로 쓰지 않음
-        if form != 8 and sid not in ANIM:   # 몰래 빈 동작으로 넣지 않음
+        special = NO_MOTION_SPECIAL.get(sid)   # 위 설명 — 동작 없음 · 특수 연출
+        if special: src = "exe·동작없음·특수연출"
+        if form != 8 and sid not in ANIM and not special:   # 몰래 빈 동작으로 넣지 않음
             raise SystemExit(f"스킬 {sid} {name}: 동작 표(ANIM)에 없음 — 중국판 exe 스위치 0x424c49 로 찾아 넣을 것")
-        shape, rng, rad = shape_of(atk, rmax, rmin)
+        shape, rng, rad = ("circle", 0.0, rmax / 100.0) if special else shape_of(atk, rmax, rmin)
         rows.append(dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd, mp=mp,
                          cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
                          level=level, anim=anim, hits=";".join("%.2f" % h for h in hits), form=form, atktype=atk,
-                         fx=("" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)), src=src))
+                         fx=(special[0] if special else "" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)), src=src))
     return rows, links
 
 if __name__ == "__main__":

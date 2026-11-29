@@ -392,7 +392,7 @@ namespace GhostX.EditorTools
             foreach (var j in solids.Concat(sprites).Concat(lateList))
             {
                 if (IsLate(j) && FightsFor(j).Count > 0 && HiddenDiag(j)) { movedObj.Add(j); done.Add(j); continue; }
-                for (int attempt = 0; attempt < 6; attempt++)
+                for (int attempt = 0; attempt < 12; attempt++)   // C4 11-29: 6 → 12 (zfight_lint.py 와 같음, 927 계단)
                 {
                     var fs = FightsFor(j);
                     if (fs.Count == 0) break;
@@ -425,8 +425,15 @@ namespace GhostX.EditorTools
                         {
                             mj.Shift(n * d); mj.Moved += n * d; movedTri.Add(mj);
                         }
+                        else if (other.Obj == mj.Obj)
+                        {
+                            // C4 2026-11-29: 같은 개체 안 살짝 기운 두 평면(927 iz_stair_01) — 꼭짓점 거리 > 1.5mm 여도 겹친 곳 ≤ 1mm → 나중 삼각형을 Step (zfight_lint.py 와 같음)
+                            mj.Shift(n * Step); mj.Moved += n * Step; movedTri.Add(mj);
+                        }
                     }
                 }
+                // C3 2026-11-29: 판이 2mm 안쪽으로 쌓인 여러 면 사이에서 6번 안에 못 빠져나오면(map_152 그림자 판) 꺼진 개체와 같은 대각선 통째 이동 — zfight_lint.py 와 같음
+                if (byObj[j][0].Sprite && FightsFor(j).Count > 0 && HiddenDiag(j)) movedObj.Add(j);
                 done.Add(j);
             }
             st.ObjMoved = movedObj.Count;

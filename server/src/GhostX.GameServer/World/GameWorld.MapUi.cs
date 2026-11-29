@@ -76,7 +76,7 @@ public sealed partial class GameWorld
         float x = target.Map.SpawnX, z = target.Map.SpawnZ;
         if (_walk.TryGetValue(target.MapId, out var dest))
         {
-            var back = dest.Rects.FirstOrDefault(r => r.Code != 0 && r.Code < 4000 && WalkArea.Destination(r) == fromMap);
+            var back = dest.Rects.FirstOrDefault(r => r.Code != 0 && r.Code < 4000 && (WalkArea.Destination(r) == fromMap || r.RouteAlt.Contains(fromMap)));   // RouteAlt: 1001 → 121 문 (FIN-A)
             if (back != null) { x = (back.X0 + back.X1) * 0.5f; z = (back.Z0 + back.Z1) * 0.5f; }
         }
         return (x, z, (short)target.Map.Dir);

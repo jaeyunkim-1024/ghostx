@@ -1389,13 +1389,15 @@ namespace GhostX.Client.Town
         public void AddNotice(string text) => AddLine(text, UiKit.Notice);
         /// <summary>퀘스트 채팅 문장 (QUEST, 22 §7-7 — 원작 색: 흰색 · 하늘색 0xff00ffff · 포기 빨강)</summary>
         public void AddQuestChat(string text, Color color) => AddLine(text, color);
+        /// <summary>퀘스트 채팅 문장 — 서식 글(우리가 만든 글만: [메인스토리] 태그 색, STORY · StoryQuestLabel). 남이 보낸 글은 넣지 말 것</summary>
+        public void AddQuestChatRich(string richText, Color color) => AddLine(richText, color, rich: true);
 
-        /// <summary>남이 보낸 &lt;태그&gt; 가 서식으로 먹히지 않게 서식 해석 끔</summary>
-        void AddLine(string text, Color color)
+        /// <summary>남이 보낸 &lt;태그&gt; 가 서식으로 먹히지 않게 서식 해석 끔 (rich = 우리 글만)</summary>
+        void AddLine(string text, Color color, bool rich = false)
         {
             EnsureBuilt();
             if (_log == null) return;
-            var l = new Label(text) { enableRichText = false };
+            var l = new Label(text) { enableRichText = rich };
             l.style.whiteSpace = WhiteSpace.Normal;
             l.style.color = color;
             l.userData = color == PartyColor;   // 원작 '파티' 보기 탭 거르기

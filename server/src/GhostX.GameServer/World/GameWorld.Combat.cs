@@ -331,9 +331,11 @@ public sealed partial class GameWorld
         m.Threat.Clear();
         m.TargetId = 0;
         m.PatternPending = false;
-        var respawn = Settings.RespawnFor(m.Def.Id, m.Def.Respawn);   // 운영값 respawn.{몬스터} / respawn.mult
-        m.RespawnAt = m.Def.Respawn > 0 && respawn > 0 ? now.AddSeconds(respawn) : DateTime.MaxValue;
+        var baseRespawn = m.Spawn?.Respawn ?? m.Def.Respawn;           // spawns.csv respawn(배치별 원작 mobregentime) → 없으면 monsters.csv (C7 2026-11-29)
+        var respawn = Settings.RespawnFor(m.Def.Id, baseRespawn);     // 운영값 respawn.{몬스터} / respawn.mult
+        m.RespawnAt = baseRespawn > 0 && respawn > 0 ? now.AddSeconds(respawn) : DateTime.MaxValue;
         m.Room.Broadcast(new S2C_EntityDie { EntityId = m.EntityId, KillerId = killer.CharId });
+        if (IsTutorialRoom(m.Room)) return;   // 튜토리얼 몬스터 = 원작 클라 몬스터 → 경험치 · BP · 드롭 · 퀘스트 없음 (GameWorld.Tutorial.cs — C1)
 
         GiveExp(m, killer);
         GiveBp(m, killer);
@@ -341,7 +343,7 @@ public sealed partial class GameWorld
         QuestOnKill(m, killer);   // 퀘스트 처치·드롭 수집·맵 몬스터 (GameWorld.Quest.cs)
 
         MissionOnKill(m, killer);   // 미션 처치 수 (GameWorld.Mission.cs) — 클리어 판정보다 먼저
-        if (m.Def.Boss) OnDungeonCleared(m.Room);
+        if (m.Def.Boss) OnBossKilled(m);   // 다중 보스 미션은 클리어 퀘스트 / 마지막 보스 판정 (GameWorld.MissionBoss.cs, C4)
     }
 
     /// <summary>W10: 드롭 굴림(drops.csv)·골드(gold_min~max)·소유권(막타 파티 10초) — GameWorld.Items.cs</summary>
@@ -629,6 +631,7 @@ public sealed partial class GameWorld
             // 방어율 (원작 스탯 인 · 옵션 14 — 28 문서 §5-2, 단위 · 상한 char_stats.csv 결정 필요): 데미지 × (1 − 방어율)
             if (p.Stats.DefRate > 0f) hit = new HitResult(Math.Max(1, (int)Math.Round(hit.Damage * (1.0 - p.Stats.DefRate), MidpointRounding.AwayFromZero)), hit.Crit);
             if (ArmPassiveBlock(p, m, now)) hit = new HitResult(0, false);   // 요괴병기 패시브 호신강기 · 반탄강기 · 금강벽 (GameWorld.ArmPassive.cs)
+            hit = TutorialClampHit(p, hit);   // 튜토리얼에서는 HP 1 아래로 안 내려감 (GameWorld.Tutorial.cs — C1)
             p.Hp = Math.Max(0, p.Hp - hit.Damage);
             p.LastCombatAt = now;
             batch.Hits.Add(new DamageHit { TargetId = p.CharId, Damage = hit.Damage, Crit = hit.Crit, Hp = p.Hp, MaxHp = p.MaxHp });

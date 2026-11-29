@@ -22,6 +22,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT_DIR = os.path.join(REPO, "data", "maps")
+KEEPOUT_BODY_LO = 0.1   # C4 2026-11-29: keepout 이 막는 몸 높이 구간 = 사각형 바닥 + 이 값 ~ + KEEPOUT_BODY_HI (추정)
+KEEPOUT_BODY_HI = 1.6
+KEEPOUT_OVERLAP = 0.1   # 이만큼 넘게 겹쳐야 그 사각형과 겹친 상자로 셈
 
 
 def find_raw_map_dir():
@@ -61,6 +64,30 @@ def r2(v):
     return round(v, 3) + 0.0   # -0.0 → 0.0
 
 
+_CN_ROUTES = None
+
+
+def _cn_route_fallback(map_id, ev, routes):
+    """FIN-A 11-29: 한국판 route 표(routes)에 map_id 에서 나가는 route 가 하나도 없을 때만 중국판 list_minimap_cfg route 를 씀(표시 "cn": true).
+    1차 게임 맵 중 해당 = 1001 코어칩 저장고(출구 1127 → 중국판 route 121 기지, 코드 끝자리 127 이 아님). 한국판 route 가 있는 맵은 그대로"""
+    global _CN_ROUTES
+    if any(k[0] == map_id for k in routes):
+        return None
+    if _CN_ROUTES is None:
+        sys.path.insert(0, HERE)
+        import export_map_routes as emr
+        try:
+            _CN_ROUTES = emr.route_index(emr.read_routes(emr.find_cfg(cn=True)))
+        except SystemExit:
+            _CN_ROUTES = {}
+    r = _CN_ROUTES.get((map_id, ev))
+    if not r:
+        return None
+    # 중국판 이름은 문자열 키(l_02192) → 같은 목적지로 가는 한국판 route 이름(화이트오로라 기지)
+    name = next((v["name"] for v in routes.values() if v["toMap"] == r["toMap"]), r["name"])
+    return dict(r, name=name, cn=True)
+
+
 def export(map_id, raw_dir, routes=None, write=True, quiet=False):
     """raw_dir = 폴더 하나 또는 앞에서부터 찾을 폴더 목록(한국판 → 중국판). routes = export_map_routes.route_index (있으면 exits[].route).
     write=False 면 파일을 쓰지 않고 결과만 돌려줌 (map_batch.py --no-write)"""
@@ -97,6 +124,8 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
                 # 원작 출구 표지 (list_minimap_cfg.xml route, event = 코드 % 1000). 목적지는 route toMap 이 맞음 —
                 # 코드 끝자리와 다른 출구 59건 (04-포털_맵_표지.md §1, 예 103 의 1102 → 101). route 가 없는 출구는 null
                 e["route"] = routes.get((map_id, code % 1000))
+                if e["route"] is None:   # FIN-A 11-29: 한국판 표에 이 맵 route 가 하나도 없으면 중국판 route (같은 엔진 · 같은 개발사 — 1001 의 1127 → 121)
+                    e["route"] = _cn_route_fallback(map_id, code % 1000, routes)
             exits.append(e)
 
     keepouts = []
@@ -105,7 +134,22 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
         b = [float(v) for v in m.group(2).split()]
         ga = [-a[0], a[1], -a[2]]
         gb = [-b[0], b[1], -b[2]]
-        keepouts.append({"min": [r2(min(ga[i], gb[i])) for i in range(3)], "max": [r2(max(ga[i], gb[i])) for i in range(3)]})
+        k = {"min": [r2(min(ga[i], gb[i])) for i in range(3)], "max": [r2(max(ga[i], gb[i])) for i in range(3)]}
+        # C4 2026-11-29: 원작 keepout 은 3D 상자 — 겹친 걷는 사각형 바닥(rangelist 마지막 값)에 선 캐릭터 몸 높이(+0.1 ~ +1.6m, 추정)와
+        # 높이가 안 겹치는 상자(천장 판 · 문 위 상자 · 바닥 밑 판)는 막지 않음. 근거: 190 극장복도는 y 5.99~6.03 천장 판이 맵 전체를 덮어
+        # xz 로만 막으면 원작에서도 못 걸었을 것 (198 · 150198 도 바닥 밑 판 y −1.14~0 이 전체를 덮음). 사각형과 안 겹치는 상자는 그대로 둠
+        e = KEEPOUT_OVERLAP   # 사각형 끝에 몇 cm 걸친 상자(198 높은 단 밑 덩어리가 바닥 0 사각형에 3cm)는 겹침으로 안 셈
+        ov = [r for r in rects if not (r["x1"] < k["min"][0] + e or r["x0"] > k["max"][0] - e or r["z1"] < k["min"][2] + e or r["z0"] > k["max"][2] - e)]
+        if not ov:
+            keepouts.append(k)
+            continue
+        # 몸 높이와 겹치는 사각형 안쪽만 잘라서 남김 (2D 판정이라 상자 통째면 높은 단 밑 덩어리가 그 단 위까지 막음 — 198)
+        for r in ov:
+            if k["max"][1] > r["slope"] + KEEPOUT_BODY_LO and k["min"][1] < r["slope"] + KEEPOUT_BODY_HI:
+                c = {"min": [max(k["min"][0], r["x0"]), k["min"][1], max(k["min"][2], r["z0"])],
+                     "max": [min(k["max"][0], r["x1"]), k["max"][1], min(k["max"][2], r["z1"])]}
+                if c not in keepouts:
+                    keepouts.append(c)
 
     cam = [m.group(1).strip() for m in re.finditer(r"<info>(.*?)</info>", section(text, "caminfo"))]
     bg = re.search(r"<color>\s*(-?\d+)", section(text, "bgcolor"))

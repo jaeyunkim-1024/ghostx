@@ -241,12 +241,16 @@ namespace GhostX.Shared.Data
             }
 
             var spawnIds = new HashSet<int>();
-            foreach (var r in Table(texts, "spawns.csv").Rows)
+            // respawn 열(배치별 원작 mobregentime 초, C7) 은 줄에서 생략 가능 — 빈 칸 = 몬스터 최빈값
+            var spawnTable = CsvTable.Parse("spawns.csv", texts["spawns.csv"], 1);
+            if (!spawnTable.HasColumn("respawn")) d.LoadIssues.Add("spawns.csv: 헤더에 respawn 열이 없음 (맨 끝 열, 빈 칸 = 몬스터 최빈값)");
+            foreach (var r in spawnTable.Rows)
             {
                 var s = new SpawnDef
                 {
                     Id = r.Int("id"), MapId = r.Int("map_id"), MonsterId = r.Int("monster_id"), Count = r.Int("count"),
                     X = r.Float("x"), Z = r.Float("z"), Radius = r.Float("radius"),
+                    Respawn = r.StrOr("respawn", "").Length > 0 ? r.Float("respawn") : (float?)null,
                 };
                 if (!spawnIds.Add(s.Id)) { d.LoadIssues.Add($"{r.Where}: 스폰 id {s.Id} 중복"); continue; }
                 d.Spawns.Add(s);

@@ -49,7 +49,10 @@ namespace GhostX.EditorTools
                 if (line.Length == 0 || line[0] == '#') continue;
                 var c = line.Split(',');
                 if (fxCol < 0) { fxCol = System.Array.IndexOf(c, "fx"); if (fxCol < 0) return list; continue; }
-                if (fxCol < c.Length && c[fxCol].Trim().Length > 0 && !list.Contains(c[fxCol].Trim())) list.Add(c[fxCol].Trim());
+                // fx 칸에 ';' 로 여러 이펙트 (C7 2026-11-29: 동작 없는 특수 연출 스킬 — 원작 exe 0x508c60 이 이펙트 2개를 띄움)
+                if (fxCol < c.Length)
+                    foreach (var f in c[fxCol].Split(';'))
+                        if (f.Trim().Length > 0 && !list.Contains(f.Trim())) list.Add(f.Trim());
             }
             return list;
         }
@@ -132,11 +135,15 @@ namespace GhostX.EditorTools
                         problems.Add($"{wid} {wname}: 스킬 {sk["name"]}({sid}) fx 비어 있음");
                         continue;
                     }
-                    if (fxOk.Contains(fx)) continue;
-                    fxChecked++;
-                    var miss = ResolveFx(fx);
-                    if (miss.Count == 0) fxOk.Add(fx);
-                    else problems.Add($"{wid} {wname}: 스킬 {sk["name"]}({sid}) 이펙트 {fx} — {string.Join(", ", miss)}");
+                    foreach (var one in fx.Split(';'))   // 여러 이펙트 칸 (C7 2026-11-29)
+                    {
+                        var f1 = one.Trim();
+                        if (f1.Length == 0 || fxOk.Contains(f1)) continue;
+                        fxChecked++;
+                        var miss = ResolveFx(f1);
+                        if (miss.Count == 0) fxOk.Add(f1);
+                        else problems.Add($"{wid} {wname}: 스킬 {sk["name"]}({sid}) 이펙트 {f1} — {string.Join(", ", miss)}");
+                    }
                 }
             }
 

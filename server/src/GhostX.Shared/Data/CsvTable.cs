@@ -36,7 +36,10 @@ namespace GhostX.Shared.Data
 
         public bool HasColumn(string name) => _col.ContainsKey(name);
 
-        public static CsvTable Parse(string fileName, string text)
+        public static CsvTable Parse(string fileName, string text) => Parse(fileName, text, 0);
+
+        /// <summary>optionalTrailing = 헤더 맨 뒤 몇 열은 줄에서 생략해도 됨(빈 칸으로 채움). 예: spawns.csv respawn 열 (C7 2026-11-29 — 열 추가 전 줄 · 다른 작업자가 7칸으로 넣는 줄이 깨지지 않게)</summary>
+        public static CsvTable Parse(string fileName, string text, int optionalTrailing)
         {
             if (text.Length > 0 && text[0] == '﻿') text = text.Substring(1);
             List<string>? header = null;
@@ -72,6 +75,8 @@ namespace GhostX.Shared.Data
                     table = new CsvTable(fileName, header, rows, col);
                     continue;
                 }
+                if (cells.Count < header.Count && cells.Count >= header.Count - optionalTrailing)
+                    while (cells.Count < header.Count) cells.Add("");
                 if (cells.Count != header.Count)
                     throw new GameDataException($"{fileName}:{lineNo}: 칸 수 {cells.Count} ≠ 헤더 {header.Count}");
                 rows.Add(new CsvRow(table!, lineNo, cells));

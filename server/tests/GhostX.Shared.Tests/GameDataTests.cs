@@ -80,8 +80,9 @@ public class GameDataTests
         Assert.Equal(4, Count(1002));
         Assert.Equal(6, Count(1003));
         Assert.Equal(1, Count(1004));
-        // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값)
-        Assert.Equal(1757 * 15, spawns.Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 15 (2026-11-28 PROPOSE)
+        Assert.Equal(1, Count(10010065));   // 원작 미궁의 아스타로 (배치표 mobidx 2, 메인 결정 2 — C2 2026-11-29)
+        // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값) — 아스타로 몫은 따로
+        Assert.Equal(1757 * 15, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 15 (2026-11-28 PROPOSE)
 
         // §6-6 정예 C 장비 그룹: T1(무기 5계열 + 방어구) 80 / T2(무기 5계열 + 방어구 + 장신구) 20, 무기 몫 = 방어구 몫
         var g2 = d.Monsters[1003].Drops.Single(g => g.Group == 2);

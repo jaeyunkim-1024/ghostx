@@ -202,6 +202,7 @@ namespace GhostX.Shared.Data
                 if (!d.Monsters.ContainsKey(s.MonsterId)) e.Add($"{w}: 몬스터 {s.MonsterId} 없음");
                 if (s.Count < 1) e.Add($"{w}: count < 1");
                 if (s.Radius < 0) e.Add($"{w}: radius < 0");
+                if (s.Respawn < 0) e.Add($"{w}: respawn < 0");
             }
 
             // NPC (npcs.csv · npc_dialogs.csv · npc_shops.csv) + NPC 기능 표 — GameData.Npc.cs (25-NPC_기능.md)

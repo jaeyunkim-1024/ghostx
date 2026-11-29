@@ -291,7 +291,7 @@ namespace GhostX.Client.UI.Hud
             var row = new VisualElement { pickingMode = PickingMode.Position };
             row.style.height = RowH; row.style.flexShrink = 0;
             row.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-            var l = new Label(ToRich(title)) { pickingMode = PickingMode.Ignore, enableRichText = true };
+            var l = new Label(GhostX.Client.Quest.StoryQuestLabel.Colorize(ToRich(title))) { pickingMode = PickingMode.Ignore, enableRichText = true };   // [메인스토리] 색 (STORY)
             l.style.fontSize = 14; l.style.color = Color.white; l.style.unityTextAlign = TextAnchor.MiddleLeft;
             l.style.paddingLeft = 4; l.style.marginTop = 0; l.style.marginBottom = 0;
             row.Add(l);

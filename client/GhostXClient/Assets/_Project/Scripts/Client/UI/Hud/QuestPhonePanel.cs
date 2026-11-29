@@ -159,7 +159,7 @@ namespace GhostX.Client.UI.Hud
                 {
                     if (_sel == 0) _sel = q.Id;
                     var c = QuestRules.TitleColor(q, _level());
-                    _list.Add(Row("  " + QuestRules.Plain(q.Title), Argb(c), q));
+                    _list.Add(Row("  " + GhostX.Client.Quest.StoryQuestLabel.Rich(q, QuestRules.Plain(q.Title)),Argb(c), q));
                 }
             }
             if (offered.Count > 0)
@@ -168,7 +168,7 @@ namespace GhostX.Client.UI.Hud
                 foreach (var q in offered)
                 {
                     if (_sel == 0) _sel = q.Id;
-                    _list.Add(Row("  " + QuestRules.Plain(q.Title), Argb(QuestRules.TitleColor(q, _level())), q));
+                    _list.Add(Row("  " + GhostX.Client.Quest.StoryQuestLabel.Rich(q, QuestRules.Plain(q.Title)),Argb(QuestRules.TitleColor(q, _level())), q));
                 }
             }
             ShowSelected();
@@ -179,9 +179,12 @@ namespace GhostX.Client.UI.Hud
             var row = new VisualElement { pickingMode = PickingMode.Position };
             row.style.height = RowH; row.style.flexShrink = 0;
             if (q != null && q.Id == _sel) row.style.backgroundColor = new Color(1f, 1f, 1f, 0.12f);
-            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = true };   // 메인스토리 태그 색 (STORY — StoryQuestLabel)
             l.style.fontSize = 12; l.style.color = color; l.style.unityTextAlign = TextAnchor.MiddleLeft;
             l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingLeft = 2;
+            // 한 줄 고정 + 칸보다 길면 그 줄만 글자 축소 ([메인스토리] 태그로 길어진 제목 — 최장 「여기서도 반성문에서…」, STORY 측정 11.6px 면 맞음)
+            l.style.whiteSpace = WhiteSpace.NoWrap; l.style.overflow = Overflow.Hidden;
+            l.RegisterCallback<GeometryChangedEvent>(_ => StoryRowFit(l));
             row.Add(l);
             if (q != null)
                 row.RegisterCallback<PointerDownEvent>(e =>
@@ -192,6 +195,20 @@ namespace GhostX.Client.UI.Hud
                     e.StopPropagation();
                 });
             return row;
+        }
+
+        /// <summary>목록 한 줄이 칸 폭을 넘으면 0.5px 씩 줄임 (하한 9px — UIBIG MinFontPx 와 같음)</summary>
+        static void StoryRowFit(Label l)
+        {
+            float w = l.resolvedStyle.width - l.resolvedStyle.paddingLeft;
+            if (float.IsNaN(w) || w <= 2f || string.IsNullOrEmpty(l.text)) return;
+            float cur = l.resolvedStyle.fontSize;
+            if (float.IsNaN(cur) || cur <= 0f) return;
+            var m = l.MeasureTextSize(l.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+            if (float.IsNaN(m.x) || m.x <= 0f) return;
+            float need12 = m.x * 12f / cur;   // 원래 크기 12 에서 필요한 폭 (폭은 글자 크기에 비례)
+            float size = need12 <= w ? 12f : Mathf.Max(9f, Mathf.Floor(12f * w / need12 * 2f) / 2f);   // 0.5px 단위 내림
+            if (Mathf.Abs(size - cur) > 0.01f) l.style.fontSize = size;
         }
 
         static Color Argb(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, ((c >> 24) & 0xff) / 255f);

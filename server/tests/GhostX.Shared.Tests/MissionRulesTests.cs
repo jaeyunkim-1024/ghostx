@@ -32,7 +32,23 @@ public class MissionRulesTests
         Assert.Null(d.MissionOfMap(120));
         Assert.True(d.MissionMapAssembled(10010004));
         Assert.True(d.MissionMapAssembled(10010001));   // 입구 · 미궁 방 10010001~3 조립 (2026-11-28 MAPUI)
-        Assert.False(d.MissionMapAssembled(10020001));  // 다른 미궁(홍염)은 아직
+        Assert.True(d.MissionMapAssembled(10020001));   // 홍염 1002 (C2 2026-11-29)
+        Assert.False(d.MissionMapAssembled(10300432));  // 2차(중국판 전용) 미궁은 조립 안 함
+    }
+
+    /// <summary>미션 출구 규칙 · 막다른 방 이어 가기 (C2 2026-11-29, 01.Rebuild/03.원작_동작_분석/C2-미션_출구_방이어가기.md)</summary>
+    [Fact]
+    public void Mission_exit_rule_and_quest_flow_move()
+    {
+        var d = Repo();
+        // route 없는 출구 1220 = 미션 24 × 10000 + 220 (접두 규칙) · 미궁 route 없는 문 = seq 다음 방
+        Assert.Equal(240220, d.Missions[24].MapOf(240223)!.Exits[220]);
+        Assert.Equal(10010003, d.Missions[1001].MapOf(10010002)!.Exits[1]);
+        // 보스 방 1011(출구 없음)에서 퀘스트 120 달성 → 완료 NPC 61011 이 있는 끊긴 방 60110 으로
+        Assert.Equal(60110, MissionFlowRules.MoveTarget(d, d.Missions[6], 1011, d.Quests[120], MissionFlowStage.Achieved));
+        // 미궁 방 10140925 에서 831 달성 → 입구 10140918 (완료 NPC) · 출구로 닿는 방이면 안 옮김
+        Assert.Equal(10140918, MissionFlowRules.MoveTarget(d, d.Missions[1014], 10140925, d.Quests[831], MissionFlowStage.Achieved));
+        Assert.Equal(0, MissionFlowRules.MoveTarget(d, d.Missions[6], 60103, d.Quests[117], MissionFlowStage.Achieved));
     }
 
     [Fact]

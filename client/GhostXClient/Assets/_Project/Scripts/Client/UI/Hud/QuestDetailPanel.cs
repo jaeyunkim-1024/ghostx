@@ -101,7 +101,7 @@ namespace GhostX.Client.UI.Hud
         void Show()
         {
             var pg = _pages[Mathf.Clamp(_no, 0, _pages.Count - 1)];
-            _p.SetText("ID_QSTDETAIL_TXT_TITLE", QuestRules.Plain(_q.Title));
+            GhostX.Client.Quest.StoryQuestLabel.SetTitle(_p, "ID_QSTDETAIL_TXT_TITLE", _q, QuestRules.Plain(_q.Title));   // 메인스토리 태그 (STORY)
             var sp = PicOf(pg);
             _p.SetSprite("ID_QSTDETAIL_SPR_PORTRAIT", sp);
             _p.Show("ID_QSTDETAIL_SPR_PORTRAIT", sp != null);

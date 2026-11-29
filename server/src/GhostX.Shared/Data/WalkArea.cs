@@ -24,6 +24,12 @@ namespace GhostX.Shared.Data
             /// </summary>
             public int RouteToMap { get; set; } = -1;
 
+            /// <summary>
+            /// 같은 출구(맵 · event)에 원작 route 가 목적지를 하나 더 가리킬 때 그 목적지들 (walk json exits[].route.alt — FIN-A 2026-11-29).
+            /// 1차 마을 · 필드에선 한국판 121 event 1 → 119 · 1001(코어칩 저장고 두 판) 하나. 서버가 진행 중 퀘스트 목표가 있는 판으로 보냄 (GameWorld.QuestRoute)
+            /// </summary>
+            public List<int> RouteAlt { get; } = new List<int>();
+
             public bool Contains(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
         }
 

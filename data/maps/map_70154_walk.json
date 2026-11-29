@@ -1,0 +1,92 @@
+{
+ "mapId": 70154,
+ "source": "raw/Map/map_154.xml",
+ "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+ "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+ "bounds": {
+  "x0": -96.8,
+  "x1": 0.0,
+  "z0": -13.0,
+  "z1": 4.0
+ },
+ "rects": [
+  {
+   "x0": -36.8,
+   "x1": 0.0,
+   "z0": -13.0,
+   "z1": 3.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -30.0,
+   "x1": -26.5,
+   "z0": 2.0,
+   "z1": 4.0,
+   "slope": 0.0,
+   "code": 1150
+  },
+  {
+   "x0": -96.8,
+   "x1": -60.0,
+   "z0": -13.0,
+   "z1": 3.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -90.0,
+   "x1": -86.5,
+   "z0": 2.0,
+   "z1": 4.0,
+   "slope": 0.0,
+   "code": 1153
+  }
+ ],
+ "exits": [
+  {
+   "code": 1150,
+   "kind": "walk",
+   "toMap": 150,
+   "x0": -30.0,
+   "x1": -26.5,
+   "z0": 2.0,
+   "z1": 4.0,
+   "center": [
+    -28.25,
+    3.0
+   ],
+   "route": {
+    "event": 150,
+    "toMap": 70152,
+    "flag": 1,
+    "name": "GC팩토리16층",
+    "pos": [
+     -28.0,
+     1.2,
+     4.0
+    ]
+   }
+  },
+  {
+   "code": 1153,
+   "kind": "walk",
+   "toMap": 153,
+   "x0": -90.0,
+   "x1": -86.5,
+   "z0": 2.0,
+   "z1": 4.0,
+   "center": [
+    -88.25,
+    3.0
+   ],
+   "route": null
+  }
+ ],
+ "keepouts": [],
+ "camInfoRaw": [
+  "1 : 2.4 3.4 -7.0 2.0 -107374176.0 -107374176.0 -107374176.0 0",
+  "3 : 2.4 3.4 -7.0 2.0 -107374176.0 -107374176.0 -107374176.0 0"
+ ],
+ "bgColor": "#24252A"
+}

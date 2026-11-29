@@ -20,16 +20,18 @@ public class NpcFnRulesTests
         Assert.Equal(49, data.Npcs.Count);
         Assert.Equal(26, data.Npcs.Values.Count(n => n.Origin == "KR"));
         Assert.Equal(23, data.Npcs.Values.Count(n => n.Origin == "CN"));
-        Assert.Equal(35, data.Npcs.Values.Count(n => n.Placed));
+        Assert.Equal(36, data.Npcs.Values.Count(n => n.Placed));   // 35 + 비샤포 16 = 700 요계섬입구 (C6 11-29, gen_npcs ESTIMATED_PLACE — 맵은 fieldquest.xml 확인 · 좌표 추정)
         // 지금 조립된 마을 맵(120·121·122·124·128·129)에 나타나는 NPC (원작 list_mapnpclist). 122 루나의 방 루나 11 = 2026-11-28 MAPUI
         var shown = data.Npcs.Values.Where(n => data.Maps.ContainsKey(n.MapId)).Select(n => (n.MapId, n.Id)).OrderBy(x => x).ToList();
-        Assert.Equal(new[] { (120, 8), (120, 14), (120, 33), (120, 34), (121, 12), (121, 13), (121, 18), (122, 11), (124, 10), (124, 32), (128, 6), (129, 7) }, shown);
+        // 2026-11-29 2단계: 다른 작업자가 조립한 181 · 빼마 210~213 · 236 · 246 + C6 요계섬 700 비샤포
+        Assert.Equal(new[] { (120, 8), (120, 14), (120, 33), (120, 34), (121, 12), (121, 13), (121, 18), (122, 11), (123, 9), (124, 10), (124, 32), (128, 6), (129, 7),
+            (140, 15), (181, 30), (210, 20), (211, 21), (211, 22), (211, 25), (212, 24), (212, 26), (212, 27), (213, 23), (236, 31), (246, 29), (700, 16) }, shown);
         // 단위·좌표 규칙 = (−x/100, y/100, −z/100): 랲어랲어 (7500, 0, 1500) · 히파히파 (11573, 91, 1124)
         Assert.Equal((-75f, -15f), (data.Npcs[13].X, data.Npcs[13].Z));
         Assert.Equal((-115.73f, 0.91f, -11.24f), (data.Npcs[14].X, data.Npcs[14].Y, data.Npcs[14].Z));
-        // 의료실 123 오버귀 = 데이터만 (맵 조립 전) · 배치 자료 없는 티켓 상점 다이나미스 = map 0
+        // 의료실 123 오버귀 = 2026-11-29 C1 조립 (town) · 배치 자료 없는 티켓 상점 다이나미스 = map 0
         Assert.Equal(123, data.Npcs[9].MapId);
-        Assert.False(data.Maps.ContainsKey(123));
+        Assert.True(data.Maps.ContainsKey(123));
         Assert.Equal(0, data.Npcs[17].MapId);
         // 모델: 중국판 33·34·32 도 한국판 클라에 있는 모델이면 KR 판
         Assert.Equal(("n00022", "KR"), (data.Npcs[33].Model, data.Npcs[33].ModelOrigin));

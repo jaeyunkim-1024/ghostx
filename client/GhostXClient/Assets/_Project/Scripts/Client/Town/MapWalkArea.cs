@@ -57,6 +57,8 @@ namespace GhostX.Client.Town
                 foreach (var r in Rects)
                     rects.Add(new GhostX.Shared.Data.WalkArea.Rect { X0 = r.X0, X1 = r.X1, Z0 = r.Z0, Z1 = r.Z1, Code = r.Code });
                 var boxes = new List<GhostX.Shared.Data.WalkArea.Box>(Keepouts.Count);
+                // 튜토리얼 11~14: keepout = 뛰어오르는 턱 · 사다리 위층(원작 높이 상자)이라 벽으로 막으면 길이 끊김 → 빼고 바닥 콜라이더 높이로 (C1 2026-11-29, 11 문서 · 서버 Walkable 과 같음)
+                if (!GhostX.Shared.Rules.TutorialRules.IsTutorialMap(MapId))
                 foreach (var b in Keepouts)
                     boxes.Add(new GhostX.Shared.Data.WalkArea.Box
                     {

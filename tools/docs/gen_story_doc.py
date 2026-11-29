@@ -67,14 +67,20 @@ def main():
         q.phase, q.title, q.lv = int(r['phase']), r['title'], int(r['req_level'])
         q.req, q.pro, q.link = int(r['req_quest']), int(r['pro_quest']), int(r['link_quest'])
         q.field, q.rep, q.special, q.story = int(r['field_mission']), int(r['repeatable']), int(r['special']), int(r['story'])
+        q.field_mission = q.field
         Q[q.id] = q
     M = {int(m['id']): m for m in rd(os.path.join(DEV, 'data', 'missions.csv'))}
     limits = GQ.load_mission_limits()
+    seq_totals = GQ.mission_seq_totals(Q.values())
     for q in Q.values():
-        s, why = GQ.story_why(q, limits)
+        s, why = GQ.story_why(q, limits, seq_totals)
         if s != q.story:
             raise SystemExit(f'quests.csv story 열이 규칙과 다름: 퀘스트 {q.id} — gen_quests.py 를 다시 돌릴 것')
         q.why = why
+        # ①-2 미션 차례 갈래: missioncode 0 이지만 그 미션 줄기에 묶어 보여 줌
+        sm = GQ.STORY_SEQ.search(q.title)
+        q.branch_m = q.field if (q.story and not q.mission and sm and q.field
+                                 and int(sm.group(2)) in seq_totals.get(q.field, ())) else 0
 
     # 메인스토리 앞 퀘스트 = req/pro 를 따라 거슬러 처음 만나는 메인스토리
     def story_pred(q):
@@ -110,8 +116,8 @@ def main():
             if q.phase != phase:
                 continue
             k = None
-            if q.mission:
-                k = mch.get(q.mission)
+            if q.mission or q.branch_m:
+                k = mch.get(q.mission or q.branch_m)
             if k is None and q.story and q.id in limits:
                 k = next((mch[m] for m in limits[q.id] if m in mch), None)
             if k is None and q.story and q.id in GQ.STORY_DOC:
@@ -190,7 +196,8 @@ def main():
     w('## 판정 규칙 (원작 근거 먼저, 시나리오 문서로 보정)')
     w('')
     w('1. **원작 미션 줄기** — `missioncode ≠ 0` 이면 메인스토리. 원작 `missionmain`(= 미션 메인 줄기 표시, 원작 클라가 안내 화살표 · 미션 진행 저장에 씀, 22 §2 · §6)이 1 인 퀘스트(1차 327 · 2차 130)는 전부 여기. '
-      '원작 미션(본편 1~37 · 미궁)이 곧 이야기의 장(章)이고, 시나리오 문서의 에피소드도 미션 단위로 짜여 있다.')
+      '원작 미션(본편 1~37 · 미궁)이 곧 이야기의 장(章)이고, 시나리오 문서의 에피소드도 미션 단위로 짜여 있다. '
+      '`missioncode` 0 이어도 제목이 그 미션 차례『n/N』 안에 있고 `fieldmission` 이 그 미션인 갈래(1차 66 · 96 · 115 · 736)는 같은 줄기로 본다(결정 1).')
     w('2. **원작 미션 입장 퀘스트** — 원작 `list_mission` 의 `limit`(그 미션에 들어가려면 끝내야 하는 퀘스트)는 메인스토리. 미션 소개 · 다리 퀘스트다(예: 133 「두근두근 잠입 미션」 → 미션 7, 374 「혜안의 언」 → 미션 16, 1183 「백색의 고요 속으로」 → 미션 28).')
     w('3. **시나리오 문서 장면 보정** — 미션 밖 필드 퀘스트 중 시나리오 문서가 메인 줄기 장면으로 **번호나 제목을 적은 것**만 메인스토리(아래 표 근거 칸에 장면 이름).')
     w('4. 그 밖은 전부 **일반 미션** — 상가 부탁 · (미션퀘) · 히든퀘 · 반복 · 이벤트 · 시간 제한 퀘스트 등.')
@@ -199,7 +206,7 @@ def main():
     w('')
     w('| # | 항목 | 정한 것 | 이유 |')
     w('|---|---|---|---|')
-    w('| 1 | 미션 안 갈래 5개 (27 · 49 · 377 · 1237 · 1239) — 원작 `missionmain` 0 | **메인스토리** (추천으로 정함) | 제목이 미션 차례『n/N』 안에 있어 화면에서 줄기 한가운데 보임(예: 49 「이상한 노인『9/11』」은 시나리오 1-1 의 공원 노인 장면). 빼면 같은 미션 목록에 표시가 듬성듬성 빔. 미션 클리어엔 필요 없음(원작 그대로). |')
+    w('| 1 | 미션 안 갈래 5개 (27 · 49 · 377 · 1237 · 1239) — 원작 `missionmain` 0 · 미션 차례 갈래 4개 (66 『3/9』 · 96 『6/8』 · 115 『4/11』 · 736 『4/9』) — 원작 `missioncode` 0, `fieldmission` = 그 미션 | **메인스토리** (추천으로 정함) | 제목이 미션 차례『n/N』 안에 있어 화면에서 줄기 한가운데 보임(예: 49 「이상한 노인『9/11』」은 시나리오 1-1 의 공원 노인 장면). 빼면 같은 미션 목록에 표시가 듬성듬성 빔. 미션 클리어엔 필요 없음(원작 그대로). |')
     w('| 2 | 원작 limit 중 11 · 14 · 99 | **일반 미션** (추천으로 정함) | 11 = 미션 6 의 limit 이 Lv1 히든퀘 「기다림의 미학」(미션 6 권장 Lv15 와 무관 — 원작 값 이상). 14 · 99 = 2차 이벤트 미궁 1202~1209 입장 조건으로 다시 쓴 1부 퀘스트(그 퀘스트 자체는 1부 일상 흐름). |')
     w('| 3 | 1부 종장 에마논 대기 구간 1211~1229 | **구간 전부 메인스토리** (추천으로 정함) | 시나리오 문서가 "에마논 대기 구간 1211~1229: 천년백작 감시, 제노바 · 루나 · 셰랍 · 닌체 · 데끼 · 꾼상 부탁, 노인의 고기(1227)"로 구간째 줄기에 넣음. 갈래 부탁(1212 · 1214 등)도 같은 구간. |')
     w('| 4 | 「안녕, 루나」 범위 | **345~350** (추천으로 정함) | 문서: "「안녕, 루나」 Lv30 일반퀘(루나 출발, 트위너 지휘, 긴급 지원 요청)" → 대사 확인: 345 루나 큰일났다 · 346 안녕, 루나(출발) · 347~348 트위너 지휘 · 349~350 긴급 지원 요청 → 빼마. 340 · 341 · 344 는 앞 일상. |')
@@ -216,14 +223,14 @@ def main():
             for m in ms:
                 if m not in M:
                     continue
-                mq = [q for q in ordered([q for q in sq if q.mission == m])]
+                mq = [q for q in ordered([q for q in sq if (q.mission or q.branch_m) == m])]
                 gates = [Q[int(M[m]['limit_quest'])] for _ in [0] if int(M[m]['limit_quest'] or 0) in Q]
                 gate = ''
                 if gates and gates[0].story and gates[0].mission == 0:
                     gate = f'입장 {gates[0].id} 「{esc(gates[0].title)}」 → '
                 body = ' → '.join(f'{q.id} {esc(q.title)}' for q in mq)
                 w(f'- **미션 {m} 「{esc(mtitle(m))}」** (Lv{M[m]["level"]}, 클리어 {M[m]["ok_quest"]}): {gate}{body}')
-            extra = [q for q in sq if q.mission == 0 and not (q.id in limits and any(m in ms for m in limits[q.id]))]
+            extra = [q for q in sq if q.mission == 0 and not q.branch_m and not (q.id in limits and any(m in ms for m in limits[q.id]))]
             if extra:
                 w('- 필드 메인스토리: ' + ' · '.join(f'{q.id} {esc(q.title)}' for q in ordered(extra)))
             w('')

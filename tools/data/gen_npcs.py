@@ -38,6 +38,11 @@ DOGAM = os.path.join(WS, '02.Content', '99.Etc', '01.GhostX_Encyclopedia', 'data
 DATA = os.path.join(DEV, 'data')
 TALK_RANGE = 3
 ORIGINAL_DIR = 0   # 원작 마을 NPC 는 회전하지 않음 (위 dir 설명)
+# 원작 배치표(list_mapnpclist)에 없는 NPC 의 추정 자리 (C6 2026-11-29, 메인 지시) — 근거가 맵뿐이고 좌표는 원작 숫자 없음 → **추정**
+#   16 비샤포: 한국판 Quest/fieldquest.xml quest 1248 · 1249 <npc>16</npc><map>700</map> = 요계섬입구 700 (확인).
+#     좌표 = 입장 출구(세상으로 4000, 게임 x 3.5) 에서 맵 안쪽 13.5m 걷는 칸 가운데 줄 (추정 — 미궁입구 비샤포가 입구 문 근처에 서는 것과 같은 쪽).
+#     모델 = 같은 NPC 의 미션 안 배치(mission_npcs 10140016 등) 모델 n00002.
+ESTIMATED_PLACE = {16: (700, -10.0, 0.0, -1.5, 'n00002')}
 
 
 def fail(msg):
@@ -99,6 +104,9 @@ def main():
             model = f"n{int(p.get('npcface')):05d}"
             if model != (m['model_npcface'] or model):
                 fail(f'NPC {rid}: 배치 표 npcface {model} ≠ master model_npcface {m["model_npcface"]}')
+            d = ORIGINAL_DIR
+        elif rid in ESTIMATED_PLACE:
+            mid, x, y, z, model = ESTIMATED_PLACE[rid]
             d = ORIGINAL_DIR
         else:
             mid, x, y, z, d = 0, 0.0, 0.0, 0.0, 0

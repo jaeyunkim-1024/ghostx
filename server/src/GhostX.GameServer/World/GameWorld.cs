@@ -84,7 +84,7 @@ public sealed partial class GameWorld : IHostedService
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
     bool Walkable(int mapId, float x, float z) =>
         float.IsFinite(x) && float.IsFinite(z) && Math.Abs(x) <= MapHalfSize && Math.Abs(z) <= MapHalfSize
-        && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z));
+        && (!_walk.TryGetValue(mapId, out var a) || (TutorialRules.IsTutorialMap(mapId) ? a.Rects.Exists(r => r.Contains(x, z)) : a.IsWalkable(x, z)));   // 튜토리얼 11~14 = keepout(턱 · 위층 높이 상자) 빼고 (C1, 클라 MapWalkArea 와 같음)
 
     public uint Tick => _tick;
     /// <summary>테스트·상태 확인용 (로직 스레드 밖에서 읽으면 근사값)</summary>
@@ -201,6 +201,8 @@ public sealed partial class GameWorld : IHostedService
         }
 
         var room = _rooms.TryGetValue(c.MapId, out var r) ? r : DefaultTown();
+        room = TutorialJoinRoom(c) ?? room;   // 새 캐릭터 = 튜토리얼 방 (저장 맵 11~14, GameWorld.Tutorial.cs — C1)
+        room = QuestRouteJoinRoom(room);   // 출구 없는 퀘스트 맵(1008 창고)에서 끊겼으면 그 맵으로 오는 맵으로 (GameWorld.QuestRoute.cs — FIN-A)
         if (c.Hp <= 0 && room.Map.Kind == MapKind.Field) room = DefaultTown();   // 필드에서 쓰러진 채 끝났으면 후송과 같게 마을로 (C7)
         if (room.MapId != c.MapId)
         {
@@ -317,14 +319,20 @@ public sealed partial class GameWorld : IHostedService
     void OnUseExit(Player p, int code)
     {
         void Notice(string text) => p.Session.Send(new S2C_SystemNotice { Text = text });
+        if (OnTutorialExit(p, code)) return;   // 튜토리얼 방 출구 (GameWorld.Tutorial.cs — C1)
         if (p.Room.IsInstance) { OnMissionExit(p, code); return; }   // 미션 안 방 이동 (GameWorld.Mission.cs)
         if (p.Dead || !p.Ready || !IsSharedMap(p.Room.Map.Kind)) return;   // 마을 · 필드 출구 (C7)
         if (!_walk.TryGetValue(p.Room.MapId, out var area)) return;
         var exit = area.ExitNear(p.X, p.Z, ExitSlack);
         if (exit == null || exit.Code != code) { Notice("출구에서 너무 멀리 있습니다."); return; }
         // 목적지 = 원작 표지 route tomap (없으면 코드) — 원작 우선 (MAPUI 2026-11-28, 04-포털_맵_표지.md). 시티맵(4000)은 클라가 시티맵 창을 띄움 (C2S_CityMapMove)
-        int to = WalkArea.Destination(exit);
+        int to = QuestRouteDestination(p, exit);   // route 가 둘이면 진행 중 퀘스트 목표가 있는 판 (121 → 119 / 1001, GameWorld.QuestRoute.cs — FIN-A)
         if (code >= 4000 || !_rooms.TryGetValue(to, out var target) || !IsSharedMap(target.Map.Kind))   // 마을 ↔ 필드 · 필드 ↔ 필드 (C7)
+        {
+            Notice("아직 갈 수 없는 곳입니다.");
+            return;
+        }
+        if (!QuestOpensExitlessMap(p, to) && SharedMapTraps(to))   // 출구 없는 마을 · 필드(240 회관 내부 등)로는 안 보냄 — 갇힘 방지 (C2). 그 맵 목표 퀘스트 진행 중이면 들어감(1008 창고, FIN-A)
         {
             Notice("아직 갈 수 없는 곳입니다.");
             return;
@@ -350,6 +358,7 @@ public sealed partial class GameWorld : IHostedService
         if (OnPassiveMessage(p, msg)) return;   // 캐릭터 패시브 트리 (GameWorld.PassiveTree.cs)
         if (OnBagMessage(p, msg)) return;   // 가방 칸 끌어 옮기기·나누기·합치기 (GameWorld.Bag.cs)
         if (OnEquipMessage(p, msg)) return;   // 장비 10칸 · 스탯 포인트 · 명예칭호 (GameWorld.Equip.cs)
+        if (OnTutorialMessage(p, msg)) return;   // 튜토리얼 요괴병기 고르기 · 끝 (GameWorld.Tutorial.cs — C1)
         switch (msg)
         {
             case C2S_MapReady:
@@ -528,6 +537,7 @@ public sealed partial class GameWorld : IHostedService
     {
         if (p.Room.IsInstance) { DungeonResult(p, DungeonResultCode.AlreadyInDungeon, "이미 던전 안에 있습니다."); return; }
         if (!_data.Maps.TryGetValue(mapId, out var map) || map.Kind != MapKind.Dungeon) { DungeonResult(p, DungeonResultCode.BadMap, "들어갈 수 없는 던전입니다."); return; }
+        if (TutorialRules.IsTutorialMap(mapId)) { DungeonResult(p, DungeonResultCode.BadMap, "들어갈 수 없는 던전입니다."); return; }   // 튜토리얼 맵은 새 캐릭터 첫 접속만 (C1)
         if (p.Party != null && p.Party.Leader != p) { DungeonResult(p, DungeonResultCode.NotLeader, "던전 입장은 파티장만 할 수 있습니다."); return; }
         if (!NearPortal(p)) { DungeonResult(p, DungeonResultCode.FarFromPortal, "던전 입구 가까이에서 입장해 주세요."); return; }
 
@@ -557,6 +567,7 @@ public sealed partial class GameWorld : IHostedService
     void OnDungeonLeave(Player p)
     {
         if (!p.Room.IsInstance) return;
+        if (IsTutorialRoom(p.Room)) { _log.LogInformation("튜토리얼 중 던전 나가기 무시: {Name} (원작에 건너뛰기 없음)", p.Name); return; }   // C1
         var town = MissionLeaveTarget(p);   // 클리어한 미션이면 원작 ok_map (GameWorld.Mission.cs)
         MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);
         p.Party?.Send(p.Party.ToState());

@@ -199,31 +199,91 @@ def mission_maps(rows):
         if owner(start) != key:
             fail(f'미션 {key}: 시작 맵 {start} 이 미션 번호 규칙(맵 // 10000 = 미션)에 안 맞음')
         ms = members[key] | {start}
-        order, link = [], {}
 
-        def walk(first, how):
-            # first 부터 출구 표지를 따라 닿는 맵을 순서대로 (너비 우선, event 순)
-            link[first] = how
-            order.append(first)
-            q = deque([first])
-            while q:
-                cur = q.popleft()
-                for ev, to in sorted(routes.get(cur, [])):
-                    if to in ms and to not in link:
-                        link[to] = f'{cur}#{ev}'
-                        order.append(to)
-                        q.append(to)
+        def order_of(exits_of):
+            order, link = [], {}
 
-        walk(start, '시작')
-        for mid in sorted(ms, key=lambda x: (x < 10000, x)):   # 4자리 보스 맵은 뒤로 — 그 앞 방(출구가 있는 방)에서 따라가 닿게
-            if mid not in link:
-                walk(mid, '연결 없음')   # 원작 표지로 앞 방과 이어지지 않는 방 (미궁 조립 구간 등) — 거기서부터 다시 따라감
+            def walk(first, how):
+                # first 부터 출구를 따라 닿는 맵을 순서대로 (너비 우선, event 순)
+                link[first] = how
+                order.append(first)
+                q = deque([first])
+                while q:
+                    cur = q.popleft()
+                    for ev, to in sorted(exits_of(cur).items()):
+                        if to in ms and to not in link:
+                            link[to] = f'{cur}#{ev}'
+                            order.append(to)
+                            q.append(to)
+
+            walk(start, '시작')
+            for mid in sorted(ms, key=lambda x: (x < 10000, x)):   # 4자리 보스 맵은 뒤로 — 그 앞 방(출구가 있는 방)에서 따라가 닿게
+                if mid not in link:
+                    walk(mid, '연결 없음')   # 출구로 앞 방과 이어지지 않는 방 — 거기서부터 다시 따라감 (그 방으로 가는 길 = 퀘스트 흐름 이동, mission_flow)
+            return order, link
+
+        route_ex = {mid: {ev: to for ev, to in routes.get(mid, [])} for mid in ms}
+        rule_ex = {mid: {} for mid in ms}
+        # ① 본편 미션: route 없는 출구 = 미션×10000 + 원래 맵 접두 규칙 (메인 결정 1, 2026-11-29 · C2-미션_출구_방이어가기.md §1)
+        for mid in ms:
+            if key >= 1000:
+                break
+            for code in xml_exit_codes(mid):
+                ev = code % 1000
+                if ev in route_ex[mid] or code >= 4000:
+                    continue   # 원작 route 우선 · 시티맵(4000+) 출구는 미션 안 방 이동이 아님
+                to = prefix_target(key, mid, code, ms)
+                if to:
+                    rule_ex[mid][ev] = to
+        all_ex = lambda m: {**route_ex[m], **rule_ex[m]}
+        order, link = order_of(all_ex)
+        # ② 미궁(1001~): route 없는 문 = seq 다음 방 (MAPUI 2026-11-28 10010002 문 2001 → 10010003 — 서버 · 클라 판정을 데이터로 옮김, 추정)
+        if key >= 1000:
+            for i, mid in enumerate(order):
+                for code in xml_exit_codes(mid):
+                    ev = code % 1000
+                    if ev in route_ex[mid] or code >= 4000 or i + 1 >= len(order):
+                        continue
+                    rule_ex[mid][ev] = order[i + 1]
+            order2, link = order_of(all_ex)
+            order = sorted(order2, key=order.index)   # seq 는 첫 순서 그대로 (seq 다음 방 규칙의 기준), link 만 새로
         for i, mid in enumerate(order, 1):
-            ex = ';'.join(f'{ev}:{to}' for ev, to in sorted(set(routes.get(mid, []))))
+            ex = ';'.join(f'{ev}:{to}' for ev, to in sorted(all_ex(mid).items()))
+            rule = ';'.join(str(ev) for ev in sorted(rule_ex[mid]))
             # xml 유무는 원작 맵 xml 번호(미션 맵 번호 그대로 또는 미션 번호를 뗀 원래 맵)로 확인
             x = xml.get(mid) or xml.get(mid % 10000) or 'N'
-            out.append([key, i, mid, names.get(mid, ''), x, link[mid], ex])
+            out.append([key, i, mid, names.get(mid, ''), x, link[mid], ex, rule])
     return out
+
+
+_xml_codes = {}
+
+
+def xml_exit_codes(mid):
+    """원작 맵 xml 의 출구 코드(rangelist 코드 ≠ 0). xml = tools/maps/map_source.find_map_xml (판 예외 → 자기 xml → id%1000, 원작 exe 0x553290)"""
+    if mid not in _xml_codes:
+        import sys
+        sys.path.insert(0, os.path.join(DEV, 'tools', 'maps'))
+        from map_source import find_map_xml
+        dirs = [os.path.join(WS, '02.Content', '00.Blender', p, 'raw', 'Map') for p in ('00.원본모델', '02.중국판원본모델')]
+        p = find_map_xml(mid, dirs)
+        codes = set()
+        if p:
+            t = open(p, 'rb').read().decode('cp949', 'replace')
+            sec = re.search(r'<rangelist>(.*?)</rangelist>', t, re.S)
+            codes = {int(c) for c in re.findall(r'<object>\s*(-?\d+)\s*:', sec.group(1) if sec else '')} - {0}
+        _xml_codes[mid] = sorted(codes)
+    return _xml_codes[mid]
+
+
+def prefix_target(key, mid, code, ms):
+    """route 없는 출구 코드 → 같은 미션의 방 (원작 출구 코드 4000/2000/1000 + 원래 맵을 미션 맵 번호로 해석).
+    후보 순서: 지금 방과 같은 접두(복제 번호 포함, 241220 의 2223 → 241223) → 미션×10000 + 원래 맵 → 복제 번호 1~9. 미션 맵이 아니면 0 (출구 막힘)"""
+    base = code - 4000 if code >= 4000 else code - 2000 if code >= 2000 else code - 1000 if code >= 1000 else code
+    for to in [mid // 1000 * 1000 + base, key * 10000 + base] + [key * 10000 + j * 1000 + base for j in range(1, 10)]:
+        if to in ms and to != mid:
+            return to
+    return 0
 
 
 def main():
@@ -246,7 +306,8 @@ def main():
         '+ 4자리 미션 보스 맵 = 그 미션 맵의 출구 목적지이고 master mission_name "MISSION N" (1007 야외공연장 = 미션 4 등 — 원작 보스가 있는 맵). 서버 · 클라는 이 표로 맵 → 미션을 찾음 (GameData.MissionOfMap)',
         'link = 이 맵에 들어오는 출구 "맵#event" (시작 = 원작 시작 맵, 연결 없음 = 원작 표지로 닿지 않음 — 미궁은 방을 이어 붙이는 구조라 표지가 끊김, 05 문서 §2)',
         'exits = 이 맵의 출구 "event:목적지 맵;…" (event = 출구 코드 % 1000) · xml = 원작 맵 xml·모델 있음(Y/부분/N, master/map_xml.csv). 게임에서 들어갈 수 있는지는 data/maps.csv(조립된 맵)가 정함',
-    ], ['mission_id', 'seq', 'map_id', 'name', 'xml', 'link', 'exits'], maps)
+        'rule_exits = exits 중 원작 route 가 없어 규칙으로 정한 event (본편 = 미션×10000 + 원래 맵 접두 규칙 · 미궁 = seq 다음 방). 근거 01.Rebuild/03.원작_동작_분석/C2-미션_출구_방이어가기.md',
+    ], ['mission_id', 'seq', 'map_id', 'name', 'xml', 'link', 'exits', 'rule_exits'], maps)
 
 
 if __name__ == '__main__':

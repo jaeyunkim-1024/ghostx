@@ -214,12 +214,14 @@ namespace GhostX.EditorTools
                     if (meta.TryGetValue(id, out var mt) || (id >= 1000 && id % 1000 != 0 && meta.TryGetValue(id % 1000, out mt)))
                     {
                         row.Phase = mt.Source == "중국판" ? "2차" : "1차";
-                        if (mt.ModelAvailable == "N")
+                        // smd 0 = 3D 모델 없이 판 그림만 있는 맵(던전 「미궁」 보스 방 map_904 — yo_ground_01 · yo_back_02, 10010004 와 같은 그림)은 N 이어도 조립 (C4 2026-11-29)
+                        if (mt.ModelAvailable == "N" && mt.Smd == "0") row.Warn.Add("판 그림만 있는 맵(master smd 0)");
+                        else if (mt.ModelAvailable == "N")
                         {
                             row.Fail.Add("master 모델 없음(N) — 조립 안 함");
                             continue;
                         }
-                        if (mt.ModelAvailable != "Y") row.Fail.Add($"master 모델 일부({mt.ModelAvailable} {mt.Glb}/{mt.Smd})");
+                        else if (mt.ModelAvailable != "Y") row.Fail.Add($"master 모델 일부({mt.ModelAvailable} {mt.Glb}/{mt.Smd})");
                     }
                     else row.Warn.Add("master 표에 없음");
 

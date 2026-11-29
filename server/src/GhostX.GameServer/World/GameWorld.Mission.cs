@@ -125,18 +125,23 @@ public sealed partial class GameWorld
         if (exit == null || exit.Code != code) { Notice("출구에서 너무 멀리 있습니다."); return; }
         var here = run.Def.MapOf(p.Room.MapId);
         int to = 0;
-        if (here != null && !here.Exits.TryGetValue(code % 1000, out to) && run.Def.IsDungeon)
+        // 목적지 = mission_maps exits: 원작 route, 없으면 규칙 출구(본편 = 미션×10000 + 원래 맵 접두 규칙 · 미궁 = seq 다음 방 — gen_missions.py rule_exits, C2 2026-11-29).
+        // 같은 미션의 맵인지는 미션 맵 표로 (4자리 보스 맵 1007 등 포함)
+        if (here == null || !here.Exits.TryGetValue(code % 1000, out to) || run.Def.MapOf(to) == null || !_data.MissionMapAssembled(to))
         {
-            // 미궁 방 출구에 원작 route 가 없음 = 원작은 방 조각을 그때그때 이어 붙임(05 문서 §2, 재현 못 함) → seq 다음 방으로 (추정, MAPUI 2026-11-28 — 10010002 문 2001 → 10010003)
-            to = run.Def.Maps.Where(x => x.Seq > here.Seq).OrderBy(x => x.Seq).Select(x => x.MapId).FirstOrDefault();
-        }
-        // 목적지가 같은 미션의 맵인지는 미션 맵 표로 (4자리 보스 맵 1007 등 포함 — C2 2026-11-29)
-        if (here == null || to == 0 || run.Def.MapOf(to) == null || !_data.MissionMapAssembled(to))
-        {
-            _log.LogInformation("미션 {Mission} 맵 {Map} 출구 {Code}: 목적지 없음 또는 미조립 ({To})", run.Def.Id, p.Room.MapId, code, here != null && here.Exits.TryGetValue(code % 1000, out var t) ? t : 0);
+            _log.LogInformation("미션 {Mission} 맵 {Map} 출구 {Code}: 목적지 없음 또는 미조립 ({To})", run.Def.Id, p.Room.MapId, code, to);
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
+        MoveInMission(p, run, to);
+    }
+
+    /// <summary>
+    /// 같은 진행의 다른 방으로 옮김 (출구 · 퀘스트 흐름 이동 GameWorld.MissionFlow 공용). 그 방 룸이 없으면 만들고 몬스터 배치.
+    /// 도착 자리: 그 방에서 지금 방으로 돌아오는 출구 가운데, 없으면 maps.csv 입장 위치
+    /// </summary>
+    void MoveInMission(Player p, MissionRun run, int to)
+    {
         var map = _data.Maps[to];
         if (!run.Rooms.TryGetValue(to, out var target))
         {
@@ -147,7 +152,6 @@ public sealed partial class GameWorld
             _missionByRoom[target.InstanceId] = run;
             _log.LogInformation("미션 {Mission} 진행 {Run}: 방 {Map} 인스턴스 {Id} 생성 · 몬스터 {Mobs}", run.Def.Id, run.Id, to, target.InstanceId, target.Monsters.Count);
         }
-        // 도착 자리: 그 방에서 지금 방으로 돌아오는 출구 가운데 (없으면 입장 위치)
         float x = map.SpawnX, z = map.SpawnZ;
         var back = run.Def.MapOf(to)?.Exits.Where(kv => kv.Value == p.Room.MapId).Select(kv => kv.Key).ToList() ?? new List<int>();
         if (back.Count > 0 && _walk.TryGetValue(to, out var dest))
@@ -177,7 +181,10 @@ public sealed partial class GameWorld
             run.Rooms.Remove(other.MapId);
         }
         if (run.Rooms.Count == 0)
+        {
+            _missionBossKills.Remove(run.Id);   // 다중 보스 판정 기록 (GameWorld.MissionBoss.cs, C4)
             _log.LogInformation("미션 {Mission} 진행 {Run} 끝 · 클리어 {Cleared} · {Sec:F0}초", run.Def.Id, run.Id, run.Cleared, (DateTime.UtcNow - run.StartedAt).TotalSeconds);
+        }
     }
 
     /// <summary>C2S_DungeonLeave 목적지: 클리어한 미션이면 원작 ok_map, 아니면 기본 마을. ok_map 이 아직 조립 안 됐으면 Error 로그 후 기본 마을</summary>

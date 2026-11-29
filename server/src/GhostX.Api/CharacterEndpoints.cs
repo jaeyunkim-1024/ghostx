@@ -74,6 +74,8 @@ public static class CharacterEndpoints
         var p = data.Player;
         var fam = data.Families[data.Items[p.StartWeapon].Family];   // 시작 무기의 계열 (HP 배율)
         var town = TownMap(data);
+        // 새 캐릭터 = 튜토리얼 시작 맵 11 부터 (원작 패킷 0x606 → 맵 11 — 01.Rebuild/00.설계/11-튜토리얼_시작_스토리.md, C1). 맵 자료가 없으면 마을
+        if (data.Maps.TryGetValue(GhostX.Shared.Rules.TutorialRules.StartMap, out var tut) && tut.Kind == MapKind.Dungeon) town = tut;
         int hp = (int)Math.Round(p.Hp(1) * fam.HpMul);
         int mp = (int)Math.Round(p.Mp(1));
 

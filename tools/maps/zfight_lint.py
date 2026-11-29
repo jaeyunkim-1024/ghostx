@@ -128,7 +128,17 @@ def walk_rects(path):
     for m in re.finditer(r"<info>\s*([^:<]+):([^<]+)</info>", section(text, "keepoutlist")):
         a, b = v3(m.group(1)), v3(m.group(2))
         xs, zs = sorted((-a[0], -b[0])), sorted((-a[2], -b[2]))
-        keeps.append((xs[0], xs[1], zs[0], zs[1]))
+        # C4 2026-11-29: 몸 높이와 안 겹치는 상자는 뺌 (export_map_walk.py · MapAssembler.KeepoutBlocks 와 같은 규칙)
+        y0, y1 = min(a[1], b[1]), max(a[1], b[1])
+        ov = [r for r in rects if not (r[2] < xs[0] + 0.1 or r[1] > xs[1] - 0.1 or r[4] < zs[0] + 0.1 or r[3] > zs[1] - 0.1)]
+        if not ov:
+            keeps.append((xs[0], xs[1], zs[0], zs[1]))
+            continue
+        for r in ov:   # 몸 높이와 겹치는 사각형 안쪽만
+            if y1 > r[5] + 0.1 and y0 < r[5] + 1.6:
+                c = (max(xs[0], r[1]), min(xs[1], r[2]), max(zs[0], r[3]), min(zs[1], r[4]))
+                if c not in keeps:
+                    keeps.append(c)
     return rects, keeps
 
 
@@ -636,7 +646,7 @@ def apply_fix(tris, objs):
             moved_obj.add(j)
             done.add(j)
             continue
-        for attempt in range(6):
+        for attempt in range(12):   # C4 11-29: 6 → 12 (927 계단 경사 아랫면이 세 장 겹친 곳 — 6번이면 4쌍 남음, 6번 안에 끝나던 맵은 그대로)
             fs = fights_for(j)
             if not fs:
                 break
@@ -664,6 +674,15 @@ def apply_fix(tris, objs):
                 if dlt > 0 and abs(float(np.dot(n, tris[mj].v[0] - tris[other].v[0]))) <= TOL * 1.5:
                     _move(tris[mj], n * dlt)
                     moved_tri.add(mj)
+                elif tris[other].obj == j:
+                    # C4 2026-11-29: 같은 개체 안에서 살짝 기운 두 평면(927 iz_stair_01 경사 아랫면)은 꼭짓점 거리가 1.5mm 를 넘어도
+                    # 겹친 곳은 ≤ 1mm (find_pairs 가 잼) → 나중 삼각형을 자기 보이는 쪽으로 STEP
+                    _move(tris[mj], n * STEP)
+                    moved_tri.add(mj)
+        # C3 2026-11-29: 판(투명 스프라이트)이 2mm 안쪽으로 여러 장 쌓인 면(map_152 그림자 판 ↔ 바닥 0.5·1·2.7mm · 아랫면 4.5·6.5mm) 사이에서
+        # 6번 안에 못 빠져나오면 꺼진 개체와 같은 대각선 통째 이동 후보로 (그 밖 맵 결과는 그대로 — 남은 겹침이 있을 때만)
+        if tris[by_obj[j][0]].sprite and fights_for(j) and hidden_diag_shift(j, fights_for) is not None:
+            moved_obj.add(j)
         done.add(j)
     return len(moved_obj), len(moved_tri)
 

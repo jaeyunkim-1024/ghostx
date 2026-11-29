@@ -57,7 +57,7 @@ namespace GhostX.Client.Town
             int code = 0;
             var area = MapWalkArea.Current;
             // 던전은 미션 방(미궁 방 → 다음 방)만 출구 사용 (MAPUI 2026-11-28 — 서버 GameWorld.Mission.OnMissionExit)
-            if ((!InDungeon || ClientData.Data.MissionOfMap(_mapId) != null) && !S.Dead && _meView != null && area != null && area.MapId == _mapId)
+            if ((!InDungeon || ClientData.Data.MissionOfMap(_mapId) != null || _tut) && !S.Dead && _meView != null && area != null && area.MapId == _mapId)
             {
                 var p = _meView.transform.position;
                 var r = area.Shared.ExitNear(p.x, p.z, ExitPromptSlack);
@@ -71,14 +71,15 @@ namespace GhostX.Client.Town
             }
             // 출구가 아니고 말 걸 NPC 가 있으면 원작 안내 칸 4 「D 대화한다」 (TownController.Npc.cs, 창이 열려 있으면 숨김)
             bool talk = code == 0 && _talkNpc != null && !NpcUiOpen;
-            bool inv = code == 0 && !talk && QuestInvestPrompt;   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)
+            bool inv = code == 0 && !talk && (QuestInvestPrompt || TutorialChoosePrompt);   // + 튜토리얼 통제구역 요괴병기 고르기 (C1, 원작 0x4857b0 칸 2 「조사한다」 — 추정)   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)
             if (code == _exitCode && talk == _talkPrompt && inv == _invPrompt) return;
             _exitCode = code;
             _talkPrompt = talk;
             _invPrompt = inv;
             // 원작 안내 칸 (info.png): 문 = 들어간다, 걸어 나감 = 나간다, 시티맵(4000+) = 맵선택 (칸 글자 확인, 어느 출구에 어느 칸인지는 추정)
             var kind = code == 0 ? null : WalkArea.ExitKind(code);
-            _exitVerb = kind == null ? null : kind == "door" ? "들어간다" : kind == "city" ? "맵선택" : "나간다";
+            // C3 11-29: 미션 방의 4xxx 출구(원작 route 로 다음 방 — 미션 7 70151 4001 → 1012 거리)는 시티맵이 아니라 방 이동 → 「나간다」(추정)
+            _exitVerb = kind == null ? null : kind == "door" ? "들어간다" : kind == "city" && !InDungeon ? "맵선택" : "나간다";
             Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : inv ? "조사한다" : null));
         }
 
@@ -88,6 +89,7 @@ namespace GhostX.Client.Town
         /// </summary>
         bool Usable(int code)
         {
+            if (_tut) return TutorialExitUsable(code);   // 튜토리얼 출구 = 원작 스크립트 단계 (TownController.Tutorial.cs — C1)
             if (InDungeon) return MissionNextRoom(code) != 0;
             if (code >= 4000) return true;
             int route = PortalMarkers.RouteTo(_mapId, code);
@@ -96,21 +98,16 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>
-        /// 미션 방 출구의 다음 방 (서버 GameWorld.Mission.OnMissionExit 와 같은 판정): mission_maps exits(원작 route) →
-        /// 없으면 미궁은 seq 다음 방(원작은 방 조각을 이어 붙임 — 추정). 조립 안 된 방이면 0
+        /// 미션 방 출구의 다음 방 (서버 GameWorld.Mission.OnMissionExit 와 같은 판정): mission_maps exits = 원작 route + 규칙 출구
+        /// (본편 = 미션×10000 + 원래 맵 접두 규칙 · 미궁 = seq 다음 방 — gen_missions.py rule_exits, C2 2026-11-29). 조립 안 된 방이면 0
         /// </summary>
         int MissionNextRoom(int code)
         {
             var d = ClientData.Data;
             var m = d.MissionOfMap(_mapId);
             var here = m?.MapOf(_mapId);
-            if (here == null) return 0;
-            if (!here.Exits.TryGetValue(code % 1000, out var to) && m.IsDungeon)
-            {
-                to = 0;
-                foreach (var x in m.Maps) if (x.Seq > here.Seq && (to == 0 || x.Seq < m.MapOf(to).Seq)) to = x.MapId;
-            }
-            return to != 0 && m.MapOf(to) != null && d.MissionMapAssembled(to) ? to : 0;   // 4자리 보스 맵 포함 (서버와 같은 판정, C2 2026-11-29)
+            if (here == null || !here.Exits.TryGetValue(code % 1000, out var to)) return 0;
+            return m.MapOf(to) != null && d.MissionMapAssembled(to) ? to : 0;   // 4자리 보스 맵 포함
         }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>
@@ -134,6 +131,7 @@ namespace GhostX.Client.Town
         bool TryUseExit()
         {
             if (_exitCode == 0 && QuestTakesD()) return true;   // 퀘스트 창이 열려 있으면 먹음 · NPC 없고 조사 지점 앞이면 조사 (TownController.Quest.cs)
+            if (_exitCode == 0 && TryTutorialChoose()) return true;   // 튜토리얼 통제구역: 가까운 요괴병기 고르기 (C1)
             if (_exitCode == 0 && TryTalkNpc()) return true;   // 출구 밖: 말 걸 NPC 가 있으면 대화 (원작 D = 실행)
             if (_exitCode == 0)
             {
@@ -148,7 +146,7 @@ namespace GhostX.Client.Town
                 return false;
             }
             // 시티맵 출구 = 원작 지역 선택 화면 (05-던전_입장_흐름.md §1). 예전의 "곧바로 던전 입장" 대체 동작은 없앰 (사용자 지적 2026-11-28)
-            if (_exitCode >= 4000) { OpenCityMap(); return true; }
+            if (_exitCode >= 4000 && !InDungeon) { OpenCityMap(); return true; }   // C3 11-29: 미션 방 4xxx 출구는 서버 OnMissionExit 로 (Usable = MissionNextRoom)
             _pump.Send(new C2S_UseExit { Code = _exitCode });
             return true;
         }

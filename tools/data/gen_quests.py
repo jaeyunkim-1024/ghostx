@@ -50,6 +50,8 @@ OBJ_TYPES = {1, 2, 3, 4, 6, 11, 12, 15}   # 22-퀘스트_시스템.md §3-1 (12 
 # 원작엔 "메인스토리" 표시가 없다 → 원작 열을 먼저 쓰고 시나리오 문서(02.Content/01.Senario/02-메인스토리_및_캐릭터_설정집.md 퀘스트 구성 메모)로 보정.
 #  ① 원작 미션 줄기: missioncode ≠ 0 → 1. 원작 missionmain(미션 메인 줄기, missioncode ≠ 0 일 때만 1 — 22 §2)이 1 인 KR 327 · CN 130 전부 +
 #     같은 미션 번호 안의 갈래 5개(27 · 49 · 377 · 1237 · 1239: missionmain 0 이지만 제목이 미션 차례『n/N』 안에 있음 — 추천으로 정함)
+#  ①-2 미션 차례 갈래 (STORY 2단계): missioncode 0 이지만 제목이 미션 차례『n/N』 안에 있고 fieldmission 이 그 미션인 것(1차 66 · 96 · 115 · 736 —
+#     원작 미션 4 『3/9』 · 5 『6/8』 · 6 『4/11』 · 24 『4/9』). 같은 fieldmission 의 missioncode 퀘스트 제목이 같은 『/N』 을 쓰는지로 확인 → 1 (결정 1 과 같은 이유 — 추천으로 정함)
 #  ② 원작 미션 입장 퀘스트: list_mission limit(data/missions.csv limit_quest) → 1 (미션 소개 · 다리 퀘스트).
 #     빼는 것 STORY_LIMIT_SKIP: 11(미션 6 limit 이 Lv1 히든퀘 — 원작 값 이상), 14 · 99(2차 이벤트 미궁 1202~1209 입장 조건으로 다시 쓴 1부 퀘스트)
 #  ③ 시나리오 문서 장면 보정 STORY_DOC: 필드 퀘스트 중 문서가 메인 줄기 장면으로 번호 · 제목을 적은 것만 (문서가 "일반퀘"라 적은 16 · 34 · 36 · 37 · 53,
@@ -92,11 +94,27 @@ def load_mission_limits():
     return out
 
 
-def story_why(q, limits):
+STORY_SEQ = re.compile(r'『(\d+)/(\d+)』')
+
+
+def mission_seq_totals(quests):
+    """{원작 미션 번호: 그 미션 퀘스트(missioncode ≠ 0) 제목의 차례 총수『n/N』의 N 집합} — ①-2 확인용"""
+    out = {}
+    for q in quests:
+        m = STORY_SEQ.search(q.title)
+        if q.mission and m:
+            out.setdefault(q.mission, set()).add(int(m.group(2)))
+    return out
+
+
+def story_why(q, limits, seq_totals):
     """(story 0/1, 근거 글) — 위 ①②③ 순서"""
     if q.mission:
         return 1, (f'원작 미션 {q.mission} 메인 줄기 (missionmain 1)' if q.mission_main else
                    f'원작 미션 {q.mission} 안 갈래 (missionmain 0, 제목 차례 안 — 추천으로 정함)')
+    m = STORY_SEQ.search(q.title)
+    if m and q.field_mission and int(m.group(2)) in seq_totals.get(q.field_mission, ()):
+        return 1, f'원작 미션 {q.field_mission} 차례 {m.group(1)}/{m.group(2)} 갈래 (missioncode 0, fieldmission {q.field_mission} — 추천으로 정함)'
     if q.id in limits and q.id not in STORY_LIMIT_SKIP:
         return 1, '원작 미션 ' + ' · '.join(map(str, limits[q.id])) + ' 입장 퀘스트 (list_mission limit)'
     if q.id in STORY_DOC:
@@ -134,11 +152,13 @@ def load_ko_final():
 
 
 def load_item_ids():
+    """보상으로 줄 수 있는 아이템 = items.csv + arm_items.csv(요괴병기 생성 재료 · GX-Seed — 서버 GameData.LoadArmMenu 가 Items 에 같이 넣음, C6 2026-11-29 메인 지시)"""
     ids = set()
-    with open(os.path.join(DATA, 'items.csv'), encoding='utf-8') as f:
-        lines = [l for l in f if l.strip() and not l.lstrip().startswith('#')]
-    for r in csv.DictReader(io.StringIO(''.join(lines))):
-        ids.add(int(r['id']))
+    for name in ('items.csv', 'arm_items.csv'):
+        with open(os.path.join(DATA, name), encoding='utf-8') as f:
+            lines = [l for l in f if l.strip() and not l.lstrip().startswith('#')]
+        for r in csv.DictReader(io.StringIO(''.join(lines))):
+            ids.add(int(r['id']))
     return ids
 
 
@@ -352,8 +372,9 @@ def main():
 
     # 메인스토리 표시 (story 열, 위 STORY_* 주석)
     limits = load_mission_limits()
+    seq_totals = mission_seq_totals(quests)
     for q in quests:
-        q.story, q.story_why = story_why(q, limits)
+        q.story, q.story_why = story_why(q, limits, seq_totals)
     for k in STORY_DOC:
         if k not in by_id:
             err(f'STORY_DOC 퀘스트 {k} 가 퀘스트 표에 없음')
@@ -383,6 +404,16 @@ def main():
         trig.append(dict(quest=q.id, code=code, map=mp, has_pos=1,
                          x=-int(e.get('posx')) / 100, y=int(e.get('posy')) / 100, z=-int(e.get('posz')) / 100,
                          time=int(e.get('triggertimesec') or 0)))
+    # 원작 조사 지점 표에 없는 type 4 목표의 **추정** 지점 (메인 결정 2026-11-29, C6) — (퀘스트, code) → (맵, x, y, z, trigger_time)
+    #   1248 「증폭옥의 사용」 목표 「내부 정찰」(code 0): 원작 list_maptriggerlist 에 없음. 대사 = "요계의 섬 내부를 정찰하고 다시 돌아오면" (activateMap 700, 비샤포 = 700)
+    #     → 요계섬 "내부" 첫 맵 701 요천교의 입구(700 으로 돌아가는 출구 z 0~2 에서 안쪽 6m 다리 가운데, 게임 좌표) · 시간 = 원작 표 최빈값 500 (추정)
+    estimated = {(1248, 0): (701, 0.0, 0.0, -5.0, 500)}
+    for (eq, ec), (mp, x, y, z, tm) in estimated.items():
+        if (eq, ec) in used or eq not in by_id or not any(o['type'] == 4 and o['code'] == ec for o in by_id[eq].objs):
+            err(f'추정 조사 지점 {eq} code {ec}: 원작 지점이 생겼거나 그 목표가 없음 — 표를 정리할 것')
+            continue
+        used.add((eq, ec))
+        trig.append(dict(quest=eq, code=ec, map=mp, has_pos=1, x=x, y=y, z=z, time=tm))
     no_pos = []
     for q in quests:
         for o in q.objs:
@@ -407,7 +438,7 @@ def main():
     if orphan:
         print(f'참고: 중국판 조사 지점 표에만 있고 맞는 목표가 없는 줄 {len(orphan)} (안 씀): ' + ' / '.join(orphan))
     if missing:
-        print(f'[Error] items.csv 에 없는 보상 아이템 {len(missing)}종 (퀘스트 {sum(len(v) for v in missing.values())}칸): ' +
+        print(f'[Error] items.csv · arm_items.csv 에 없는 보상 아이템 {len(missing)}종 (퀘스트 {sum(len(v) for v in missing.values())}칸): ' +
               ' '.join(f'{k}←{",".join(map(str, v))}' for k, v in sorted(missing.items())))
     if errors:
         print(f'오류 {len(errors)}건:')

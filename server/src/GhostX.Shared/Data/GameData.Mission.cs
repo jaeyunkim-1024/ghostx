@@ -148,7 +148,7 @@ namespace GhostX.Shared.Data
                 if (mm.MapId / 10000 != mm.MissionId && !(mm.MapId >= 1000 && mm.MapId < 10000))   // 4자리 = 미션 보스 맵 (gen_missions.py, C2 2026-11-29)
                     e.Add($"mission_maps.csv 미션 {mm.MissionId} 맵 {mm.MapId}: 미션 번호 규칙(맵 // 10000 = 미션, 또는 4자리 보스 맵)에 안 맞음");
             // 조립된 미션 맵(maps.csv dungeon)은 미션 표에 있어야 함 — 없으면 결과·귀환 규칙이 없음
-            foreach (var map in d.Maps.Values.Where(x => x.Kind == MapKind.Dungeon))
+            foreach (var map in d.Maps.Values.Where(x => x.Kind == MapKind.Dungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(x.Id)))   // 튜토리얼 11~14 = 미션 아닌 혼자 방 (C1)
                 if (d.MissionOfMap(map.Id) == null) e.Add($"maps.csv 던전 맵 {map.Id}: mission_maps.csv 에 없는 맵 (미션 규칙 없음)");
         }
     }

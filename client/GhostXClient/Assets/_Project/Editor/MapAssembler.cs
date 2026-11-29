@@ -391,7 +391,9 @@ namespace GhostX.EditorTools
             var walk = root.AddComponent<MapWalkArea>();
             walk.MapId = map.MapId;
             walk.Rects = map.Rects.Select(ToGameRect).ToList();
-            walk.Keepouts = map.Keepouts.Select(ToGameBox).ToList();
+            // 원작 keepout = 3D 상자: 겹친 걷는 사각형 바닥에 선 몸 높이(+0.1 ~ +1.6m, 추정)와 안 겹치는 상자(천장 판 · 문 위 · 바닥 밑 판)는 뺌
+            // (tools/maps/export_map_walk.py 와 같은 규칙 — 190 극장복도 천장 판이 맵 전체를 덮음, C4 2026-11-29)
+            walk.Keepouts = map.Keepouts.Select(ToGameBox).SelectMany(k => KeepoutClip(walk.Rects, k)).Distinct().ToList();
             walk.CamInfo = map.CamInfo.ToList();
             uint bg = unchecked((uint)map.BgColorArgb);
             walk.BackgroundColor = new Color(((bg >> 16) & 0xFF) / 255f, ((bg >> 8) & 0xFF) / 255f, (bg & 0xFF) / 255f, 1f);
@@ -687,53 +689,455 @@ namespace GhostX.EditorTools
                 added++;
             }
 
-            var gdir = $"{MapRoot}/Ground/map_{map.MapId}";
-            if (AssetDatabase.IsValidFolder(gdir)) AssetDatabase.DeleteAsset(gdir);
-            var made = new List<string>();
-            int meshNo = 0;
+            // ① 11-28 규칙: IsFloor 에서 빠진 메시의 걷는 곳 윗면 (원작 바닥 높이에 닿는 면이 있는 메시만)
+            var meshes = new List<WalkMesh>();
+            var seeds = new List<WBox>();
+            var colTris = new List<WTri>();   // 반투명 바닥 판 판정용: 이미 바닥 콜라이더인 윗면 (법선 y > 0.5)
             foreach (var (o, go, floor) in placed)
             {
-                if (o.IsSprite || floor) continue;
-                bool any = false;
+                if (o.IsSprite) continue;
                 foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
                 {
                     var mesh = mf.sharedMesh;
                     if (mesh == null) continue;
                     var m = mf.transform.localToWorldMatrix;
                     var verts = mesh.vertices;
-                    var tris = mesh.triangles;
-                    var keep = new List<int>();
+                    var wm = new WalkMesh { Mf = mf, GoName = go.name, Verts = verts, Tris = mesh.triangles,
+                                            Opaque = o.Alpha >= 0.999f && !map.Film.Contains(o.Index) };
+                    wm.W = new Vector3[verts.Length];
+                    for (int i = 0; i < verts.Length; i++) wm.W[i] = m.MultiplyPoint3x4(verts[i]);
+                    int nt = wm.Tris.Length / 3;
+                    wm.Acc = new bool[nt];
+                    wm.Ny = new float[nt];
                     bool qualifies = false;
-                    for (int k = 0; k + 2 < tris.Length; k += 3)
+                    for (int t = 0; t < nt; t++)
                     {
-                        Vector3 a = m.MultiplyPoint3x4(verts[tris[k]]), b = m.MultiplyPoint3x4(verts[tris[k + 1]]), c = m.MultiplyPoint3x4(verts[tris[k + 2]]);
+                        Vector3 a = wm.W[wm.Tris[t * 3]], b = wm.W[wm.Tris[t * 3 + 1]], c = wm.W[wm.Tris[t * 3 + 2]];
                         var n = Vector3.Cross(b - a, c - a);
-                        if (n.sqrMagnitude < 1e-12f || n.normalized.y < UpNormalY) continue;
+                        wm.Ny[t] = n.sqrMagnitude < 1e-12f ? -1f : n.normalized.y;
+                        if (floor)
+                        {
+                            if (wm.Ny[t] > 0.5f) colTris.Add(new WTri(a, b, c));
+                            if (wm.Ny[t] >= UpNormalY && TriRectFloors(walk, WBox.Of(a, b, c), out _)) seeds.Add(WBox.Of(a, b, c));
+                            continue;
+                        }
+                        if (wm.Ny[t] < UpNormalY || !wm.Opaque) continue;   // 반투명 · film 메시는 밟는 면 아님 (13 f_chulmang, C4 11-29)
                         WalkTri(walk, a, b, c, out var kept, out var touches);
                         if (!kept) continue;
                         if (touches) qualifies = true;
-                        keep.Add(tris[k]); keep.Add(tris[k + 1]); keep.Add(tris[k + 2]);
+                        wm.Acc[t] = true;
                     }
-                    if (!qualifies) continue;
-                    LookdevSceneBuilder.EnsureFolder(gdir);
-                    var gm = new Mesh { name = $"{go.name}_{mf.name}_바닥판정" };
-                    gm.indexFormat = verts.Length > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
-                    gm.vertices = verts;
-                    gm.triangles = keep.ToArray();
-                    gm.RecalculateBounds();
-                    AssetDatabase.CreateAsset(gm, $"{gdir}/{go.name}_{meshNo++:D2}.asset");
-                    var child = new GameObject("바닥 판정 (걷는 곳 윗면)");
-                    child.transform.SetParent(mf.transform, false);
-                    child.layer = groundLayer;
-                    child.AddComponent<MeshCollider>().sharedMesh = gm;
-                    GameObjectUtility.SetStaticEditorFlags(child, StaticEditorFlags.BatchingStatic);
-                    any = true;
+                    if (floor) continue;
+                    if (!qualifies) Array.Clear(wm.Acc, 0, nt);
+                    wm.Old = qualifies;
+                    meshes.Add(wm);
+                    for (int t = 0; t < nt; t++)
+                        if (wm.Acc[t]) seeds.Add(wm.Box(t));
                 }
-                if (any) { added++; made.Add(go.name); }
+            }
+            foreach (var go in groundSprites)
+            {
+                var (a, b, c, d) = SpriteQuad(go);
+                colTris.Add(new WTri(a, b, c)); colTris.Add(new WTri(a, c, d));
+                seeds.Add(WBox.Of(a, b, c, d));
+            }
+            // ② 이어 받기 (2026-11-29 C4): 계단 · 경사로 · 바닥 위 판재
+            int linked = LinkWalkTris(walk, meshes, seeds);
+            // ②-2 지형 출발점 (눈 지형 245 · 233 — 원작 바닥보다 0.3~0.6m 위에만 면이 있음): floor_check.extend_walk ①-2 와 같은 규칙
+            var accBefore = new List<WTri>(colTris);
+            foreach (var wm in meshes)
+                for (int t = 0; t < wm.Acc.Length; t++)
+                    if (wm.Acc[t] && wm.Ny[t] > 0.5f) accBefore.Add(wm.Tri(t));
+            var terrSeeds = TerrainSeeds(walk, meshes, accBefore);
+            if (terrSeeds.Count > 0) linked += terrSeeds.Count + LinkWalkTris(walk, meshes, terrSeeds);
+            foreach (var wm in meshes)
+                for (int t = 0; t < wm.Acc.Length; t++)
+                    if (wm.Acc[t] && wm.Ny[t] > 0.5f) colTris.Add(wm.Tri(t));
+            // ③ 반투명 바닥 판 → 판정면(겹친 반투명 바닥 판 중 가장 낮은 판 높이)에 얇은 상자 → ④ 그 판에서 다시 이어 받기
+            var sheets = AddSheetColliders(map, walk, placed, groundSprites, colTris, groundLayer, out var sheetSeeds);
+            added += sheets.Count;
+            if (sheetSeeds.Count > 0) linked += LinkWalkTris(walk, meshes, sheetSeeds);
+
+            var gdir = $"{MapRoot}/Ground/map_{map.MapId}";
+            if (AssetDatabase.IsValidFolder(gdir)) AssetDatabase.DeleteAsset(gdir);
+            var made = new HashSet<string>();
+            int meshNo = 0;
+            foreach (var wm in meshes)
+            {
+                var keep = new List<int>();
+                for (int t = 0; t < wm.Acc.Length; t++)
+                    if (wm.Acc[t]) { keep.Add(wm.Tris[t * 3]); keep.Add(wm.Tris[t * 3 + 1]); keep.Add(wm.Tris[t * 3 + 2]); }
+                if (keep.Count == 0) continue;
+                LookdevSceneBuilder.EnsureFolder(gdir);
+                var gm = new Mesh { name = $"{wm.GoName}_{wm.Mf.name}_바닥판정" };
+                gm.indexFormat = wm.Verts.Length > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                gm.vertices = wm.Verts;
+                gm.triangles = keep.ToArray();
+                gm.RecalculateBounds();
+                AssetDatabase.CreateAsset(gm, $"{gdir}/{wm.GoName}_{meshNo++:D2}.asset");
+                var child = new GameObject(wm.Old ? "바닥 판정 (걷는 곳 윗면)" : "바닥 판정 (이어 받기 — 계단 · 경사로 · 판재)");
+                child.transform.SetParent(wm.Mf.transform, false);
+                child.layer = groundLayer;
+                child.AddComponent<MeshCollider>().sharedMesh = gm;
+                GameObjectUtility.SetStaticEditorFlags(child, StaticEditorFlags.BatchingStatic);
+                if (made.Add(wm.GoName)) added++;
             }
             if (made.Count > 0)
-                Debug.Log($"[GhostX] map_{map.MapId}: 걷는 곳 윗면 바닥 판정 {made.Count}개 추가 (벽·천장까지 한 메시인 조각) — {string.Join(", ", made)}");
+                Debug.Log($"[GhostX] map_{map.MapId}: 걷는 곳 윗면 바닥 판정 {made.Count}개 (벽·천장까지 한 메시인 조각 · 이어 받은 삼각형 {linked}개 — 계단 · 경사로 · 판재) — {string.Join(", ", made)}");
+            if (sheets.Count > 0)
+                Debug.Log($"[GhostX] map_{map.MapId}: 반투명 바닥 판 바닥 판정 {sheets.Count}개 (아래에 바닥이 없는 수평 판 — 그림자·무늬 제외) — {string.Join(", ", sheets)}");
             return added;
+        }
+
+        // ------------------------------------------------------------------ 2026-11-29 C4 바닥 판정 개선 (tools/maps/floor_check.py extend_walk 와 같은 규칙 · 같은 값)
+        // 측정(map_batch --all-kr --steps floor, 1차 244맵): 콜라이더 없는 점 191,565 → 10,794 · 2mm 넘는 점 54,065 → 5,159, 게임 맵 12개 결과 그대로.
+        //  (a) 반투명 바닥 판: 원작 알파 < 1(212 z_wall_03 0.698) 이거나 그림 가장자리가 투명해 '바닥 판'에서 빠진 수평 판(202 · 203 e_floor) — 아래에 이미 바닥이 없을 때만
+        //  (b) 계단 · 경사로: 175 sch_slope_01(−0.258 ~ 1.891) · y_shipdari 단(0.265 간격) · 197 m_stairs · 216 경사로 0 → 9.38 — 11-28 의 위/아래 한도 밖
+        //  (c) 바닥 위 판재(0.19m): 바닥에 닿는 면이 없어 빠짐 → (b) 이어 받기로
+        /// <summary>이어 받기: 받아들인 바닥 삼각형과 xz 상자 간격이 이 안이면 이웃</summary>
+        const float WalkLinkGap = 0.15f;
+        /// <summary>이어 받기 한 번에 오르내리는 높이 (계단 단 0.265 · 판재 0.19 는 오르고, 진열대 0.8 · 벤치 0.45 는 못 오름)</summary>
+        const float WalkLinkRise = 0.35f;
+        /// <summary>이어 받기 아래 한도 = 겹친 최저 바닥 − 이것 (경사로 아래 끝이 바닥 밑으로 묻힘)</summary>
+        const float WalkLinkDown = 0.6f;
+        /// <summary>이어 받기 위 한도 = 이 거리 안 걷는 사각형 최고 바닥 + WalkStepMax (긴 계단 · 경사로의 위 단 사각형)</summary>
+        const float WalkLinkNear = 30f;
+        /// <summary>이어 받기 윗면 법선 y. 0.5 ~ UpNormalY(가파른 면)는 높이 폭 ≤ WalkLinkRise 인 턱만 (216 경사로 끝 18cm 턱)</summary>
+        const float WalkLinkNormalY = 0.7f;   // = UpNormalY (C4 11-29 정정: 가파른 면은 보이는 바닥으로도 안 셈 — 216 경사로 끝 턱 · 181 ix_side)
+        /// <summary>반투명 바닥 판 위 격자 점 한 변 최대 개수 (간격 ≥ 0.5m, 걷는 사각형 안 점만 — 큰 판 끝의 좁은 걷는 띠도 잡힘)</summary>
+        const int SheetGrid = 64;
+        /// <summary>그 점 중 이 비율 이상 아래(± WalkFloorBand)에 이미 바닥이 있으면 그림자·무늬 (콜라이더 안 넣음)</summary>
+        const float SheetSupportMin = 0.5f;
+
+        struct WBox
+        {
+            public float X0, X1, Z0, Z1, Lo, Hi;
+            public static WBox Of(params Vector3[] p)
+            {
+                var b = new WBox { X0 = float.MaxValue, X1 = float.MinValue, Z0 = float.MaxValue, Z1 = float.MinValue, Lo = float.MaxValue, Hi = float.MinValue };
+                foreach (var v in p)
+                {
+                    b.X0 = Mathf.Min(b.X0, v.x); b.X1 = Mathf.Max(b.X1, v.x);
+                    b.Z0 = Mathf.Min(b.Z0, v.z); b.Z1 = Mathf.Max(b.Z1, v.z);
+                    b.Lo = Mathf.Min(b.Lo, v.y); b.Hi = Mathf.Max(b.Hi, v.y);
+                }
+                return b;
+            }
+        }
+
+        struct WTri
+        {
+            public Vector3 A, B, C;
+            public WTri(Vector3 a, Vector3 b, Vector3 c) { A = a; B = b; C = c; }
+            /// <summary>점 (x,z) 를 지나면 그 높이</summary>
+            public bool HeightAt(float x, float z, out float y)
+            {
+                y = 0f;
+                float d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+                if (Mathf.Abs(d) < 1e-12f) return false;
+                float l1 = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / d;
+                float l2 = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / d;
+                float l3 = 1f - l1 - l2;
+                const float e = -1e-6f;
+                if (l1 < e || l2 < e || l3 < e) return false;
+                y = l1 * A.y + l2 * B.y + l3 * C.y;
+                return true;
+            }
+        }
+
+        sealed class WalkMesh
+        {
+            public MeshFilter Mf;
+            public string GoName;
+            public Vector3[] Verts, W;
+            public int[] Tris;
+            public bool[] Acc;
+            public float[] Ny;
+            public bool Opaque, Old;
+            public WTri Tri(int t) => new WTri(W[Tris[t * 3]], W[Tris[t * 3 + 1]], W[Tris[t * 3 + 2]]);
+            public WBox Box(int t) => WBox.Of(W[Tris[t * 3]], W[Tris[t * 3 + 1]], W[Tris[t * 3 + 2]]);
+        }
+
+        /// <summary>floor_check.tri_rect_floors: 삼각형 xz 범위(+ WalkRectMargin)와 겹치는 걷는 사각형 최저 바닥 (keepout 상자 안에 다 들거나 겹침 없으면 false)</summary>
+        static bool TriRectFloors(MapWalkArea walk, WBox t, out float flMin)
+        {
+            flMin = float.MaxValue;
+            float x0 = t.X0 - WalkRectMargin, x1 = t.X1 + WalkRectMargin, z0 = t.Z0 - WalkRectMargin, z1 = t.Z1 + WalkRectMargin;
+            foreach (var r in walk.Rects)
+                if (!(r.X1 < x0 || r.X0 > x1 || r.Z1 < z0 || r.Z0 > z1)) flMin = Mathf.Min(flMin, r.Slope);
+            if (flMin == float.MaxValue) return false;
+            foreach (var k in walk.Keepouts)
+                if (k.Min.x <= x0 && x1 <= k.Max.x && k.Min.z <= z0 && z1 <= k.Max.z) return false;
+            return true;
+        }
+
+        /// <summary>이어 받기 · 지형 출발점 위 한도의 최소 = 겹친 사각형 바닥 + 이것 (927 통로 안 계단 혹 0 → 2.5m)</summary>
+        const float WalkLinkHump = 3f;
+
+        /// <summary>삼각형 xz(+ WalkRectMargin)와 겹친 걷는 사각형 최고 바닥</summary>
+        static float RectMaxFloor(MapWalkArea walk, WBox b)
+        {
+            float flMax = float.MinValue;
+            foreach (var r in walk.Rects)
+                if (!(r.X1 < b.X0 - WalkRectMargin || r.X0 > b.X1 + WalkRectMargin || r.Z1 < b.Z0 - WalkRectMargin || r.Z0 > b.Z1 + WalkRectMargin)) flMax = Mathf.Max(flMax, r.Slope);
+            return flMax;
+        }
+
+        static float NearMaxFloor(MapWalkArea walk, WBox t)
+        {
+            float best = float.MinValue;
+            foreach (var r in walk.Rects)
+                if (!(r.X1 < t.X0 - WalkLinkNear || r.X0 > t.X1 + WalkLinkNear || r.Z1 < t.Z0 - WalkLinkNear || r.Z0 > t.Z1 + WalkLinkNear))
+                    best = Mathf.Max(best, r.Slope);
+            return best;
+        }
+
+        static bool InWalk(MapWalkArea walk, float x, float z)
+        {
+            bool inRect = false;
+            foreach (var r in walk.Rects) if (r.Contains(x, z)) { inRect = true; break; }
+            if (!inRect) return false;
+            foreach (var k in walk.Keepouts) if (k.ContainsXZ(x, z)) return false;
+            return true;
+        }
+
+        const float KeepoutBodyLo = 0.1f, KeepoutBodyHi = 1.6f;
+
+        /// <summary>
+        /// export_map_walk.py 와 같은 판정: 사각형과 (0.1m 넘게) 안 겹치면 그대로 둠, 겹치면 사각형 바닥의 몸 높이 구간과 높이가 겹치는 사각형마다
+        /// 그 사각형 안쪽으로 자른 상자만 남김 (2D 판정 — 상자 통째면 높은 단 밑 덩어리가 그 단 위까지 막음, 198)
+        /// </summary>
+        static IEnumerable<MapWalkArea.Box> KeepoutClip(List<MapWalkArea.Rect2> rects, MapWalkArea.Box k)
+        {
+            bool over = false;
+            foreach (var r in rects)
+            {
+                const float e = 0.1f;   // 사각형 끝에 몇 cm 걸친 상자는 겹침으로 안 셈 (export_map_walk KEEPOUT_OVERLAP)
+                if (r.X1 < k.Min.x + e || r.X0 > k.Max.x - e || r.Z1 < k.Min.z + e || r.Z0 > k.Max.z - e) continue;
+                over = true;
+                if (k.Max.y > r.Slope + KeepoutBodyLo && k.Min.y < r.Slope + KeepoutBodyHi)
+                    yield return new MapWalkArea.Box
+                    {
+                        Min = new Vector3(Mathf.Max(k.Min.x, r.X0), k.Min.y, Mathf.Max(k.Min.z, r.Z0)),
+                        Max = new Vector3(Mathf.Min(k.Max.x, r.X1), k.Max.y, Mathf.Min(k.Max.z, r.Z1)),
+                    };
+            }
+            if (!over) yield return k;
+        }
+
+        static long Cell(int gx, int gz) => ((long)gx << 32) ^ (uint)gz;
+
+        /// <summary>
+        /// 이어 받기 (floor_check._link): 불투명 메시(IsFloor 아님)의 아직 안 받은 윗면 삼각형 중, 받아들인 바닥(seeds)과 xz 상자 간격 ≤ WalkLinkGap 이고
+        /// 오르내림 ≤ WalkLinkRise 인 것을 차례로 받아들임 (너비 우선). 아래 한도 = 겹친 최저 바닥 − WalkLinkDown, 위 한도 = WalkLinkNear 안 최고 바닥 + WalkStepMax.
+        /// 반투명 · film 메시(빛줄기 147 m_gsli)는 밟는 면이 아니라 뺌
+        /// </summary>
+        static int LinkWalkTris(MapWalkArea walk, List<WalkMesh> meshes, List<WBox> seeds)
+        {
+            var cand = new List<(WalkMesh m, int t, WBox b)>();
+            foreach (var wm in meshes)
+            {
+                if (!wm.Opaque) continue;
+                for (int t = 0; t < wm.Acc.Length; t++)
+                {
+                    if (wm.Acc[t] || wm.Ny[t] < WalkLinkNormalY) continue;
+                    var b = wm.Box(t);
+                    if (!TriRectFloors(walk, b, out var flMin)) continue;
+                    if (wm.Ny[t] < UpNormalY && b.Hi - b.Lo > WalkLinkRise) continue;
+                    if (b.Lo < flMin - WalkLinkDown || b.Hi > Mathf.Max(NearMaxFloor(walk, b) + WalkStepMax, RectMaxFloor(walk, b) + WalkLinkHump)) continue;
+                    cand.Add((wm, t, b));
+                }
+            }
+            if (cand.Count == 0 || seeds.Count == 0) return 0;
+            const float cell = 2f;
+            var grid = new Dictionary<long, List<int>>();
+            for (int k = 0; k < cand.Count; k++)
+            {
+                var b = cand[k].b;
+                for (int gx = Mathf.FloorToInt((b.X0 - WalkLinkGap) / cell); gx <= Mathf.FloorToInt((b.X1 + WalkLinkGap) / cell); gx++)
+                    for (int gz = Mathf.FloorToInt((b.Z0 - WalkLinkGap) / cell); gz <= Mathf.FloorToInt((b.Z1 + WalkLinkGap) / cell); gz++)
+                    {
+                        if (!grid.TryGetValue(Cell(gx, gz), out var l)) grid[Cell(gx, gz)] = l = new List<int>();
+                        l.Add(k);
+                    }
+            }
+            var done = new bool[cand.Count];
+            var queue = new Stack<WBox>(seeds);
+            var seen = new HashSet<int>();
+            int added = 0;
+            while (queue.Count > 0)
+            {
+                var a = queue.Pop();
+                seen.Clear();
+                for (int gx = Mathf.FloorToInt((a.X0 - WalkLinkGap) / cell); gx <= Mathf.FloorToInt((a.X1 + WalkLinkGap) / cell); gx++)
+                    for (int gz = Mathf.FloorToInt((a.Z0 - WalkLinkGap) / cell); gz <= Mathf.FloorToInt((a.Z1 + WalkLinkGap) / cell); gz++)
+                    {
+                        if (!grid.TryGetValue(Cell(gx, gz), out var l)) continue;
+                        foreach (var k in l)
+                        {
+                            if (done[k] || !seen.Add(k)) continue;
+                            var b = cand[k].b;
+                            if (b.X0 > a.X1 + WalkLinkGap || b.X1 < a.X0 - WalkLinkGap || b.Z0 > a.Z1 + WalkLinkGap || b.Z1 < a.Z0 - WalkLinkGap) continue;
+                            if (b.Lo > a.Hi + WalkLinkRise || b.Hi < a.Lo - WalkLinkRise) continue;
+                            done[k] = true;
+                            cand[k].m.Acc[cand[k].t] = true;
+                            added++;
+                            queue.Push(b);
+                        }
+                    }
+            }
+            return added;
+        }
+
+        /// <summary>지형 출발점: 밑에 바닥이 있어도 받는 넓은 윗면 삼각형 (㎡) — 벤치 · 상자 윗면보다 큼</summary>
+        const float TerrainArea = 4f;
+        /// <summary>GroundHeight.StepUp — 지형 출발점의 위 · 아래 한도 (바닥 ± 이것)</summary>
+        const float TerrainBand = 1.2f;
+
+        /// <summary>
+        /// 지형 출발점 (floor_check.extend_walk ①-2): 불투명 메시의 아직 안 받은 윗면 중 겹친 걷는 사각형 바닥 ± TerrainBand 안이고,
+        /// 삼각형 가운데 아래(최저 바닥 − TerrainBand ~ 아래 끝 − 5cm)에 받아들인 바닥이 없거나 넓은 면(TerrainArea 이상)인 것 → 받아들이고 출발점으로
+        /// </summary>
+        static List<WBox> TerrainSeeds(MapWalkArea walk, List<WalkMesh> meshes, List<WTri> colTris)
+        {
+            const float cell = 2f;
+            var grid = new Dictionary<long, List<int>>();
+            for (int k = 0; k < colTris.Count; k++)
+            {
+                var b = WBox.Of(colTris[k].A, colTris[k].B, colTris[k].C);
+                for (int gx = Mathf.FloorToInt(b.X0 / cell); gx <= Mathf.FloorToInt(b.X1 / cell); gx++)
+                    for (int gz = Mathf.FloorToInt(b.Z0 / cell); gz <= Mathf.FloorToInt(b.Z1 / cell); gz++)
+                    {
+                        if (!grid.TryGetValue(Cell(gx, gz), out var l)) grid[Cell(gx, gz)] = l = new List<int>();
+                        l.Add(k);
+                    }
+            }
+            var seeds = new List<WBox>();
+            var pick = new List<(WalkMesh m, int t, WBox b)>();
+            foreach (var wm in meshes)
+            {
+                if (!wm.Opaque) continue;
+                for (int t = 0; t < wm.Acc.Length; t++)
+                {
+                    if (wm.Acc[t] || wm.Ny[t] < UpNormalY) continue;
+                    var b = wm.Box(t);
+                    if (!TriRectFloors(walk, b, out var flMin)) continue;
+                    float flMax = RectMaxFloor(walk, b);
+                    if (b.Lo < flMin - TerrainBand || b.Lo > flMax + TerrainBand || b.Hi > Mathf.Max(flMax + WalkLinkHump, NearMaxFloor(walk, b) + WalkStepMax)) continue;
+                    var tri = wm.Tri(t);
+                    float area = 0.5f * Vector3.Cross(tri.B - tri.A, tri.C - tri.A).magnitude;
+                    if (area < TerrainArea)
+                    {
+                        var c = (tri.A + tri.B + tri.C) / 3f;
+                        bool below = false;
+                        if (grid.TryGetValue(Cell(Mathf.FloorToInt(c.x / cell), Mathf.FloorToInt(c.z / cell)), out var l))
+                            foreach (var k in l)
+                                if (colTris[k].HeightAt(c.x, c.z, out var hy) && hy >= flMin - TerrainBand && hy <= b.Lo - 0.05f) { below = true; break; }
+                        if (below) continue;
+                    }
+                    pick.Add((wm, t, b));
+                }
+            }
+            foreach (var (m, t, b) in pick) { m.Acc[t] = true; seeds.Add(b); }
+            return seeds;
+        }
+
+        /// <summary>판 스프라이트 네 귀퉁이 (월드) — 판 로컬 x −0.5~0.5, y 0~1, z 0</summary>
+        static (Vector3, Vector3, Vector3, Vector3) SpriteQuad(GameObject go)
+        {
+            var t = go.transform;
+            return (t.TransformPoint(new Vector3(0.5f, 0f, 0f)), t.TransformPoint(new Vector3(0.5f, 1f, 0f)),
+                    t.TransformPoint(new Vector3(-0.5f, 1f, 0f)), t.TransformPoint(new Vector3(-0.5f, 0f, 0f)));
+        }
+
+        /// <summary>
+        /// 반투명 바닥 판 (floor_check.extend_walk ②): 수평 · film 아님 · 바닥 판(groundSprites) 아님 · 원작 바닥 높이 ± WalkFloorBand 인 판 중
+        /// 걷는 곳 점의 SheetSupportMin 이상 아래(± 띠)에 이미 바닥 콜라이더가 있으면 그림자·무늬로 보고 뺌. 남은 판은 겹친 반투명 바닥 판 중
+        /// 가장 낮은 판 높이를 윗면으로 하는 얇은 상자(자식, MapGround) — 반투명 바닥 위 그림자 판(+3~13mm)에서도 발이 뜨지 않음. 재질은 그대로(원작 반투명)
+        /// </summary>
+        static List<string> AddSheetColliders(MapXml map, MapWalkArea walk, List<(MapObject o, GameObject go, bool floor)> placed,
+                                              List<GameObject> groundSprites, List<WTri> colTris, int groundLayer, out List<WBox> sheetSeeds)
+        {
+            sheetSeeds = new List<WBox>();
+            var names = new List<string>();
+            var cands = new List<(float y, int idx, GameObject go, WBox box)>();
+            var flat = new HashSet<GameObject>();
+            foreach (var (o, go, _) in placed)
+            {
+                if (!o.IsSprite || groundSprites.Contains(go) || map.Film.Contains(o.Index)) continue;
+                // 수평 판 + 기울어진 판(경사로 판 — 법선 y ≥ UpNormalY, 원작 바닥 높이에 걸침: 216 z_floor_06)
+                float ny = Mathf.Abs((go.transform.rotation * Vector3.forward).normalized.y);
+                bool isFlat = ny >= 0.999f;
+                if (!isFlat && ny < UpNormalY) continue;
+                var (a, b, c, d) = SpriteQuad(go);
+                var box = WBox.Of(a, b, c, d);
+                float lo = isFlat ? go.transform.position.y : box.Lo, hi = isFlat ? go.transform.position.y : box.Hi;
+                bool near = false;
+                foreach (var r in walk.Rects)
+                    if (!(r.X1 < box.X0 || r.X0 > box.X1 || r.Z1 < box.Z0 || r.Z0 > box.Z1) && r.Slope >= lo - WalkFloorBand && r.Slope <= hi + WalkFloorBand) { near = true; break; }
+                if (!near) continue;
+                cands.Add((lo, o.Index, go, box));
+                if (isFlat) flat.Add(go);
+            }
+            if (cands.Count == 0) return names;
+            // 바닥 콜라이더 윗면 격자 (점 조회)
+            const float cell = 2f;
+            var grid = new Dictionary<long, List<int>>();
+            for (int k = 0; k < colTris.Count; k++)
+            {
+                var b = WBox.Of(colTris[k].A, colTris[k].B, colTris[k].C);
+                for (int gx = Mathf.FloorToInt(b.X0 / cell); gx <= Mathf.FloorToInt(b.X1 / cell); gx++)
+                    for (int gz = Mathf.FloorToInt(b.Z0 / cell); gz <= Mathf.FloorToInt(b.Z1 / cell); gz++)
+                    {
+                        if (!grid.TryGetValue(Cell(gx, gz), out var l)) grid[Cell(gx, gz)] = l = new List<int>();
+                        l.Add(k);
+                    }
+            }
+            var made = new List<(float y, GameObject go, WBox box)>();
+            foreach (var s in cands.OrderBy(c => c.y).ThenBy(c => c.idx))
+            {
+                var bx = s.box;
+                var (qa, qb, qc, qd) = SpriteQuad(s.go);
+                var own1 = new WTri(qa, qb, qc); var own2 = new WTri(qa, qc, qd);
+                int nx = Mathf.Clamp(Mathf.CeilToInt((bx.X1 - bx.X0) / 0.5f), 1, SheetGrid);
+                int nz = Mathf.Clamp(Mathf.CeilToInt((bx.Z1 - bx.Z0) / 0.5f), 1, SheetGrid);
+                int pts = 0, sup = 0;
+                for (int i = 0; i < nx; i++)
+                    for (int j = 0; j < nz; j++)
+                    {
+                        float x = bx.X0 + (bx.X1 - bx.X0) * (i + 0.5f) / nx, z = bx.Z0 + (bx.Z1 - bx.Z0) * (j + 0.5f) / nz;
+                        if (!InWalk(walk, x, z)) continue;
+                        pts++;
+                        if (!grid.TryGetValue(Cell(Mathf.FloorToInt(x / cell), Mathf.FloorToInt(z / cell)), out var l)) continue;
+                        // 그 점의 판 높이 (기울어진 판은 점마다 다름)
+                        float sy = own1.HeightAt(x, z, out var oy) || own2.HeightAt(x, z, out oy) ? oy : s.go.transform.position.y;
+                        foreach (var k in l)
+                            if (colTris[k].HeightAt(x, z, out var hy) && Mathf.Abs(hy - sy) <= WalkFloorBand) { sup++; break; }
+                    }
+                if (pts == 0 || sup >= SheetSupportMin * pts) continue;
+                made.Add((s.go.transform.position.y, s.go, s.box));
+            }
+            foreach (var (y, go, b) in made)
+            {
+                float yc = y;   // 기울어진 판은 판 자신 (판정면 맞추기는 수평 판끼리만)
+                if (flat.Contains(go))
+                    foreach (var (y2, g2, b2) in made)
+                        if (flat.Contains(g2) && Mathf.Abs(y2 - y) <= WalkFloorBand && !(b2.X1 < b.X0 || b2.X0 > b.X1 || b2.Z1 < b.Z0 || b2.Z0 > b.Z1)) yc = Mathf.Min(yc, y2);
+                var child = new GameObject("바닥 판정 (반투명 바닥 판)");
+                child.transform.SetParent(go.transform, false);
+                child.layer = groundLayer;
+                var bc = child.AddComponent<BoxCollider>();
+                // 판 로컬: x −0.5~0.5, y 0~1, z 0 (앞 = 로컬 +z). 상자 윗면 = 월드 yc, 두께 thick (AddWalkGroundColliders 바닥 판 상자와 같은 식)
+                float up = Mathf.Sign((go.transform.rotation * Vector3.forward).y);
+                float sz = Mathf.Max(go.transform.lossyScale.z, 1e-4f);
+                const float thick = 0.05f;
+                bc.center = new Vector3(0f, 0.5f, up * (yc - thick * 0.5f - y) / sz);
+                bc.size = new Vector3(1f, 1f, thick / sz);
+                GameObjectUtility.SetStaticEditorFlags(child, StaticEditorFlags.BatchingStatic);
+                sheetSeeds.Add(flat.Contains(go) ? new WBox { X0 = b.X0, X1 = b.X1, Z0 = b.Z0, Z1 = b.Z1, Lo = yc, Hi = yc } : b);
+                names.Add($"{go.name}(y {y:0.000}{(yc < y - 1e-4f ? $" → 판정 {yc:0.000}" : "")})");
+            }
+            return names;
         }
 
         /// <summary>바닥 조각 추정 (FloorMaxTop 설명 참고)</summary>

@@ -9,6 +9,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using QuestLog = GhostX.Client.Quest.QuestLog;
 using QuestNames = GhostX.Client.Quest.QuestNames;
+using StoryQuestLabel = GhostX.Client.Quest.StoryQuestLabel;
 
 namespace GhostX.Client.Town
 {
@@ -152,12 +153,12 @@ namespace GhostX.Client.Town
             foreach (var q in log.Reports(ClientData.Data, npc, _mapId))
             {
                 var qq = q;
-                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트완료] {QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestFinish(qq, npc.Id); }));   // s_00172
+                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트완료] {StoryQuestLabel.PlainPrefix(q)}{QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestFinish(qq, npc.Id); }));   // s_00172
             }
             foreach (var q in log.Offers(ClientData.Data, npc, _mapId, S.Level))
             {
                 var qq = q;
-                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트] {QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestOffer(qq, npc.Id); }));   // s_00173
+                rows.Add(new KeyValuePair<string, System.Action>($"[퀘스트] {StoryQuestLabel.PlainPrefix(q)}{QuestRules.Plain(q.Title)}", () => { _dlg.Close(); OpenQuestOffer(qq, npc.Id); }));   // s_00173
             }
             return rows;
         }
@@ -240,7 +241,7 @@ namespace GhostX.Client.Town
                     if (q == null) { Debug.LogError($"[GhostX] 수락한 퀘스트 {a.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
                     log.Set(a.Progress);
                     Debug.Log($"[GhostX] 퀘스트 수락: {q.Id} {QuestRules.Plain(q.Title)}");
-                    QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트를 수락하였습니다.", Color.white);   // s_01609
+                    QuestTitleChat(q, " 퀘스트를 수락하였습니다.", Color.white);   // s_01609 (+ 메인스토리 태그)
                     foreach (var pg in q.Pages("accept_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
                     _questDlg.PlayerName = S.Name;
                     _questDlg.ShowAccepted(q);
@@ -287,7 +288,7 @@ namespace GhostX.Client.Town
                     if (q == null) { Debug.LogError($"[GhostX] 완료한 퀘스트 {c.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
                     Debug.Log($"[GhostX] 퀘스트 완료: {q.Id} {QuestRules.Plain(q.Title)} · 경험치 {c.Exp} · {c.Money}원 · 아이템 {c.Items.Count}");
                     GhostX.Client.Audio.GxAudio.Play("ui_eft_19");   // 원작 완료 소리 (22 §4-6)
-                    QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트를 완료하였습니다.", Color.white);   // s_01610
+                    QuestTitleChat(q, " 퀘스트를 완료하였습니다.", Color.white);   // s_01610 (+ 메인스토리 태그)
                     foreach (var pg in q.Pages("finish_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
                     if (c.Exp > 0) QuestChat($"{c.Exp} 의 경험치를 받았습니다.", Color.white);   // s_01951
                     if (c.Money > 0) QuestChat($"{c.Money} 원을 받았습니다.", Color.white);       // s_01952
@@ -381,6 +382,15 @@ namespace GhostX.Client.Town
             else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {text}");
         }
 
+        /// <summary>퀘스트 제목이 든 채팅 — 메인스토리면 제목 앞 [메인스토리] 색 태그 (STORY). rest = 제목 뒤 원작 문장(서식 없는 글)</summary>
+        void QuestTitleChat(QuestDef q, string rest, Color color)
+        {
+            string plain = QuestRules.Plain(q.Title);
+            if (!q.Story) { QuestChat(plain + rest, color); return; }
+            if (Hud != null) Hud.AddQuestChatRich(StoryQuestLabel.Rich(q, plain) + StoryQuestLabel.Esc(rest), color);
+            else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {plain}{rest}");
+        }
+
         /// <summary>을/를 (원작 s_01953 / s_01954 — 이름 마지막 글자 받침)</summary>
         static string Josa(string s)
         {
@@ -434,7 +444,7 @@ namespace GhostX.Client.Town
                 shown++;
                 var e = log.Active[id];
                 if (e.State == QuestState.Ready) ready++;
-                AddProgressLine(his, QuestRules.Plain(q.Title), ColorOf(QuestRules.TitleColor(q, S.Level)));
+                AddProgressLine(his, StoryQuestLabel.Rich(q, QuestRules.Plain(q.Title)), ColorOf(QuestRules.TitleColor(q, S.Level)), rich: true);   // 메인스토리 태그 (STORY)
                 var first = q.Objective(1);
                 if (e.State == QuestState.Ready && (first == null || first.Type != 3))
                 {

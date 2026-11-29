@@ -122,7 +122,8 @@ public class ItemRulesTests
         // + 기지 안 루나 연구소 124 (2026-11-26 NPC 제노바 — 15-NPC_제노바.md)
         // + 기지 안 루나의 방 122 (2026-11-28 MAPUI — 퀘스트 800 수락 NPC 루나)
         var towns = data.Maps.Values.Where(m => m.Kind == MapKind.Town).OrderBy(m => m.Id).ToList();
-        Assert.Equal(new[] { 120, 121, 122, 124, 128, 129 }, towns.Select(m => m.Id));
+        // 2단계 콘텐츠로 실내 마을이 계속 늘어남(123 의료실 · 극장 · 빼마사원 …, 2026-11-29 C1) → 처음 여섯이 들어 있는지만 (전체 목록 고정은 안 함)
+        Assert.Subset(towns.Select(m => m.Id).ToHashSet(), new[] { 120, 121, 122, 124, 128, 129 }.ToHashSet());
         Assert.All(towns.Skip(1), m => Assert.Equal(0f, m.PortalRadius));
         var town = towns[0];
         Assert.Equal(120, town.Id);

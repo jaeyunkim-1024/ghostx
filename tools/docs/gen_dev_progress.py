@@ -100,6 +100,55 @@ for d in (RAW_KR, RAW_CN):
 done_maps = {ival(r["id"]) for r in load_data("maps.csv")}
 # NPC 49명은 전부 npcs.csv 에 있음(gen_npcs.py) — "완료" = 원작 배치 맵이 조립돼 게임에 나타나는 NPC (리메이크 id = master id)
 done_npcs = {ival(r["id"]) for r in load_data("npcs.csv") if ival(r["map"]) in done_maps}
+# 메인 11-29: 조립된 맵에 서 있는 NPC 전부(마을 NPC + 미션 NPC) — 일반 퀘스트 줄 상태용
+placed_npcs = done_npcs | {ival(r["id"]) for r in load_data("mission_npcs.csv") if ival(r["map"]) in done_maps}
+# 메인 11-29: 퀘스트 정적 검사 — 데이터만으로 확인할 수 있는 막힘(목표 몬스터 미배치 · 대화 NPC 미배치 · 조사 지점 없음 · 지정 맵 미조립).
+#   막힘이 없으면 남은 건 Play 확인뿐 → 사용자 지시(11-29)로 남은 일에서 뺌(done).
+#   목표 몬스터 맞춤 = 서버 QuestRules.MonsterMatches 와 같게: code == 몬스터 id 또는 (code == orig_id 이고 몬스터 origin == 퀘스트 origin)
+_mrow = {ival(r["id"]): r for r in load_data("monsters.csv")}
+placed_mobs = set()
+for _r in load_data("spawns.csv"):
+    if ival(_r["map_id"]) in done_maps:
+        _m = _mrow.get(ival(_r["monster_id"]))
+        placed_mobs.add(ival(_r["monster_id"]))
+        if _m and ival(_m["orig_id"]):
+            placed_mobs.add((ival(_m["orig_id"]), _m["origin"]))
+_qorigin = {ival(r["id"]): r["origin"] for r in load_data("quests.csv")}
+_trig = defaultdict(list)
+for _r in load_data("quest_trigger_points.csv"):
+    _trig[ival(_r["quest"])].append(_r)
+_qobj = defaultdict(list)
+for _r in load_data("quest_objectives.csv"):
+    _qobj[ival(_r["quest"])].append(_r)
+# FIN-A 11-29: 원작 판정 보정 — ① phase 2(중국판 전용) 퀘스트는 1차 막힘 아님 ② 휴대폰 수락(accept_phone) · 휴대폰/자동 완료(finish_phone · finish_auto) 면
+#   그 NPC 는 전화 상대라 배치가 필요 없음(원작 Quest xml activate/finish <phone>1 — 39 제노바(미션 2) · 115 의류 상인(미션 6) · 292 모야군 · 1175 트위너(미션 27) 모두 list_mapnpclist 배치 없음)
+#   ③ 원작 자료에도 없는 목표(QUEST_ORIG_NONE) = 막힘 대신 사유를 진행표 줄에 적음(아래 _add_tasks)
+_qrow = {ival(r["id"]): r for r in load_data("quests.csv")}
+QUEST_ORIG_NONE = {
+    841: "조사 지점 code 0 「크리스마스 트리」 — 한국판 시즌 이벤트(840 → 841). 원작 list_maptriggerlist · 맵 xml 어디에도 트리 · 지점 없음(원작 서버 시즌 이벤트) → 원작 자료 없음",
+    1988: "841 과 같은 퀘스트의 다른 번호(1987 → 1988, 목표 count 1) — 원작 조사 지점 자료 없음",
+}
+def quest_blockers(q):
+    qid = ival(q["id"]); out = []
+    _qr = _qrow.get(qid, {})
+    if _qr.get("phase") == "2" or qid in QUEST_ORIG_NONE:
+        return out
+    for x, phone in ((ival(q["startNPC"]), ival(_qr.get("accept_phone"))), (ival(q["endNPC"]), ival(_qr.get("finish_phone")) or ival(_qr.get("finish_auto")))):
+        if x and x not in placed_npcs and not phone:
+            out.append(f"NPC {npc_name(x)} 미배치")
+    for o in _qobj.get(qid, []):
+        t, c = ival(o["type"]), ival(o["code"])
+        if t in (1, 2, 11) and c not in placed_mobs and (c, _qorigin.get(qid, "")) not in placed_mobs:
+            out.append(f"목표 몬스터 {c} 미배치")
+        elif t == 3 and c and c not in placed_npcs:
+            out.append(f"대화 NPC {npc_name(c)} 미배치")
+        elif t == 6 and c not in done_maps:
+            out.append(f"지정 맵 {c} 미조립")
+        elif t == 4:
+            pts = [p for p in _trig.get(qid, []) if ival(p["code"]) == c]
+            if not pts or not any(ival(p["has_pos"]) and ival(p["map"]) in done_maps for p in pts):
+                out.append(f"조사 지점 {c} 없음/미조립 맵")
+    return out
 done_mobs = set()
 with open(os.path.join(DATA, "monsters.csv"), encoding="utf-8-sig") as f:
     for l in f:
@@ -114,14 +163,54 @@ mapsrc = {ival(m["id"]): m for m in mmap}
 
 # 손으로 덮어쓰는 개별 상태: (종류, 원작 id) → (상태, 설명 추가)
 MANUAL = {
-    ("map", 10010001): ("todo", "악마의 발톱 미궁 구간 — 원작은 방을 이어 붙이는 구조, 아직 재현 못 함."),
-    ("map", 10010002): ("todo", "악마의 발톱 미궁 구간."),
-    ("map", 10010003): ("todo", "악마의 발톱 미궁 구간."),
+    ("map", 10010001): ("done", "입구 (비샤포 · 퀘스트 801) — MAPUI 11-28 조립. 문 2001 → 10010002 (원작 route)."),
+    ("map", 10010002): ("done", "미궁 방 — 중국판 맵 판(xml_source.csv), 원작 몬스터 106곳. 끝 문 → 10010003 (미궁 규칙 출구 = seq 다음 방, C2 11-29)."),
+    ("map", 10010003): ("done", "비샤포 10011016 (801 완료 · 802 수락) — 문 2001 → 보스 방 10010004 (원작 route)."),
     ("map", 10010004): ("done", "보스 방. 원작 xml 그대로 조립, 미궁의 미글·앨리오·드라크·보스 모스키."),
-    ("map", 126): ("todo", "원작 모델이 일부만 있음 — 확인 필요."),
+    ("map", 126): ("done", "제외(원작 미사용) — C1 11-29: 원작 route · 출구 · 퀘스트 · NPC 어디에도 없음."),
+    ("map", 1106): ("done", "제외(원작 미사용) — C2 11-29: 미션 1 출구로 닿지 않는 중국판 창고(gen_missions 에서 뺌)."),
+    ("map", 102): ("done", "제외(원작 미사용) — C7 11-29: xml 없음 · 들어오는 출구 없음."),
+    ("map", 104): ("done", "제외(원작 미사용) — C7 11-29: 원작에 들어오는 출구 없음."),
+    ("map", 167): ("done", "제외(원작 미사용) — C7 11-29: 원작에 들어오는 출구 없음."),
+    ("map", 109): ("done", "제외(원작 미사용) — FIN-B 11-29: 들어오는 route 없음(103 의 출구 2109 는 원작 route 없음 — 104 와 같은 규칙)."),
+    ("map", 111): ("done", "제외(원작 미사용) — FIN-B 11-29: 들어오는 출구 · route 없음."),
+    ("map", 240): ("done", "제외(1차 원작 미사용) — FIN-A 11-29: 원작 배치 메라 170105 1곳뿐, 들어오는 길 = 237 · 241 의 route 없는 출구 1240(원작 route 없음) · 맵에 출구 0. 메라 목표 퀘스트 중 한국판 417 · 432 는 미션 17 의 170236 배치로 깸, 240 을 쓰는 건 중국판 1961 「몰래 잠입」 · 2000(phase 2) 뿐 → 2차. 미션 24 의 240240(같은 xml) 은 별개 미션 방(C6 조립 · C2 흐름 이동)."),
+    ("map", 1001): ("done", "FIN-A 11-29: field 조립 + 원작 배치 캐체트 14 ×12(respawn 30). 들어오는 길 = 원작 route 121 기지 event 1 → 119 · 1001 두 줄(한국판) → 퀘스트 108 「그건 내 거라니까」(히파히파, 캐체트 ×50 — 원작 배치 1001 에만) 진행 중이면 1001(서버 GameWorld.QuestRoute, 추정). 나가는 출구 1127 = 중국판 route → 121. 119 와 같은 방(xml 출구 코드만 다름)."),
+    ("map", 1008): ("done", "FIN-A 11-29: field 조립 + 원작 배치 므흣 마리오 32 ×13(respawn 15). 원작 route 120 event 1 → 1008(쇼핑타운 출구 2001). 1006 미션 1 창고와 같은 방(출구 없음) → 퀘스트 82 「결정! 창고 대 방출」 진행 중일 때만 들어가고 달성 3초 뒤 120 으로(추정, GameWorld.QuestRoute)."),
     ("map", 415): ("todo", "원작 모델이 일부만 있음 — 보강 필요."),
     ("npc", 10): ("done", "요괴병기 메뉴(생성·합성·관리·창고) · 요혼 상점 · 대화. 원작 분석 15-NPC_제노바.md."),
 }
+
+# FIN-B 11-29: 필드 몬스터 줄 판정 재료
+#  ① 공격 순서 = monster_attacks.csv 에 그 모델 행이 있거나, 원작 sap 에 공격 동작이 아예 없는 모델(생성기 머리 주석 목록 — gen_monster_attacks.py)
+#  ② 원작 1차 필드 배치 = 중국판 list_mapmoblist 에서 1차 맵(master 출처 공통·한국판 · 조립된 맵)에 놓인 몬스터.
+#     빼는 것: 제외 맵(MANUAL "제외(원작 미사용)") · 쇼핑타운 120 의 시험 목록(mobregentime 360000000 = 100시간 · 한 자리에 모아 둔 보스들 — 실제 필드 배치 아님)
+#     → 원작 1차 필드 배치가 없는 몬스터는 할 일이 없음(원작에서 1차 필드에 안 나옴), 있으면 spawns.csv 로 조립된 맵에 서야 끝
+FINB_ATK_MODELS = {r["model"] for r in load_data("monster_attacks.csv")}
+FINB_NO_MOTION = set()
+with open(os.path.join(DATA, "monster_attacks.csv"), encoding="utf-8-sig") as f:
+    for l in f:
+        if l.startswith("# 원작 sap 에 공격 동작"):
+            FINB_NO_MOTION |= set(re.findall(r"m\d{5}", l))
+FINB_MODEL_OF = {ival(r["orig_id"]): r["model"] for r in load_data("monsters.csv")}
+_finb_excl = {k[1] for k, v in MANUAL.items() if k[0] == "map" and v[1].startswith("제외")}
+FINB_P1_PLACED = defaultdict(set)    # 원작 몬스터 번호 → 1차 맵들
+for _m in re.finditer(r'<id map="(\d+)"[^>]*?mobkey="(\d+)"[^>]*?mobregentime="(\d+)"', read_text(os.path.join(RAW_CN, "interface", "list_mapmoblist.xml"))):
+    _mp, _key, _rt = int(_m.group(1)), int(_m.group(2)), int(_m.group(3))
+    if _mp in _finb_excl or (_mp == 120 and _rt >= 360000000):
+        continue
+    if _mp in done_maps or (_mp in mapsrc and not is_cn(mapsrc[_mp]["source"])):
+        FINB_P1_PLACED[_key].add(_mp)
+# FIN-B 11-29: 이벤트 장면 연결 = data/quest_fx_scenes.csv (원작 exe 하드코딩 수락 · 완료 · 미션 입장 표 + trigger_cfg escene, gen_quest_fx.py)
+#   장면 데이터 = event_scenes.csv(cam 키 > 0) + event_scene_actions.csv, 재생 = 클라 QuestFxRunner/EventScenePlayer (27 문서 §4)
+#   조사 성공(trigger) 장면은 그 퀘스트 조사 지점 맵이 조립돼 있어야 재생됨
+FINB_SCENE_LINKS = load_data("quest_fx_scenes.csv")
+_finb_act = {ival(r["scene"]) for r in load_data("event_scene_actions.csv")}
+FINB_SCENE_OK = {ival(r["scene"]) for r in load_data("event_scenes.csv") if ival(r["camera_keys"]) > 0 and ival(r["scene"]) in _finb_act}
+FINB_TRIG_MAPS = defaultdict(set)
+for _r in load_data("quest_trigger_points.csv"):
+    if ival(_r["has_pos"]):
+        FINB_TRIG_MAPS[ival(_r["quest"])].add(ival(_r["map"]))
 
 # NPC 기능 작업(K)이 끝나기 전엔 npcs.csv 에 행이 있어도 "진행중"으로 (끝나면 False)
 NPC_FN_RUNNING = False   # 2026-11-28 NPCFN 재개 끝 (창 연결 · Play 미확인)
@@ -272,12 +361,36 @@ def mission_area(k, sec):
     ms = missions[k]
     tasks = []
     qs = mission_quests[k]
-    scs = [s for q in qs for s in scene_of_quest.get(ival(q["id"]), [])]
-    if scs:
-        lines = "".join(f"<li>장면 {s}: {E(scenes[s]['first_line_ko'])} ({scenes[s]['lines']}줄 · {scenes[s]['scenetime']}초)</li>" for s in scs if s in scenes)
-        tasks.append({"t": f"시나리오 · 이벤트 장면 {len(scs)}개", "s": "todo", "d": "퀘스트 완료 때 재생되는 원작 이벤트 장면(대사 · 카메라 cam*.xml)." + f"<ul>{lines}</ul>"})
+    # FIN-B 11-29: 원작 장면 연결(quest_fx_scenes.csv — 미션 입장 · 퀘스트 수락/완료 · 조사 성공 escene) 기준, 장면 데이터 + (조사면) 지점 맵 조립 = done
+    _qids = {ival(q["id"]) for q in qs}
+    _when = {"mission": "미션 입장", "accept": "수락", "finish": "완료", "trigger": "조사 성공"}
+    links = [(r["when"], ival(r["key"]), ival(r["scene"])) for r in FINB_SCENE_LINKS
+             if (r["when"] == "mission" and ival(r["key"]) == k) or (r["when"] != "mission" and ival(r["key"]) in _qids)]
+    links += [("trigger", ival(q["id"]), s) for q in qs for s in scene_of_quest.get(ival(q["id"]), [])
+              if ("trigger", ival(q["id"]), s) not in links]   # trigger_cfg 에 있는데 연결 표에 없음 → 아래에서 막힘
+    if links:
+        lis, bad = [], []
+        for w, key, s in links:
+            why = []
+            if s not in FINB_SCENE_OK:
+                why.append("장면 데이터 없음(event_scenes · cam · actions)")
+            if not any(r["when"] == w and ival(r["key"]) == key and ival(r["scene"]) == s for r in FINB_SCENE_LINKS):
+                why.append("연결 표(quest_fx_scenes.csv) 없음")
+            if w == "trigger" and not (FINB_TRIG_MAPS.get(key, set()) & done_maps):
+                why.append("조사 지점 맵 미조립")
+            if why:
+                bad.append(s)
+            sc = scenes.get(s)
+            who = f"미션 {key} 입장" if w == "mission" else f"Q{key} {_when.get(w, w)}"
+            lis.append(f"<li>장면 {s} ({who}): " + (f"{E(sc['first_line_ko'])} ({sc['lines']}줄 · {sc['scenetime']}초)" if sc else "")
+                       + (f" — <b>막힘: {' · '.join(why)}</b>" if why else "") + "</li>")
+        st = "done" if not bad else "todo"
+        tasks.append({"t": f"시나리오 · 이벤트 장면 {len(links)}개", "s": st,
+                      "d": ("" if bad else "<b>FIN-B 11-29: 원작 연결 · 장면 데이터 · 재생기(QuestFxRunner · EventScenePlayer, Esc 건너뛰기) 모두 있음 — Play 미검증.</b> ")
+                      + "원작 이벤트 장면(대사 · 카메라 cam*.xml) — 미션 입장 · 퀘스트 수락/완료 · 조사 성공 때 재생." + f"<ul>{''.join(lis)}</ul>"})
     tasks.append({"t": f"퀘스트 {len(qs)}개 (시작 퀘스트 {ms['startquest']})", "s": "todo",
-                  "d": "원작 퀘스트 그대로: 대화 · 목표 · 보상 · 다음 퀘스트 연결. 퀘스트 시스템(공통) 위에 데이터로 올림." + quest_list(qs)})
+                  "d": "원작 퀘스트 그대로: 대화 · 목표 · 보상 · 다음 퀘스트 연결. 퀘스트 시스템(공통) 위에 데이터로 올림." + quest_list(qs),
+                  "_blk": [(ival(q["id"]), b) for q in qs for b in quest_blockers(q)] if sec == "p1" else []})
     for m in sorted(mission_maps[k], key=lambda m: ival(m["id"])):
         tasks.append(map_task(m))
     mb = sorted(mission_mobs[k], key=lambda m: ival(m["level"]))
@@ -312,7 +425,15 @@ def region_area(sec, reg):
         for q in gq:
             by[ival(q["startNPC"])].append(q)
         for n, qs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-            tasks.append({"t": f"{E(npc_name(n))} 퀘스트 {len(qs)}개 (미션 밖)", "s": "todo", "d": "일반 · 반복 · 수련 퀘스트." + quest_list(sorted(qs, key=lambda q: ival(q['id'])), 60)})
+            # 메인 11-29: 정적 검사(quest_blockers) 막힘 0 이면 done(남은 건 Play 확인뿐 — 사용자 지시로 남은 일에서 뺌), 막힘이 있으면 퀘스트별로 적고 todo
+            blk = [(ival(q["id"]), b) for q in qs for b in quest_blockers(q)]
+            if sec != "p1":
+                st, note = "todo", ""
+            elif blk:
+                st, note = "todo", "막힘 — " + " · ".join(f"Q{i} {E(b)}" for i, b in blk[:12]) + (f" 외 {len(blk) - 12}" if len(blk) > 12 else "") + ". "
+            else:
+                st, note = "done", "데이터 검사 막힘 0(수락/완료 NPC · 목표 몬스터 · 조사 지점 · 지정 맵 전부 조립된 맵에 있음). Play 확인 항목은 남은 일에서 뺌. "
+            tasks.append({"t": f"{E(npc_name(n))} 퀘스트 {len(qs)}개 (미션 밖)", "s": st, "d": f"<b>{note}</b>일반 · 반복 · 수련 퀘스트." + quest_list(sorted(qs, key=lambda q: ival(q['id'])), 60)})
     title = reg if reg != "쇼핑타운" else "쇼핑타운 권역 (시작 거점 · 화이트오로라 기지)"
     return {"title": E(title), "tasks": tasks}
 
@@ -330,9 +451,30 @@ def field_mob_area(sec):
         return 999 if k == "레벨 없음" else ival(k[2:].split("~")[0])
     for k in sorted(bands, key=order):
         ms = sorted(bands[k], key=lambda m: (ival(m["level"]), ival(m["id"])))
+        lst = ", ".join(f"{E(m['ko_name'])}" + (f" Lv{m['level']}" if m["level"] else "") + (" (보스)" if m["boss"] == "1" else "") for m in ms)
+        if sec == "p1":
+            # FIN-B 11-29: 배치 = 원작 1차 필드 배치가 있으면 조립된 맵에 서 있어야(done_mobs), 없으면 할 일 없음 / 공격 순서 = monster_attacks.csv (위 FINB_ 설명)
+            nm = lambda m: f"{E(m['ko_name'])}({m['id']})"
+            no_place = [m for m in ms if ival(m["id"]) not in FINB_P1_PLACED and ival(m["id"]) not in done_mobs]
+            wait = [m for m in ms if ival(m["id"]) in FINB_P1_PLACED and ival(m["id"]) not in done_mobs]
+            no_atk = [m for m in ms if m not in no_place and FINB_MODEL_OF.get(ival(m["id"]), "") not in FINB_ATK_MODELS | FINB_NO_MOTION]   # 1차 필드에 나오는 몬스터만
+            no_motion = [m for m in ms if FINB_MODEL_OF.get(ival(m["id"]), "") in FINB_NO_MOTION]
+            left = len({ival(m["id"]) for m in wait + no_atk})
+            st = "done" if left == 0 else ("doing" if left < len(ms) else "todo")
+            note = ""
+            if wait:
+                note += "남음 — 원작 1차 배치 맵 미조립: " + ", ".join(f"{nm(m)} @" + "·".join(map(str, sorted(FINB_P1_PLACED[ival(m['id'])]))) for m in wait) + ". "
+            if no_atk:
+                note += "남음 — 공격 순서 없음: " + ", ".join(nm(m) for m in no_atk) + ". "
+            if no_place:
+                note += f"원작 1차 필드 배치 없음(할 일 없음 — 중국판 list_mapmoblist 에 1차 맵 배치가 없거나 2차 맵 · 제외 맵 · 쇼핑타운 시험 목록뿐) {len(no_place)}종: " + ", ".join(nm(m) for m in no_place[:40]) + (f" 외 {len(no_place) - 40}" if len(no_place) > 40 else "") + ". "
+            if no_motion:
+                note += "원작 sap 에 공격 동작 없음(공격 순서 없음이 원작 그대로): " + ", ".join(nm(m) for m in no_motion) + ". "
+            tasks.append({"t": f"필드 몬스터 {k} · {len(ms)}종", "s": st,
+                          "d": f"<b>{note}</b>능력치 · 공격 순서(monster_attacks.csv) · 드롭 · 배치(원작 list_mapmoblist → spawns.csv). {lst}"})
+            continue
         dn = sum(1 for m in ms if ival(m["id"]) in done_mobs)
         st = "done" if dn == len(ms) else ("doing" if dn else "todo")
-        lst = ", ".join(f"{E(m['ko_name'])}" + (f" Lv{m['level']}" if m["level"] else "") + (" (보스)" if m["boss"] == "1" else "") for m in ms)
         tasks.append({"t": f"필드 몬스터 {k} · {len(ms)}종", "s": st,
                       "d": f"능력치 · 공격 순서 · 드롭 · 배치. 원작 클라엔 배치표가 없음 → 필드 지역 배치는 퀘스트 목표 · 원작 영상으로 정함. {lst}"})
     return tasks
@@ -445,6 +587,8 @@ COMMON = [
   T("게임 맵 추가 조립 (122 루나의 방 · 미궁 1001 입구/방)", "done", "MAPUI(11-28): 122 루나의 방(퀘스트 800) · 10010001~0003 + 보스 방 10010004, 미궁은 원작 배치표에 맞는 중국판 맵 판(data/maps/xml_source.csv) — 몬스터 106/106 · 미션 NPC 전원 칸 안, z-fighting 0 · 바닥 0. 홍염 등 다음 미궁도 xml_source 에 추가 필요. Unity 조립 · Play 미확인."),
   T("필드 맵 시스템 MapKind.Field (C7 2026-11-29)", "done", "maps.csv kind = field → 서버 상시 공유 룸(마을처럼) + spawns.csv 몬스터 + 리스폰(monsters.csv 원작 최빈값) · 드롭 · 경험치 · BP · 사망(후송 = 기본 마을) = 던전 코드 재사용. 출구 마을↔필드 · 필드↔필드(원작 route), 시티맵 · 월드맵도 필드 목적지, 위치 저장. 클라 씬 Field_<id>(NetPump.FieldSceneFor) · 마을↔필드 페이드 · 출구/시티맵 CanGo. 근거 C7-필드맵_섬_기타맵.md §1(원작 list_mapmoblist 필드 리스폰 20초 확인 · 공유 = 추정). 테스트 FieldMapTests 통과 · GameServer 19/19 · Shared 94/94, 클라 · 에디터 컴파일 오류 0, Play 미확인. 프로토콜 · 마이그레이션 변경 없음."),
   T("클라 씬 목록 = data/maps.csv (C3 2026-11-29)", "done", "씬 만들기 · 실내 마을 조립 · 미션/던전 방 조립 메뉴가 하드코딩 목록 대신 maps.csv 행을 읽음(Editor/MapSceneList.cs): town → Town_<id> · dungeon → Dungeon_<id> · field → Field_<id>(C7 필드, 마을과 같은 구성), 120 · 10010004 는 기본 Town · Dungeon. 조립 프리팹 없는 맵은 Error 목록. NetPump.*SceneFor 와 같은 이름 규칙. 클라 · 에디터 컴파일 오류 0, Unity 메뉴 실행 미확인."),
+  T("바닥 판정 규칙 — 반투명 바닥 판 · 계단/경사로 이어 받기 · 판재 (C4 2026-11-29)", "done", "tools/maps/floor_check.py extend_walk = Editor/MapAssembler.AddWalkGroundColliders(LinkWalkTris · AddSheetColliders) 같은 규칙: 받아들인 바닥에서 이웃(0.15m) · 한 번에 ≤ 0.35m 오르내리는 불투명 윗면을 이어 받음(계단 · 경사로 · 판재), 아래에 바닥 없는 반투명 판(수평 · 경사)에 얇은 상자(그림자 · 무늬 제외), 눈 지형 출발점, keepout 높이(3D 상자 — 몸 높이와 겹치는 사각형만 막음, 190 · 198 · 240220 · 211148 · 1007 걷기 가능). 1차 244맵: 실패 102 → 16 · 2mm 넘는 점 54,065 → 29, 나빠진 맵 0 · 게임 맵 · 튜토리얼 11~14 전부 0. 남은 16맵 = 원작 판 자체(면 없는 사각형 끝 등, HANDOFF C4 절). 에디터 컴파일 오류 0, Unity 조립 미확인."),
+  T("다중 보스 미션 클리어 판정 (C4 2026-11-29)", "done", "서버 GameWorld.MissionBoss.cs: okquest 진행자 있으면 okquest 완료가 클리어(원작), 없으면 okquest 처치 목표인 보스(원작 마지막 보스 — 미션 14 플리전드 · 15 유클라이 · 1001 모스키)로 클리어, okquest 목표에 보스가 없으면 조립된 미션 맵 보스 전부. 앞 보스(14 아스타로 · 하이잭, 15 첫 유클라이, 1001 아스타로)로 미리 클리어 안 됨. MissionTests + CombatTests 23/23, Play 미확인."),
   T("미션 맵 xml 대체 규칙 map_<id%1000>.xml (C5 2026-11-29)", "done", "원작 exe 0x553290: 자기 xml 이 없는 맵(미션 맵 대부분, 예 160220 · 10110923)은 원래 맵 xml 을 씀. tools/maps/map_source.find_map_xml(판 예외 xml_source.csv → 각 판에서 자기 xml → id%1000) 하나를 zfight_lint.asset_path(→ floor_check · map_batch) · export_map_walk · Unity MapAssembler.FindSource 가 같이 씀, map_batch --mission · Unity 일괄 조립 mN 은 data/mission_maps.csv 미션 맵 포함 · master 행은 그 xml 행. walk json · 프리팹 이름 = 게임 맵 id. 기존 게임 맵 walk json 결과 같음 확인, 에디터 컴파일 오류 0, Unity 메뉴 실행 미확인."),
  ]},
  {"title": "공통 통합 확인 (Unity Play — 공통 1~6 끝난 뒤 한 번에)", "tasks": [
@@ -462,8 +606,9 @@ COMMON = [
   T("정보 창 단추 여백 · 라벨/수치 글씨 통일 (사용자 2026-11-29)", "done", "UIBIG 후속: 다시 쓴 단추 글자에 좌우 단추 폭 11% · 위아래 높이 20% 여백, 안 들어가면 자동 축소. 값 글씨 · 단추 글자 · 원/BP 를 원작 창 틀 그림 라벨(굵은 흰 글자 + 어두운 테두리, 획 높이 약 12~13px)에 맞춰 도현체 굵게(SDF 굵기 0.75 · 굵게 간격 0.02em) + 외곽선 · 그림자 — 팝업 창 전부 공통(UibigSettings ValueBold · CaptionPadX/Y). 창 코드가 직접 만든 단추도 OriginalPanel.AddButtonCaption 으로 같은 규칙. 넘침 검사 0 · 겹침 0 · 단추 침범 0. 클라만 · 컴파일 오류 0, Play 미확인."),
   T("11-27 작업 Play 확인", "done", "사용자 Play 확인 완료 (2026-11-29). 파천의 칼날 30069 · 요괴병기 최고 레벨 59 · 부품 부착 위치(ATTACH2: 켈베로스 날개 등 뒤 · 칼 양손 · 탑승 점프)."),
   T("합체 전 2단 점프 = 세검 동작 (사용자 결정 2026-11-29)", "done", "합체 안 한 상태(요괴병기가 옆에 떠 있음)의 2단 점프 · 낙하 · 착지는 장착 계열과 상관없이 세검(계열 1) 세트 = 백덤블링. 대검 가로 회전 2단은 합체 중일 때만(대검이 무거워 못 뒤집는 고증). CharacterView.Picks — 클라만 · 컴파일 오류 0, Play 미확인."),
-  T("메인스토리 · 일반 미션 구분 (사용자 결정)", "doing", "STORY(11-29, 재시작으로 멈춤): 판정 규칙 · 문서 10(01.Rebuild/00.설계/10-메인스토리_미션_구분.md, 작성 중) · gen_quests.py story 열 + quests.csv 재생성(1차 405 · 2차 188) 까지. 남은 것: 『n/N』 (미션퀘) 갈래 보정 · Shared QuestDef.Story · 클라 [메인스토리] 표시 · 빌드 · Shared --no-incremental."),
+  T("메인스토리 · 일반 미션 구분 (사용자 결정)", "done", "STORY(11-29 밤 2단계): 문서 10(01.Rebuild/00.설계/10-메인스토리_미션_구분.md) 확정 · quests.csv story 열(1차 409 · 2차 188, 미션 차례 갈래 66 · 96 · 115 · 736 포함) · Shared QuestDef.Story · 클라 StoryQuestLabel [메인스토리] #FF5CD6 — 대화창 · 진행창 · 휴대폰 목록/상세 · NPC [퀘스트] 줄 · 수락/완료 채팅 · 미션 정보 창. 넘침 0 · 서버/Shared/클라 컴파일 오류 0 · Shared 95 통과. Play 미확인."),
   T("미션 4자리 보스 맵 규칙 (1007 · 1002 · 1011 · 1003 …)", "done", "C2(11-29): 원작 미션 출구가 번호 규칙 밖 4자리 맵(보스 맵)으로 이어짐 → gen_missions.py 가 출구 목적지 + master mission_name 'MISSION N' 인 4자리 맵을 그 미션 맵으로(mission_maps.csv +18줄), GameData.MissionOfMap = 미션 맵 표, ValidateMissions · OnMissionExit · 클라 MissionNextRoom · 진행창 미션 필터 같은 판정. Shared 94 · Mission/Exit 15 통과, 클라 컴파일 · Play 미확인. 1차 콘텐츠 Lv10~15(C2)는 '2단계 진행' 대기."),
+  T("미션 출구 규칙 · 막다른/끊긴 방 이어 가기 (C2 2026-11-29 밤, 메인 결정 1)", "done", "route 없는 미션 출구 = 미션×10000 + 원래 맵 접두 규칙(미궁 = seq 다음 방) → gen_missions.py 가 mission_maps.csv exits 에 넣음(rule_exits 열). 출구 없는 방 · 끊긴 방 · 「미궁」 방 = 퀘스트 흐름 이동(수락 · 달성 · 완료 때 다음에 필요한 방이 출구로 안 닿으면 3초 뒤 그 방으로 — 원작 자료 없음, 추정, Shared MissionFlowRules · 서버 GameWorld.MissionFlow). map_batch 규칙 출구 판정. 분석 C2-미션_출구_방이어가기.md. Shared 95 · Mission/Exit/Quest 23 통과, Play 미확인."),
   T("공통 신규 기능 Play 확인", "done", "사용자 Play 확인 완료 (2026-11-29, 로컬 개발이라 파티 · 거래 등 여러 계정 항목은 배포 뒤 확인).스킬 트리 · NPC 기능 · 거래 · 친구 · UI 창 · 퀘스트 · 미션 등 이번에 들어간 것 전부 — 확인 순서는 HANDOFF 통합 절."),
  ]},
 ]
@@ -559,25 +704,128 @@ def build_section(sec):
 #   맵 줄은 maps.csv(조립) · 몬스터 줄은 monsters.csv 로 자동 — 여기선 퀘스트 · 미션 진행 · 시나리오처럼 자동이 아닌 줄만.
 AREA_STATUS = {
     # C3 (Lv17~24): 고스트 코퍼레이션 · 미션 7 · 8 · 9 · 10 · 11 · 12 · 던전 1004 · 1005
-    ("region", "고스트 코퍼레이션"): {"top": T("C3 현황", "todo", "C3(11-29): 대기 — 사용자 '2단계 진행' 지시 뒤 시작. 미션 · 던전 먼저(메인 지시), 필드 맵은 walk json · map_batch · spawns · maps.csv(kind=field) 준비만(필드 시스템 C7). 분석만 함: 맵 목록 · 미션 맵 대부분 자기 xml 없음(원작 map_(id%1000) 규칙 — C5 가 도구에 넣음).")},
-    ("mission", 7): {"top": T("C3 현황", "todo", "C3(11-29): 대기 — 콘텐츠 작업 시작 전(데이터 변경 없음).")},
+    ("region", "고스트 코퍼레이션"): {"top": T("C3 현황", "done", "C3(11-29 2단계): 필드 150~159 maps.csv(kind=field) · 원작 배치 215곳 spawns.csv(전부 칸 안) · map_152 z-fighting(그림자 판) 분리 규칙 보강으로 0. 남음: 155 구름다리 바닥(g_beam 판) 맵별 판단 · Play 미검증.")},
+    ("mission", 8): {"top": T("C3 현황", "done", "C3(11-29 2단계): 방 8개(1004 · 1014 보스 맵 포함) · 원작 배치 141곳 · 퀘스트 158~168 정적 흐름 확인. 빙의된 세에르 원작 자리가 칸 밖 3m → 칸 끝(추정). 남음: 1004 · 80103 · 80110 바닥 몇 점 · Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C3: 목표 · NPC · 몬스터 · 조사 지점 전부 조립된 방 안(끊긴 방 80110 · 1014 → C2 퀘스트 흐름 이동). Play 미검증."), "미션 진행": ("done", "C3: 80103 → 80109 → 1014 / 80107 → 80108 → 80104 → 1004 빙의된 세에르(okquest 168). Play 미검증.")}},
+    ("mission", 1004): {"top": T("C3 현황", "done", "C3(11-29 2단계): 입구 · 북풍의 언덕(중국판 xml) · 「미궁」(map_904 판 그림만) · 원작 배치 99곳 · 퀘스트 807 · 808. Play 미검증."),
+                        "tasks": {"퀘스트 ": ("done", "C3: 807 미궁 몬스터 처치 · 808 미궁의 GX-0(10040904). Play 미검증."), "미션 진행": ("done", "C3: 10040909 → 10040910 / 10040904. Play 미검증.")}},
+    ("mission", 9): {"top": T("C3 현황", "done", "C3(11-29 2단계): 방 11개(1005 보스 맵 포함) · 원작 배치 393곳 · 퀘스트 184~195 정적 흐름 확인. 남음: 90155 구름다리 바닥 · Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C3: 조사 지점 · 몬스터 · NPC 전부 조립된 방 안. Play 미검증."), "미션 진행": ("done", "C3: 90156 → 90155 → 90153 → … → 90145 → 90149 → 1005 펜리(okquest 195). Play 미검증.")}},
+    ("mission", 10): {"top": T("C3 현황", "done", "C3(11-29 2단계): 방 6개(요계천랑 3 · 망자의 길 = 중국판 xml) · 원작 배치 464곳 · 퀘스트 212~215. Play 미검증."),
+                      "tasks": {"퀘스트 ": ("done", "C3: 212~215 처치 목표 몬스터 전부 배치. Play 미검증."), "미션 진행": ("done", "C3: 100901 → 요계천랑 3방 / 100906 → 100903 스포커(okquest 215). Play 미검증.")}},
+    ("mission", 11): {"top": T("C3 현황", "done", "C3(11-29 2단계): 방 12개(망령의 기억 = 중국판 xml · 「망령의 기억」 904 판 그림만) · 원작 배치 201곳 · 퀘스트 220~230. 남음: 110012 · 110013 바닥 · Play 미검증."),
+                      "tasks": {"퀘스트 ": ("done", "C3: 목표 몬스터 · NPC · 조사 지점 전부 조립된 방 안. Play 미검증."), "미션 진행": ("done", "C3: 110323 → 110907 → 110908 → 110905 / 110906 → 110904 뮈르 / 111908 → 111904 / 110011 → 110012 → 110013(okquest 230). Play 미검증.")}},
+    ("mission", 1005): {"top": T("C3 현황", "done", "C3(11-29 2단계): 입구 · 메두사의 머리(중국판 xml) · 「미궁」(map_904) · 원작 배치 101곳 · 퀘스트 810 · 811. 남음: 10050911 바닥 콜라이더 몇 점 · Play 미검증."),
+                        "tasks": {"퀘스트 ": ("done", "C3: 810 처치 · 811 미궁의 펜리(10050904). Play 미검증."), "미션 진행": ("done", "C3: 10050909 → 10050911 / 10050904. Play 미검증.")}},
+    ("mission", 12): {"top": T("C3 현황", "done", "C3(11-29 2단계): 방 9개(1013 보스 맵 포함) · 원작 배치 307곳 · 퀘스트 247~258. Play 미검증."),
+                      "tasks": {"퀘스트 ": ("done", "C3: 목표 몬스터 · NPC · 조사 지점 전부 조립된 방 안. Play 미검증."), "미션 진행": ("done", "C3: 120161 → 121162/120160 → 120170 → 120171 → 120173 / 1013 마왕의 그림자(okquest 258). Play 미검증.")}},
+    # C1 (Lv0~8): 미션 1 (튜토리얼 끝 목적지)
+    ("mission", 2): {"top": T("C1 현황", "done", "C1(11-29 2단계): 맵 7개(20131 · 20132 · 20133 · 20135 · 20136 · 20137 · 1009) maps.csv(입장 위치 통일 규칙) · 원작 배치 330곳 spawns.csv(걷는 칸 안) · 퀘스트 23~32 정적 흐름 막힘 없음. C4 새 바닥 규칙 뒤 20135 · 20136 통과. Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C1: 수락 · 완료 NPC · 처치/드롭 몬스터 전부 조립된 방 안(정적 확인). Play 미검증."), "미션 진행": ("done", "C1: 20131 → … → 1009 → okquest → 귀환. Play 미검증.")}},
+    ("mission", 1003): {"top": T("C1 현황", "done", "C1(11-29 2단계): 맵 3개 maps.csv · 10030002 · 0003 = 중국판 xml(xml_source.csv) · 배치 21곳 · 퀘스트 914 · 915 정적 확인. Play 미검증."),
+                        "tasks": {"퀘스트 ": ("done", "C1: 914 · 915 정적 확인. Play 미검증."), "미션 진행": ("done", "C1: 입구 → 훈련장 두 방. Play 미검증.")}},
+    ("region", "쇼핑타운"): {"tasks": {"맵 126": ("done", "제외(원작 미사용) — C1 11-29: 원작 route(list_minimap_cfg) · 다른 맵 출구 · 퀘스트 activate_map · 미션 start/ok_map · NPC 배치 · 조사 지점 어디에도 126 이 없음 + 원작 모델 일부만 있음 → 안 넣음 (메인 결정)."),
+                                       "맵 119": ("done", "C1 11-29: field(몬스터 0, 번호가 120 보다 작아 town 이면 기본 마을이 바뀜) 조립."),
+                                       "맵 123": ("done", "C1 11-29: town 조립 · NPC 9 오버귀."),
+                                       "맵 127": ("done", "C1 11-29: field 조립 · 원작 배치 58곳.")}},
+    ("region", "지하수로"): {"top": T("C1 현황", "done", "C1(11-29 2단계): 131 · 132 · 133 field 조립 · 원작 배치 234곳 · map_batch 통과/경고. 남음: Play 미검증.")},
+    ("mission", 1): {"top": T("C1 현황", "done", "C1(11-29 2단계): 맵 7개(10122 · 10121 · 10120 · 10127 · 1006 · 10128 · 10129) maps.csv · 원작 배치 114곳 spawns.csv(걷는 칸 안 114/114) · map_batch 실패 0 · 튜토리얼 끝 → 10122 입장 · 퀘스트 1→2→4→5→6→7→8→9→10 정적 흐름 확인(수락/완료 NPC 전부 조립된 방 · 처치/드롭 몬스터 배치 있음 · 5 조사 지점 10120 · 10 = 1006 처치). Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C1: 정적 흐름 확인(막힘 없음). Play 미검증."), "미션 진행": ("done", "C1: 10122 → … → 1006 우크 → 결과 → 귀환. Play 미검증.")}},
+    ("mission", 7): {"top": T("C3 현황", "done", "C3(11-29 2단계): 맵 8개 maps.csv · 원작 배치 231곳 spawns.csv · 퀘스트 134~142 정적 흐름 확인 · 미션 방 4xxx 출구가 시티맵을 열던 클라 막힘 고침 · map_batch 8/8 통과. Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C3: 조립된 맵 안에서 목표 · NPC · 몬스터 전부 있음(139 완료 NPC 70145 = C2 퀘스트 흐름 이동). Play 미검증."),
+                               "미션 진행": ("done", "C3: 시작 70133 → 70157 → 70151 → 1012/70152 → 70154 · 70145 → 71151 GX-0(okquest 142). Play 미검증.")}},
     # C4 (Lv25~30): GX 크루져 · 던전 1009 · 미션 13 · 극장 · 던전 1006 · 미션 14 · 15 · 던전 1010 · 빼마사원 · 던전 1007 · 1008
-    ("region", "GX 크루져"): {"top": T("C4 현황", "todo", "C4(11-29): 대기 — 사용자 '2단계 진행' 지시 때 시작. 조사만 끝(원작 배치 · xml 유무 · map_batch 35맵). 필드 맵은 준비만, 필드 시스템은 C7.")},
-    ("mission", 1009): {"top": T("C4 현황", "todo", "C4(11-29): 대기 — 사용자 '2단계 진행' 지시 때 시작. 미션 맵 xml = map_<id%1000>.xml 대체 규칙(C5) 필요. 그 전에 공통 인프라 2건(바닥 판정 규칙 · 다중 보스 미션 클리어 판정) 담당 — 분석만 끝, 재시작으로 멈춤(HANDOFF C4 절).")},
-    ("mission", 13): {"top": T("C4 현황", "todo", "C4(11-29): 던전 1009 다음 차례.")},
-    ("region", "극장"): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기 (필드 = 준비만).")},
-    ("mission", 1006): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
-    ("mission", 14): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
-    ("mission", 15): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
-    ("mission", 1010): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
-    ("region", "빼마사원"): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기 (마을 맵 210~213 · 236 + 필드 214~219 준비).")},
-    ("mission", 1007): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
-    ("mission", 1008): {"top": T("C4 현황", "todo", "C4(11-29): 차례 대기.")},
+    ("region", "GX 크루져"): {"top": T("C4 현황", "done", "C4(11-29 2단계): 175~179 field · 180 town · 원작 배치 85곳. 일반 퀘스트 5개 흐름은 Play 로 확인. Play 미검증.")},
+    ("mission", 1009): {"top": T("C4 현황", "done", "C4(11-29 2단계): 입구 · 수수께끼(중국판 xml) · 「미궁」 904(판 그림만) · 원작 배치 102곳 · 퀘스트 816 · 817(미궁의 Mr.임두, okquest). Play 미검증.")},
+    ("mission", 13): {"top": T("C4 현황", "done", "C4(11-29 2단계): 방 10개 · 원작 배치 236곳 · 퀘스트 279~284 정적 흐름(목표 몬스터 · NPC 전부 조립된 방). 남음: 130135/130136 물가 · 130146 면 없는 몇 점. Play 미검증.")},
+    ("region", "극장"): {"top": T("C4 현황", "done", "C4(11-29 2단계): 192 · 193 · 197 · 198 · 202 · 203 field · 190 · 191 · 196 · 201 town · 원작 배치 218곳(203 단 위 12곳 칸 끝으로 — 추정). keepout 높이 규칙으로 190 · 198 걷기 가능. Play 미검증.")},
+    ("mission", 1006): {"top": T("C4 현황", "done", "C4(11-29 2단계): 입구 · 사이클론(중국판 xml) · 「미궁」 904 · 원작 배치 97곳 · 퀘스트 813 · 814. Play 미검증.")},
+    ("mission", 14): {"top": T("C4 현황", "done", "C4(11-29 2단계): 방 10개(1015 · 1016 보스 맵) · 원작 배치 255곳 · 퀘스트 294~304 · 다중 보스(아스타로 · 하이잭 → 플리전드 okquest 304) 판정. Play 미검증.")},
+    ("mission", 15): {"top": T("C4 현황", "done", "C4(11-29 2단계): 방 12개 · 원작 배치 292곳 · 퀘스트 320~329 · 다중 보스(첫 유클라이 → 151196 유클라이 okquest 329). Play 미검증.")},
+    ("mission", 1010): {"top": T("C4 현황", "done", "C4(11-29 2단계): 입구 · 소용돌이(중국판 xml) · 「미궁」 904 · 원작 배치 131곳 · 퀘스트 819 · 820. Play 미검증.")},
+    ("region", "빼마사원"): {"top": T("C4 현황", "done", "C4(11-29 2단계): 마을 210~213 · 236 town(NPC 9명 자동) · 필드 214~219 · 원작 배치 248곳. 일반 퀘스트 수백 개는 Play 로 확인. Play 미검증.")},
+    ("mission", 1007): {"top": T("C4 현황", "done", "C4(11-29 2단계): 방 5개(13/14 중국판 xml · 「미궁」 904) · 원작 배치 289곳 · 퀘스트 357~360(끊긴 방 10070914 = C2 퀘스트 흐름 이동). Play 미검증.")},
+    ("mission", 1008): {"top": T("C4 현황", "done", "C4(11-29 2단계): 방 6개(16/17 중국판 xml · 「미궁」 904) · 원작 배치 313곳 · 퀘스트 361~364. Play 미검증.")},
+    # C2 (Lv10~15): 던전 1001 · 알섬호수 · 미션 4 · 5 · 던전 1002 홍염 · 미션 6
+    ("mission", 1001): {"top": T("C2 현황", "done", "C2(11-29 밤, 2단계): 입구 · 미궁 · 비샤포 · 보스 방 4방 조립(MAPUI) + 아스타로 10010065 원작 배치(메인 결정 2) + 미궁 끝 문 = 규칙 출구(seq 다음 방). 퀘스트 800 → 801 → 802 → 결과 → 122 흐름은 MissionTests 로 확인. Play 미확인."),
+                        "tasks": {"퀘스트 ": ("done", "C2: 800(루나의 방) · 801 · 802 서버 흐름 확인 (MissionTests)."),
+                                  "미션 진행 · 결과": ("done", "C2: 입구 → 미궁 → 비샤포 → 보스 방 → 802(휴대폰 완료) = 클리어 → 결과 → ok_map 122 (MissionTests).")}},
+    ("region", "알섬호수"): {"top": T("C2 현황", "done", "C2(11-29 밤): 필드 160~165 maps.csv kind=field + 원작 배치 141곳(spawns, respawn 원작) · map_batch 실패 0. 164 · 165 밤 몬스터 121~123 은 원작 모델 파일 없음(결정 필요). NPC 원작 배치 없음. Play 미확인.")},
+    ("region", "마천루 거리"): {"top": T("C2 현황", "done", "C2(11-29 밤, C1 영역 나눔): 135~137 · 144~149 field 9맵 + 원작 배치 465곳(respawn 원작) · 시티맵 마천루 거리(144) 열림. 지역 퀘스트 = 기지 · 루나의 방 등 조립된 NPC 가 주고 목표 몬스터 다 있음(의료실 123 NPC 9 퀘스트는 123 미조립 — C1 쇼핑타운). map_batch: 135 · 136 · 146 · 148 · 149 바닥 콜라이더 빠짐 일부(C4 공통 규칙 처리 중). Play 미확인.")},
+    ("region", "시민의 숲"): {"top": T("C2 현황", "done", "C2(11-29 밤, C1 영역 나눔): 140 야외공연장 town(노인 15) · 141~143 field + 원작 배치 59곳 · 시티맵 시민의 숲(141) 열림. 퀘스트 33 · 36 · 37 · 57 · 76 · 99 · 918 수락/완료 NPC 전부 조립된 맵, 목표 몬스터 있음. map_batch 실패 0. Play 미확인.")},
+    ("mission", 4): {"top": T("C2 현황", "done", "C2(11-29 밤): 7방 조립 · 원작 배치 85곳 · 출구(route + 규칙) · 퀘스트 64~72 흐름 모의 막힘 없음(72 = 1007 에서 달성 → 40143 완료 NPC 쪽, 보스 둘 = C4 다중 보스 규칙). map_batch: 40143 바닥 −41mm 한 점(결정 필요). Play 미확인."),
+                     "tasks": {"퀘스트 ": ("done", "C2: 서버 흐름 모의(c2/sim.py) — 막힘 없음."), "미션 진행 · 결과": ("done", "C2: 시작 40140 → … → 보스 1007 → okquest 72 → ok_map 122.")}},
+    ("mission", 5): {"top": T("C2 현황", "done", "C2(11-29 밤): 7방 조립 · 원작 배치 121곳 · 퀘스트 91~98 모의 막힘 없음. map_batch: 50101 · 50103 · 51103 · 1002 바닥 콜라이더 빠짐 일부(C4 새 규칙 뒤 남은 것 — 결정 필요). Play 미확인."),
+                     "tasks": {"퀘스트 ": ("done", "C2: 서버 흐름 모의 — 막힘 없음."), "미션 진행 · 결과": ("done", "C2: 50101 → … → 험비 1002 → okquest 98 → ok_map 122.")}},
+    ("mission", 1002): {"top": T("C2 현황", "done", "C2(11-29 밤): 4방 조립(10020002~0004 중국판 xml) · 원작 배치 173곳(보스 방 뮈르 + 험비 30초) · 미궁 끝 문 = 규칙 출구. 퀘스트 803(루나) → 804 → 805 → ok_map 122. Play 미확인."),
+                        "tasks": {"퀘스트 ": ("done", "C2: 1001 과 같은 흐름."), "미션 진행 · 결과": ("done", "C2: 입구 → 미궁 → 비샤포 → 보스 방 → 805 → 결과 → 122.")}},
+    ("mission", 6): {"top": T("C2 현황", "done", "C2(11-29 밤): 8방 조립 · 원작 배치 248곳 · 1011(출구 없음) → 60110 = 퀘스트 120 달성 때 흐름 이동, 1003 → 60110 = 규칙 출구. 퀘스트 112~122 모의 막힘 없음. map_batch: 60101 · 60103 · 60110 바닥 콜라이더 빠짐 일부(결정 필요). Play 미확인."),
+                     "tasks": {"퀘스트 ": ("done", "C2: 서버 흐름 모의 — 막힘 없음."), "미션 진행 · 결과": ("done", "C2: 60133 → … → 1011 → (흐름 이동) 60110 → 세에르 1003 → okquest 122 → ok_map 122.")}},
+    # C6 (Lv41~50): 던전 1014 · 미션 23 · 던전 1015 · 미션 24 · 25 · 26 · 던전 1016 · 미션 27 · 28 · 29 · 요계섬
+    # C6 공통 설명: 방 전부 maps.csv + walk json · 원작 배치 spawns.csv(respawn 원작) · 막다른/미궁 방 = C2 퀘스트 흐름 이동. Play 미검증
+    ("mission", 1014): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 3 조립 · 배치 95(925 = 중국판 xml) · 830(쇼핑타운 히파히파) → 831 → 925 달성 시 입구로 이동 → 832 보스 915. 바닥 검사는 HANDOFF C6 절. Play 미검증."),
+                         "tasks": {"퀘스트": ("done", "C6: 흐름 막힘 없음(서버 규칙 · Play 미검증)"), "미션 진행": ("done", "C6: 조립 · 배치 끝, Play 미검증")}},
+    ("mission", 23): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 13 조립 · 배치 164 · 654(루나 → 트위너) → 655~667, 233325/230327 달성 시 기지로 이동, 보스 제니아 = 230120. Play 미검증."),
+                       "tasks": {"퀘스트": ("done", "C6: 흐름 막힘 없음(Play 미검증)"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 1015): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 3 · 배치 95(926 = 중국판 xml) · 833(히파히파) → 834 → 835 보스 915. Play 미검증."),
+                         "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 24): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 10 · 배치 200. 입장 조건 732(꾼상 210 → 루나 212) = C4 빼마 마을 조립으로 받을 수 있음. 240240 → 240237 = C2 퀘스트 흐름 이동. Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 25): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 12 · 배치 188. 입장 조건 756(루나 212). Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 26): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 10 · 배치 154. Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 1016): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 3 · 배치 76 · 입장 조건 836(셰랍 213) 받을 수 있음. 몬스터 진 아후라 · 진 나무아 = 기본 몬스터 모델 m00095 · m00089(C7, 추정) · 입구 927 z-fighting 0 · 바닥 통과(C4 새 규칙). Play 미검증."),
+                        "tasks": {"퀘스트": ("done", "C6: 837 · 838 흐름 막힘 없음(Play 미검증)"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 27): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 13(보스 1019 포함) · 배치 169. Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 28): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 9(보스 1020) · 배치 162(베일 원작 자리 칸 밖 2m → 칸 끝, 추정). 눈 지형 바닥 실패(HANDOFF). Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("mission", 29): {"top": T("C6 현황", "done", "C6(11-29 2단계): 방 13(보스 1021) · 배치 219. 눈 지형 바닥 실패(HANDOFF). Play 미검증."), "tasks": {"퀘스트": ("done", "C6: Play 미검증"), "미션 진행": ("done", "C6: Play 미검증")}},
+    ("region", "요계섬"): {"top": T("C6 현황", "done", "C6(11-29 2단계): 맵 700~704 field · 비샤포 16 = 700(fieldquest.xml 확인, 좌표 추정) · 몬스터 292곳 추정(한국판 전용 Lv51~55) · 1248 조사 지점 701 추정(메인 결정) · 1247→1248→1249 서버 흐름 테스트 통과. Play 미검증. 보스 135~141 · PvP 없음."),
+                         "tasks": {"비샤포": ("done", "C6: 700 (추정 좌표)")}},
+    # C5 (Lv31~40): 빼마거리 · 미션 16 · 던전 1011 · 미션 17 · 수련의 방 · 던전 1012 · 남겔고성 · 미션 18 · 던전 1013 · 미션 19 · 히말라야 · 미션 20 · 21 · 22
+    **{("mission", _k): {"top": T("C5 현황", "done", f"C5(11-29 2단계): 방 전부 maps.csv · 원작 배치 전부 spawns.csv(배치별 리스폰) · 걷는 칸 검사 통과 · 퀘스트 목표 몹 · NPC · 맵 정적 확인. Play 미검증.{_n}"),
+                          "tasks": {"퀘스트 ": ("done", "C5: 목표 몬스터 · 대화 NPC · 조사 지점이 조립된 방에 다 있음(정적 확인). Play 미검증."),
+                                    "미션 진행": ("done", "C5: 시작 방 → 출구/퀘스트 흐름 이동(C2) → 보스 → okquest → ok_map. Play 미검증.")}}
+       for _k, _n in {16: " 보스 피망치 로기통 160116 = 원작 모델 파일 없음(캡슐) — 결정 필요.", 17: "", 18: " 181226 · 181225 = map_226 · 225.xml 대체.", 19: "",
+                      20: " 200230 = 원작 route 로 안 닿음 → 521 달성 때 C2 퀘스트 흐름 이동.",
+                      21: " 558 완료 · 559 수락 NPC 212011(루나) = 원작 배치표에 없음 → 메인 결정으로 211145 루나 자리(−78, −41.7)에 추가(추정, gen_mission_npcs) · 558 → 흐름 이동 → 559 수락 MissionTests 확인.",
+                      22: " 220167 · 220171 · 220190 = route 로 안 닿음 → 587 · 591 달성 때 C2 퀘스트 흐름 이동.",
+                      1011: " 사냥 방 10110921 = 중국판 xml. 「미궁」 보스 방 10110904 = 판 그림 맵(map_904).",
+                      1012: " 사냥 방 10120922 = 중국판 xml. 「미궁」 보스 방 10120904 = 판 그림 맵(map_904).",
+                      1013: " 사냥 방 10130924 = 중국판 xml. 「미궁」 보스 방 10130904 = 판 그림 맵(map_904)."}.items()},
+    **{("region", _r): {"top": T("C5 현황", "done", f"C5(11-29 2단계): 필드 맵(kind=field) 전부 maps.csv · 원작 배치 전부 spawns.csv(배치별 리스폰) · 걷는 칸 검사 통과. 이 지역 퀘스트 수락/완료 NPC 대부분은 빼마사원 210~213(C4 영역) — 그쪽 조립 뒤 흐름 이어짐. Play 미검증.{_n}")}
+       for _r, _n in {"빼마거리": " 241 비밀통로1 → C7 238 · 239 로 이어짐. 221 나무 한 점 바닥 차이(+0.3m).",
+                      "수련의 방": " 181 입구 NPC 30 · 수련 퀘스트 1001~1007 = 맵 182~188 처치 목표.",
+                      "남겔고성": " 226 · 228 · 231 = 돌 · 벽 몇 점 바닥 차이(맵별 판단 남음).",
+                      "히말라야": " 233 · 245 · 246 눈 지형 바닥 0.5m 차이 · 콜라이더 없는 점(C4 남은 31맵 — 결정 필요), 232 몇 점.",
+                      "한강": " (메인 추가 배정 — C1 영역 나눔) 170~174 map_batch 통과. 퀘스트 232(블러디 탕 ×18 @170 · 174) · 52(30170 → 루나의 방)."}.items()},
+    ("mission", 3): {"top": T("C5 현황", "done", "C5(11-29 2단계, 메인 추가 배정 — C1 영역 나눔): 7방(30141 · 30142 · 30143 · 30170 · 30171 · 30174 · 보스 맵 1010) maps.csv · 원작 배치 전부 spawns.csv · map_batch 실패 0 · 걷는 칸 검사 통과. 퀘스트 41~51 목표 몹 · NPC · 조사 지점 정적 확인, 출구로 다 닿음. Play 미검증."),
+                     "tasks": {"퀘스트 ": ("done", "C5: 41 히파히파 → 42~45 트위너(30142) → 46~50 루나(30170) · 노인(30171) → 51 유람선 1010 보스(okquest). 정적 확인, Play 미검증."),
+                               "미션 진행": ("done", "C5: 30141 히파히파 앞 시작 → 30142 → 30143 → 30170 → 30171/30174 → 1010 → 결과 → 121 귀환. Play 미검증.")}},
 }
+
+# 메인 11-29 현행화: 작업자 최종 보고를 기존 줄에 덧붙임(현황 줄은 그대로, 작업 줄만 추가)
+def _add_tasks(key, tasks):
+    AREA_STATUS.setdefault(key, {}).setdefault("tasks", {}).update(tasks)
+for _k in (1009, 13, 1006, 14, 15, 1010, 1007, 1008):   # C4: 미션 흐름 정적 확인 · 다중 보스 판정(GameWorld.MissionBoss)
+    _add_tasks(("mission", _k), {"퀘스트 ": ("done", "C4: 목표 몬스터 · NPC 전부 조립된 방 안(정적 확인). Play 미검증."),
+                                  "미션 진행": ("done", "C4: 시작 → 방 이어 가기(출구 · C2 흐름 이동) → 보스(다중 보스 = okquest 기준) → 결과 → 귀환. Play 미검증.")})
+_add_tasks(("mission", 1), {"보스 침입자 우크": ("done", "제외(원작 흐름 밖) — 메인 11-29: 원작 배치표에 우크 10097 은 1106 중국판 창고에만 있음. 1106 은 미션 1 출구로 닿지 않아 뺀 맵이고, 마지막 퀘스트 10 목표는 1006 의 침입자 베미 · 잭 · 불꽃의 잭.")})
+_add_tasks(("mission", 23), {"보스 제니아": ("done", "메인 11-29: 원작 배치표의 제니아는 230110(230120 방) — 배치됨. 이 줄의 다른 번호 제니아는 원작 배치 없음.")})
+_add_tasks(("region", "쇼핑타운"), {"맵 1001": ("done", "FIN-A 11-29: 조립 끝(퀘스트 108 맵 — 121 기지 문에서 퀘스트 진행 중일 때 들어감). Play 미검증.")})
+# FIN-A 11-29: 미션 몬스터 젠 — 빠진 몬스터는 원작 배치표(중국판 list_mapmoblist)에 아예 없음 · 퀘스트 목표 아님(list_mob · 드롭 표에만 이름) → 원작 미사용
+for _k, _why in ((4, "홀린 뱀피 40025 · 홀린 드라크 40031"), (20, "변이 지아기언 200042 · 변이 지아브 200057"), (26, "암석 타리아 260047 · 암석 아후라 260095")):
+    _add_tasks(("mission", _k), {"몬스터 젠": ("done", f"FIN-A 11-29: 나머지는 조립된 방 원작 배치대로 서 있음. 빠진 {_why} = 원작 list_mapmoblist(중국판) 배치 0 · 한국판/중국판 퀘스트 목표 0 · 이벤트 장면 0(한국판 · 중국판 list_mob 과 드롭 표에만 있음) → 원작에서도 나오지 않는 몬스터라 배치 안 함.")})
+_add_tasks(("region", "쇼핑타운"), {"의류 상인 퀘스트 19개": ("done","FIN-A 11-29: 정적 검사 막힘 0(Q76 · Q110 강남역 FIN-B · Q82 창고 1008 FIN-A). Q841 · Q1988 「크리스마스 트리를 밝혀라」 = 한국판 시즌 이벤트, 조사 지점 code 0 의 원작 위치 자료 없음(list_maptriggerlist · 맵 xml 에 트리 없음) — 원작 서버 이벤트라 깰 수 없음(원작 자료 없음). Play 미검증.")})
 
 def apply_area_status(kind, key, a):
     st = AREA_STATUS.get((kind, key))
+    # 메인 11-29: 미션 퀘스트 줄은 정적 검사 막힘이 있으면 작업자 상태와 상관없이 todo (아래 return 전에도 적용)
+    def _enforce():
+        for t in a["tasks"]:
+            blk = t.pop("_blk", None)
+            if blk:
+                t["s"] = "todo"
+                t["d"] = "<b>막힘 — " + " · ".join(f"Q{i} {E(b)}" for i, b in blk[:12]) + (f" 외 {len(blk) - 12}" if len(blk) > 12 else "") + ".</b> " + t["d"]
     if not st:
+        _enforce()
         return
     for t in a["tasks"]:
         for pre, (s, note) in st.get("tasks", {}).items():
@@ -585,29 +833,31 @@ def apply_area_status(kind, key, a):
                 t["s"] = s
                 if note:
                     t["d"] = f"<b>{E(note)}</b> " + t["d"]
+    _enforce()
     if "top" in st:
         a["tasks"].insert(0, st["top"])
 
 # C7(2026-11-29 1차 2단계 콘텐츠 작업자 C7): 기타 맵 · 섬 · 필드 몬스터 · 요괴병기 한국판 — 영역 맨 위 현황 줄
 C7 = {
-    "etc": T("C7 현황 · 기타 맵 용도 확인", "todo", "C7(11-29): 대기 — 사용자 '2단계 진행' 지시 뒤 시작. 아직 손대지 않음."),
-    "field": T("C7 현황 · 필드 몬스터", "todo", "C7(11-29): 대기 — 2단계 진행 지시 뒤. 필드 맵 시스템(공통)은 끝 — 원작 list_mapmoblist 필드 배치 · 리스폰 20초 확인함(C7 문서 §1)."),
-    "arm": T("C7 현황 · 요괴병기 한국판 37종", "todo", "C7(11-29): 대기 — 2단계 진행 지시 뒤. 조사만: 37종 items 행 값(원작 list_arm 이름 · 공격 가운데 · 방어) 계산, 시험 실행(scratch)에서 gen_weapon_skills 가 원작 동작 표(ANIM)에 없는 스킬(110030019 등)에서 멈춤 → 중국판 exe 0x424c49 로 동작 찾기가 먼저. 리포 데이터는 안 바꿈."),
+    "etc": T("C7 현황 · 기타 맵 용도 확인", "done", "C7(11-29 2단계): 용도 확인 끝(C7 문서 §3 — 원작 출구 · route 로 들어오는 곳 전수). 11~14 = 튜토리얼(C1). 238 비밀통로2 · 239 비밀통로3 = 241 비밀통로1(빼마거리)에서 이어지는 필드 → maps.csv field + 원작 배치 43곳(map_batch 경고만 · 칸 밖 0). 102(xml 없음) · 104 · 167 = 원작에 들어오는 출구 없음 → 안 넣음. 240 회관 내부(메라 보스 1곳) = 출구 없음 → 보류(결정 필요). Play 미확인."),
+    "field": T("C7 현황 · 필드 몬스터", "done", "C7(11-29 2단계): spawns.csv 배치별 리스폰 열 respawn(원작 mobregentime ÷ 1000, 빈 칸 · 생략 = 몬스터 최빈값) — Shared 로더 · 서버 KillMonster. 원작 필드 배치 몬스터 150종 모두 monsters.csv 에 있음. 모델 파일 없던 몬스터 140종 중 138종 = 접두(진 · 밤 · 수련의 · 미궁의) 뗀 기본 몬스터 모델(원작 모델 번호는 서버가 보냄 — 클라 표 없음 확인, 추정 · 원작 아이콘 모두 같음, gen_monsters --models-only), 짝 없음 2(피망치 로기통 · 잃어버린 슬라임 — 클라 Error 로그). 공격 순서 없음 24종 → FIN-B 11-29 끝: 원작 모델 → 동작 대응표 mobsmdtosap.xml(중국판 exe 0x517a1a — 표에 있으면 그 sap) 로 66모델 공격 순서 추가(gen_monster_attacks), 원작 sap 에 공격 동작이 아예 없는 5모델(수레바퀴 m00083 · m00118 · m00119, 빼마 대포 m00117, 피망치 로기통 m00116)은 행 없음이 원작 그대로. 지역 필드 배치는 각 지역 담당."),
+    "arm": T("C7 현황 · 요괴병기 한국판 37종", "done", "C7(11-29 2단계): 37종 items(gen_items KEEP) · 스킬 슬롯 221 · 새 스킬 9(식신:아귀 W_SCALE2 · 식신:백귀소환 W_SCALE = 중국판 exe 0x424c49, 유탄포 · 굉뢰 · 용권풍 트리 전용에서 이동, 절대중력결계 · 붉은혜성 = 동작 없는 공격 스킬 — 원작 특수 연출 91002/91001 이펙트 2개 + 소리, X 키, 원형 5m · 타격 시각 원작 숫자 없음(즉시 1회 추정)) · 레벨/진화 37 · 생성 37 · 합성 +31. 획득 = 원작 경로 그대로(시드 BP상점 · 드랍 · 퀘스트 보상 · NPC 교환 · 미션 보상 화이트타이거 · 진화 · 합성 — 데이터 이미 연결). check_arm_assets 불일치 0 · DataTool 검증 통과. Unity 무기 모델 반입 필요(glb 70), Play 미확인."),
 }
 
 p1 = build_section("p1")
 for _a in p1:   # C1 11-29: 사용자 최우선 지시 — 쇼핑타운 권역 맨 앞에
     if _a["title"].startswith("쇼핑타운 권역"):
-        _a["tasks"].insert(0, T("튜토리얼 · 시작 스토리 (사용자 지시 — 2단계 최우선)", "doing", "C1 11-29: 원작 조사 중 끊김(재시작) — 문서 01.Rebuild/00.설계/11-튜토리얼_시작_스토리.md 아직 안 씀, 구현은 사용자 '2단계 진행' 뒤. 찾은 근거: 튜토리얼 맵 11 돌연변이 1관 · 12 돌연변이 2관 · 13 옥상 · 14 통제구역(X파크, 원작 xml · 출구 route · guide.xml 안내 화살표 condition 1/2), 튜토리얼 안내 문구 s_02116~s_02128(얼티 텍스트), 첫 퀘스트 1 「요괴보다 무서운『1/9』」(미션 1 · 10122 루나 10011 · limit 없음). 다음: exe 에서 s_02116~02128 참조 코드(push \"s_021xx\" + call [0x8383d8]) · openscene.xml 사용처(0x44ae58) 확인 → 문서. HANDOFF C1 절."))
+        _a["tasks"].insert(0, T("튜토리얼 · 시작 스토리 (사용자 지시 — 2단계 최우선)", "done", "C1 11-29 밤(2단계): 문서 11 + 구현 완료 (Play 미검증). 새 캐릭터 시작 맵 11 → 14 요괴병기 고르기(비류 · 모비딕 · 용아) → 11 → 12 Tab · A 몬스터 62 ×20 → 13 옥상 → 장면 es5 → 미션 1 시작 방 10122. 원작 중국판 exe 이벤트 표 0x885258 그대로(서버 GameWorld.Tutorial · 클라 TownController.Tutorial · Shared TutorialRules). 메인 결정 반영: 원작 사다리 구현(개체 131 · exe 0x422be0) · 안내 3~5 = 중국판 tyro.png 옮김 · 사이렌 · 헬기 반복. 남음: 맵 12 · 13 바닥 2mm(C4) · 오르기 속도 3.0 추정. HANDOFF C1 절."))
 p1.append({"title": "섬 · 요괴왕의 탑 (사용자 결정 2026-11-28: 1차)", "tasks": [
-    T("월드맵 섬(WORLD3) 이동 · 도착 맵", "todo", "C7 차례(11-29). 원작 월드맵 worldzone 의 세 번째 지역(23 문서). 도착 맵 · 섬 지역 맵 목록 원작 확인 필요(요계섬 700~704 와 같은지)."),
-    T("요괴왕의 탑", "todo", "C7 차례(11-29). 원작 시티맵 패킷 0x5ef(23 문서, 용도 미확인). 층 구성 · 입장 조건 · 티켓(타워키퍼 다이나미스 '티켓 상점') 원작 분석부터.")]})
+    T("월드맵 섬(WORLD3) 이동 · 도착 맵", "done", "C7(11-29 2단계): 도착 맵 = 700 요계섬입구(CityZones.WorldArrival, 추정 — 클라 자료 중 유일한 섬 7xx), 요계섬 700~704 는 C6 이 field 로 넣음 → 월드맵 섬 단추 열림(조립 규칙). ExitTests 의 '섬 아직 조립 안 됨' 확인 줄 정리. C7 문서 §2. Play 미확인."),
+    T("요괴왕의 탑", "done", "C7(11-29 2단계): 원작에서도 열리지 않은 콘텐츠 — 퀘스트 910 완료 대사 「아직 요괴왕의 탑은 열리지 않은 것 같지만요…」(중국판 같은 문장), 탑 맵 · 층 자료 클라에 없음, 타워키퍼 다이나미스 배치 없음 → 넣지 않음 · 시티맵 탑 단추 숨김 유지(원작 그대로). C7 문서 §2.")]})
+# FIN-B 11-29: 강남역 필드 — 원작 시티맵 zone_seoul FIELD4 「강남역」(→ 101). master mission_name 이 중국판 미션 1204 「지하철역사」와 같아 위 분류에서 2차 미션 맵으로 묶였던 1차 필드
+p1.append({"title": "강남역 · 지하철 역사 (시티맵 필드, 공통)", "tasks": [T("FIN-B 현황", "done", "FIN-B(11-29): 101 지하철 역사 → 103 승강장 → 107 · 108 객실 field 조립(maps.csv) + 원작 배치 86곳(spawns.csv, respawn 20 · 걷는 칸 86/86). 시티맵 강남역 단추 = 조립 규칙으로 열림. 109 · 111 지옥객실 = 들어오는 route 없음 → 제외. map_batch: 101 · 103 = 같은 판 미션 방(50101 · 50103)과 같은 C4 바닥 결과(콜라이더 없는 점 672 · 6), 107 통과, 108 경고. Play 미검증.")]
+           + [map_task(mapsrc[_i]) for _i in (101, 103, 107, 108, 109, 111) if _i in mapsrc]})
 p1.append({"title": "필드 몬스터 (공통 + 한국판, 미션 밖)", "tasks": [C7["field"]] + field_mob_area("p1")})
 p1.append({"title": "요괴병기 한국판 (공통 + 한국판)", "tasks": [C7["arm"]] + weapon_area("KR")})
 p1.append({"title": "1차 통합 검증", "tasks": [
-    T("여러 명 동시 플레이", "todo", "빌드 exe 2~4개로 파티 · 미션 · 드롭 분배 · 채팅 · 재접속."),
-    T("Lv1 → 49 통으로 플레이", "todo", "새 캐릭터로 미션 1 ~ 29 막힘 없이 (퀘스트 연결 · 레벨 곡선 · 보상)."),
-    T("버그 수정", "todo", "검증에서 나온 것.")]})
+    T("Play 확인 (사용자 몫 — 남은 일에서 뺌, 11-29 사용자 지시)", "done", "Lv1 → 49 통으로 플레이 · 여러 명 동시 플레이(배포 뒤) · 거기서 나온 버그 수정은 사용자 Play 피드백으로 진행. 데이터로 확인 가능한 막힘은 각 영역 퀘스트 줄의 정적 검사로 표시.")]})
 p1.append({"title": "1차 배포 구축 (1차 개발이 끝난 뒤)", "tasks": [
     T("Oracle 인스턴스 · 도메인", "doing", "가입 완료, SSH 키 ~/.ssh/ghostx_oci. A1.Flex 2 OCPU/12GB · Ubuntu 24.04 · DuckDNS."),
     T("VM 설치 (MySQL · Redis · API · 게임 · 관리자 · Caddy · 방화벽)", "todo", "deploy/ 파일 준비됨."),

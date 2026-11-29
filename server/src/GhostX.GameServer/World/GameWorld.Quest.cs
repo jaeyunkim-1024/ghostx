@@ -200,6 +200,7 @@ public sealed partial class GameWorld
             QuestAcceptReply(p, QuestAcceptResult.Ok, qid, e);
             _log.LogInformation("퀘스트 수락: {Name} (캐릭터 {Char}) {Quest} {Title}{Ready}", p.Name, charId, qid, q.Title, e.State == QuestState.Ready ? " — 수락 즉시 달성" : "");
             if (e.State == QuestState.Ready && q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
+            else MissionFlowAfterQuest(p, q, e.State == QuestState.Ready ? MissionFlowStage.Achieved : MissionFlowStage.Accepted);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         });
     }
 
@@ -243,6 +244,7 @@ public sealed partial class GameWorld
         {
             _log.LogInformation("퀘스트 달성: {Name} (캐릭터 {Char}) {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
             if (q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
+            else MissionFlowAfterQuest(p, q, MissionFlowStage.Achieved);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         }
     }
 
@@ -493,6 +495,7 @@ public sealed partial class GameWorld
                 rewards.Count == 0 ? "없음" : string.Join(", ", rewards.Select(r => $"{r.ItemId}×{r.Count}")));
             // 원작 미션 클리어 = 클리어 퀘스트(list_mission okquest) 완료 (22 §8 · 30 §1). 진행당 한 번, 결과는 진행 안 모두에게 (GameWorld.Mission.cs)
             if (MissionOf(p.Room) is { } run && run.Def.OkQuest == qid) OnMissionCleared(p.Room);
+            else MissionFlowAfterQuest(p, q, MissionFlowStage.Completed);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         });
     }
 

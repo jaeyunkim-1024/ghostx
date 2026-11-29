@@ -94,8 +94,9 @@ public class CombatTests
         var (j, enter) = await EnterDungeonAsync();
         await using var _ = j.Client;
         var mobs = enter.Entities.Where(e => e.Kind == EntityKind.Monster).ToList();
-        // 원작 악마의 발톱3(10010004) 배치: 미글 9 · 앨리오 4 · 드라크 6 · 모스키 1
-        Assert.Equal(20, mobs.Count);
+        // 원작 악마의 발톱3(10010004) 배치: 미글 9 · 앨리오 4 · 드라크 6 · 모스키 1 · 아스타로 1 (메인 결정 2, C2 2026-11-29)
+        Assert.Equal(21, mobs.Count);
+        Assert.Equal(1, mobs.Count(m => m.MonsterId == 10010065));
         Assert.Equal(9, mobs.Count(m => m.MonsterId == 1001));
         Assert.Equal(4, mobs.Count(m => m.MonsterId == 1002));
         Assert.Equal(6, mobs.Count(m => m.MonsterId == 1003));

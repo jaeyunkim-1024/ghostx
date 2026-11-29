@@ -24,7 +24,8 @@
   - 경험치 배수 k (data/tuning.csv exp.k = 15, 사용자 결정 2026-11-28 PROPOSE): 처치 exp = 위 식 × k (exp.csv 도 같은 k — gen_exp.py).
   - **주의 (2026-11-28 PROPOSE 발견)**: EQUIP 작업으로 player.csv atk_per_lv = 0 이 된 뒤 이 스크립트를 다시 돌리면 hp 식(캐릭터ATK(L) 비례)이
     레벨이 올라도 거의 안 늘어남(Lv59 일반 hp 94). 지금 monsters.csv = 그 전 생성값 + exp × 15 만 바꾼 것. hp 식을 스탯 포인트 기준으로 고치기 전엔 다시 돌리지 말 것 (결정 필요).
-쓰는 법: python -I tools/data/gen_monsters.py  → 그 다음 python -I tools/data/gen_drops.py → DataTool validate
+쓰는 법: python -I tools/data/gen_monsters.py --models-only  (2026-11-29 C7: 모델 파일 없는 몬스터의 model·note 만 기본 몬스터 모델로 — 능력치 그대로)
+        python -I tools/data/gen_monsters.py  (전체 재생성 — 위 주의 때문에 지금은 쓰지 말 것) → 그 다음 python -I tools/data/gen_drops.py → DataTool validate
 손으로 고치지 말 것 — 이 스크립트를 고친 뒤 다시 생성.
 """
 import csv, json, math, os, re, sys
@@ -98,8 +99,121 @@ def num(s):
     return float(s) if "." in s else int(s)
 
 
+# ---------------------------------------------------------------- 모델 파일 없는 몬스터 → 기본 몬스터 모델 (2026-11-29 C7, 메인 결정)
+# 원작: 모델 번호는 클라 표에 없고 서버가 몬스터 등장 패킷에 몬스터 번호와 따로 보냄 (중국판 exe 0x592d31 → 구조 +0x14 → 0x5178d0 [ebp+0x1c]
+#   → 몬스터 생성 0x521d80 +0x598 → "m%05d" 0x83db08). 클라 표 mobsmdtosap.xml 은 모델 → 동작(sap)·이펙트 대응만 (0x5171bc), 몬스터 → 모델 표는 없음 (확인).
+# → 원작 숫자가 없으므로 이름 앞 「미궁의 · 수련의 · 밤 · 진」을 뗀(띄어쓰기 무시) 기본 몬스터의 모델을 씀 (추정). 같은 이름이 여럿이면
+#   원작 아이콘(list_mob png)이 같은 쪽 → 번호 작은 쪽. 짝이 없으면 "모델 파일 없음" 그대로 두고 목록을 출력 (클라가 Error 로그 — 몰래 다른 모델 안 씀)
+MODEL_PREFIX = ("미궁의 ", "수련의 ", "밤 ", "진 ")
+
+
+def model_fallback(rows, png_of):
+    """rows: dict(id, name, model, note, orig_id) 목록 — 제자리에서 model·note 를 고침. 반환 (짝 지은 수, 짝 없는 [(id, name)])"""
+    norm = lambda s: s.strip().strip('"').replace(" ", "")
+    has = [r for r in rows if "모델 파일 없음" not in r["note"]]
+    paired, missing = 0, []
+    for r in rows:
+        if "모델 파일 없음" not in r["note"]:
+            continue
+        base = r["name"].strip().strip('"')
+        changed = True
+        while changed:
+            changed = False
+            for p in MODEL_PREFIX:
+                if base.startswith(p):
+                    base, changed = base[len(p):], True
+        cands = [o for o in has if norm(o["name"]) == norm(base) and o is not r]
+        if not cands:
+            missing.append((r["id"], r["name"]))
+            continue
+        mine = png_of(r["orig_id"])
+        same = [o for o in cands if mine and png_of(o["orig_id"]) == mine]
+        pick = min(same or cands, key=lambda o: int(o["id"]))
+        r["model"] = pick["model"]
+        why = "원작 아이콘 같음" if same else "원작 아이콘 다름/없음"
+        r["note"] = r["note"].replace("모델 파일 없음", f"모델 = 기본 몬스터 {pick['id']} {norm(pick['name'])} {pick['model']}(추정: 접두 뗀 이름 같음 · {why})")
+        paired += 1
+    return paired, missing
+
+
+# (2026-11-29 FIN-B, 메인 결정) 원작 sap 에 공격 동작이 아예 없는 모델(수레바퀴 · 빼마 대포 · 피망치 로기통 — gen_monster_attacks.py 가
+#   monster_attacks.csv 머리 주석에 적는 목록)에 번호 규칙(id % 1000)으로 잡혔는데, 원작 list_mob 이름 · 아이콘(png)이 둘 다 같은 다른 몬스터가
+#   있으면 그 몬스터의 모델을 씀 (추정: 이름 · 아이콘 같음 = 같은 몸). 예: 10119 침입자 잭 m00119(수레바퀴) → 10019 침입자 잭 m00019.
+def nomotion_models():
+    try:
+        with open(os.path.join(DATA, "monster_attacks.csv"), encoding="utf-8") as f:
+            for l in f:
+                if l.startswith("# 원작 sap 에 공격 동작"):
+                    return set(re.findall(r"m\d{5}", l))
+    except FileNotFoundError:
+        pass
+    return set()
+
+
+def nomotion_fallback(rows, png_of, nomotion):
+    """rows 제자리 수정 — 공격 동작 없는 모델인데 이름 · 아이콘 같은 다른 몬스터가 있으면 그 모델. 반환 [(id, name, 옛 모델, 새 모델)]"""
+    norm = lambda s: s.strip().strip('"').replace(" ", "")
+    out = []
+    for r in rows:
+        if r["model"] not in nomotion:
+            continue
+        mine = png_of(r["orig_id"])
+        if not mine:
+            continue
+        cands = [o for o in rows if o is not r and o["model"] and o["model"] not in nomotion
+                 and norm(o["name"]) == norm(r["name"]) and png_of(o["orig_id"]) == mine]
+        if not cands:
+            continue
+        pick = min(cands, key=lambda o: int(o["id"]))
+        out.append((r["id"], r["name"], r["model"], pick["model"]))
+        r["model"] = pick["model"]
+        r["note"] = r["note"] + f" · 모델 = {pick['id']} {norm(pick['name'])} {pick['model']}(추정: 원작 이름 · 아이콘 같음, 번호 규칙 모델은 공격 동작 없음)"
+    return out
+
+
+def png_lookup():
+    cn = {r["id"]: r.get("png", "") for r in xml_rows(os.path.join(CN_IF, "list_mob.xml"), "mob", "utf-8") if "id" in r}
+    kr = {r["id"]: r.get("png", "") for r in xml_rows(os.path.join(KR_IF, "list_mob.xml"), "mob", "cp949") if "id" in r}
+    return lambda oid: kr.get(str(oid)) or cn.get(str(oid)) or ""
+
+
+def models_only():
+    """--models-only: 지금 monsters.csv 에서 "모델 파일 없음" 줄의 model·note 만 고침 (다른 값·줄은 바이트 그대로 —
+    전체 재생성은 능력치가 바뀌어 금지, 머리 주석 PROPOSE 참고)"""
+    path = os.path.join(DATA, "monsters.csv")
+    lines = open(path, encoding="utf-8").read().split("\n")
+    head = None
+    rows = []
+    for i, l in enumerate(lines):
+        if not l or l.startswith("#"):
+            continue
+        cells = next(csv.reader([l]))
+        if head is None:
+            head = cells
+            continue
+        d = dict(zip(head, cells))
+        d["_i"] = i
+        rows.append(d)
+    before = {r["_i"]: (r["model"], r["note"]) for r in rows}
+    paired, missing = model_fallback(rows, png_lookup())
+    swapped = nomotion_fallback(rows, png_lookup(), nomotion_models())   # FIN-B: 공격 동작 없는 모델 → 이름 · 아이콘 같은 몬스터 모델
+    print("공격 동작 없는 모델 교체: " + (", ".join(f"{i} {nm} {a}→{b}" for i, nm, a, b in swapped) or "없음"))
+    q = lambda s: '"' + s.replace('"', '""') + '"' if ("," in s or '"' in s) else s
+    n = 0
+    for r in rows:
+        if before[r["_i"]] != (r["model"], r["note"]):
+            lines[r["_i"]] = ",".join(q(r[c]) for c in head)
+            n += 1
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    print(f"monsters.csv model 만 고침: {n}줄 (짝 {paired}) · 짝 없음 {len(missing)}: " + ", ".join(f"{i} {nm}" for i, nm in missing))
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--models-only" in sys.argv:
+        models_only()
+        return
     errors = []
     mobs = read_csv(os.path.join(MASTER, "mob.csv"))
     missions = {r["id"]: r for r in read_csv(os.path.join(MASTER, "mission.csv"))}
@@ -259,6 +373,10 @@ def main():
         sys.exit(1)
 
     rows.sort(key=lambda x: int(x["id"]))
+    _p, _miss = model_fallback(rows, png_lookup())   # 모델 파일 없는 몬스터 → 기본 몬스터 모델 (위 설명, 추정)
+    if _miss:
+        print("모델 짝 없음 (모델 파일 없음 그대로): " + ", ".join(f"{i} {nm}" for i, nm in _miss))
+    nomotion_fallback(rows, png_lookup(), nomotion_models())   # FIN-B 11-29: 공격 동작 없는 모델 → 이름 · 아이콘 같은 몬스터 모델 (위 설명, 추정)
     with open(os.path.join(DATA, "monsters.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 몬스터 (설계 06 §6-3). tools/data/gen_monsters.py 로 생성 — 손으로 고치지 말 것 (근거 01.Rebuild/03.원작_동작_분석/24-몬스터_아이템_드롭_데이터.md)\n")
         f.write("# respawn = 리스폰(초), 0 = 리스폰 없음 · skill = 기본 공격 외 패턴 스킬(skills.csv, 없으면 0) · model = 원작 m 모델 (기본 몬스터 번호, 추정 규칙)\n")

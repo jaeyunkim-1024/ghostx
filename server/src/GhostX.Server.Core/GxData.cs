@@ -60,6 +60,11 @@ public static class GxData
                 if (!x.TryGetProperty("route", out var route) || route.ValueKind != System.Text.Json.JsonValueKind.Object
                     || !route.TryGetProperty("toMap", out var to) || !x.TryGetProperty("code", out var code)) continue;
                 foreach (var r in rects) if (r.Code == code.GetInt32()) r.RouteToMap = to.GetInt32();
+                // FIN-A 11-29: 같은 출구의 다른 원작 route 목적지 (route.alt — 121 event 1 → 1001) → GameWorld.QuestRoute 가 퀘스트로 고름
+                if (route.TryGetProperty("alt", out var alt) && alt.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    foreach (var r in rects)
+                        if (r.Code == code.GetInt32())
+                            foreach (var a in alt.EnumerateArray()) r.RouteAlt.Add(a.GetInt32());
             }
         var boxes = new List<WalkArea.Box>();
         if (root.TryGetProperty("keepouts", out var ks))

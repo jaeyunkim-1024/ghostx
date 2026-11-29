@@ -229,20 +229,45 @@ def code_target(code):
     return code - 4000 if code >= 4000 else code - 2000 if code >= 2000 else code - 1000 if code >= 1000 else code
 
 
-def check_exits(res, codes, routes_kr, routes_cn, cn_only, phase):
+def mission_rule_exits():
+    """data/mission_maps.csv rule_exits → {맵: {event: 목적지}} — route 없는 미션 출구를 규칙으로 정한 것
+    (본편 = 미션×10000 + 원래 맵 접두 규칙 · 미궁 = seq 다음 방, tools/data/gen_missions.py — C2 2026-11-29)"""
+    out = {}
+    p = os.path.join(REPO, "data", "mission_maps.csv")
+    if not os.path.isfile(p):
+        return out
+    with open(p, encoding="utf-8") as f:
+        for r in csv.DictReader(line for line in f if not line.startswith("#")):
+            rule = {int(e) for e in (r.get("rule_exits") or "").split(";") if e.strip()}
+            ex = dict((int(a), int(b)) for a, b in (x.split(":") for x in (r.get("exits") or "").split(";") if x))
+            if rule:
+                out[int(r["map_id"])] = {e: ex[e] for e in rule if e in ex}
+    return out
+
+
+def check_exits(res, codes, routes_kr, routes_cn, cn_only, phase, rule_ex=None):
     mid = res["map"]
     routes = routes_cn if res.get("xml") == "중국판" else routes_kr
+    rule_ex = rule_ex or {}
 
     def target(m, code):
         r = routes.get((m, code % 1000)) if m == mid else (routes_cn if m in cn_only else routes_kr).get((m, code % 1000))
+        if r is None and code % 1000 in rule_ex.get(m, {}):
+            return rule_ex[m][code % 1000]
         return r["toMap"] if r else code_target(code)
 
-    no_route = no_target = to_cn = no_back = diff = 0
+    no_route = no_target = to_cn = no_back = diff = by_rule = 0
     detail = []
     for code, to_code, route in res.get("exits", []):
         to = route["toMap"] if route else to_code
         tag = f"{code}→{to}" + (f"({route['name']})" if route else "")
-        if route is None:
+        if route is None and code % 1000 in rule_ex.get(mid, {}):
+            # 미션 출구 규칙 (route 없음 → 같은 미션 방) — 경고 아님
+            to = rule_ex[mid][code % 1000]
+            by_rule += 1
+            tag = f"{code}→{to}"
+            detail.append(f"{tag} 미션 규칙 출구")
+        elif route is None:
             no_route += 1
             detail.append(f"{tag} route 없음")
         elif route["toMap"] != to_code:
@@ -268,7 +293,7 @@ def check_exits(res, codes, routes_kr, routes_cn, cn_only, phase):
     detail += [f"표지만 event {ev}→{r['toMap']}({r['name']})" for ev, r in signs]
     res["x_detail"] = detail
     res.update(x_count=len(res.get("exits", [])), x_noroute=no_route, x_notarget=no_target, x_tocn=to_cn, x_noback=no_back,
-               x_diff=diff, x_signonly=sign_only)
+               x_diff=diff, x_signonly=sign_only, x_rule=by_rule)
     for n, w in ((no_target, "출구 대상 맵 없음"), (to_cn, "2차 맵으로 이어짐"), (no_back, "돌아오는 출구 없음"),
                  (no_route, "route 없는 출구"), (sign_only, "표지만 있는 출구"), (diff, "코드≠route 목적지")):
         if n:
@@ -347,6 +372,7 @@ def main(argv):
     routes_kr = emr.route_index(emr.read_routes(emr.find_cfg()))
     routes_cn = emr.route_index(emr.read_routes(emr.find_cfg(cn=True)))
     cn_only = {m for m, r in meta.items() if r["source"] == "중국판"}
+    rule_ex = mission_rule_exits()   # 미션 출구 규칙 (C2 2026-11-29)
 
     t0 = time.time()
     print(f"맵 일괄 처리: {len(ids)}개 · 단계 {','.join(opts['steps'])} · 판정 json {'씀' if opts['write'] and 'walk' in opts['steps'] else '안 씀'} · 프로세스 {opts['jobs']}")
@@ -367,12 +393,14 @@ def main(argv):
         ph = phase_of(row)
         if row is None:
             r["warn"].append("master 표에 없음")
+        elif row["model_available"] == "N" and row.get("smd_objects") == "0":
+            r["warn"].append("판 그림만 있는 맵(master smd 0)")   # 던전 「미궁」 보스 방 map_904 (C4 2026-11-29) — 그림 파일은 1. 원작 파일 단계가 확인
         elif row["model_available"] == "N":
             r["fail"].insert(0, "master 모델 없음(N)")
         elif row["model_available"] != "Y":
             r["fail"].insert(0, f"master 모델 일부({row['model_available']} {row['glb_found']}/{row['smd_objects']})")
         if "exits" in opts["steps"] and "xml" in r:
-            check_exits(r, codes, routes_kr, routes_cn, cn_only, ph)
+            check_exits(r, codes, routes_kr, routes_cn, cn_only, ph, rule_ex)
         r["phase"], r["name"] = ph, names.get(mid, "")
         r["status"] = "실패" if r["fail"] else ("경고" if r["warn"] else "통과")
         rows.append(r)
@@ -415,9 +443,9 @@ def main(argv):
     if "exits" in opts["steps"]:
         tot = Counter()
         for r in rows:
-            for k in ("x_count", "x_noroute", "x_notarget", "x_tocn", "x_noback", "x_diff", "x_signonly"):
+            for k in ("x_count", "x_noroute", "x_notarget", "x_tocn", "x_noback", "x_diff", "x_signonly", "x_rule"):
                 tot[k] += r.get(k, 0)
-        print(f"  출구 {tot['x_count']}개: route 없음 {tot['x_noroute']} · 대상 맵 없음 {tot['x_notarget']} · 2차 맵으로 {tot['x_tocn']} · "
+        print(f"  출구 {tot['x_count']}개: 미션 규칙 출구 {tot['x_rule']} · route 없음 {tot['x_noroute']} · 대상 맵 없음 {tot['x_notarget']} · 2차 맵으로 {tot['x_tocn']} · "
               f"돌아오는 출구 없음 {tot['x_noback']} · 코드≠route 목적지 {tot['x_diff']} · 표지만 {tot['x_signonly']}")
 
     if opts["csv"]:

@@ -43,10 +43,15 @@ namespace GhostX.Client.View
             return Build(name, info, prefab, toon, parent, color, 1f);
         }
 
-        /// <summary>몬스터: 원작 모델 (없으면 초록 캡슐, 보스는 크게)</summary>
+        static readonly System.Collections.Generic.HashSet<string> _monsterModelMissingLogged = new System.Collections.Generic.HashSet<string>();
+
+        /// <summary>몬스터: 원작 모델 (없으면 초록 캡슐 + Error 로그, 보스는 크게)</summary>
         public static CharacterView CreateMonster(EntityInfo info, ModelCatalog catalog, Shader toon, Transform parent)
         {
             var prefab = catalog != null ? catalog.Find(info.Model) : null;
+            // C7 2026-11-29: 모델이 없으면 몰래 캡슐로 넘기지 않고 모델마다 한 번 Error (원작 모델 파일 없음 · 짝 없음 = monsters.csv note, 또는 몹 모델 반입 안 함)
+            if (prefab == null && _monsterModelMissingLogged.Add(info.Model ?? ""))
+                Debug.LogError($"[GhostX] 몬스터 {info.Name} 모델 {info.Model} 이 몹 모델 카탈로그에 없음 → 캡슐로 표시. 메뉴 GhostX/Client/몹 모델 반입 — 그래도 없으면 원작 모델 파일 없음(monsters.csv note)");
             bool boss = info.MaxHp >= 1000;
             var color = boss ? new Color(0.8f, 0.3f, 0.15f) : new Color(0.35f, 0.65f, 0.30f);
             var name = string.IsNullOrEmpty(info.Name) ? info.Model : info.Name;

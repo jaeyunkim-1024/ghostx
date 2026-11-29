@@ -42,6 +42,34 @@ public class ExitTests
         await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text.Contains("갈 수 없는"));
     }
 
+    /// <summary>FIN-A 11-29 퀘스트 맵: 창고 1008(출구 없음) = 퀘스트 82 진행 중일 때만, 기지 121 문 2001 = 퀘스트 108 진행 중이면 1001(아니면 119) · 1001 출구 1127 → 121</summary>
+    [DbFact]
+    public async Task Quest_maps_1008_and_1001_open_with_their_quest()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await World.InvokeAsync(() => { World.DebugAddActiveQuest(j.CharId, 82); World.DebugMovePlayer(j.CharId, -20.8f, -20.0f); return 0; });
+        await c.SendAsync(new C2S_UseExit { Code = 2001 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 1008);
+        await c.SendAsync(new C2S_MapReady { MapId = 1008 });
+
+        var j2 =await _f.JoinAsync();   // 다른 캐릭터로 기지 문 확인 (1008 은 출구가 없어 테스트 안에서 못 나옴)
+        await using var c2 = j2.Client;
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j2.CharId, -53.5f, -13.5f); return 0; });
+        await c2.SendAsync(new C2S_UseExit { Code = 2121 });
+        await c2.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 121);
+        await c2.SendAsync(new C2S_MapReady { MapId = 121 });
+        await World.InvokeAsync(() => { World.DebugAddActiveQuest(j2.CharId, 108); World.DebugMovePlayer(j2.CharId, -6.45f, -17.25f); return 0; });
+        await c2.SendAsync(new C2S_UseExit { Code = 2001 });
+        await c2.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 1001);
+        await c2.SendAsync(new C2S_MapReady { MapId = 1001 });
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j2.CharId, -14.0f, 0.0f); return 0; });
+        await c2.SendAsync(new C2S_UseExit { Code = 1127 });
+        var back = await c2.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 121);
+        Assert.Equal(-6.45f, back.Self.X, 0.01f);   // 기지 코어칩 저장고 문 가운데 (route alt)
+        Assert.Equal(-17.25f, back.Self.Z, 0.01f);
+    }
+
     /// <summary>
     /// 루나의 방 122 (MAPUI 2026-11-28 — 퀘스트 800 수락 NPC 루나): 쇼핑타운 → 기지 121 → 문 2122 → 122 의 기지 출구(1121) 가운데,
     /// 다시 나가면 기지 루나의 방 문 앞
@@ -115,14 +143,12 @@ public class ExitTests
         await using var c = j.Client;
         long gold = j.Auth.Character.Gold;
 
-        await c.SendAsync(new C2S_CityMapMove { MapId = 131 });   // 지하수로 = 아직 조립 안 됨
+        // 서울 시티맵 필드 10곳은 FIN-B 11-29 101 강남역까지 전부 조립됨 → 조립 안 된 · 필드 아닌 맵 102(원작 미사용)로 거절 확인
+        await c.SendAsync(new C2S_CityMapMove { MapId = 102 });
         await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text == "아직 갈 수 없는 곳입니다.");
         await c.SendAsync(new C2S_CityMapMove { MapId = 210 });   // 다른 지역(티벳) 필드는 서울 시티맵에 없음
         await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text == "아직 갈 수 없는 곳입니다.");
-        await c.SendAsync(new C2S_WorldMapMove { Region = 2 });   // 빼마 = 도착 맵 210 조립 안 됨 → 돈 안 뺌
-        await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text == "아직 갈 수 없는 곳입니다.");
-        await c.SendAsync(new C2S_WorldMapMove { Region = 3 });   // 요괴왕의 섬 (1차 범위, 섬 맵 700 아직 조립 안 됨)
-        await c.ReceiveUntilAsync<S2C_SystemNotice>(n => n.Text == "아직 갈 수 없는 곳입니다.");
+        // 빼마(지역 2 · 도착 맵 210)는 2026-11-29 C4 가 빼마사원 마을을 조립해 열림, 요괴왕의 섬(지역 3 · 700)은 C6 이 열음 → 월드맵 거절은 여기서 확인하지 않음
 
         // 시티맵 출구에서 멀면 거절
         await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, GameServerFixture.SpawnX, GameServerFixture.SpawnZ); return 0; });

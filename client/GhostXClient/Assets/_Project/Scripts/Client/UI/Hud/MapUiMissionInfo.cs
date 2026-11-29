@@ -85,7 +85,7 @@ namespace GhostX.Client.UI.Hud
         void Fill(MissionRecordInfo rec)
         {
             var m = _m;
-            _p.SetText("ID_MISSION_TXT_TITLE", m.Id <= 1000 ? $"미션 {m.Id}.  {m.Title}" : m.Title);
+            GhostX.Client.Quest.StoryQuestLabel.SetMissionTitle(_p, "ID_MISSION_TXT_TITLE", ClientData.Data, m.Id, m.Id <= 1000 ? $"미션 {m.Id}.  {m.Title}" : m.Title);   // 메인스토리 태그 (STORY)
             _p.SetText("ID_MISSION_TXT_LEVEL", $"Lv. {m.Level}");
             _p.SetSprite("ID_MISSION_SPR_PIC", PicOf(m));
             _story.text = (m.Dlg ?? "").Replace("[nl]", "\n");

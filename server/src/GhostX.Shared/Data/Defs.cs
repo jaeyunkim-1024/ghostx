@@ -350,5 +350,7 @@ namespace GhostX.Shared.Data
         public float X { get; set; }
         public float Z { get; set; }
         public float Radius { get; set; }
+        /// <summary>배치별 다시 나오는 초 = 원작 list_mapmoblist mobregentime ÷ 1000 (열 respawn, C7 2026-11-29 메인 결정 3). null(빈 칸) = monsters.csv respawn(몬스터 최빈값), 0 = 안 나옴</summary>
+        public float? Respawn { get; set; }
     }
 }

@@ -94,8 +94,12 @@ namespace GhostX.Client.Town
             return amount > 0f ? raw.normalized : Vector2.zero;
         }
 
+        /// <summary>true 면 이번 프레임 이동 · 높이를 다른 곳이 직접 함 (튜토리얼 사다리 오르내리기 — TownController.Tutorial.cs, C1)</summary>
+        public System.Func<bool> ExternalMove;
+
         void Update()
         {
+            if (ExternalMove != null && ExternalMove()) return;   // 사다리 중 (C1)
             var kb = Keyboard.current;
             var gp = Gamepad.current;
             var mv = Move360Settings.S;

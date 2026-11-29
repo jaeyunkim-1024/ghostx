@@ -188,12 +188,12 @@ public class QuestRulesTests
     }
 
     [Fact]
-    public void Investigate_points_cover_109_of_112_and_three_have_no_position()
+    public void Investigate_points_cover_110_of_112_and_two_have_no_position()
     {
         var d = s_data.Value;
         var pts = d.Quests.Values.SelectMany(q => q.TriggerPoints).ToList();
-        Assert.Equal(109, pts.Count(t => t.HasPos));
-        Assert.Equal(new[] { 841, 1248, 1988 }, pts.Where(t => !t.HasPos).Select(t => t.Quest).OrderBy(x => x).ToArray());
+        Assert.Equal(110, pts.Count(t => t.HasPos));   // 109 원작 + 1248 「내부 정찰」 추정 지점 701 (C6 11-29, 메인 결정 — gen_quests estimated)
+        Assert.Equal(new[] { 841, 1988 }, pts.Where(t => !t.HasPos).Select(t => t.Quest).OrderBy(x => x).ToArray());
         var t18 = d.Quests[18].TriggerPoints.Single(t => t.Code == 50);
         Assert.Equal((120, -6.6f, -6f, 5000), (t18.MapId, t18.X, t18.Z, t18.TimeMs));
     }

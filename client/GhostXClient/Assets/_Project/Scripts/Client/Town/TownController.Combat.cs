@@ -262,6 +262,16 @@ namespace GhostX.Client.Town
         static void PlaySkillVisual(CharacterView v, GhostX.Shared.Data.SkillDef sk)
         {
             if (v == null) return;
+            // 동작 없는 원작 특수 연출 스킬 (C7 2026-11-29 — 절대중력결계 · 붉은혜성): 원작 exe 0x424c49 기본 갈래 = 캐릭터 동작 없음,
+            // 0x508c60 = 발밑 이펙트 2개(fx 칸 ';') + 소리 gx_<특수 연출 번호>. 몰래 3타 동작으로 대신하지 않음
+            if (string.IsNullOrEmpty(sk.Anim) && !string.IsNullOrEmpty(sk.Fx) && sk.Usable)
+            {
+                foreach (var f in sk.Fx.Split(';'))
+                    if (f.Trim().Length > 0) GhostX.Client.View.Fx.SkillFx.PlaySkill(f.Trim(), v.transform, sk.Name);
+                if (s_specialSound.TryGetValue(sk.Id, out var snd)) GhostX.Client.Audio.GxAudio.Play(snd, 1f, v.transform.position);
+                else Debug.LogError($"[GhostX] 동작 없는 스킬 {sk.Name}({sk.Id}) 의 원작 소리 대응 없음 (TownController.Combat s_specialSound)");
+                return;
+            }
             if (string.IsNullOrEmpty(sk.Anim) || v.PlaySkill(sk.Anim, sk.Id) <= 0f) v.PlayOnce(AnimKind.Attack3);
             if (!string.IsNullOrEmpty(sk.Fx)) GhostX.Client.View.Fx.SkillFx.PlaySkill(sk.Fx, v.transform, sk.Name);
             else if (!string.IsNullOrEmpty(sk.Anim) && s_noFxWarned.Add(sk.Id))
@@ -269,6 +279,9 @@ namespace GhostX.Client.Town
         }
 
         static readonly HashSet<int> s_noFxWarned = new HashSet<int>();
+
+        /// <summary>동작 없는 특수 연출 스킬 → 원작 소리 (중국판 exe 0x508f4c "gx_91001" · 0x509011 "gx_91002" — 원작도 연출 번호로 고정)</summary>
+        static readonly Dictionary<int, string> s_specialSound = new Dictionary<int, string> { { 990002001, "gx_91001" }, { 990001001, "gx_91002" } };
 
         static AnimKind AttackAnim(int skillId) =>
             skillId == 3002 ? AnimKind.Attack2 : skillId == 3003 || skillId == 3901 ? AnimKind.Attack3 : AnimKind.Attack;
@@ -303,7 +316,7 @@ namespace GhostX.Client.Town
                             var (rstep, _) = caster.View.PlayComboHit();
                             GhostX.Client.View.Fx.HitFx.Swing(caster.View, rstep, caster.View.IsJumping);
                         }
-                        else if (ClientData.Data.Skills.TryGetValue(c.SkillId, out var csk) && !string.IsNullOrEmpty(csk.Anim)) PlaySkillVisual(caster.View, csk);
+                        else if (ClientData.Data.Skills.TryGetValue(c.SkillId, out var csk) && (!string.IsNullOrEmpty(csk.Anim) || !string.IsNullOrEmpty(csk.Fx))) PlaySkillVisual(caster.View, csk);
                         else caster.View.PlayOnce(AttackAnim(c.SkillId));
                     }
                     break;

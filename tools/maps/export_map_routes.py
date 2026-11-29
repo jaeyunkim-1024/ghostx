@@ -60,7 +60,11 @@ def route_index(rows):
     """(맵, event) → route dict (판정 json exits[].route 형식). 같은 키가 둘이면 처음 것 (정렬: tomap 작은 것)"""
     idx = {}
     for mp, ev, to, fl, name, x, y, z in rows:
-        idx.setdefault((mp, ev), {"event": ev, "toMap": to, "flag": fl, "name": name, "pos": [float(x), float(y), float(z)]})
+        r = idx.setdefault((mp, ev), {"event": ev, "toMap": to, "flag": fl, "name": name, "pos": [float(x), float(y), float(z)]})
+        # FIN-A 11-29: 같은 출구에 다른 목적지 route 가 또 있으면 alt 로 남김 (한국판 121 event 1 → 119 · 1001 코어칩 저장고 두 판).
+        #   서버가 진행 중 퀘스트 목표가 있는 판으로 보냄 (GameWorld.QuestRoute.cs, 추정 — 원작 서버 규칙 자료 없음)
+        if r["toMap"] != to and to not in r.get("alt", []):
+            r.setdefault("alt", []).append(to)
     return idx
 
 

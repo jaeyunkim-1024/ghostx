@@ -55,6 +55,8 @@ namespace GhostX.Shared.Data
         public string FinishMsg = "";
         /// <summary>fieldquest.xml 에 있음 (진행창 "받을 수 있는 퀘스트" 안내)</summary>
         public bool GuideListed;
+        /// <summary>메인스토리 (리메이크 표시 — 제목 앞 [메인스토리] 강조). quests.csv story 열, 판정 01.Rebuild/00.설계/10-메인스토리_미션_구분.md (사용자 결정 2026-11-29)</summary>
+        public bool Story;
         public readonly List<QuestObjectiveDef> Objectives = new List<QuestObjectiveDef>();
         public readonly List<QuestRewardDef> Rewards = new List<QuestRewardDef>();
         /// <summary>대사 종류(quest · accept · refuse · accept_sys · fail · finish · finish_sys) → 쪽 (page 순)</summary>
@@ -197,6 +199,7 @@ namespace GhostX.Shared.Data
                     FinishNpc = r.Int("finish_npc"), FinishPhone = r.Int("finish_phone") != 0, FinishAuto = r.Int("finish_auto") != 0,
                     TimeLimit = r.Int("time_limit"), Exp = r.Int("exp"), Money = r.Int("money"), MbMoney = r.Int("mb_money"),
                     SelCount = r.Int("sel_count"), FinishMsg = r.Str("finish_msg"), GuideListed = r.Int("guide_listed") != 0,
+                    Story = r.Int("story") != 0,
                 };
                 d.Put(d.Quests, q.Id, q, r);
             }

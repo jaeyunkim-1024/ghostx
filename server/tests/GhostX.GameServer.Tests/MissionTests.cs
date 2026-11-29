@@ -118,6 +118,30 @@ public class MissionTests
         Assert.Equal(rank.MyRank, rank.Entries.Single(e => e.Name == j.Name).Rank);
     }
 
+    /// <summary>다중 보스 (C4 2026-11-29, 메인 결정 5): okquest 진행자 없으면 앞 보스(아스타로)로는 클리어 안 됨 → okquest 802 의 보스(모스키)로 클리어</summary>
+    [DbFact]
+    public async Task Multi_boss_mission_clears_only_on_okquest_boss()
+    {
+        var j = await _f.JoinAsync();
+        await using var c = j.Client;
+        await c.SendAsync(new C2S_DungeonEnterReq { MapId = 10010004 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010004);
+        await c.SendAsync(new C2S_MapReady { MapId = 10010004 });
+        await c.SendAsync(new C2S_SetArmed { Armed = true });
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
+
+        var astaro = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 10010065, 0, 1.5f, 1));
+        var got = await AttackUntilDeadAsync(c, astaro, 20);
+        Assert.DoesNotContain(got, m => m is S2C_MissionResult);
+        Assert.Equal(1001, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));   // 아직 진행 중
+
+        var boss = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 1004, 0, 1.5f, 1));
+        got = await AttackUntilDeadAsync(c, boss, 20);
+        var res = got.OfType<S2C_MissionResult>().FirstOrDefault() ?? await c.ReceiveUntilAsync<S2C_MissionResult>();
+        Assert.Equal(1001, res.MissionId);
+        Assert.Equal(2, res.BossKills);
+    }
+
     [DbFact]
     public async Task Mission_start_refuses_unknown_and_unassembled_missions()
     {
@@ -125,12 +149,12 @@ public class MissionTests
         await using var c = j.Client;
         await c.SendAsync(new C2S_MissionStart { MissionId = 9999 });
         await c.ReceiveUntilAsync<S2C_DungeonEnterResult>(r => r.Code == DungeonResultCode.NoMission);
-        // 미션 1 (상가를 구해라): 입장 조건 없음(limit 0), 시작 맵 10122 미조립 → 다른 맵으로 몰래 보내지 않고 거절
+        // 미션 1 (상가를 구해라): 입장 조건 없음(limit 0). 예전엔 시작 맵 10122 미조립 → 거절(NotOpen)을 봤는데,
+        // C1 2026-11-29 미션 1 조립 → 원작 시작 방 10122 로 들어감 (limit 0 인 미션이 1 뿐이라 미조립 거절은 MissionEntryMap 이 0 일 때 같은 코드 경로)
         await c.SendAsync(new C2S_MissionStart { MissionId = 1 });
         var r1 = await c.ReceiveUntilAsync<S2C_DungeonEnterResult>();
-        Assert.Equal(DungeonResultCode.NotOpen, r1.Code);
-        Assert.Equal("아직 갈 수 없는 곳입니다.", r1.Message);
-        Assert.Equal(0, await World.InvokeAsync(() => World.DebugMissionOf(j.CharId)));
+        Assert.Equal(DungeonResultCode.Ok, r1.Code);
+        Assert.Equal(10122, r1.MapId);
     }
 
     [DbFact]
@@ -167,7 +191,7 @@ public class MissionTests
         await WaitQuestLoadedAsync(j.CharId);
         await c.SendAsync(new C2S_MissionStart { MissionId = 1001 });
         var e1 = await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 10010001);
-        Assert.Equal((0f, -2f), (e1.Self.X, e1.Self.Z));
+        Assert.Equal(await World.InvokeAsync(() => World.DebugMapSpawn(10010001)), (e1.Self.X, e1.Self.Z));   // 시작 방 = maps.csv spawn (메인 11-29 통일 규칙: 비샤포 앞)
         await c.SendAsync(new C2S_MapReady { MapId = 10010001 });
 
         // 801 「미궁-악마의 발톱(1/2)」 = 입구의 비샤포 10010016 (0, −36) 에게서 (req_level 10)
@@ -218,6 +242,48 @@ public class MissionTests
         Assert.True(res.Kind >= 1);
         Assert.Equal(100, res.QuestPercent);
         Assert.True((await World.InvokeAsync(() => World.DebugQuest(j.CharId, 802))).Done);   // 802 = 클리어 퀘스트(ok_quest) 자동 완료
+    }
+
+    /// <summary>C5 2026-11-29: 미션 21 — 558 달성(210148 보스) → 퀘스트 흐름 이동 211145 → 원작 배치표에 없던 루나 212011(추가 배치, 추정)에게 558 완료 · 559 수락</summary>
+    [DbFact]
+    public async Task Mission_21_quest_558_completes_at_added_luna_212011_then_559_accepts()
+    {
+        var j = await _f.JoinAsync(beforeJoin: async ch =>
+        {
+            var bits = new byte[((557 - 1) >> 3) + 1];
+            foreach (var q in new[] { 547, 557 }) bits[(q - 1) >> 3] |= (byte)(1 << ((q - 1) & 7));
+            await using var db = new MySqlConnection(GameServerFixture.TestDb);
+            await db.ExecuteAsync("INSERT INTO character_quest_done (char_id, bits) VALUES (@ch, @bits)", new { ch, bits });
+        });
+        await using var c = j.Client;
+        await WaitQuestLoadedAsync(j.CharId);
+        await World.InvokeAsync(() => { World.DebugSetPlayer(j.CharId, level: 39); return 0; });
+        await c.SendAsync(new C2S_MissionStart { MissionId = 21 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 210145);
+        await c.SendAsync(new C2S_MapReady { MapId = 210145 });
+
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -78f, -43.5f); return 0; });
+        await c.SendAsync(new C2S_QuestAccept { QuestId = 558, NpcId = 210011 });
+        Assert.Equal((sbyte)QuestAcceptResult.Ok, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(r => r.QuestId == 558)).Result);
+
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -76f, -48.5f); return 0; });
+        await c.SendAsync(new C2S_UseExit { Code = 2148 });
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 210148);
+        await c.SendAsync(new C2S_MapReady { MapId = 210148 });
+        await c.SendAsync(new C2S_SetArmed { Armed = true });
+        await World.InvokeAsync(() => { World.DebugClearMonsters(j.CharId); return 0; });
+        var boss = await World.InvokeAsync(() => World.DebugSpawn(j.CharId, 210108, 0f, 1.5f, 1));
+        await AttackUntilDeadAsync(c, boss);
+
+        // 558 달성 → 완료 NPC 212011 의 방 211145 는 출구로 안 닿음 → 3초 뒤 퀘스트 흐름 이동 (C2)
+        await c.ReceiveUntilAsync<S2C_EnterMap>(e => e.MapId == 211145, 10000);
+        await c.SendAsync(new C2S_MapReady { MapId = 211145 });
+        await World.InvokeAsync(() => { World.DebugMovePlayer(j.CharId, -78f, -43.5f); return 0; });
+        await c.SendAsync(new C2S_QuestComplete { QuestId = 558, NpcId = 212011 });
+        var done = await c.ReceiveUntilAsync<S2C_QuestCompleteResult>(r => r.QuestId == 558);
+        Assert.Equal((0, 559), (done.Result, done.NextQuest));
+        await c.SendAsync(new C2S_QuestAccept { QuestId = 559, NpcId = 212011 });
+        Assert.Equal((sbyte)QuestAcceptResult.Ok, (await c.ReceiveUntilAsync<S2C_QuestAcceptResult>(r => r.QuestId == 559)).Result);
     }
 
     async Task EnterSoloAsync(TestClient c)

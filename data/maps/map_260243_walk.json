@@ -1,0 +1,81 @@
+{
+ "mapId": 260243,
+ "source": "raw/Map/map_243.xml",
+ "coordinates": "game (Unity world = server x,z) = original (-x, y, -z)",
+ "rule": "walkable = inside any rect (code 0 or exit) AND not inside any keepout box (x,z). keepout meaning is estimated (stairs/steps)",
+ "bounds": {
+  "x0": -11.2,
+  "x1": 11.0,
+  "z0": -1.7,
+  "z1": 9.0
+ },
+ "rects": [
+  {
+   "x0": 6.8,
+   "x1": 11.0,
+   "z0": -1.3,
+   "z1": 9.0,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -6.8,
+   "x1": 6.8,
+   "z0": -1.7,
+   "z1": 7.2,
+   "slope": 0.0,
+   "code": 0
+  },
+  {
+   "x0": -11.2,
+   "x1": -6.8,
+   "z0": -1.3,
+   "z1": 9.0,
+   "slope": 0.0,
+   "code": 0
+  }
+ ],
+ "exits": [],
+ "keepouts": [
+  {
+   "min": [
+    -4.623,
+    -0.69,
+    -1.7
+   ],
+   "max": [
+    4.469,
+    3.42,
+    2.304
+   ]
+  },
+  {
+   "min": [
+    -5.389,
+    -0.69,
+    -1.7
+   ],
+   "max": [
+    -3.437,
+    3.42,
+    2.304
+   ]
+  },
+  {
+   "min": [
+    3.185,
+    -0.69,
+    -1.7
+   ],
+   "max": [
+    5.137,
+    3.42,
+    2.304
+   ]
+  }
+ ],
+ "camInfoRaw": [
+  "2 : 2.4 3.4 -15.0 2.0 -107374176.0 -107374176.0 -107374176.0 0"
+ ],
+ "bgColor": "#222431"
+}

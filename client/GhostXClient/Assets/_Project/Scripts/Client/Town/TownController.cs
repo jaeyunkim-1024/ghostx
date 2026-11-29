@@ -101,7 +101,7 @@ namespace GhostX.Client.Town
                 Hud.OnDungeonLeave = () => _pump.Send(new C2S_DungeonLeave());
                 Hud.OnRevive = useItem => _pump.Send(new C2S_Revive { UseItem = useItem });   // 원작 0xc85: 부활 아이템 / 후송
                 Hud.AddTag(_meView, TagStyle.Self);
-                Hud.SetDungeonMode(InDungeon);
+                Hud.SetDungeonMode(InDungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(_mapId));   // 튜토리얼엔 던전 나가기 없음 (C1, 원작에 건너뛰기 없음)
                 var mapName = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : $"맵 {_mapId}";
                 Hud.SetInfo($"{self.Name} · {mapName}");
                 Hud.SetSelf(S);
@@ -122,6 +122,8 @@ namespace GhostX.Client.Town
             InitMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 · 파티원 부활 (TownController.Mission.cs) — 가방 · 미션 정보 창 뒤
             InitPartyQ();      // 파티 찾기(파티매칭) · 휴대폰 퀘스트 [진행창]·[다시듣기] · 상세 창 (TownController.PartyQ.cs) — InitQuest 뒤
             InitOption();      // ESC 시스템 메뉴 · 설정 창 · 도움말 F1 (TownController.Option.cs) — 다른 창보다 위
+            InitTutorial();    // 튜토리얼 X파크 11~14 (TownController.Tutorial.cs — C1)
+            if (_tut) gameObject.AddComponent<TutorialHost>().Tick = UpdateTutorial;
 
             foreach (var e in enter.Entities) Spawn(e);
 
@@ -137,6 +139,7 @@ namespace GhostX.Client.Town
         void ToggleArmed()
         {
             if (S.WeaponItemId == 0) { Hud?.AddNotice("장착한 요괴병기가 없습니다."); return; }
+            if (TutorialArmBlocked()) return;   // 튜토리얼: 통제구역에서 요괴병기를 고르기 전엔 합체할 것이 없음 (C1)
             // 점프·공격 중에는 합체 동작을 걸 수 없어 연출이 건너뛰어지므로 받지 않음 (추정: 원작은 합체를 대기 계열 상태에서 거는 것으로 봄)
             if (_meView.IsJumping || _meView.IsAttacking || _meView.IsTransforming) return;
             bool next = !_meView.Armed;
@@ -217,6 +220,7 @@ namespace GhostX.Client.Town
 
                 // ---- 아이템 (TownController.Items.cs) · 전투 (TownController.Combat.cs) ----
                 default:
+                    if (HandleTutorial(msg)) break;   // 튜토리얼 고르기 결과 (TownController.Tutorial.cs — C1)
                     if (HandleMapUi(msg)) break;   // 시티맵 · 미션 기록 보기 (TownController.MapUi.cs, 소비 안 함)
                     if (HandleMission(msg)) break;     // 미션 입장 · 결과 · 랭킹 · 파티원 부활 (TownController.Mission.cs)
                     if (HandleSocial(msg)) break;      // 거래 · 친구 · 쪽지 · 마켓 · 크루 · 귓속말 실패 (TownController.Social.cs)
@@ -311,7 +315,7 @@ namespace GhostX.Client.Town
         {
             // 가장 작은 번호의 던전 맵 = 악마의 발톱 원작 시작 방 10010001 입구 (2026-11-28 MAPUI 조립 — 예전엔 보스 방 10010004). 포털 거리·파티 조건은 서버가 판정해 사유를 돌려줌
             int dungeon = 0;
-            foreach (var m in ClientData.Data.Maps.Values) if (m.Kind == MapKind.Dungeon && (dungeon == 0 || m.Id < dungeon)) dungeon = m.Id;
+            foreach (var m in ClientData.Data.Maps.Values) if (m.Kind == MapKind.Dungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(m.Id) && (dungeon == 0 || m.Id < dungeon)) dungeon = m.Id;   // 튜토리얼 11~14 제외 (C1)
             if (dungeon == 0) { Hud?.AddNotice("던전 맵 정보가 없습니다."); return; }
             if (S.InParty && !S.IsLeader) { Hud?.AddNotice("던전 입장은 파티장이 합니다."); return; }
             var me = _meView != null ? _meView.transform.position : Vector3.zero;
