@@ -44,6 +44,12 @@ public sealed partial class GameWorld
                 case "ITEM_GRANT": CmdItemGrant(cmd, done); break;
                 case "ACCOUNT_KICK": CmdKick(cmd, done); break;
                 case "SETTINGS_RELOAD": CmdReload(cmd, done); break;
+                // 관리자 화면 A7 (2026-11-30 — GameWorld.AdminCommands.cs)
+                case "CHAR_EDIT": CmdCharEdit(cmd, done); break;
+                case "ITEM_REMOVE": CmdItemRemove(cmd, done); break;
+                case "ITEM_ENHANCE": CmdItemEnhance(cmd, done); break;
+                case "MAIL_SEND": CmdMailSend(cmd, done); break;
+                case "CHAR_MISSION": CmdMission(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }
@@ -116,7 +122,7 @@ public sealed partial class GameWorld
     // ------------------------------------------------------------------ CHAR_MOVE
 
     /// <summary>
-    /// 마을로만 (던전은 파티 인스턴스라 지정 불가 — 관리자 서버도 같은 제한). x·z 가 없으면 그 마을 입장 위치.
+    /// 마을 · 필드로 (상시 룸 _rooms — 필드 C7 포함. 던전은 파티 인스턴스라 여기선 불가 → CHAR_MISSION). x·z 가 없으면 그 맵 입장 위치.
     /// 접속 중: ServerNotice 카운트다운(설계 예시 "10초 후 이동합니다") 뒤 순간이동, 쓰러져 있으면 HP 50% 로 일으켜 세움(임시).
     /// 오프라인: DB 의 맵·위치만 바꿈.
     /// </summary>

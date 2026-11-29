@@ -26,6 +26,8 @@ spring:
 gx:
   # data/*.csv 위치. 비우면 실행 위치에서 위로 올라가며 data/player.csv 를 찾음 (VM: /opt/ghostx/data)
   data-dir: ${GX_DATA_DIR:}
+  # 관리자 화면 그림 (원작 아이콘 · 몬스터 렌더 — 리포 밖). 비우면 위로 올라가며 build/admin_icons 를 찾음 (VM: /icons, deploy-server.ps1 -Only admin -Icons)
+  icon-dir: ${GX_ICON_DIR:}
   admin:
     initial-password: ${GX_ADMIN_INITIAL_PASSWORD:}
 

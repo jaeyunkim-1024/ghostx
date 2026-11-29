@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/char-stats/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["put_1"];
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/overrides/reload": {
         parameters: {
             query?: never;
@@ -30,6 +46,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -68,6 +116,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/characters/{id}/mission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/items/{uid}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/items/{uid}/enhance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enhanceItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/characters/{id}/grant-item": {
         parameters: {
             query?: never;
@@ -78,6 +190,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/characters/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["delete_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -196,6 +340,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/accounts/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["delete_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invites/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update"];
+        trace?: never;
+    };
     "/admin/accounts/{id}": {
         parameters: {
             query?: never;
@@ -209,7 +385,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["update"];
+        patch: operations["update_1"];
         trace?: never;
     };
     "/health": {
@@ -235,7 +411,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -260,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/invites/{code}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/icons/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["icon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/commands": {
         parameters: {
             query?: never;
@@ -267,7 +475,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -299,7 +507,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -316,6 +524,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["detail_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/char-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/char-stats/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -347,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -371,6 +611,41 @@ export interface components {
             /** Format: int64 */
             reloadCommandId: number;
         };
+        InviteCreateRequest: {
+            code?: string | null;
+            /** Format: int32 */
+            maxUses: number;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            note: string;
+        };
+        InviteRow: {
+            code: string;
+            /** Format: int32 */
+            maxUses: number;
+            /** Format: int32 */
+            usedCount: number;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            disabled: boolean;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+            usable: boolean;
+            state: string;
+            /** Format: int64 */
+            accounts: number;
+        };
+        RestoreRequest: {
+            name?: string | null;
+            /** Format: int32 */
+            slot?: number | null;
+        };
+        DirectResult: {
+            /** Format: int64 */
+            cmdId: number;
+            result: string;
+        };
         RenameRequest: {
             name: string;
         };
@@ -386,11 +661,41 @@ export interface components {
             /** Format: float */
             z?: number | null;
         };
+        MissionRequest: {
+            /** Format: int32 */
+            missionId: number;
+        };
+        MailRequest: {
+            text: string;
+            /** Format: int32 */
+            itemId?: number | null;
+            /** Format: int32 */
+            count?: number | null;
+        };
+        RemoveRequest: {
+            /** Format: int32 */
+            count?: number | null;
+        };
+        EnhanceRequest: {
+            /** Format: int32 */
+            enhance: number;
+        };
         GrantRequest: {
             /** Format: int32 */
             itemId: number;
             /** Format: int32 */
             count: number;
+        };
+        EditRequest: {
+            /** Format: int32 */
+            level?: number | null;
+            /** Format: int64 */
+            exp?: number | null;
+            /** Format: int64 */
+            gold?: number | null;
+            /** Format: int64 */
+            bp?: number | null;
+            stats?: number[] | null;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -411,6 +716,15 @@ export interface components {
             status: number;
             /** Format: int64 */
             kickCommandId?: number | null;
+        };
+        InviteUpdateRequest: {
+            /** Format: int32 */
+            maxUses?: number | null;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            clearExpires: boolean;
+            disabled?: boolean | null;
+            note?: string | null;
         };
         UpdateRequest: {
             name: string;
@@ -438,6 +752,23 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        DropGroup: {
+            /** Format: int32 */
+            group: number;
+            /** Format: double */
+            chance: number;
+            items: components["schemas"]["DropItem"][];
+        };
+        DropItem: {
+            /** Format: int32 */
+            itemId: number;
+            /** Format: int32 */
+            weight: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            countMax: number;
+        };
         Item: {
             /** Format: int32 */
             id: number;
@@ -445,6 +776,33 @@ export interface components {
             type: string;
             /** Format: int32 */
             stack: number;
+            /** Format: int32 */
+            kind: number;
+            kindName: string;
+            /** Format: int32 */
+            grade: number;
+            /** Format: int32 */
+            level: number;
+            /** Format: int32 */
+            price: number;
+            /** Format: int32 */
+            family: number;
+            /** Format: int32 */
+            gender: number;
+            /** Format: int32 */
+            atk: number;
+            /** Format: int32 */
+            def: number;
+            /** Format: int32 */
+            hp: number;
+            /** Format: int32 */
+            mp: number;
+            origin: string;
+            /** Format: int32 */
+            origId: number;
+            /** Format: int32 */
+            phase: number;
+            icon: boolean;
         };
         MapInfo: {
             /** Format: int32 */
@@ -456,7 +814,26 @@ export interface components {
             items: components["schemas"]["Item"][];
             monsters: components["schemas"]["Monster"][];
             maps: components["schemas"]["MapInfo"][];
+            missions: components["schemas"]["Mission"][];
             dataDir: string;
+            /** Format: int32 */
+            maxLevel: number;
+            expNeed: {
+                [key: string]: number;
+            };
+            iconsReady: boolean;
+            iconsNote: string;
+        };
+        Mission: {
+            /** Format: int32 */
+            id: number;
+            title: string;
+            /** Format: int32 */
+            phase: number;
+            /** Format: int32 */
+            startMap: number;
+            /** Format: int32 */
+            level: number;
         };
         Monster: {
             /** Format: int32 */
@@ -469,6 +846,48 @@ export interface components {
             bpMin: number;
             /** Format: int32 */
             bpMax: number;
+            /** Format: int32 */
+            hp: number;
+            /** Format: int32 */
+            exp: number;
+            /** Format: double */
+            respawn: number;
+            model: string;
+            origin: string;
+            /** Format: int32 */
+            origId: number;
+            /** Format: int32 */
+            phase: number;
+            icon: boolean;
+            drops: components["schemas"]["DropGroup"][];
+        };
+        PageInviteRow: {
+            items: components["schemas"]["InviteRow"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+        };
+        InviteAccount: {
+            /** Format: int64 */
+            accountId: number;
+            email: string;
+            name: string;
+            /** Format: int32 */
+            status: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CommandPage: {
+            items: components["schemas"]["CommandView"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
         };
         CommandView: {
             /** Format: int64 */
@@ -525,6 +944,18 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             deletedAt?: string | null;
+            stats: number[];
+            /** Format: int32 */
+            accountStatus: number;
+        };
+        PageCharacterRow: {
+            items: components["schemas"]["CharacterRow"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
         };
         CharacterDetail: {
             character: components["schemas"]["CharacterRow"];
@@ -544,6 +975,34 @@ export interface components {
             count: number;
             /** Format: int32 */
             enhance: number;
+        };
+        Row: {
+            key: string;
+            label: string;
+            desc: string;
+            /** Format: double */
+            min: number;
+            /** Format: double */
+            max: number;
+            integer: boolean;
+            /** Format: double */
+            defaultValue?: number | null;
+            /** Format: double */
+            override?: number | null;
+            /** Format: double */
+            effective?: number | null;
+        };
+        Entry: {
+            /** Format: int64 */
+            logId: number;
+            key: string;
+            /** Format: double */
+            oldValue?: number | null;
+            /** Format: double */
+            newValue?: number | null;
+            admin?: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         PageAccountRow: {
             items: components["schemas"]["AccountRow"][];
@@ -630,6 +1089,54 @@ export interface operations {
             };
         };
     };
+    put_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Saved"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Saved"];
+                };
+            };
+        };
+    };
     reload: {
         parameters: {
             query?: never;
@@ -646,6 +1153,80 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Saved"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageInviteRow"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InviteRow"];
+                };
+            };
+        };
+    };
+    restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectResult"];
                 };
             };
         };
@@ -702,6 +1283,112 @@ export interface operations {
             };
         };
     };
+    mission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
+    mail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
+    removeItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
+    enhanceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnhanceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
     grant: {
         parameters: {
             query?: never;
@@ -724,6 +1411,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommandAccepted"];
+                };
+            };
+        };
+    };
+    delete_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectResult"];
                 };
             };
         };
@@ -882,6 +1617,54 @@ export interface operations {
             };
         };
     };
+    delete_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StatusResult"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InviteRow"];
+                };
+            };
+        };
+    };
     detail: {
         parameters: {
             query?: never;
@@ -904,7 +1687,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -952,7 +1735,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -992,12 +1775,60 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InviteAccount"][];
+                };
+            };
+        };
+    };
+    icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    list_2: {
         parameters: {
             query?: {
                 status?: number;
                 charId?: number;
-                limit?: number;
+                accountId?: number;
+                type?: string;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;
@@ -1011,7 +1842,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CommandView"][];
+                    "*/*": components["schemas"]["CommandPage"];
                 };
             };
         };
@@ -1038,12 +1869,13 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 q?: string;
                 includeDeleted?: boolean;
-                limit?: number;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;
@@ -1057,7 +1889,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CharacterRow"][];
+                    "*/*": components["schemas"]["PageCharacterRow"];
                 };
             };
         };
@@ -1084,6 +1916,48 @@ export interface operations {
             };
         };
     };
+    list_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Row"][];
+                };
+            };
+        };
+    };
+    history: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Entry"][];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1104,7 +1978,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_5: {
         parameters: {
             query?: {
                 q?: string;

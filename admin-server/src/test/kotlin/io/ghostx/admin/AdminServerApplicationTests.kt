@@ -60,6 +60,18 @@ class AdminServerApplicationTests {
 						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
 					)
 					s.execute("TRUNCATE TABLE live_override_log")
+					// 초대 코드 (migration 025 와 같은 정의 — A7 관리 화면 테스트용)
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS invite_code (
+							code VARCHAR(32) NOT NULL, max_uses INT NOT NULL, used_count INT NOT NULL DEFAULT 0, expires_at DATETIME NULL,
+							disabled TINYINT NOT NULL DEFAULT 0, note VARCHAR(100) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+							PRIMARY KEY (code), CONSTRAINT ck_invite_code_uses CHECK (max_uses >= 1 AND used_count >= 0)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
+					s.execute("TRUNCATE TABLE invite_code")
+					val hasInviteCol = s.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'account' AND column_name = 'invite_code'")
+						.use { rs -> rs.next(); rs.getInt(1) > 0 }
+					if (!hasInviteCol) s.execute("ALTER TABLE account ADD COLUMN invite_code VARCHAR(32) NULL")
 				}
 			}
 		}
@@ -137,11 +149,14 @@ class AdminServerApplicationTests {
 		val c = loggedIn()
 		val before = jdbc.sql("SELECT name FROM `character` WHERE char_id = :c").param("c", ch).query(String::class.java).single()
 
-		assertEquals(200, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":2001,"count":5}""").statusCode())
+		// 리메이크 물약 2001 은 026 에서 원작 삼각김밥 100010001 로 바뀜 (예전 테스트가 2001 을 써서 실패하던 것 고침)
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":100010001,"count":5}""").statusCode())
 		var cmd = lastCommand()
 		assertEquals("ITEM_GRANT", cmd["type"])
 		assertContains(cmd["payload"] as String, "\"itemId\"")
-		assertContains(cmd["payload"] as String, "2001")
+		assertContains(cmd["payload"] as String, "100010001")
+		// A2: arm_items.csv 재료도 지급 가능 (예전엔 items.csv 에 없다고 400)
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":170021002,"count":5}""").statusCode())
 
 		assertEquals(400, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":99999,"count":1}""").statusCode())
 		assertEquals(400, c.call("POST", "/admin/characters/$ch/grant-item", """{"itemId":10001,"count":2}""").statusCode())   // 장비는 1개씩
@@ -227,11 +242,94 @@ class AdminServerApplicationTests {
 	}
 
 	@Test
+	fun `A7 character edit item mail mission enqueue and delete restore direct`() {
+		val (acc, ch) = seedAccount(online = false)
+		val c = loggedIn()
+		jdbc.sql("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (:c, 170021002, 0, 3, 27)").param("c", ch).update()
+		val uid = jdbc.sql("SELECT LAST_INSERT_ID()").query(Long::class.java).single()
+
+		// 값 수정 · 회수 · 강화 · 우편 = 게임 서버 명령 (DB 는 안 바뀜)
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/edit", """{"level":5,"gold":1000,"stats":[10,10,12,10,10]}""").statusCode())
+		assertEquals("CHAR_EDIT", lastCommand()["type"])
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/edit", """{"gold":-1}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/edit", "{}").statusCode())
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/items/$uid/remove", """{"count":7}""").statusCode())
+		assertEquals("ITEM_REMOVE", lastCommand()["type"])
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/items/$uid/remove", """{"count":28}""").statusCode())
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/items/$uid/enhance", """{"enhance":3}""").statusCode())
+		assertEquals("ITEM_ENHANCE", lastCommand()["type"])
+		assertEquals(27, jdbc.sql("SELECT count FROM character_item WHERE item_uid = :u").param("u", uid).query(Int::class.java).single())
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/mail", """{"text":"점검 보상","itemId":170021002,"count":5}""").statusCode())
+		assertEquals("MAIL_SEND", lastCommand()["type"])
+		// 필드 이동 가능 · 던전은 접속 중만
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/move", """{"mapId":1001}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/mission", """{"missionId":1}""").statusCode())
+
+		// 삭제 · 복구 = DB 직접 + 기록(status 1)
+		val del = c.call("POST", "/admin/characters/$ch/delete")
+		assertEquals(200, del.statusCode(), del.body())
+		assertEquals("CHAR_DELETE", lastCommand()["type"])
+		assertEquals(1, lastCommand()["status"])
+		assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM `character` WHERE char_id = :c AND deleted_at IS NOT NULL AND slot IS NULL").param("c", ch).query(Int::class.java).single())
+		assertContains(c.call("GET", "/admin/characters?q=&includeDeleted=true").body(), "\"charId\":$ch")
+		val res = c.call("POST", "/admin/characters/$ch/restore", "{}")
+		assertEquals(200, res.statusCode(), res.body())
+		assertEquals(0, jdbc.sql("SELECT slot FROM `character` WHERE char_id = :c").param("c", ch).query(Int::class.java).single())
+
+		// 계정 삭제 → 캐릭터도 삭제, 복구(enable)
+		assertEquals(200, c.call("POST", "/admin/accounts/$acc/delete").statusCode())
+		assertEquals(2, jdbc.sql("SELECT status FROM account WHERE account_id = :a").param("a", acc).query(Int::class.java).single())
+		assertEquals(0, jdbc.sql("SELECT COUNT(*) FROM `character` WHERE account_id = :a AND deleted_at IS NULL").param("a", acc).query(Int::class.java).single())
+		assertEquals(400, c.call("POST", "/admin/characters/$ch/restore", "{}").statusCode())   // 계정 먼저 복구
+		assertEquals(200, c.call("POST", "/admin/accounts/$acc/enable").statusCode())
+		assertEquals("ACCOUNT_RESTORE", lastCommand()["type"])
+		assertEquals(200, c.call("POST", "/admin/characters/$ch/restore", "{}").statusCode())
+
+		// 접속 중이면 삭제 거절
+		val (_, onlineCh) = seedAccount(online = true)
+		assertEquals(400, c.call("POST", "/admin/characters/$onlineCh/delete").statusCode())
+		assertEquals(200, c.call("POST", "/admin/characters/$onlineCh/mission", """{"missionId":1}""").statusCode())
+		assertEquals("CHAR_MISSION", lastCommand()["type"])
+		assertContains(c.call("GET", "/admin/commands?accountId=$acc&page=0&size=10").body(), "\"total\":")
+	}
+
+	@Test
+	fun `A7 invite codes follow API rules`() {
+		val c = loggedIn()
+		val r = c.call("POST", "/admin/invites", """{"code":" gx-test-1 ","maxUses":2,"note":"친구들"}""")
+		assertEquals(200, r.statusCode(), r.body())
+		assertContains(r.body(), "\"code\":\"GX-TEST-1\"")   // API 와 같이 Trim · 대문자
+		assertContains(r.body(), "\"usable\":true")
+		assertEquals("INVITE_CREATE", lastCommand()["type"])
+		assertEquals(409, c.call("POST", "/admin/invites", """{"code":"GX-TEST-1","maxUses":1}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/invites", """{"code":"bad code!","maxUses":1}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/invites", """{"maxUses":0}""").statusCode())
+		val gen = c.call("POST", "/admin/invites", """{"maxUses":5}""")
+		assertEquals(200, gen.statusCode(), gen.body())
+		assertContains(gen.body(), "\"code\":\"GX-")
+
+		val off = c.call("PATCH", "/admin/invites/gx-test-1", """{"disabled":true}""")
+		assertEquals(200, off.statusCode(), off.body())
+		assertContains(off.body(), "\"state\":\"막힘\"")
+		jdbc.sql("UPDATE invite_code SET disabled = 0, used_count = 2 WHERE code = 'GX-TEST-1'").update()
+		assertContains(c.call("GET", "/admin/invites?q=TEST").body(), "인원 다 참")
+		assertEquals(400, c.call("PATCH", "/admin/invites/GX-TEST-1", """{"maxUses":1}""").statusCode())   // 이미 2명 씀
+		val exp = c.call("PATCH", "/admin/invites/GX-TEST-1", """{"maxUses":3,"expiresAt":"2020-01-01T00:00:00"}""")
+		assertContains(exp.body(), "기한 지남")
+		assertContains(c.call("PATCH", "/admin/invites/GX-TEST-1", """{"clearExpires":true}""").body(), "\"usable\":true")
+	}
+
+	@Test
 	fun `meta and openapi`() {
 		val c = loggedIn()
 		val meta = c.call("GET", "/admin/meta").body()
-		assertContains(meta, "체력 물약")
+		assertContains(meta, "삼각김밥")
 		assertContains(meta, "\"kind\":\"town\"")
+		// A2: arm_items.csv 재료 · 시드도 이름이 나와야 함 (예전엔 「?」)
+		assertContains(meta, "모레의 낡은 철판조각")
+		assertContains(meta, "\"missions\"")
+		val detail = c.call("GET", "/admin/characters/${seedAccount(online = false).second}")
+		assertEquals(200, detail.statusCode(), detail.body())
 		val docs = client().call("GET", "/v3/api-docs")
 		assertEquals(200, docs.statusCode())
 		assertNotNull(docs.body().takeIf { it.contains("/admin/characters/{id}/grant-item") })

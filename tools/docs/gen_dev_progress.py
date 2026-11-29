@@ -916,6 +916,7 @@ p1.append({"title": "3-3 CI/CD 구축 · 오라클 클라우드", "tasks": [
     _ds("VM 설치 (MySQL · Redis · API · 게임 · 관리자 · Caddy · 방화벽)", "todo", "deploy/ 파일 준비됨."),
     _ds("운영 기본 (백업 · 로그 · 자동 재시작)", "todo", "일일 mysqldump · 복구 시험."),
     _ds("CI/CD (GitHub Actions 또는 로컬 스크립트 → 오라클)", "todo", "로컬에서 클라우드로."),
+    _ds("관리자 화면 피드백 A1~A7 · 대상별 배포 (ADMIN)", "done", "ADMIN(11-30, 어드민_피드백.md): A1 맵 번호 → 이름(모든 화면) · A2 아이템 = 원작 아이콘 1:1 카드 6×4 + 페이징 · 위치 탭 + 카드 정보, 「?」 = 관리자 서버가 arm_items.csv(재료 · 시드) 안 읽던 것 고침 · A3 몬스터 나열 문단 삭제 → 몬스터 검색으로 키 자동 · A4 몬스터 BP 카드(변환 모델 렌더) · A5 설명 항목별 · 표 줄바꿈 · 한글 이름 · A6 deploy-server.ps1 -Only admin|game|api · -Icons · -UpdateScripts, gx-deploy 대상별 빌드 · --no-deps · 버전 · 백업 · 되돌림, 관리자만이면 마이그레이션 · 백업 없음 · A7 초대 코드 · 필드/던전 이동 · 캐릭터/계정 삭제 · 복구 · 아이템 회수 · 강화 · 우편 · 값 수정 · 드롭/리스폰 카드(게임 서버 명령 5개 추가 → 게임 서버 배포 필요, 프로토콜 · 마이그레이션 변경 없음). 그림 = build/admin_icons(리포 밖, 아이템 3,494 · 몬스터 955/957). admin-server 테스트 9/9 · admin-web lint · tsc · build 0 · 서버 빌드 0 · Shared 103 · 가짜 API 화면 18장 1440 폭 확인(넘침 · 콘솔 오류 0) · 미리보기 HTML 새로. 배포 대기(메인)."),
     _ds("친구 배포 · 실서버 리허설", "todo", "친구 6~7명, 1명과 접속 시험 먼저.")]})
 
 p2 = build_section("p2")

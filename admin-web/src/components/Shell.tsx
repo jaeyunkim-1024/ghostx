@@ -8,8 +8,10 @@ import { api, ApiError } from "@/lib/api";
 const LINKS = [
   { href: "/", label: "계정" },
   { href: "/characters", label: "캐릭터" },
+  { href: "/invites", label: "초대 코드" },
   { href: "/commands", label: "명령 기록" },
   { href: "/overrides", label: "운영값" },
+  { href: "/monsters", label: "몬스터 BP · 드롭" },
   { href: "/char-stats", label: "캐릭터 스탯" },
 ];
 

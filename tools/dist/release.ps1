@@ -94,7 +94,7 @@ function Deploy-Server {
     if ($SkipServer) { Write-Host "  -SkipServer — 건너뜀. 나중에: powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref $tag" -ForegroundColor Yellow; return $true }
     if ($Draft) { Write-Host "  -Draft — 초안 릴리스는 태그가 아직 없을 수 있어 서버 배포를 건너뜀. 게시 뒤: deploy/deploy-server.ps1 -Ref $tag" -ForegroundColor Yellow; return $true }
     & git fetch --quiet origin --tags | Out-Host
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'deploy\deploy-server.ps1') -Ref $tag | Out-Host
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'deploy\deploy-server.ps1') -Ref $tag -Only game,api | Out-Host
     return ($LASTEXITCODE -eq 0)
 }
 Step "4/4 서버 배포 (deploy/deploy-server.ps1 -Ref $tag)"

@@ -42,7 +42,7 @@ export default function LoginPage() {
         />
         <button disabled={busy || !password}>로그인</button>
       </form>
-      <p className="muted">관리자 서버(127.0.0.1:7900)에 SSH 터널 또는 로컬 실행으로 연결돼 있어야 합니다.</p>
+      <p className="muted">운영: 허용된 집 IP 에서만 열림 · 로컬 개발: 관리자 서버(127.0.0.1:7900)를 먼저 실행.</p>
     </div>
   );
 }

@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class GxProperties(
 	/** data 폴더의 csv 폴더. 비면 위로 올라가며 찾음 */
 	val dataDir: String = "",
+	/** 관리자 화면 그림 폴더 (index.json · i/ · m/). 비면 위로 올라가며 build/admin_icons 를 찾음 (VM: /icons) */
+	val iconDir: String = "",
 	val admin: Admin = Admin(),
 ) {
 	data class Admin(

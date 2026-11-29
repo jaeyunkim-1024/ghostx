@@ -6,12 +6,18 @@ GhostX 서버 배포 (내 PC → 오라클 오사카 VM) — DEPLOY 2026-11-30. 
   → /health · 7777 확인, 실패하면 이전 릴리스로 되돌림. DB(ghostx-db: gx-mysql · gx-redis)는 건드리지 않고 배포 전에 mysqldump 백업만.
 
   사용 (리포 루트, Windows PowerShell):
-    powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref main            # origin/main 최신 커밋 배포 (먼저 push)
-    powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref v0.0.2-beta     # 태그 배포 (release.ps1 ④ 가 이렇게 부름)
-    ... -Ref <커밋> -BuildOnly      VM 에서 이미지 빌드만 (기동 없음 — 시험)
-    ... -Rollback                   바로 전 릴리스로 되돌림
-    ... -Status                     지금 · 전 릴리스, 컨테이너, /health
-    ... -Logs game|api|admin [-Tail 200]
+    powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref main            # origin/main 최신 커밋 배포 (먼저 push) — 대상 전부
+    powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref v0.0.2-beta     # 태그 배포
+    ... -Ref main -Only admin [-Icons]   관리자 서버 + 대시보드만 (game · api 컨테이너 재시작 없음 · 마이그레이션 · DB 백업 없음)  ← A6 2026-11-30
+    ... -Ref <태그> -Only game,api       게임 서버 + API 만 (관리자 그대로). release.ps1 ④ 는 이렇게 불러야 함
+    ... -Ref main -Only game | -Only api   하나만 (새 커밋 프로토콜이 다른 쪽과 다르면 VM 이 빌드 전에 멈춤 → game,api 같이)
+    ... -Ref <커밋> -BuildOnly [-Only ..]  VM 에서 이미지 빌드만 (기동 없음 — 시험)
+    ... -Rollback [-Only admin|game|api]  그 대상만 바로 전 버전으로 되돌림 (-Only 없으면 전부)
+    ... -Status                     대상별 지금 · 전 버전(커밋), 컨테이너, /health, 관리자 그림
+    ... -Logs game|api|admin|adminweb [-Tail 200]
+    ... -Icons                      관리자 화면 그림(build/admin_icons — tools/admin/gen_admin_icons.py 생성, 원작 에셋이라 리포 밖)을 VM /opt/ghostx/admin-icons 로 올림.
+                                    -Ref 와 같이 쓰면 배포 전에 올림, 혼자 쓰면 올린 뒤 관리자 서버 컨테이너만 재시작(그림 목록을 기동 때 읽음)
+    ... -UpdateScripts              이 PC 의 deploy/vm/gx-deploy.sh · gx-setup.sh 를 VM /opt/ghostx/bin 에 설치 (대상별 배포를 모르는 옛 gx-deploy 를 바꿀 때 — -Only 가 자동으로 부름)
   처음 한 번 (2단계):
     ... -Setup                      VM 기초 준비(gx-setup base: caddy · buildx · iptables 80/443/7777 · /opt/ghostx/app · 스크립트) — 이 PC 의 deploy/vm 파일을 올려서 실행
     ... -InitSecrets [-Force]       VM 에 /etc/ghostx/app.env 만들기(root 600). DB 계정은 VM 의 /opt/ghostx/db/.env 에서, JWT 키는 VM 에서 새로 생성,
@@ -22,6 +28,10 @@ GhostX 서버 배포 (내 PC → 오라클 오사카 VM) — DEPLOY 2026-11-30. 
 #>
 param(
     [string]$Ref = '',
+    # 배포 · 되돌림 대상: game · api · admin (쉼표로 여럿, 예 game,api). 비우면 전부
+    [string]$Only = '',
+    [switch]$Icons,
+    [switch]$UpdateScripts,
     [switch]$BuildOnly,
     [switch]$Rollback,
     [switch]$Status,
@@ -68,6 +78,50 @@ function Send-LocalScripts {
     if ($LASTEXITCODE -ne 0) { Fail 'scp 실패 (Caddyfile)' }
     # 윈도우 체크아웃이 CRLF 여도 VM 에선 LF 로
     $null = Invoke-Vm "sed -i 's/\r$//' /tmp/gx-src/vm/*.sh /tmp/gx-src/Caddyfile"
+}
+function Get-OnlyArg {
+    # -Only "game,api" (powershell -File 로 부르면 쉼표 목록이 문자열 하나로 옴) → 검사 후 gx-deploy 인자 " --only game,api"
+    if (-not $Only) { return '' }
+    $list = @($Only -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() })
+    foreach ($t in $list) { if ($t -notin @('game', 'api', 'admin', 'server')) { Fail "-Only 대상 '$t' 를 모름 — game · api · admin (쉼표로 여럿, 예 -Only game,api)" } }
+    return ' --only ' + (($list | Select-Object -Unique) -join ',')
+}
+function Install-VmScripts {
+    Step 'VM 배포 스크립트 설치 (이 PC 의 deploy/vm/gx-deploy.sh · gx-setup.sh → /opt/ghostx/bin)'
+    Send-LocalScripts
+    $code = Invoke-Vm 'sudo install -m 755 /tmp/gx-src/vm/gx-deploy.sh /opt/ghostx/bin/gx-deploy && sudo install -m 755 /tmp/gx-src/vm/gx-setup.sh /opt/ghostx/bin/gx-setup && rm -rf /tmp/gx-src'
+    if ($code -ne 0) { Fail "스크립트 설치 실패 (종료 코드 $code)" }
+}
+function Assert-VmTargets {
+    # 옛 gx-deploy 는 --only 를 몰라 조용히 전부 배포함 → 대상별 배포 전에 표시(GX_DEPLOY_TARGETS_V1) 확인, 없으면 이 PC 의 스크립트를 설치
+    $code = Invoke-Vm 'grep -q GX_DEPLOY_TARGETS_V1 /opt/ghostx/bin/gx-deploy'
+    if ($code -ne 0) {
+        Write-Host '  VM 의 gx-deploy 가 대상별 배포(-Only)를 모름 → 이 PC 의 deploy/vm 스크립트로 바꿉니다.' -ForegroundColor Yellow
+        Install-VmScripts
+        $code = Invoke-Vm 'grep -q GX_DEPLOY_TARGETS_V1 /opt/ghostx/bin/gx-deploy'
+        if ($code -ne 0) { Fail 'gx-deploy 를 바꿨는데도 대상별 배포 표시가 없음 — deploy/vm/gx-deploy.sh 확인' }
+    }
+}
+function Send-Icons {
+    # 관리자 화면 그림 (원작 에셋 가공물 — 공개 리포에 넣지 않음). build/admin_icons → VM /opt/ghostx/admin-icons (통째로 바꿈)
+    $src = Join-Path $repo 'build\admin_icons'
+    if (-not (Test-Path (Join-Path $src 'index.json'))) { Fail "관리자 그림이 없습니다: $src — 먼저 python -I -X utf8 tools/admin/gen_admin_icons.py" }
+    Step "관리자 그림 올리기 ($src → /opt/ghostx/admin-icons)"
+    $tgz = Join-Path $env:TEMP 'gx_admin_icons.tgz'
+    if (Test-Path $tgz) { Remove-Item $tgz -Force }
+    & tar -czf $tgz -C $src .
+    if ($LASTEXITCODE -ne 0) { Fail 'tar 묶기 실패' }
+    Write-Host "  묶음 $([math]::Round((Get-Item $tgz).Length / 1MB, 1)) MB"
+    & scp @sshOpts -q $tgz "${target}:/tmp/gx_admin_icons.tgz"
+    if ($LASTEXITCODE -ne 0) { Fail 'scp 실패 (관리자 그림)' }
+    Remove-Item $tgz -Force
+    # 새 폴더에 풀고 바꿔 끼움 · 관리자 컨테이너(uid 1655)가 읽게 644/755
+    $cmd = 'set -e; sudo rm -rf /opt/ghostx/admin-icons.new; sudo mkdir -p /opt/ghostx/admin-icons.new; sudo tar -xzf /tmp/gx_admin_icons.tgz -C /opt/ghostx/admin-icons.new; ' +
+        'sudo chown -R root:root /opt/ghostx/admin-icons.new; sudo find /opt/ghostx/admin-icons.new -type d -exec chmod 755 {} +; sudo find /opt/ghostx/admin-icons.new -type f -exec chmod 644 {} +; ' +
+        'sudo rm -rf /opt/ghostx/admin-icons.old; if [ -d /opt/ghostx/admin-icons ]; then sudo mv /opt/ghostx/admin-icons /opt/ghostx/admin-icons.old; fi; sudo mv /opt/ghostx/admin-icons.new /opt/ghostx/admin-icons; ' +
+        'sudo rm -rf /opt/ghostx/admin-icons.old; rm -f /tmp/gx_admin_icons.tgz; echo "   VM 그림 $(sudo du -sh /opt/ghostx/admin-icons | cut -f1)"'
+    $code = Invoke-Vm $cmd
+    if ($code -ne 0) { Fail "VM 에서 그림 풀기 실패 (종료 코드 $code)" }
 }
 function Test-Public {
     Step "이 PC 에서 공개 주소 확인 (https://$Domain · $Domain`:7777)"
@@ -137,18 +191,28 @@ if ($AdminIp) {
     if ($code -ne 0) { Fail "허용 IP 바꾸기 실패 (종료 코드 $code)" }
     exit 0
 }
+if ($UpdateScripts) { Install-VmScripts; exit 0 }
 if ($Status) { exit (Invoke-Vm 'sudo /opt/ghostx/bin/gx-deploy --status') }
 if ($Logs) { exit (Invoke-Vm "sudo /opt/ghostx/bin/gx-deploy --logs $Logs $Tail") }
+$onlyArg = Get-OnlyArg
 if ($Rollback) {
-    Step '바로 전 릴리스로 되돌리기'
-    $code = Invoke-Vm 'sudo /opt/ghostx/bin/gx-deploy --rollback'
+    Step "바로 전 버전으로 되돌리기$(if ($Only) { " (대상 $Only)" } else { ' (전부)' })"
+    Assert-VmTargets
+    $code = Invoke-Vm ('sudo /opt/ghostx/bin/gx-deploy --rollback' + $onlyArg)
     if ($code -ne 0) { Fail "되돌리기 실패 (종료 코드 $code)" }
     Test-Public
     exit 0
 }
+if ($Icons -and -not $Ref) {
+    Send-Icons
+    Step '관리자 서버 컨테이너만 재시작 (그림 목록을 기동 때 읽음 — game · api 는 그대로)'
+    $code = Invoke-Vm 'sudo docker restart gx-app-admin >/dev/null && echo "   gx-app-admin 재시작"'
+    if ($code -ne 0) { Fail "gx-app-admin 재시작 실패 (종료 코드 $code) — 관리자 컨테이너가 없으면 -Ref main -Only admin 으로 배포" }
+    exit 0
+}
 
 # ---------------------------------------------------------------- 배포
-if (-not $Ref) { Fail '-Ref 가 필요합니다 (main · 태그 v0.0.2-beta · 커밋 해시). 다른 갈래: -Status -Logs -Rollback -Setup -InitSecrets -ApplyCaddy' }
+if (-not $Ref) { Fail '-Ref 가 필요합니다 (main · 태그 v0.0.2-beta · 커밋 해시). 대상만: -Only admin | game,api. 다른 갈래: -Status -Logs -Rollback -Icons -UpdateScripts -Setup -InitSecrets -ApplyCaddy' }
 if ($Ref -notmatch '^[A-Za-z0-9._/-]+$') { Fail "Ref 형식이 이상합니다: $Ref" }
 
 Step "배포 대상 확인 ($Ref)"
@@ -172,13 +236,18 @@ try {
     }
 } finally { Pop-Location }
 
-Step "VM 배포 실행 ($target, gx-deploy $Ref$(if ($BuildOnly) { ' --build-only' }))"
+# 새 compose(대상별 GX_TAG_GAME · _API · _ADMIN)는 새 gx-deploy 가 있어야 채워짐 → -Only 가 없어도 항상 확인
+Assert-VmTargets
+if ($Icons) { Send-Icons }
+
+Step "VM 배포 실행 ($target, gx-deploy $Ref$onlyArg$(if ($BuildOnly) { ' --build-only' }))"
 $started = Get-Date
-$cmd = "sudo /opt/ghostx/bin/gx-deploy $Ref" + $(if ($BuildOnly) { ' --build-only' } else { '' })
+$cmd = "sudo /opt/ghostx/bin/gx-deploy $Ref$onlyArg" + $(if ($BuildOnly) { ' --build-only' } else { '' })
 $code = Invoke-Vm $cmd
 $mins = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
 if ($code -ne 0) { Fail "VM 배포 실패 (종료 코드 $code, $mins 분) — 위 VM 로그 확인. 상태: deploy/deploy-server.ps1 -Status" }
 if (-not $BuildOnly) { Test-Public }
 Write-Host ''
-Write-Host "완료 ($mins 분): $Ref $(if ($BuildOnly) { '빌드만' } else { "배포 — API https://$Domain · 게임 $Domain`:7777" })" -ForegroundColor Green
+$what = if ($Only) { "대상 $Only" } else { '전부(game · api · admin)' }
+Write-Host "완료 ($mins 분): $Ref $what $(if ($BuildOnly) { '빌드만' } else { "배포 — API https://$Domain · 게임 $Domain`:7777 · 상태: -Status" })" -ForegroundColor Green
 exit 0

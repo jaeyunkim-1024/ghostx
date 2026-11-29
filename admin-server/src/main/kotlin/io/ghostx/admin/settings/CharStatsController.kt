@@ -32,9 +32,12 @@ class CharStatsController(
 	private val meta: GameMeta,
 	private val log: OverrideLog,
 ) {
-	data class Spec(val key: String, val min: Double, val max: Double, val integer: Boolean, val desc: String)
+	data class Spec(val key: String, val min: Double, val max: Double, val integer: Boolean, val desc: String) {
+		/** 화면에 크게 보일 한글 이름 (A5 — 키는 작게) */
+		val label: String get() = LABELS[key] ?: key
+	}
 	data class Row(
-		val key: String, val desc: String, val min: Double, val max: Double, val integer: Boolean,
+		val key: String, val label: String, val desc: String, val min: Double, val max: Double, val integer: Boolean,
 		/** char_stats.csv 값 */
 		val defaultValue: Double?,
 		/** 운영값 (없으면 null) */
@@ -52,7 +55,7 @@ class CharStatsController(
 			.query { rs, _ -> rs.getString(1).removePrefix(PREFIX) to rs.getDouble(2) }.list().toMap()
 		return SPEC.map { s ->
 			val d = defaults[s.key]; val o = overrides[s.key]
-			Row(s.key, s.desc, s.min, s.max, s.integer, d, o, o ?: d)
+			Row(s.key, s.label, s.desc, s.min, s.max, s.integer, d, o, o ?: d)
 		}
 	}
 
@@ -106,6 +109,16 @@ class CharStatsController(
 
 	companion object {
 		const val PREFIX = "stat."
+
+		/** 키 → 한글 이름 (A5 2026-11-30: 영어 키만 보여 읽기 어려움 → 한글 크게 · 키 작게) */
+		val LABELS = mapOf(
+			"start_stat" to "스탯 시작값", "start_points" to "첫 스탯 포인트", "points_per_level" to "레벨업 스탯 포인트",
+			"str_atk" to "힘 → 물리공격", "spr_matk" to "기 → 요력공격", "vit_hp" to "체 → 최대 HP",
+			"dex_crit" to "속 → 크리티컬 비율", "pat_rate" to "인 → 방어율 비율", "opt_rate_unit" to "옵션 비율 단위", "def_rate_max" to "방어율 상한",
+			"reset_first" to "능력치 초기화 처음 횟수", "reset_every_levels" to "능력치 초기화 레벨 구간",
+			"passive_reset_first" to "스킬트리 초기화 처음 횟수", "passive_reset_every_levels" to "스킬트리 초기화 레벨 구간",
+			"title_max" to "명예칭호 목록 최대", "title_standby" to "대기 명예칭호 칸",
+		)
 
 		/** = GhostX.Shared CharStatsDef.Spec (키 = char_stats.csv 열 이름) */
 		val SPEC = listOf(

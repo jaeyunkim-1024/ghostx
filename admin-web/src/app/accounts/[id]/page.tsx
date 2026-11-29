@@ -3,14 +3,20 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { AccountDetail, api, formatDate } from "@/lib/api";
+import { ACCOUNT_STATUS, AccountDetail, api, CommandPage, formatDate } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
+import { mapName, useMeta } from "@/lib/meta";
 import { Message, Notice, toNotice } from "@/components/Message";
+import CommandTable from "@/components/CommandTable";
+import { Pager } from "@/components/Ui";
 
-/** 계정 상세: 이름 수정, 비밀번호 재설정, 비활성화/해제, 접속 끊기, 캐릭터 목록 */
+/** 계정 상세: 이름 수정, 비밀번호 재설정, 비활성화/해제, 접속 끊기, 계정 삭제 · 복구, 캐릭터 목록, 이 계정의 명령 */
 export default function AccountPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = useApiData<AccountDetail>(`/accounts/${id}`);
+  const [cmdPage, setCmdPage] = useState(0);
+  const commands = useApiData<CommandPage>(`/commands?accountId=${id}&page=${cmdPage}&size=10`);
+  const { meta } = useMeta();
   const [notice, setNotice] = useState<Notice>(null);
 
   async function run(label: string, fn: () => Promise<unknown>) {
@@ -18,6 +24,7 @@ export default function AccountPage() {
       await fn();
       setNotice({ kind: "info", text: label });
       reload();
+      commands.reload();
     } catch (e) {
       setNotice(toNotice(e));
     }
@@ -25,6 +32,7 @@ export default function AccountPage() {
 
   if (!data) return <Message notice={error ? { kind: "error", text: error } : null} />;
   const a = data.account;
+  const st = ACCOUNT_STATUS[a.status] ?? { label: String(a.status), cls: "bad" };
 
   return (
     <>
@@ -36,8 +44,8 @@ export default function AccountPage() {
       <div className="panel grid2">
         <span className="k">상태</span>
         <span>
-          {a.status === 0 ? <span className="badge ok">정상</span> : <span className="badge bad">비활성</span>}{" "}
-          {a.onlineCharId != null && <span className="badge wait">접속 중 (캐릭터 {a.onlineCharId})</span>}
+          <span className={`badge ${st.cls}`}>{st.label}</span>{" "}
+          {a.onlineCharId != null && <span className="badge wait">접속 중 (캐릭터 #{a.onlineCharId})</span>}
         </span>
         <span className="k">가입</span>
         <span>{formatDate(a.createdAt)}</span>
@@ -51,7 +59,7 @@ export default function AccountPage() {
         <NameForm key={a.name} initial={a.name} onSave={(name) => run("이름을 바꿨습니다.", () => api(`/accounts/${id}`, { method: "PATCH", body: { name } }))} />
         <PasswordForm onSave={(pw) => run("비밀번호를 재설정했습니다.", () => api(`/accounts/${id}/password`, { method: "POST", body: { newPassword: pw } }))} />
         <div className="row">
-          {a.status === 0 ? (
+          {a.status === 0 && (
             <button
               className="danger"
               onClick={() => {
@@ -61,9 +69,8 @@ export default function AccountPage() {
             >
               비활성화
             </button>
-          ) : (
-            <button onClick={() => run("비활성화를 해제했습니다.", () => api(`/accounts/${id}/enable`, { method: "POST" }))}>비활성화 해제</button>
           )}
+          {a.status === 1 && <button onClick={() => run("비활성화를 해제했습니다.", () => api(`/accounts/${id}/enable`, { method: "POST" }))}>비활성화 해제</button>}
           <button
             className="secondary"
             disabled={a.onlineCharId == null}
@@ -72,6 +79,30 @@ export default function AccountPage() {
             접속 끊기
           </button>
         </div>
+      </div>
+
+      <div className="panel danger-zone">
+        <h3 style={{ marginTop: 0 }}>계정 삭제 · 복구</h3>
+        {a.status === 2 ? (
+          <div className="row">
+            <span className="muted">삭제된 계정입니다. 복구하면 로그인이 다시 됩니다 (같이 삭제된 캐릭터는 캐릭터 화면에서 하나씩 복구).</span>
+            <button onClick={() => run("계정을 복구했습니다.", () => api(`/accounts/${id}/enable`, { method: "POST" }))}>계정 복구</button>
+          </div>
+        ) : (
+          <div className="row">
+            <span className="muted">로그인이 막히고, 소속 캐릭터가 게임 삭제 규칙대로 삭제됩니다 (슬롯 비움 · 이름은 7일 뒤 풀림). 접속 중이면 먼저 접속 끊기.</span>
+            <button
+              className="danger"
+              disabled={a.onlineCharId != null}
+              onClick={() => {
+                if (confirm(`계정 ${a.email} 을(를) 삭제할까요?\n캐릭터 ${a.characterCount}개도 같이 삭제됩니다. (복구 가능)`))
+                  void run("계정을 삭제했습니다.", () => api(`/accounts/${id}/delete`, { method: "POST" }));
+              }}
+            >
+              계정 삭제
+            </button>
+          </div>
+        )}
       </div>
 
       <h3>캐릭터</h3>
@@ -83,7 +114,7 @@ export default function AccountPage() {
             <th>이름</th>
             <th>성별</th>
             <th className="num">레벨</th>
-            <th className="num">맵</th>
+            <th>맵</th>
             <th>삭제</th>
           </tr>
         </thead>
@@ -97,7 +128,9 @@ export default function AccountPage() {
               </td>
               <td>{c.gender === 0 ? "남" : "여"}</td>
               <td className="num">{c.level}</td>
-              <td className="num">{c.mapId}</td>
+              <td className="mapname" title={`맵 번호 ${c.mapId}`}>
+                {mapName(meta, c.mapId)}
+              </td>
               <td>{c.deletedAt ? formatDate(c.deletedAt) : "-"}</td>
             </tr>
           ))}
@@ -110,6 +143,10 @@ export default function AccountPage() {
           )}
         </tbody>
       </table>
+
+      <h3>이 계정의 명령 기록</h3>
+      <CommandTable rows={commands.data?.items ?? []} />
+      {commands.data && <Pager page={cmdPage} total={commands.data.total} size={commands.data.size} onPage={setCmdPage} />}
     </>
   );
 }

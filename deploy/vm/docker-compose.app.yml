@@ -1,15 +1,17 @@
-# GhostX 운영 앱 (오라클 오사카 VM) — 게임 서버 · API · 관리자 서버. DEPLOY 2026-11-30
+# GhostX 운영 앱 (오라클 오사카 VM) — 게임 서버 · API · 관리자 서버. DEPLOY 2026-11-30 (대상별 버전 A6 2026-11-30)
 #
 # ※ DB(MySQL · Redis)는 이 파일에 없다 — VM 의 별도 compose 프로젝트 `ghostx-db`(/opt/ghostx/db, 11-29 가동, 유일한 원본 DB)가 맡는다.
 #   이 파일은 프로젝트 이름 `ghostx-app` 으로만 쓰이므로 up/down/--remove-orphans 를 해도 DB 컨테이너 · 볼륨 · 네트워크에 닿지 않는다.
 # ※ 직접 실행하지 말 것 — VM 의 배포 스크립트 /opt/ghostx/bin/gx-deploy (deploy/vm/gx-deploy.sh) 가 아래 변수를 채워 부른다:
-#     GX_TAG   = 이미지 태그(커밋 12자리)        GX_DATA = 그 커밋의 data/ 폴더(/opt/ghostx/releases/<커밋>/data)
-#     GX_VERSION = 표시용 버전(태그 이름 또는 커밋)
+#   대상(game · api · admin)마다 따로 — 한 대상만 배포해도 다른 대상은 지금 버전 그대로 (gx-deploy 가 `up -d --no-deps <서비스>`):
+#     GX_TAG_GAME · GX_TAG_API · GX_TAG_ADMIN       = 이미지 태그(커밋 12자리)
+#     GX_DATA_GAME · GX_DATA_API · GX_DATA_ADMIN    = 그 커밋의 data/ 폴더(/opt/ghostx/releases/<커밋>/data)
+#     GX_VERSION_GAME · GX_VERSION_API · GX_VERSION_ADMIN = 표시용 버전(태그 이름 또는 커밋) — 컨테이너 라벨 io.ghostx.version
 #   비밀값은 /etc/ghostx/app.env (root 600, 견본 deploy/vm/app.env.example) 에만 — 이 파일 · 이미지 · 리포에는 값 없음.
 #
 # 네트워크: 세 서비스 모두 network_mode: host
 #   - DB 는 VM 의 127.0.0.1:3306 / 127.0.0.1:6379 (ghostx-db 가 127.0.0.1 에만 열어 둔 포트) 로 접속 → DB 쪽 docker 네트워크에 붙지 않음
-#   - API 127.0.0.1:5000 (Caddy 443 → 여기), 관리자 127.0.0.1:7900 (SSH 터널 전용), 게임 0.0.0.0:7777 (친구 접속, iptables 7777 허용)
+#   - API 127.0.0.1:5000 (Caddy 443 → 여기), 관리자 127.0.0.1:7900 (VM 안 전용), 게임 0.0.0.0:7777 (친구 접속, iptables 7777 허용)
 #   - 게임 서버 로그에 실제 접속 IP 가 보임(bridge 의 docker-proxy 를 거치지 않음)
 name: ghostx-app
 
@@ -23,14 +25,14 @@ x-common: &common
     options:
       max-size: "10m"
       max-file: "5"
-  labels:
-    io.ghostx.version: "${GX_VERSION:-unknown}"
 
 services:
   game:
     <<: *common
-    image: "ghostx/game:${GX_TAG:?GX_TAG 필요 (gx-deploy 가 채움)}"
+    image: "ghostx/game:${GX_TAG_GAME:?GX_TAG_GAME 필요 (gx-deploy 가 채움)}"
     container_name: gx-app-game
+    labels:
+      io.ghostx.version: "${GX_VERSION_GAME:-unknown}"
     environment:
       TZ: Asia/Seoul
       DOTNET_ENVIRONMENT: Production
@@ -39,7 +41,7 @@ services:
       GameServer__Port: "7777"
       Redis__Connection: 127.0.0.1:6379
     volumes:
-      - "${GX_DATA:?GX_DATA 필요 (gx-deploy 가 채움)}:/data:ro"   # data/*.csv + data/maps/*.json — 그 커밋 그대로(클라 StreamingAssets 와 같은 원본)
+      - "${GX_DATA_GAME:?GX_DATA_GAME 필요 (gx-deploy 가 채움)}:/data:ro"   # data/*.csv + data/maps/*.json — 그 커밋 그대로(클라 StreamingAssets 와 같은 원본)
     stop_grace_period: 40s   # SIGTERM → 접속자 Kick → 남은 캐릭터 저장 (.NET 종료 대기 30초 + 여유)
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7777"]
@@ -50,8 +52,10 @@ services:
 
   api:
     <<: *common
-    image: "ghostx/api:${GX_TAG:?GX_TAG 필요 (gx-deploy 가 채움)}"
+    image: "ghostx/api:${GX_TAG_API:?GX_TAG_API 필요 (gx-deploy 가 채움)}"
     container_name: gx-app-api
+    labels:
+      io.ghostx.version: "${GX_VERSION_API:-unknown}"
     environment:
       TZ: Asia/Seoul
       DOTNET_ENVIRONMENT: Production
@@ -60,28 +64,33 @@ services:
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"   # Caddy 의 X-Forwarded-For → 실제 IP (분당 요청 제한이 사람마다)
       Data__Dir: /data
     volumes:
-      - "${GX_DATA:?GX_DATA 필요 (gx-deploy 가 채움)}:/data:ro"
+      - "${GX_DATA_API:?GX_DATA_API 필요 (gx-deploy 가 채움)}:/data:ro"
     stop_grace_period: 20s
     # 헬스체크는 gx-deploy 가 VM 에서 curl 로 (/health 의 status · protocol 확인) — aspnet 이미지엔 curl 이 없음
 
   admin:
     <<: *common
-    image: "ghostx/admin:${GX_TAG:?GX_TAG 필요 (gx-deploy 가 채움)}"
+    image: "ghostx/admin:${GX_TAG_ADMIN:?GX_TAG_ADMIN 필요 (gx-deploy 가 채움)}"
     container_name: gx-app-admin
     profiles: ["admin"]       # /etc/ghostx/deploy.conf 의 GX_WITH_ADMIN=1 일 때만 gx-deploy 가 --profile admin 으로 띄움
+    labels:
+      io.ghostx.version: "${GX_VERSION_ADMIN:-unknown}"
     environment:
       TZ: Asia/Seoul
       GX_DATA_DIR: /data
+      # 관리자 화면 그림 (원작 아이콘 · 몬스터 렌더 — 공개 리포 밖, deploy-server.ps1 -Icons 가 /opt/ghostx/admin-icons 로 올림). 없으면 카드가 빈 자리
+      GX_ICON_DIR: /icons
       # 세션 쿠키 GXADMIN 에 Secure — 브라우저는 https://admin.<도메인> (Caddy) 으로만 닿음 (로컬 개발 bootRun 은 이 값 없음 = http 그대로)
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
     volumes:
-      - "${GX_DATA:?GX_DATA 필요 (gx-deploy 가 채움)}:/data:ro"
+      - "${GX_DATA_ADMIN:?GX_DATA_ADMIN 필요 (gx-deploy 가 채움)}:/data:ro"
+      - "/opt/ghostx/admin-icons:/icons:ro"
     stop_grace_period: 20s
 
   # 관리자 대시보드 (Next.js) — 127.0.0.1:3000, Caddy https://admin.<도메인> 이 허용 IP 만 넘김 (사용자 지시 11-30: 터널 없이 내 IP 에서)
   # 비밀값이 필요 없어 app.env 를 넣지 않음 (관리자 서버 7900 으로 중계만)
   adminweb:
-    image: "ghostx/adminweb:${GX_TAG:?GX_TAG 필요 (gx-deploy 가 채움)}"
+    image: "ghostx/adminweb:${GX_TAG_ADMIN:?GX_TAG_ADMIN 필요 (gx-deploy 가 채움)}"
     container_name: gx-app-adminweb
     profiles: ["admin"]
     restart: unless-stopped
@@ -95,5 +104,5 @@ services:
         max-size: "10m"
         max-file: "5"
     labels:
-      io.ghostx.version: "${GX_VERSION:-unknown}"
+      io.ghostx.version: "${GX_VERSION_ADMIN:-unknown}"
     stop_grace_period: 10s

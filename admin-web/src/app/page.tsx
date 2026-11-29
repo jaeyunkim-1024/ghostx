@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AccountRow, formatDate, Page } from "@/lib/api";
+import { ACCOUNT_STATUS, AccountRow, formatDate, Page } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
 import { Message } from "@/components/Message";
+import { Pager } from "@/components/Ui";
 
 /** 계정 목록·검색 (이메일/이름) */
 export default function AccountsPage() {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState({ q: "", page: 0 });
   const { data, error } = useApiData<Page<AccountRow>>(`/accounts?q=${encodeURIComponent(query.q)}&page=${query.page}&size=50`);
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
 
   return (
     <>
@@ -50,7 +50,7 @@ export default function AccountsPage() {
               </td>
               <td>{a.name}</td>
               <td>
-                {a.status === 0 ? <span className="badge ok">정상</span> : <span className="badge bad">비활성</span>}{" "}
+                <span className={`badge ${ACCOUNT_STATUS[a.status]?.cls ?? "bad"}`}>{ACCOUNT_STATUS[a.status]?.label ?? a.status}</span>{" "}
                 {a.onlineCharId != null && <span className="badge wait">접속 중</span>}
               </td>
               <td className="num">{a.characterCount}</td>
@@ -67,19 +67,7 @@ export default function AccountsPage() {
           )}
         </tbody>
       </table>
-      {pages > 1 && (
-        <div className="row" style={{ marginTop: 12 }}>
-          <button className="secondary" disabled={query.page === 0} onClick={() => setQuery({ ...query, page: query.page - 1 })}>
-            이전
-          </button>
-          <span className="muted">
-            {query.page + 1} / {pages}
-          </span>
-          <button className="secondary" disabled={query.page + 1 >= pages} onClick={() => setQuery({ ...query, page: query.page + 1 })}>
-            다음
-          </button>
-        </div>
-      )}
+      {data && <Pager page={query.page} total={data.total} size={data.size} onPage={(p) => setQuery({ ...query, page: p })} />}
     </>
   );
 }
