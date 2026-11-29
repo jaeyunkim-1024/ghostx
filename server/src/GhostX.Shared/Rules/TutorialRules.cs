@@ -79,17 +79,61 @@ namespace GhostX.Shared.Rules
             return false;
         }
 
-        // ------------------------------------------------------------------ 사다리 (맵 11 개체 131 f_sadali_01 = tpglist 종류 2, 원작 (30.98, 0.99, 4.89))
+        // ------------------------------------------------------------------ 사다리 (QA-T 2026-11-29 원작대로 다시 — 중국판 hmzy.exe)
+        //   판정 개체 = 맵 11 개체 131 f_sadali_01 (tpglist 종류 2 · 투명도 0 = 안 보이는 판정 상자, 위치 (30.979, 0.993, 4.886) · 회전 y 16384 · 크기 (50, 32, 5)).
+        //   보이는 사다리 = 개체 15 f_sadali_01 (원작 x 30.88~31.67 · z 3.97~5.14 · y 0.08~7.87) — 위층 건물(keepout x ≥ 30.72) 왼쪽 면에 붙어 원작 −x 쪽(화면 왼쪽)을 봄.
+        //   (C1 은 뒷벽(+z)을 보고 x 29.5~30.5 에 매달려 사다리 메시와 어긋났음 — QA #3 그림)
+        //   잡기 0x415010 → 0x558ab0 → 0x5450f0(위치, 방향, 탑승): 움직이다 판정 상자(회전 2 = 원작 −x 쪽으로 1m 늘림, 탑승 1.6m) 안에 들어가면 잡음 —
+        //     x = 상자 maxX − 0.6 에 붙이고 방향 6(270° = 원작 +x, 사다리 쪽)을 봄. 상자 위쪽 절반에서 잡으면 y = maxY − 1.4 (위층에서 내려올 때).
+        //   오르기 0x415d20: 위아래 입력(원작 이동 벡터 z = ↑ +1 · ↓ −1) × 1.0 m/초 (탑승 합체 2.4배). 입력이 없으면 그 자리에서 동작 멈춤 (0x422be0 두 번째 인자).
+        //     오르는 중 판정: 위로면 상자 위 한도 = 정수(maxY, 0 쪽으로 자름) − 1.6, 아래로면 아래 한도 = minY + 0.5. 벗어나면
+        //     위 = y 정수(maxY) · x maxX − 0.3 으로 옮기고 CA_HANG2JUMP(0x422030 — 위층에 올라섬) / 아래 = x 를 0.62 물러나 CA_FALL1 낙하(0x4223b0).
+        //   동작 CA_CLIMBUP · CA_CLIMBDOWN (탑승 합체 _4), 옆 요괴병기 XA_CLIMBUP · XA_CLIMBDOWN (0x422be0).
+
+        /// <summary>판정 상자 (원작 좌표 — 개체 131 모델 f_sadali_01.glb 를 원작 위치 · 회전 · 크기로 놓은 월드 상자, 0x532eb0)</summary>
+        public const float LadderMinX = 30.881f, LadderMaxX = 31.077f, LadderMinY = 0.993f, LadderMaxY = 8.109f, LadderMinZ = 4.026f, LadderMaxZ = 5.011f;
+        /// <summary>판정 개체 회전 y 16384 &gt;&gt; 13 = 2 (45° 단위)</summary>
+        public static readonly int LadderRot = 2;   // const 면 다른 회전 갈래가 컴파일 경고(닿지 않는 코드) — 원작 0x5450f0 의 0 · 2 · 6 갈래를 그대로 둠
+        /// <summary>오르기 속도 (원작 0x415d20: 이동 벡터 y = ±1 × dt) · 탑승 합체(계열 4) 배율 (fmul [0x838d60] = 2.4)</summary>
+        public const float ClimbSpeed = 1.0f, ClimbMountScale = 2.4f;
 
         /// <summary>
-        /// 사다리 잡는 자리 = 원작 1102 조건 (29 ≤ x ≤ 31, z ≥ 3.36) → 게임 x −31~−29, z ≤ −3.36. 위층 높이 = rangelist 2014 높이 7.65.
-        /// 오르내리기 속도 3.0 = 중국판 exe 사다리 시작 0x422be0 의 0x5fd360(0, 3.0) (속도로 봄 — 추정). 동작 CA_CLIMBUP · CA_CLIMBDOWN (0x422c21 · 0x422c3d)
+        /// 원작 0x5450f0 그대로 (원작 좌표 ox · oy · oz). dir: 0 = 잡기 판정(잡히면 바라볼 방향 4 · 6 · 2 를 돌려줌), 1 = 오르는 중, −1 = 내리는 중.
+        /// 상자 안이면 자리를 사다리에 붙이고 true, 밖이면 벗어난 자리(위 = 올라섬 · 아래 = 물러남)로 옮기고 false.
         /// </summary>
-        public const float LadderX0 = -31f, LadderX1 = -29f, LadderZMax = -3.36f, LadderTopY = 7.65f, ClimbSpeed = 3.0f;
-        /// <summary>위층에 내리는 자리 (원작 1103 조건 x &gt; 31 쪽, 위층 칸 가장자리 — 추정)</summary>
-        public const float LadderLeaveX = -32f;
-
-        public static bool AtLadder(float x, float z) => x >= LadderX0 && x <= LadderX1 && z <= LadderZMax;
+        public static bool LadderTest(ref float ox, ref float oy, ref float oz, ref int dir, bool mounted)
+        {
+            float x0 = LadderMinX, y0 = LadderMinY, z0 = LadderMinZ, x1 = LadderMaxX, y1 = LadderMaxY, z1 = LadderMaxZ;
+            float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
+            if (Math.Abs(cx - ox) > 2f || Math.Abs(cz - oz) > 2f) return false;   // 0x545113~0x545151
+            float e = mounted ? 1.6f : 1.0f;                                       // 0x545174~0x545183
+            if (LadderRot == 0) z0 -= e; else if (LadderRot == 2) x0 -= e; else if (LadderRot == 6) x1 += e;
+            if (dir == 1) y1 = (float)Math.Truncate(y1) - 1.6f;   // 0x5451ce (0x80039c = MSVC _ftol2, 0 쪽으로 자름)
+            else if (dir == -1) y0 += 0.5f;                                                    // 0x5451f2
+            bool inside = ox > x0 && ox < x1 && oy > y0 && oy < y1 && oz >= z0 && oz <= z1;
+            if (inside)
+            {
+                if (dir == 0)
+                {
+                    if (LadderRot == 0) { oz = LadderMaxZ - 0.6f; dir = 4; }        // 0x54529c
+                    else if (LadderRot == 2) { ox = LadderMaxX - 0.6f; dir = 6; }   // 0x5452b3
+                    else if (LadderRot == 6) { ox = LadderMinX + 0.6f; dir = 2; }   // 0x5452c9
+                    if ((y0 + y1) * 0.5f < oy) oy = y1 - 1.4f;                      // 0x5452dd 위쪽 절반에서 잡음
+                }
+                if (LadderRot == 2) ox = LadderMaxX - 0.6f; else if (LadderRot == 6) ox = LadderMinX + 0.6f;   // 0x545305
+                return true;
+            }
+            if (dir == 1)
+            {
+                oy = (float)Math.Truncate(LadderMaxY);   // 자른 y1 + 1.6 (0x545349) = 8
+                if (LadderRot == 0) oz += 0.3f; else if (LadderRot == 2) ox = LadderMaxX - 0.3f; else if (LadderRot == 6) ox -= 0.5f;
+            }
+            else if (dir == -1)
+            {
+                if (LadderRot == 0) oz -= 0.62f; else if (LadderRot == 2) ox -= 0.62f; else if (LadderRot == 6) ox += 0.62f;
+            }
+            return false;
+        }
 
         // ------------------------------------------------------------------ 끝 (원작 1302: x ≥ 24 → 장면 es5)
 

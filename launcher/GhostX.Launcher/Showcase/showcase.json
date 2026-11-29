@@ -15,7 +15,6 @@
   },
   "tag": "REMAKE · PRIVATE SERVER",
   "title": "요괴병기와 합체하라",
-  "lead": "그 시절 고스트X 를 Unity 로 다시 만들었다. 친구들만의 서버, 1차 오픈 — 원작 한국판 콘텐츠 전부.",
   "meta": [
    {
     "label": "PLATFORM",
@@ -34,7 +33,6 @@
     "value": "101종"
    }
   ],
-  "about": "옛 온라인 액션 게임 고스트X 를 Unity 로 다시 만든 친구들끼리의 서버입니다. 퀘스트 · 대사 · 조작 · 액션 타이밍 · 카메라는 원작 그대로, 그래픽만 새로 다듬었습니다. 직업은 없고, 장착한 요괴병기의 계열이 싸우는 방식을 정합니다.",
   "features": [
    {
     "no": "01",
@@ -6455,6 +6453,98 @@
    "text": "원작 한국판 서비스가 멈춘 뒤 중국판에만 추가된 이야기입니다. 2차 업데이트 때 한국어로 들어옵니다 (Lv 50 ~ 59, 사막도시 권역).",
    "quote": "'혜안의 언'이 요계의 문이 곧 나타난다고 예언했다. 예언이 가리킨 방향을 따라 루나 일행은 사막의 한 도시에 도착했다. 인간과 요괴가 함께 살아가는 도시였다.",
    "quote_from": "미션 30 「사막도시」 소개 글"
+  }
+ },
+ "specs": {
+  "note": "리메이크는 Unity 6.3 · URP · DirectX 12 · Windows 64bit 빌드 기준입니다. 「추정」 표시는 아직 실측하지 않은 값이라 친구들 PC 에서 돌려 보며 고칩니다. 원작 사양은 원작 클라이언트 파일로 확인되는 것만 적었습니다.",
+  "remake": {
+   "title": "리메이크",
+   "sub": "Unity 6.3 · URP · DirectX 12 · Windows 64bit",
+   "rows": [
+    {
+     "label": "운영체제",
+     "min": "Windows 10 64bit (21H1 · 빌드 19043 이상)",
+     "rec": "Windows 10 · 11 64bit 최신 업데이트",
+     "basis": "Unity 6.3 Windows 플레이어 요구 사항 · 게임 빌드 = Windows 64bit 전용 (GhostX/Build/Windows 배포 빌드)"
+    },
+    {
+     "label": "CPU",
+     "min": "64bit · SSE2 지원 4코어 (인텔 Core i3 6세대 · AMD Ryzen 3 1200 급)",
+     "min_est": true,
+     "rec": "인텔 Core i5 8세대 · AMD Ryzen 5 2600 이상",
+     "rec_est": true,
+     "basis": "Unity 요구 = x64 · SSE2. 코어 수 · 모델은 실측 전 추정"
+    },
+    {
+     "label": "메모리",
+     "min": "8GB",
+     "min_est": true,
+     "rec": "16GB",
+     "rec_est": true,
+     "basis": "실측 전 추정 (게임 데이터 약 3.2GB · 맵 장면 447개)"
+    },
+    {
+     "label": "그래픽 카드",
+     "min": "DirectX 12 지원 · VRAM 2GB (GeForce GTX 750 Ti · Radeon R7 260X · Intel UHD 620 급)",
+     "min_est": true,
+     "rec": "VRAM 4GB 이상 (GeForce GTX 1060 · Radeon RX 580 이상)",
+     "rec_est": true,
+     "basis": "DirectX 12 는 빌드 기준(빌드에 D3D12 포함). 모델 · VRAM 은 업스케일 텍스처 · 외곽선 렌더 기준 추정"
+    },
+    {
+     "label": "DirectX",
+     "min": "DirectX 12",
+     "rec": "DirectX 12",
+     "basis": "Unity 6.3 URP Windows 빌드 — 빌드 폴더에 D3D12(Agility SDK) 포함"
+    },
+    {
+     "label": "저장 공간",
+     "min": "3.3GB (게임 3.2GB + 런처 68MB) · 받는 동안 여유 5.0GB",
+     "rec": "같은 용량 · SSD 권장",
+     "rec_est": true,
+     "basis": "게임 빌드 1 실측 (build/dist/game_manifest.json · 런처 exe). 받는 동안 = 조각 zip + 푼 크기 × 1.05 + 200MB (런처 공간 검사와 같은 식), 다 받으면 조각은 지움"
+    },
+    {
+     "label": "해상도",
+     "min": "1024×768 (창 모드 기본 크기)",
+     "rec": "1920×1080 ~ 2560×1440 (16:9 · 21:9 와이드 지원)",
+     "basis": "프로젝트 설정 기본 창 1024×768 · 게임 옵션 = 모니터 해상도 중 800×600 이상 전부 · 대상 화면 24 ~ 32인치"
+    },
+    {
+     "label": "인터넷",
+     "min": "상시 연결 · 첫 받기 1.4GB",
+     "rec": "같음 (새 빌드가 나오면 게임 zip 을 다시 받음)",
+     "basis": "게임 빌드 1 zip 실측 · 서버 접속형 온라인 게임"
+    }
+   ]
+  },
+  "original": {
+   "title": "원작 고스트X",
+   "sub": "한국판 클라이언트 (2011년 8월 판 파일 기준)",
+   "rows": [
+    {
+     "label": "운영체제",
+     "value": "Windows 32bit 프로그램 (Windows 2000 · XP 세대 런타임)",
+     "est": true,
+     "basis": "GhostX.exe = 32bit(PE32 i386) · MFC71 · msvcr71(Visual Studio 2003 런타임) 동봉. 지원 OS 목록 원문은 없음"
+    },
+    {
+     "label": "DirectX",
+     "value": "DirectX 9.0c",
+     "basis": "클라이언트에 d3dx9_30.dll(DirectX SDK 2006년 10월판) · DSETUP.dll 동봉"
+    },
+    {
+     "label": "해상도",
+     "value": "800×600 · 1024×768 · 1280×1024 · 1680×1050",
+     "basis": "원작 옵션 창 option.xml 해상도 목록 (원작 동작 분석 23)"
+    },
+    {
+     "label": "설치 크기",
+     "value": "약 670MB",
+     "basis": "원작 한국판 클라이언트 폴더 실측 700,706,989 바이트 (2026-11-29)"
+    }
+   ],
+   "missing": "원작 공식 최소 · 권장 사양(CPU · 메모리 · 그래픽 카드 숫자)은 찾지 못했습니다 — 원작 클라이언트 자료에 적혀 있지 않고, 공식 홈페이지(gx.joycity.com)는 닫혀 웹 검색으로도 찾지 못했습니다. 근거가 나오면 채웁니다."
   }
  }
 }

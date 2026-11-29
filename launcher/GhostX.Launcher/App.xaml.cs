@@ -26,7 +26,8 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         _quiet = e.Args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase)
                               || a.Equals("--silent-install", StringComparison.OrdinalIgnoreCase)
-                              || a.Equals("--update-game", StringComparison.OrdinalIgnoreCase));
+                              || a.Equals("--update-game", StringComparison.OrdinalIgnoreCase)
+                              || a.Equals("--update-all", StringComparison.OrdinalIgnoreCase));
         LaunchOptions o;
         try { o = LaunchOptions.Parse(e.Args); }
         catch (Exception ex) { Fatal($"실행 인자가 잘못됐습니다: {ex.Message} (인자: {string.Join(' ', e.Args)})", _quiet); return; }
@@ -36,9 +37,13 @@ public partial class App : Application
         LauncherEnv.Info($"실행 v{LauncherEnv.LauncherVersion}: {LauncherEnv.ExePath} {string.Join(' ', e.Args)}");
 
         if (o.UninstallRun) { RunUninstall(o); return; }
+        // 자기 업데이트 뒤 다시 실행된 경우: 옛 런처가 끝날 때까지 기다리고 옛 exe 정리
+        if (o.WaitPid > 0) SelfInstall.WaitParent(o.WaitPid);
+        SelfUpdater.CleanupOld();
         if (o.Uninstall) { BeginUninstall(o); return; }
         if (o.SilentInstall) { SilentInstall(o); return; }
         if (o.UpdateGame) { _ = SilentUpdateGameAsync(); return; }
+        if (o.UpdateAll) { _ = SilentUpdateAllAsync(); return; }
 
         if (!LauncherEnv.IsInstalledCopy)
         {
@@ -104,11 +109,12 @@ public partial class App : Application
         {
             var (cfg, err) = LauncherEnv.LoadConfig();
             if (cfg == null) throw new InvalidOperationException(err);
-            var remote = await GameUpdater.FetchAsync(cfg.GameSource, CancellationToken.None);
+            var source = SelfUpdater.ManifestSource(cfg.ReleaseSource);
+            var remote = await GameUpdater.FetchAsync(source, CancellationToken.None);
             if (GameUpdater.IsCurrent(GameUpdater.Installed(), remote))
                 LauncherEnv.Info($"게임 빌드 {remote.Build} 이미 최신");
             else
-                await GameUpdater.InstallAsync(cfg.GameSource, remote, new Progress<GameUpdater.Progress>(_ => { }), CancellationToken.None);
+                await GameUpdater.InstallAsync(source, remote, new Progress<GameUpdater.Progress>(_ => { }), CancellationToken.None);
             Shutdown(0);
         }
         catch (Exception ex)
@@ -116,6 +122,40 @@ public partial class App : Application
             LauncherEnv.Error($"무인 게임 받기 실패: {ex}");
             Shutdown(1);
         }
+    }
+
+    /// <summary>무인: 런처가 새로우면 자기 업데이트 → 새 런처가 --update-game 으로 이어서, 아니면 바로 게임 업데이트</summary>
+    async Task SilentUpdateAllAsync()
+    {
+        try
+        {
+            var (cfg, err) = LauncherEnv.LoadConfig();
+            if (cfg == null) throw new InvalidOperationException(err);
+            var rel = await SelfUpdater.FetchAsync(cfg.ReleaseSource, CancellationToken.None);
+            if (SelfUpdater.IsNewer(rel))
+            {
+                var args = new List<string> { "--update-game" };
+                if (LauncherEnv.Options.LogFile != null) { args.Add("--log"); args.Add(LauncherEnv.Options.LogFile); }
+                await SelfUpdater.DownloadAndApplyAsync(cfg.ReleaseSource, rel, args, new Progress<GameUpdater.Progress>(_ => { }), CancellationToken.None);
+                Shutdown(0);
+                return;
+            }
+            LauncherEnv.Info($"런처 v{LauncherEnv.LauncherVersion} 최신 (릴리스 v{rel.Version})");
+            await SilentUpdateGameAsync();
+        }
+        catch (Exception ex)
+        {
+            LauncherEnv.Error($"무인 업데이트 실패: {ex}");
+            Shutdown(1);
+        }
+    }
+
+    /// <summary>자기 업데이트로 새 런처를 띄우기 직전: 하나만 실행 잠금을 놓는다</summary>
+    public void ReleaseSingleInstance()
+    {
+        _single?.ReleaseMutex();
+        _single?.Dispose();
+        _single = null;
     }
 
     // ---------------- 제거 ----------------

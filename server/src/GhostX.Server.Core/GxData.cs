@@ -75,9 +75,24 @@ public static class GxData
                 {
                     MinX = Math.Min(min[0].GetSingle(), max[0].GetSingle()), MaxX = Math.Max(min[0].GetSingle(), max[0].GetSingle()),
                     MinZ = Math.Min(min[2].GetSingle(), max[2].GetSingle()), MaxZ = Math.Max(min[2].GetSingle(), max[2].GetSingle()),
+                    // 원작 keepout 높이 (내 캐릭터 이동 검증 = 높이 규칙 WalkArea.IsWalkable(x, z, feetY) — QA-T 2026-11-29)
+                    MinY = Math.Min(min[1].GetSingle(), max[1].GetSingle()), MaxY = Math.Max(min[1].GetSingle(), max[1].GetSingle()),
                 });
             }
-        return new WalkArea(root.GetProperty("mapId").GetInt32(), rects, boxes);
+        var area = new WalkArea(root.GetProperty("mapId").GetInt32(), rects, boxes);
+        // 원작 keepout 상자 그대로 (자르지 않음, export_map_walk "keepouts3d") → 높이 판정 (QA-T 2026-11-29). 없는 json 은 잘린 상자로 대신
+        if (root.TryGetProperty("keepouts3d", out var k3) && k3.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var k in k3.EnumerateArray())
+            {
+                var min = k.GetProperty("min"); var max = k.GetProperty("max");
+                area.Keepouts3D.Add(new WalkArea.Box
+                {
+                    MinX = Math.Min(min[0].GetSingle(), max[0].GetSingle()), MaxX = Math.Max(min[0].GetSingle(), max[0].GetSingle()),
+                    MinY = Math.Min(min[1].GetSingle(), max[1].GetSingle()), MaxY = Math.Max(min[1].GetSingle(), max[1].GetSingle()),
+                    MinZ = Math.Min(min[2].GetSingle(), max[2].GetSingle()), MaxZ = Math.Max(min[2].GetSingle(), max[2].GetSingle()),
+                });
+            }
+        return area;
     }
 
     /// <summary>읽고 검증까지 (오류가 있으면 예외 — 서버 시작 중단)</summary>

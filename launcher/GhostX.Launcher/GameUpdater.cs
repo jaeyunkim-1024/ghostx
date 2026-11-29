@@ -11,7 +11,8 @@ namespace GhostX.Launcher;
 
 /// <summary>
 /// 게임 파일 받기 · 설치 · 버전 확인 (LAUNCH 2026-11-29).
-/// 출처 = launcher.json gameSource → game_manifest.json (로컬 경로 또는 http(s) 주소). 조각 파일은 manifest 와 같은 폴더/주소에 있다.
+/// 출처 = launcher.json releaseSource(release.json) 와 같은 폴더/릴리스의 game_manifest.json (로컬 경로 또는 http(s) 주소 — 3-1 로컬 build/dist, 3-3 GitHub Releases latest).
+/// 조각 파일도 같은 곳에 있다.
 /// game_manifest.json (tools/dist/make_release.ps1 이 만듦):
 ///   { "build": 3, "version": "0.3.3", "protocol": 25, "builtAt": "…", "zipSize": n, "zipSha256": "…",
 ///     "unpackedSize": n, "fileCount": n, "parts": [ { "file": "GhostX_Game_b3.zip.001", "size": n, "sha256": "…" } ] }
@@ -46,12 +47,13 @@ public static class GameUpdater
         Timeout = Timeout.InfiniteTimeSpan,
     };
 
-    static bool IsUrl(string s) => s.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || s.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsUrl(string s) => s.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || s.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    static string ResolveSource(string source) =>
+    internal static string ResolveSource(string source) =>
         IsUrl(source) ? source : Path.GetFullPath(Path.IsPathRooted(source) ? source : Path.Combine(LauncherEnv.ExeDir, source));
 
-    static string PartLocation(string manifestSource, string file)
+    /// <summary>같은 폴더 · 같은 릴리스 주소의 다른 파일 (release.json → game_manifest.json · GhostXLauncher.exe · 조각)</summary>
+    internal static string PartLocation(string manifestSource, string file)
     {
         if (IsUrl(manifestSource))
         {
@@ -73,25 +75,45 @@ public static class GameUpdater
     public static bool IsCurrent(Manifest? installed, Manifest remote) =>
         installed != null && installed.Build == remote.Build && string.Equals(installed.ZipSha256, remote.ZipSha256, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>출처의 최신 manifest</summary>
-    public static async Task<Manifest> FetchAsync(string gameSource, CancellationToken ct)
+    /// <summary>HTTP 실패 이유 (GitHub Releases 기준 — 비공개 레포는 로그인 없이 404)</summary>
+    internal static string HttpReason(int status) => status switch
     {
-        var src = ResolveSource(gameSource);
-        string text;
+        404 => "HTTP 404 — 파일이 없습니다. 아직 릴리스에 올리지 않았거나, 레포가 비공개라 로그인 없이 받을 수 없습니다.",
+        401 or 403 => $"HTTP {status} — 받을 권한이 없습니다 (비공개 레포 · 접근 제한).",
+        429 => "HTTP 429 — 요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.",
+        >= 500 => $"HTTP {status} — 배포 서버 오류입니다. 잠시 뒤 다시 시도해 주세요.",
+        _ => $"HTTP {status}",
+    };
+
+    /// <summary>로컬 경로 또는 http(s) 에서 글 읽기. 실패는 무엇을 · 어디서 · 왜 를 담은 IOException</summary>
+    internal static async Task<string> FetchTextAsync(string src, string what, CancellationToken ct)
+    {
         try
         {
             if (IsUrl(src))
             {
-                using var res = await Http.GetAsync(src, ct);
-                if (!res.IsSuccessStatusCode) throw new IOException($"HTTP {(int)res.StatusCode}");
-                text = await res.Content.ReadAsStringAsync(ct);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(30));
+                HttpResponseMessage res;
+                try { res = await Http.GetAsync(src, cts.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("응답 시간 초과 (30초)"); }
+                using var _ = res;
+                if (!res.IsSuccessStatusCode) throw new IOException(HttpReason((int)res.StatusCode));
+                return await res.Content.ReadAsStringAsync(ct);
             }
-            else text = await File.ReadAllTextAsync(src, Encoding.UTF8, ct);
+            return await File.ReadAllTextAsync(src, Encoding.UTF8, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            throw new IOException($"게임 정보(game_manifest.json)를 가져오지 못했습니다: {src}\n{e.Message}", e);
+            throw new IOException($"{what}를 가져오지 못했습니다: {src}\n{e.Message}", e);
         }
+    }
+
+    /// <summary>출처의 최신 manifest (gameSource = game_manifest.json 위치)</summary>
+    public static async Task<Manifest> FetchAsync(string gameSource, CancellationToken ct)
+    {
+        var src = ResolveSource(gameSource);
+        var text = await FetchTextAsync(src, "게임 정보(game_manifest.json)", ct);
         var m = JsonSerializer.Deserialize<Manifest>(text, Json) ?? throw new InvalidDataException($"게임 정보가 비어 있습니다: {src}");
         if (m.Build <= 0 || m.Protocol <= 0 || m.Parts.Count == 0 || m.Parts.Any(p => string.IsNullOrEmpty(p.File) || p.Size <= 0 || p.Sha256.Length != 64))
             throw new InvalidDataException($"게임 정보 내용이 올바르지 않습니다: {src}");
@@ -203,7 +225,7 @@ public static class GameUpdater
         catch (Exception e) { LauncherEnv.Error($"디스크 공간 확인 실패 (계속 진행): {e.Message}"); }
     }
 
-    static async Task DownloadPartAsync(string from, string dest, Part part, long before, long total, IProgress<Progress> progress, CancellationToken ct)
+    internal static async Task DownloadPartAsync(string from, string dest, Part part, long before, long total, IProgress<Progress> progress, CancellationToken ct)
     {
         long have = File.Exists(dest) ? new FileInfo(dest).Length : 0;
         if (have > part.Size) { File.Delete(dest); have = 0; }
@@ -217,7 +239,7 @@ public static class GameUpdater
             var req = new HttpRequestMessage(HttpMethod.Get, from);
             if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
             res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!res.IsSuccessStatusCode) throw new IOException($"게임 파일을 받지 못했습니다 (HTTP {(int)res.StatusCode}): {from}");
+            if (!res.IsSuccessStatusCode) throw new IOException($"파일을 받지 못했습니다: {from}\n{HttpReason((int)res.StatusCode)}");
             if (have > 0 && res.StatusCode != HttpStatusCode.PartialContent)
             {
                 LauncherEnv.Info($"서버가 이어받기를 지원하지 않음 → 처음부터: {part.File}");
@@ -263,7 +285,7 @@ public static class GameUpdater
         }
     }
 
-    static async Task<string> Sha256Async(string path, CancellationToken ct)
+    internal static async Task<string> Sha256Async(string path, CancellationToken ct)
     {
         await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
         var hash = await SHA256.HashDataAsync(fs, ct);

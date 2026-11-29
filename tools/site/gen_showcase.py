@@ -6,6 +6,8 @@
 만드는 것:
   - launcher/GhostX.Launcher/Showcase/showcase.json : 대문 문구 · 원작과 다른 점 · 1차/2차 · 합성표 · 생성표 · 스토리 (형식 = HANDOFF WEB 절).
                                                      그림 경로는 모두 docs/showcase/ 기준 (런처 빌드가 리소스로 포함)
+                                                     + specs(실행 사양 탭: 리메이크 최소 · 권장 / 원작) — 저장 공간은 build/dist 실측이라
+                                                       make_release.ps1 뒤 다시 돌리면 최신 빌드 크기로 바뀜 (QA 3-1 #2)
   - docs/showcase/합성표.md · 스토리.md : 같은 내용의 GitHub 문서판
   - docs/showcase/icons/*.png : 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px · 미션 그림 316×296)
 
@@ -420,6 +422,7 @@ def main():
                     'materials': [iobj(*m.split('x')) for m in r['materials'].split()]}
                    for r in sorted(m1, key=lambda r: (int(r['weapon_id'][0]), int(r['req_level']), int(r['weapon_id'])))],
         'story': story,
+        'specs': specs_block(),   # 실행 사양 탭 (QA 3-1 #2)
     }
     for p in [hero['image'], hero['image_wide']] + list(hero['tiles'].values()) + list(hero['headers'].values()):
         if not os.path.exists(os.path.join(OUT, p)):
@@ -441,11 +444,9 @@ HERO = {
     'headers': {'combine': 'img/head_combine.png', 'story': 'img/head_story.png'},          # 합성표 · 스토리 화면 머리 그림 (880×220 의 2배)
     'tag': 'REMAKE · PRIVATE SERVER',
     'title': '요괴병기와 합체하라',
-    'lead': '그 시절 고스트X 를 Unity 로 다시 만들었다. 친구들만의 서버, 1차 오픈 — 원작 한국판 콘텐츠 전부.',
+    # 대문 소개 줄(lead) · ABOUT 본문(about) 은 사용자 QA 3-1 #5 로 지움 — 런처는 빈 칸이면 그 자리를 그리지 않음
     'meta': [{'label': 'PLATFORM', 'value': 'Windows'}, {'label': 'LEVEL', 'value': '1 – 49'},
              {'label': 'MISSION', 'value': '45'}, {'label': '요괴병기', 'value': '101종'}],
-    'about': '옛 온라인 액션 게임 고스트X 를 Unity 로 다시 만든 친구들끼리의 서버입니다. 퀘스트 · 대사 · 조작 · 액션 타이밍 · 카메라는 원작 그대로, '
-             '그래픽만 새로 다듬었습니다. 직업은 없고, 장착한 요괴병기의 계열이 싸우는 방식을 정합니다.',
     'features': [
         {'no': '01', 'en': 'YOKAI WEAPON', 'title': '요괴병기 101종', 'text': '평소엔 곁에 떠 있다가 Tab 으로 합체. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열.'},
         {'no': '02', 'en': 'ACTION', 'title': '원작 그대로의 손맛', 'text': '조작 · 액션 타이밍 · 카메라는 원작대로, 그래픽은 업스케일로 선명하게.'},
@@ -495,6 +496,72 @@ PHASES = [
     {'name': '2차 · 업데이트 예정', 'content': '중국판 「고스트X 얼티밋」 에만 나온 콘텐츠를 한국어로', 'scale': '사막도시 권역 2부 이야기 · 새 요괴병기 · 미궁', 'level': '레벨 상한 60',
      'note': '겹치는 내용은 한국판 값을 씁니다. 중국판 전용 칭호는 넣지 않습니다.'},
 ]
+# ---- 실행 사양 탭 (QA 3-1 #2, QA-L 2026-11-29). est = 실측 · 공식 근거 없는 값 → 런처가 「추정」 표시. basis = 근거 한 줄.
+SPECS_NOTE = ('리메이크는 Unity 6.3 · URP · DirectX 12 · Windows 64bit 빌드 기준입니다. 「추정」 표시는 아직 실측하지 않은 값이라 '
+              '친구들 PC 에서 돌려 보며 고칩니다. 원작 사양은 원작 클라이언트 파일로 확인되는 것만 적었습니다.')
+SPECS_REMAKE_ROWS = [    # 저장 공간 · 인터넷 줄은 specs_block() 이 빌드 실측값으로 채움
+    {'label': '운영체제', 'min': 'Windows 10 64bit (21H1 · 빌드 19043 이상)', 'rec': 'Windows 10 · 11 64bit 최신 업데이트',
+     'basis': 'Unity 6.3 Windows 플레이어 요구 사항 · 게임 빌드 = Windows 64bit 전용 (GhostX/Build/Windows 배포 빌드)'},
+    {'label': 'CPU', 'min': '64bit · SSE2 지원 4코어 (인텔 Core i3 6세대 · AMD Ryzen 3 1200 급)', 'min_est': True,
+     'rec': '인텔 Core i5 8세대 · AMD Ryzen 5 2600 이상', 'rec_est': True,
+     'basis': 'Unity 요구 = x64 · SSE2. 코어 수 · 모델은 실측 전 추정'},
+    {'label': '메모리', 'min': '8GB', 'min_est': True, 'rec': '16GB', 'rec_est': True,
+     'basis': '실측 전 추정 (게임 데이터 약 3.2GB · 맵 장면 447개)'},
+    {'label': '그래픽 카드', 'min': 'DirectX 12 지원 · VRAM 2GB (GeForce GTX 750 Ti · Radeon R7 260X · Intel UHD 620 급)', 'min_est': True,
+     'rec': 'VRAM 4GB 이상 (GeForce GTX 1060 · Radeon RX 580 이상)', 'rec_est': True,
+     'basis': 'DirectX 12 는 빌드 기준(빌드에 D3D12 포함). 모델 · VRAM 은 업스케일 텍스처 · 외곽선 렌더 기준 추정'},
+    {'label': 'DirectX', 'min': 'DirectX 12', 'rec': 'DirectX 12',
+     'basis': 'Unity 6.3 URP Windows 빌드 — 빌드 폴더에 D3D12(Agility SDK) 포함'},
+    {'label': '해상도', 'min': '1024×768 (창 모드 기본 크기)', 'rec': '1920×1080 ~ 2560×1440 (16:9 · 21:9 와이드 지원)',
+     'basis': '프로젝트 설정 기본 창 1024×768 · 게임 옵션 = 모니터 해상도 중 800×600 이상 전부 · 대상 화면 24 ~ 32인치'},
+]
+SPECS_ORIGINAL = {
+    'title': '원작 고스트X',
+    'sub': '한국판 클라이언트 (2011년 8월 판 파일 기준)',
+    'rows': [
+        {'label': '운영체제', 'value': 'Windows 32bit 프로그램 (Windows 2000 · XP 세대 런타임)', 'est': True,
+         'basis': 'GhostX.exe = 32bit(PE32 i386) · MFC71 · msvcr71(Visual Studio 2003 런타임) 동봉. 지원 OS 목록 원문은 없음'},
+        {'label': 'DirectX', 'value': 'DirectX 9.0c',
+         'basis': '클라이언트에 d3dx9_30.dll(DirectX SDK 2006년 10월판) · DSETUP.dll 동봉'},
+        {'label': '해상도', 'value': '800×600 · 1024×768 · 1280×1024 · 1680×1050',
+         'basis': '원작 옵션 창 option.xml 해상도 목록 (원작 동작 분석 23)'},
+        {'label': '설치 크기', 'value': '약 670MB',
+         'basis': '원작 한국판 클라이언트 폴더 실측 700,706,989 바이트 (2026-11-29)'},
+    ],
+    'missing': '원작 공식 최소 · 권장 사양(CPU · 메모리 · 그래픽 카드 숫자)은 찾지 못했습니다 — 원작 클라이언트 자료에 적혀 있지 않고, '
+               '공식 홈페이지(gx.joycity.com)는 닫혀 웹 검색으로도 찾지 못했습니다. 근거가 나오면 채웁니다.',
+}
+DIST = os.path.join(REPO, 'build', 'dist')   # make_release.ps1 출력 (게임 zip 조각 · game_manifest.json · 런처 exe)
+
+
+def specs_block():
+    """실행 사양 탭 데이터. 저장 공간 · 인터넷은 마지막 make_release 결과(build/dist) 실측 — 없으면 경고 + 화면에 「빌드 실측 전」."""
+    rows = [dict(r) for r in SPECS_REMAKE_ROWS]
+    man_p, exe_p = os.path.join(DIST, 'game_manifest.json'), os.path.join(DIST, 'GhostXLauncher.exe')
+    gib = 1024 ** 3
+    if os.path.exists(man_p) and os.path.exists(exe_p):
+        with open(man_p, encoding='utf-8-sig') as f:
+            man = json.load(f)
+        unp, zsz, lch = int(man['unpackedSize']), int(man['zipSize']), os.path.getsize(exe_p)
+        need = zsz + unp * 1.05 + 200 * 1024 * 1024        # GameUpdater.CheckFreeSpace 와 같은 식
+        b = man.get('build', '?')
+        storage = {'label': '저장 공간', 'min': f'{(unp + lch) / gib:.1f}GB (게임 {unp / gib:.1f}GB + 런처 {lch / 1024 ** 2:.0f}MB) · 받는 동안 여유 {need / gib:.1f}GB',
+                   'rec': '같은 용량 · SSD 권장', 'rec_est': True,
+                   'basis': f'게임 빌드 {b} 실측 (build/dist/game_manifest.json · 런처 exe). 받는 동안 = 조각 zip + 푼 크기 × 1.05 + 200MB (런처 공간 검사와 같은 식), 다 받으면 조각은 지움'}
+        net = {'label': '인터넷', 'min': f'상시 연결 · 첫 받기 {zsz / gib:.1f}GB', 'rec': '같음 (새 빌드가 나오면 게임 zip 을 다시 받음)',
+               'basis': f'게임 빌드 {b} zip 실측 · 서버 접속형 온라인 게임'}
+    else:
+        print(f'경고: 실행 사양의 저장 공간을 실측하지 못함 — {man_p} 또는 {exe_p} 없음. make_release.ps1 뒤 이 생성기를 다시 돌릴 것', file=sys.stderr)
+        storage = {'label': '저장 공간', 'min': '빌드 실측 전', 'min_est': True, 'rec': '빌드 실측 전', 'rec_est': True,
+                   'basis': 'tools/dist/make_release.ps1 뒤 gen_showcase.py 를 다시 돌리면 실제 크기로 채워짐'}
+        net = {'label': '인터넷', 'min': '상시 연결', 'rec': '같음', 'basis': '서버 접속형 온라인 게임 (받기 크기는 빌드 실측 전)'}
+    rows.insert(5, storage)
+    rows.append(net)
+    return {'note': SPECS_NOTE,
+            'remake': {'title': '리메이크', 'sub': 'Unity 6.3 · URP · DirectX 12 · Windows 64bit', 'rows': rows},
+            'original': SPECS_ORIGINAL}
+
+
 STORY_INTRO = [
     'X파크에 놀러 갔다가 폭발 사고에 휘말린 주인공은, 통제구역에서 말하는 요괴병기 셋 가운데 하나를 골라 데리고 나옵니다. '
     '그 요괴병기와 계약해 처음으로 합체하고, 옥상에서 화이트 오로라의 루나 일행을 만나면서 이야기가 시작됩니다.',

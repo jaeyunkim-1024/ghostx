@@ -144,6 +144,8 @@ namespace GhostX.Client.Town
             var pos = transform.position;
             var area = MapWalkArea.Current;
             float dt = Time.deltaTime;
+            // 발 높이 = 루트(땅) + 점프 높이 — 원작 keepout 높이 규칙(0x68adc0)은 이 높이로 봄 (서버도 C2S_Move.Y 로 같은 규칙, QA-T 2026-11-29)
+            float feet = pos.y + (View != null ? View.HopHeight : 0f);
             Vector3 wish = Vector3.zero;
             if (hasInput)
             {
@@ -193,7 +195,7 @@ namespace GhostX.Client.Town
             {
                 var before = pos;
                 var next = pos + _vel * dt;
-                if (area != null) next = area.Slide(pos, next);
+                if (area != null) next = area.Slide(pos, next, feet);
                 if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
                 // 벽에 막혀 미끄러진 만큼만 속도로 남김 (막힌 쪽 속도가 쌓였다가 벽 끝에서 튀어 나가지 않게). 공중은 원작 상수 그대로
                 if (!airborne && dt > 0f) { var real = (pos - before) / dt; real.y = 0f; _vel = real; }
@@ -214,11 +216,12 @@ namespace GhostX.Client.Town
             if (lunge > 0f)
             {
                 var next = pos + transform.forward * (lunge * Time.deltaTime);
-                if (area != null) next = area.Slide(pos, next);
+                if (area != null) next = area.Slide(pos, next, feet);
                 if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
             }
-            pos.y = GroundHeight.Sample(pos.x, pos.z, pos.y);
+            UpdateGround(ref pos, feet, airborne, area);
             transform.position = pos;
+            _feetNow = Mathf.Max(feet, pos.y + (View != null ? View.HopHeight : 0f));   // 이동 판정에 쓴 발 높이 이상 (서버가 같은 규칙으로 다시 봄)
             if (!_groundLogged)
             {
                 // 진단 (사용자: "발이 바닥에 잠김"): 서 있는 바닥 콜라이더와 높이를 한 번 남김. 콜라이더가 없으면 높이 0 으로 섬
@@ -259,7 +262,55 @@ namespace GhostX.Client.Town
             NetPump.Instance.Send(new C2S_Move
             {
                 Seq = ++_seq, X = p.x, Z = p.z, Dir = _sentDir, State = state,
+                Y = Mathf.Max(_feetNow, p.y),   // 발 높이 (서버 keepout 높이 규칙 — QA-T)
             });
+        }
+
+        // ---- 높이 있는 바닥 (QA-T 2026-11-29 — 튜토리얼 턱 · 위층 · 시작 단, 원작 keepout = 3D 상자 0x68adc0 · 판정 상자 윗면 서기 0x544f40)
+        float _feetNow;
+        /// <summary>땅에서 이만큼 넘게 내려가면 바로 붙지 않고 낙하 (원작 낙하 상태 0x4223b0). 계단 한 칸(≤ 0.35)은 그대로 붙음 — MapAssembler.WalkStepMax 와 같은 0.6</summary>
+        public const float DropFallMin = 0.6f;
+        /// <summary>공중에서 발밑 바닥을 찾는 레이 시작 = 발 + 이 값 (머리 위 바닥을 밑에서 뚫고 올라서지 않게, 원작 판정 상자 윗면 ± 0.3 에 맞춤)</summary>
+        public const float AirProbeUp = 0.35f;
+
+        /// <summary>
+        /// 서는 높이: 바닥 콜라이더 + keepout 상자 윗면(발이 윗면 − 0.3 위일 때 — 리메이크 콜라이더가 없는 12 시작 단 1.7 등) 중 높은 것.
+        /// 공중이면 발 위 0.35m 에서 찾고 바뀐 만큼 점프 높이를 옮김(CharacterView.ShiftHop — 모델 높이는 그대로, 새 바닥 아래면 착지),
+        /// 땅에서 0.6m 넘게 내려가면 낙하(StartDrop). 끝에 발 높이에서 벽인 상자 안이면 옆면 밖으로(원작 0x68adc0 밀어내기)
+        /// </summary>
+        void UpdateGround(ref Vector3 pos, float feet, bool airborne, MapWalkArea area)
+        {
+            ApplyGround(ref pos, GroundFor(pos, feet, airborne, area), airborne);
+            if (area == null) return;
+            feet = pos.y + (View != null ? View.HopHeight : 0f);
+            if (!area.PushOut(ref pos, feet)) return;
+            _dirtySinceSend = true;
+            airborne = View != null && View.IsJumping;
+            ApplyGround(ref pos, GroundFor(pos, feet, airborne, area), airborne);
+        }
+
+        float GroundFor(Vector3 pos, float feet, bool airborne, MapWalkArea area)
+        {
+            float kf = area != null ? area.KeepoutFloor(pos.x, pos.z, feet) : float.NegativeInfinity;
+            bool hasKf = !float.IsNegativeInfinity(kf);
+            float g;
+            if (airborne)
+            {
+                if (GroundHeight.TrySample(pos.x, pos.z, feet + AirProbeUp, AirProbeUp + 60f, out var hit)) g = hit;
+                else g = hasKf ? kf : pos.y;   // 발밑에 아무것도 없음(맵 끝) — 지금 땅 그대로
+            }
+            else if (GroundHeight.TrySample(pos.x, pos.z, pos.y + GroundHeight.StepUp, GroundHeight.StepUp + 30f, out var hit)) g = hit;
+            else g = hasKf ? kf : GroundHeight.Sample(pos.x, pos.z, pos.y);   // 콜라이더도 상자도 없으면 기존 규칙(Error + 원작 바닥 높이)
+            // 상자 윗면이 콜라이더 바닥보다 0.3m 넘게 높을 때만 윗면에 섬 (= 땅에선 벽이라 점프 · 사다리로만 닿는 윗면에 콜라이더가 없는 곳 — 11 위층 끝 · 12 시작 단).
+            // 0.3m 이하 낮은 상자(넘어가는 턱)는 보이는 바닥 콜라이더 그대로 (발이 뜨지 않게)
+            return hasKf && kf > g + GhostX.Shared.Data.WalkArea.KeepoutTopMargin ? kf : g;
+        }
+
+        void ApplyGround(ref Vector3 pos, float g, bool airborne)
+        {
+            if (airborne) { if (View != null) View.ShiftHop(g - pos.y); }
+            else if (pos.y - g > DropFallMin && View != null && !View.IsDead) View.StartDrop(pos.y - g);
+            pos.y = g;
         }
 
         /// <summary>서버가 이동을 거부 → 서버 위치로</summary>

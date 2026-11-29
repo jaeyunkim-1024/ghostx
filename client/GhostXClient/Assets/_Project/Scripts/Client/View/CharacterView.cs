@@ -282,7 +282,7 @@ namespace GhostX.Client.View
             // 2026-11-27 몬스터·NPC 도 (사용자: 던전에서 몬스터 발도 잠김). 원작 몬스터 클립도 몸 최저점이 루트 아래로 내려감 —
             // glb 스키닝 측정: 미글 MA_STAND −6.5cm·WARMODE −5.8·RUN −2.4, 모스키 RUN −7.6·ATK −22, 앨리오 ATK_2 −19 (신발 파츠가 없어 몸 전체 최저점).
             // 띄우기(_kbLeft) 중엔 그 높이를 KnockTick 이 정하므로 건드리지 않음
-            if (_dead || IsJumping || _airHold || _kbLeft > 0f) return;
+            if (_dead || IsJumping || _airHold || _kbLeft > 0f || Climbing) return;   // 사다리 중엔 발이 루트(사다리 자리)와 상관없음 (QA-T)
             var model = transform.Find("Model");
             if (model == null) return;
             if (_shoes == null || _shoes.Length == 0 || _shoes[0] == null) _shoes = FindShoes(model);
@@ -498,6 +498,7 @@ namespace GhostX.Client.View
         public void SetState(MoveState s)
         {
             if (_dead) return;
+            if (Climbing) return;   // 사다리 동작 중 (EndClimb · PlayClimbTop 이 끝냄 — QA-T)
             if (IsTransforming)
             {
                 // 합체·해제 동작 중: 점프·달리기로 끊지 않음 (남의 캐릭터도 — 서버 상태가 먼저 와도 동작은 끝까지). 끝나면 _loopKind 로 돌아감
@@ -876,6 +877,7 @@ namespace GhostX.Client.View
         float _rise1T;        // 1단 오름 시간 (원작 +0x1f64)
         float _windowT;       // 2단 판정용 낙하 시간 — 점프 공격 중이 아닌 낙하만 셈 (원작은 0x14 동안 +0x1f5c 가 멈춤)
         bool _secondDone, _fallFrom2;
+        bool _dropFall;       // 점프가 아니라 걸어 떨어진 낙하 (StartDrop — QA-T)
         public bool IsJumping => _phase != HopPhase.None;
         /// <summary>이번 점프에서 2단까지 했는지 (LocalPlayer 가 MoveState.Jump2 로 알림)</summary>
         public bool DidSecondJump => IsJumping && _secondDone;
@@ -885,7 +887,7 @@ namespace GhostX.Client.View
 
         /// <summary>지금 S 를 누르면 2단 점프가 되는지 (원작 키 처리 0x41f0e6~0x41f179)</summary>
         public bool CanSecondJump =>
-            !_dead && IsJumping && !_secondDone && !_airHold
+            !_dead && IsJumping && !_secondDone && !_dropFall && !_airHold
             && (_phase == HopPhase.Rise1
                 || (_phase == HopPhase.Fall && !_fallFrom2 && _rise1T < SecondJumpRiseLimit && _windowT < SecondJumpFallWindow));
 
@@ -929,7 +931,7 @@ namespace GhostX.Client.View
         {
             _phase = HopPhase.Rise1;
             _phaseT = 0f; _rise1T = 0f; _fallT = 0f; _windowT = 0f;
-            _secondDone = false; _fallFrom2 = false;
+            _secondDone = false; _fallFrom2 = false; _dropFall = false;
             _hopFrom = 0f;
         }
 
@@ -989,7 +991,137 @@ namespace GhostX.Client.View
             if (!_airHold) _windowT += dt;
             float y = _hopFrom - FallGravity * (_fallT * _fallT - _fallT0 * _fallT0);
             if (y > 0f) { SetHopHeight(y); return; }
+            LandNow();
+        }
 
+        // ---- 높이 있는 바닥 (QA-T 2026-11-29): 점프 중 발밑 바닥이 바뀜 · 턱/위층에서 걸어 떨어짐 — LocalPlayer 가 부름
+        /// <summary>
+        /// 점프 · 낙하 중 루트(땅)가 dy 만큼 올라감(턱 · 상자 위로 들어감) → 모델 높이는 그대로 두고 점프 높이만 그만큼 줄임.
+        /// 발이 새 바닥보다 아래가 되면 바로 착지 (원작: 판정 상자 윗면 ± 0.3 에 서기 0x544f40). dy &lt; 0 이면 반대로 높아짐(공중에서 낮은 바닥 위로)
+        /// </summary>
+        public void ShiftHop(float dy)
+        {
+            if (!IsJumping || Mathf.Abs(dy) < 1e-5f) return;
+            _hopY -= dy; _hopFrom -= dy;
+            if (_hopY <= 0f) { LandNow(); return; }
+            SetHopHeight(_hopY);
+        }
+
+        /// <summary>
+        /// 땅에서 걸어 높은 곳 끝을 벗어남(아래 바닥까지 height m) → 원작 낙하 상태(0x4223b0 CA_FALL1, 6.8·t²). 루트는 이미 아래 바닥에 있고 모델만 height 위에서 떨어짐.
+        /// 사다리 아래 끝에서 놓을 때도 (원작 0x415f20 → 0x4223b0). 2단 점프는 안 됨(점프로 뜬 게 아님)
+        /// </summary>
+        public void StartDrop(float height)
+        {
+            if (_dead || height <= 0.01f) return;
+            if (IsJumping) { ShiftHop(-height); return; }
+            BeginHopState();
+            EndAttack(); EndAirHold();
+            _oneShotLeft = 0f;
+            _dropFall = true;   // 걸어 떨어짐 — 2단 점프 없음 (DidSecondJump 는 그대로 false → 서버 · 남에게 1단 점프 상태)
+            _phase = HopPhase.Fall;
+            _hopFrom = height; _fallT = 0f; _fallT0 = 0f;
+            SetHopHeight(height);
+            _state = MoveState.Jump;
+            PlayK(AnimKind.Fall);
+        }
+
+        // ---- 사다리 동작 (QA-T 2026-11-29, 원작 중국판 exe 0x422be0 · 0x422030): 캐릭터 CA_CLIMBUP · CA_CLIMBDOWN (탑승 합체 _4),
+        //      옆 요괴병기 XA_CLIMBUP · XA_CLIMBDOWN, 위 끝 CA_HANG2JUMP / XA_HANG2JUMP. 동작 세트 = 장착 계열 c1000N/c2000N (없으면 세검 1 — 합체 전 2단 점프와 같은 규칙)
+        /// <summary>사다리에 매달려 있는 동안 (발 맞춤 · 대기/달리기 바꾸기 안 함)</summary>
+        public bool Climbing { get; private set; }
+        string _climbClip;
+        static readonly HashSet<string> s_climbErr = new HashSet<string>();
+
+        string PickCharClip(string action)
+        {
+            if (_anim == null) return null;
+            int fam = WeaponFamily > 0 ? WeaponFamily : UnarmedJumpFamily;
+            string best = null; int bestRank = int.MaxValue;
+            foreach (AnimationState s in _anim)
+            {
+                var head = s.name.ToUpperInvariant().Split('+')[0];
+                if (!head.EndsWith("_" + action, System.StringComparison.Ordinal)) continue;
+                bool charSet = s.name.Length >= 7 && s.name[0] == 'c' && s.name[6] == '_';
+                int rank = !charSet ? 1 : s.name[5] - '0' == fam ? 0 : s.name[5] == '0' ? 1 : 2;
+                if (rank < bestRank || (rank == bestRank && best != null && s.name.Length < best.Length)) { best = s.name; bestRank = rank; }
+            }
+            return best;
+        }
+
+        string ClimbClip(string action)
+        {
+            string clip = Mounted ? PickCharClip(action + "_4") : null;   // 탑승 합체 중 _4 판 (0x422c8c)
+            clip ??= PickCharClip(action);
+            if (clip == null && s_climbErr.Add(action + DisplayName))
+                Debug.LogError($"[GhostX] 사다리: {DisplayName} 모델에 원작 동작 {action} 클립이 없음 (원작 sap c1000N/c2000N 에는 있음 — 캐릭터 동작 반입 확인)");
+            return clip;
+        }
+
+        /// <summary>사다리 오르내리기 (원작 0x422be0(방향, 멈춤)): down = CA_CLIMBDOWN, 아니면 CA_CLIMBUP. paused = 위아래 입력이 없어 그 자세로 멈춤</summary>
+        public void PlayClimb(bool down, bool paused)
+        {
+            if (_dead || _anim == null) return;
+            if (IsJumping) { _phase = HopPhase.None; SetHopHeight(0f); }
+            Climbing = true;
+            _oneShotLeft = 0f;
+            EndAttack();
+            var clip = ClimbClip(down ? "CA_CLIMBDOWN" : "CA_CLIMBUP");
+            if (clip != null)
+            {
+                var st = _anim[clip];
+                if (_climbClip != clip || !_anim.IsPlaying(clip)) { st.wrapMode = WrapMode.Loop; _anim.CrossFade(clip, 0.1f, PlayMode.StopAll); _climbClip = clip; }
+                st.speed = paused ? 0f : 1f;
+            }
+            if (_pet != null && _pet.activeSelf && _petAnim != null && !Armed)
+            {
+                _petBusyUntil = float.MaxValue;   // 따라오기의 XA_STAND · XA_RUN 이 덮지 않게
+                var pa = down ? "XA_CLIMBDOWN" : "XA_CLIMBUP";
+                if (!IsPlayingNamed(_petAnim, pa)) PlayNamed(_petAnim, pa, WrapMode.Loop);
+                foreach (AnimationState s in _petAnim) if (s.enabled && s.name.EndsWith(pa, System.StringComparison.OrdinalIgnoreCase)) s.speed = paused ? 0f : 1f;
+            }
+        }
+
+        /// <summary>사다리 위 끝에서 올라섬 (원작 0x422030 CA_HANG2JUMP · 요괴병기 XA_HANG2JUMP). 끝나면 대기로. 돌려줌 = 동작 길이(초)</summary>
+        public float PlayClimbTop()
+        {
+            EndClimbState();
+            if (_dead || _anim == null) return 0f;
+            var clip = ClimbClip("CA_HANG2JUMP");
+            float len = 0f;
+            if (clip != null)
+            {
+                var st = _anim[clip];
+                st.wrapMode = WrapMode.ClampForever; st.speed = 1f; st.time = 0f;
+                _anim.CrossFade(clip, 0.1f, PlayMode.StopAll);
+                len = st.length;
+                _oneShotLeft = len;   // Update 가 끝나면 대기로 (ReturnToLoop)
+                _loopKind = AnimKind.Idle; _state = MoveState.Idle;
+            }
+            if (_pet != null && _pet.activeSelf && _petAnim != null && !Armed)
+                _petBusyUntil = Time.time + PlayNamed(_petAnim, "XA_HANG2JUMP", WrapMode.Once);
+            return len;
+        }
+
+        /// <summary>사다리를 놓음 (아래 끝 낙하 · 장면 · 맵 이동) — 동작은 부르는 쪽이 (StartDrop · SetState)</summary>
+        public void EndClimb()
+        {
+            if (!Climbing) return;
+            EndClimbState();
+            _loopKind = AnimKind.Idle; _state = MoveState.Idle;
+            ReturnToLoop();
+        }
+
+        void EndClimbState()
+        {
+            Climbing = false;
+            if (_climbClip != null && _anim != null && _anim[_climbClip] != null) _anim[_climbClip].speed = 1f;
+            _climbClip = null;
+            if (_petBusyUntil == float.MaxValue) _petBusyUntil = 0f;
+        }
+
+        void LandNow()
+        {
             // 착지 (0x422760)
             float fallTime = _fallT;
             _phase = HopPhase.None;

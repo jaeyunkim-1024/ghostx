@@ -84,7 +84,15 @@ public sealed partial class GameWorld : IHostedService
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
     bool Walkable(int mapId, float x, float z) =>
         float.IsFinite(x) && float.IsFinite(z) && Math.Abs(x) <= MapHalfSize && Math.Abs(z) <= MapHalfSize
-        && (!_walk.TryGetValue(mapId, out var a) || (TutorialRules.IsTutorialMap(mapId) ? a.Rects.Exists(r => r.Contains(x, z)) : a.IsWalkable(x, z)));   // 튜토리얼 11~14 = keepout(턱 · 위층 높이 상자) 빼고 (C1, 클라 MapWalkArea 와 같음)
+        && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z));
+
+    /// <summary>
+    /// 내 캐릭터 이동 검증 = 원작 keepout 높이 규칙 (0x68adc0 — 발 높이가 상자 MinY − 0.8 ~ MaxY − 0.3 일 때만 벽, 클라 MapWalkArea 와 같은 Shared 함수).
+    /// 튜토리얼 keepout 예외(C1)는 없앰 — 턱은 점프로만 오르고 위층 건물은 막힘 (QA-T 2026-11-29, QA #7 · #8)
+    /// </summary>
+    bool Walkable(int mapId, float x, float z, float feetY) =>
+        float.IsFinite(x) && float.IsFinite(z) && float.IsFinite(feetY) && Math.Abs(x) <= MapHalfSize && Math.Abs(z) <= MapHalfSize
+        && (!_walk.TryGetValue(mapId, out var a) || a.IsWalkable(x, z, feetY));
 
     public uint Tick => _tick;
     /// <summary>테스트·상태 확인용 (로직 스레드 밖에서 읽으면 근사값)</summary>
@@ -595,8 +603,8 @@ public sealed partial class GameWorld : IHostedService
         var dist = MathF.Sqrt(dx * dx + dz * dz);
         var allowed = p.MoveSpeed * (float)elapsed * MoveTolerance + MoveSlack;
 
-        // 속도 검사 + 원작 맵 판정(rangelist 안, keepout 밖 — L2)
-        bool valid = dist <= allowed && Walkable(p.Room.MapId, m.X, m.Z);
+        // 속도 검사 + 원작 맵 판정(rangelist 안, 발 높이에서 벽인 keepout 밖 — L2 · 원작 0x68adc0, QA-T)
+        bool valid = dist <= allowed && Walkable(p.Room.MapId, m.X, m.Z, m.Y);
         if (!valid)
         {
             p.Session.Send(new S2C_MoveCorrect { Seq = m.Seq, X = p.X, Z = p.Z });

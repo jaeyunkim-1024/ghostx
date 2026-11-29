@@ -18,7 +18,7 @@ public static class SelfInstall
     public const string DisplayName = "GhostX (고스트X 리메이크)";
     public const string Publisher = "GhostX Remake";
     static readonly string[] OwnedDirs = { "Game", "Game.new", "Downloads" };
-    static readonly string[] OwnedFiles = { LauncherEnv.ExeName, "launcher.json", LauncherEnv.InstallRecord };
+    static readonly string[] OwnedFiles = { LauncherEnv.ExeName, "GhostXLauncher.old.exe", "launcher.json", LauncherEnv.InstallRecord };
 
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     static string DesktopLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "GhostX.lnk");

@@ -98,7 +98,6 @@ namespace GhostX.Client.Net
         /// <summary>로그인 화면에 띄울 마지막 알림 (Kick 이유 등)</summary>
         public static string LastNotice { get; set; }
 
-        float _pingTimer;
         bool _loadingTown;
         TaskCompletionSource<string> _entering;
 
@@ -155,12 +154,7 @@ namespace GhostX.Client.Net
                 return;
             }
 
-            _pingTimer += Time.unscaledDeltaTime;
-            if (_pingTimer >= ClientConfig.PingInterval)
-            {
-                _pingTimer = 0f;
-                c.Send(new C2S_Ping { ClientTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
-            }
+            // 하트비트(C2S_Ping)는 GameConnection 의 백그라운드 타이머가 보냄 — 프레임이 멈춰도(Alt+Tab · 창 끌기) 끊기지 않게 (QA 3-2 #4)
 
             // 한 프레임에 최대 500개 (몰려와도 프레임이 멈추지 않게)
             for (int i = 0; i < 500; i++)

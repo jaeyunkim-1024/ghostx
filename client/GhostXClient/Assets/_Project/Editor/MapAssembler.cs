@@ -398,6 +398,8 @@ namespace GhostX.EditorTools
             // 원작 keepout = 3D 상자: 겹친 걷는 사각형 바닥에 선 몸 높이(+0.1 ~ +1.6m, 추정)와 안 겹치는 상자(천장 판 · 문 위 · 바닥 밑 판)는 뺌
             // (tools/maps/export_map_walk.py 와 같은 규칙 — 190 극장복도 천장 판이 맵 전체를 덮음, C4 2026-11-29)
             walk.Keepouts = map.Keepouts.Select(ToGameBox).SelectMany(k => KeepoutClip(walk.Rects, k)).Distinct().ToList();
+            // 원작 상자 그대로 (자르지 않음) — 내 캐릭터 높이 판정(원작 0x68adc0, export_map_walk "keepouts3d" 와 같음 — QA-T 2026-11-29)
+            walk.Keepouts3D = map.Keepouts.Select(ToGameBox).ToList();
             walk.CamInfo = map.CamInfo.ToList();
             uint bg = unchecked((uint)map.BgColorArgb);
             walk.BackgroundColor = new Color(((bg >> 16) & 0xFF) / 255f, ((bg >> 8) & 0xFF) / 255f, (bg & 0xFF) / 255f, 1f);

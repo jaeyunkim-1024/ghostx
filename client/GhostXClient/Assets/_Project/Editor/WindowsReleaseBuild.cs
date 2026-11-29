@@ -13,6 +13,7 @@ namespace GhostX.EditorTools
     /// - 씬 = Build Settings 의 켜진 씬 (GhostX/Client/씬 만들기 결과, 첫 씬 Boot)
     /// - StreamingAssets/data = 리포 data/*.csv 와 맞춘 뒤 빌드, 빌드 결과에 들어갔는지 확인
     /// - 원작 시작화면 영상(StreamingAssets/GhostXVideo) 확인 — 게임 시작화면이 씀
+    /// - 실행 아이콘 = 원작 고스트X 클라이언트 아이콘(Art/OriginalUI/AppIcon, tools/dist/gen_icon.py) 을 PlayerSettings 에 넣음 (QA 3-1 #1)
     /// - 빌드 폴더에 build_info.json(protocol = GxVersion.Protocol) → tools/dist/make_release.ps1 이 game_manifest.json 으로 씀
     /// 개발 계정 Automation/config.json 은 프로젝트 폴더(Assets 밖)라 빌드에 안 들어가고, 릴리스 빌드는 LaunchAuth 가 읽지도 않는다(런처 토큰만).
     /// 실패하면 Console Error + 창, 결과 폴더는 쓰지 않은 것으로 본다.
@@ -50,6 +51,9 @@ namespace GhostX.EditorTools
                 return;
             }
             AssetDatabase.Refresh();
+
+            // ---- 실행 아이콘 = 원작 클라이언트 아이콘 (QA 3-1 #1) ----
+            if (!ApplyAppIcon(out var iconErr)) { Fail(iconErr); return; }
 
             if (!GxDialog.DisplayDialog("GhostX Windows 배포 빌드",
                     $"릴리스 Windows 64bit 빌드를 만듭니다.\n씬 {scenes.Length}개 · data {dataCount}개\n출력: {OutDir}\n\n(기존 출력 폴더는 지우고 새로 만듭니다. 몇 분 걸릴 수 있음)",
@@ -151,6 +155,44 @@ namespace GhostX.EditorTools
             }
             count = src.Length;
             if (copied > 0) Debug.Log($"[GhostX] StreamingAssets/data 갱신: {copied}개 (리포 data/ 와 맞춤)");
+            return true;
+        }
+
+        /// <summary>
+        /// 게임 exe 아이콘을 원작 고스트X 클라이언트 아이콘으로 (QA 3-1 #1, QA-L 2026-11-29).
+        /// 그림 = tools/dist/gen_icon.py 가 원작 exe 아이콘 리소스에서 옮긴 Art/OriginalUI/AppIcon/*.png (런처 launcher/Art/ghostx.ico 와 같은 원작 아이콘).
+        /// Standalone 아이콘 칸마다 같은 크기의 원작 그림(없으면 그보다 큰 것 중 가장 작은 것, 512 · 1024 칸은 256)과 기본 아이콘(256)을 넣는다.
+        /// 그림이 없으면 몰래 Unity 기본 아이콘으로 빌드하지 않고 멈춘다.
+        /// </summary>
+        static bool ApplyAppIcon(out string error)
+        {
+            error = null;
+            var tex = new System.Collections.Generic.SortedDictionary<int, Texture2D>();
+            foreach (var s in AppIconTextureImporter.Sizes)
+            {
+                var path = AppIconTextureImporter.PathOf(s);
+                if (!File.Exists(Path.Combine(ProjectDir, path)))
+                {
+                    error = $"원작 실행 아이콘 그림이 없습니다: {path}\n(리포 루트에서 python -I -X utf8 tools/dist/gen_icon.py 로 만든 뒤 다시)";
+                    return false;
+                }
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (t == null || t.width != s || t.height != s)
+                {
+                    error = $"원작 실행 아이콘 그림을 불러오지 못했거나 크기가 다릅니다: {path} (기대 {s}×{s})";
+                    return false;
+                }
+                tex[s] = t;
+            }
+
+            var target = UnityEditor.Build.NamedBuildTarget.Standalone;
+            var slots = PlayerSettings.GetIconSizes(target, IconKind.Any);
+            var icons = slots.Select(sz => tex.Where(k => k.Key >= sz).Select(k => k.Value).FirstOrDefault() ?? tex[256]).ToArray();
+            PlayerSettings.SetIcons(target, icons, IconKind.Any);
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { tex[256] }, IconKind.Any);   // 기본 아이콘
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[GhostX] 게임 실행 아이콘 = 원작 클라이언트 아이콘 (칸 {string.Join("·", slots)} ← 원작 {string.Join("·", icons.Select(i => i.width))})");
             return true;
         }
 

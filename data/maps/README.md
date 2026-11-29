@@ -30,12 +30,14 @@
 |---|---|
 | `rects[]` | `{x0, x1, z0, z1, slope, code}` — 원작 rangelist 사각형 하나. `code` 0 = 걷는 곳, 그 외 = 출구(아래) |
 | `exits[]` | 출구 사각형: `{code, kind, toMap, x0, x1, z0, z1, center, route}` — `toMap` 은 코드 끝자리, `route` = 원작 출구 표지 `{event, toMap, flag, name, pos}` (list_minimap_cfg.xml, event = 코드 % 1000, 없으면 null). **목적지는 route.toMap 이 맞음** (코드와 다른 출구 있음, 04-포털_맵_표지.md §1) — 2026-11-28 추가, 서버는 아직 코드(`WalkArea.ExitTarget`)로 정함 |
-| `keepouts[]` | `{min:[x,y,z], max:[x,y,z]}` — 원작 keepoutlist 상자 |
+| `keepouts[]` | `{min:[x,y,z], max:[x,y,z]}` — 원작 keepoutlist 상자 (평면 판정용 — C4 몸 높이 규칙으로 걸러 사각형 안쪽으로 자른 것) |
+| `keepouts3d[]` | `{min, max}` — 원작 keepoutlist 상자 **그대로** (2026-11-29 QA-T). 내 캐릭터 이동 높이 판정용: 발 높이가 상자 `MinY − 0.8 ~ MaxY − 0.3` 일 때만 벽 (원작 중국판 exe keepout 밀어내기 0x68adc0), 그보다 위면 상자 위에 섬. 서버 `WalkArea.IsWalkable(x, z, feetY)`(C2S_Move.Y) · 클라 `MapWalkArea.Keepouts3D`(MapAssembler 가 같은 상자) — 없는 예전 json 은 `keepouts` 로 대신 |
 | `bounds` | 사각형 전체 범위 |
 | `camInfoRaw[]` | 원작 caminfo 원문 (참고) |
 | `bgColor` | 원작 배경색 |
 
 **판정 규칙**: 걷는 곳 = 사각형(출구 포함) 하나 안 **그리고** keepout 상자(x·z) 안이 아님.
+**내 캐릭터 이동 (높이 규칙, 2026-11-29 QA-T)**: 사각형 안 **그리고** 발 높이(바닥 + 점프 · 사다리 높이)에서 벽인 `keepouts3d` 상자 밖 — 원작 0x68adc0: 상자 xz 안이고 `MinY − 0.8 ≤ 발 ≤ MaxY − 0.3` 이면 밀어냄. 턱(맵 11 높이 1.12)은 땅에서 벽 · 점프로 발이 0.82 를 넘으면 들어가 윗면에 섬, 위층 건물(7.65) 밑은 벽 · 위는 걸음. 클라는 윗면에 바닥 콜라이더가 없고 그 아래 콜라이더보다 0.3m 넘게 높으면 상자 윗면에 세움(12 시작 단 1.7). 튜토리얼 11~14 keepout 예외(C1)는 없앰. 맵을 다시 내보내면(`map_batch <맵> --steps walk`) `keepouts3d` 가 들어감 — 기존 키는 그대로(게임 맵 446 전부 같음 확인).
 
 ## 개체키는 1부터 (2026-11-27 확인)
 
@@ -139,5 +141,5 @@ powershell -File tools/maps/check_zfight.ps1  # 위 --fixed 검사를 한 번에
 - float 로 계산하면 같은 면에서 모서리를 맞댄 이웃 삼각형에 오차로 가짜 겹침 면적이 생긴다. 실제 사례: map_120 `139_s_buil_01` 이 자기 자신과 겹친 것으로 나온 1쌍(면적 0.000㎡, 거리 0). 이 가짜 쌍을 "고친다"며 삼각형을 2mm 옮기면, 오히려 천장에 2mm 단차가 생긴다.
 - 조립 로그의 "겹친 삼각형쌍 N" 은 Python 린트의 "겹침 N쌍" 과 같아야 한다. 다르면 판정 규칙이 갈라진 것이니 바로 맞춘다.
   - 단, 원작 배치에서 두 면이 **정확히 1mm** 떨어진 곳은 입력 좌표(Unity float · Python double) 차이로 전 숫자가 몇 쌍 다를 수 있다(2026-11-29 게임 맵 446 중 124맵 · 1~60쌍). 그래서 분리는 검사 기준보다 넓은 **FIX_TOL 1.25mm** 안쪽까지 떼어(분리 후 0.25mm 여유) 두 도구의 **분리 후 0** 이 같게 한다.
-- **두 도구 공통 규칙 블록** (ZFIX 2026-11-29): `zfight_lint.py` 머리와 `MapZFight.cs` 머리에 같은 값 · 같은 순서로 묶어 둠 — TOL 1mm · FIX_TOL 1.25mm · STEP 2mm · 각도 0.5° · 넓이 1cm² · 대각선 후보 · 다시 보기 12번 · 개체 이동 한도 3cm · **크기 0 축 → 1e-4** · **스킨 메시 = 뼈 × bindpose 쉬는 자세**. 하나를 바꾸면 둘 다 바꾸고 `map_batch --steps zfight` 와 Unity 일괄 조립 결과를 같이 본다.
+- **두 도구 공통 규칙 블록** (ZFIX 2026-11-29): `zfight_lint.py` 머리와 `MapZFight.cs` 머리에 같은 값 · 같은 순서로 묶어 둠 — TOL 1mm · FIX_TOL 1.25mm · STEP 2mm · 각도 0.5° · 넓이 1cm² · 대각선 후보 · 다시 보기 12번 · **분리 → 실제 메시 다시 검사 → 남으면 다시 분리 최대 3번(FIX_PASSES)** · 대각선 후보 실패 시 정확히 되돌리기 · 개체 이동 한도 3cm · **크기 0 축 → 1e-4** · **스킨 메시 = 뼈 × bindpose 쉬는 자세**. 하나를 바꾸면 둘 다 바꾸고 `map_batch --steps zfight` 와 Unity 일괄 조립 결과를 같이 본다.
   - 그때 갈라졌던 것: ① 스킨 메시(원작 애니 개체 a_level_01 · b_sealmr_01 …)를 Unity 가 `BakeMesh(true)` + 크기 1 행렬로 모아 개체 크기가 빠짐 → 120163 · 40161 b_sealmr(크기 2 와 2·4·1.6 사본)가 276쌍 겹친 것으로 나오고, 스킨 메시는 삼각형 이동을 저장도 못 했음(1004 a_level_01) ② map_132 w_wall_05 · w_wall_09 크기 z 0 → 옮긴 삼각형을 개체 로컬로 못 바꿈 ③ 꺼진 개체 대각선 이동 뒤 보이는 면과 정확히 1.000mm (12 · 183 · 184 · 186 · 229 · 132 …) — double 은 통과 · float 은 겹침.

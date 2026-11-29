@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         await RefreshHealthAsync();
         _healthTimer.Start();
         if (_installMode) return;
+        if (await CheckSelfUpdateAsync()) return;   // 새 런처로 바꿔 다시 실행 중
 
         var saved = SavedLogin.Load();
         if (saved != null)
@@ -165,6 +166,60 @@ public partial class MainWindow : Window
             Say(InstallMsg, "설치 실패: " + ex.Message, BadBrush);
         }
         finally { SetBusy(false); }
+    }
+
+    // ================= 런처 자기 업데이트 =================
+
+    /// <summary>
+    /// 시작할 때 최신 릴리스(release.json)의 런처 버전 확인 → 새로우면 받아서 교체하고 다시 실행(true 돌려줌 = 이 창은 곧 닫힘).
+    /// 확인 · 받기 실패는 위 띠 · 로그에 이유(404 = 아직 안 올렸거나 비공개 레포 등)를 보이고 지금 런처로 계속.
+    /// </summary>
+    async Task<bool> CheckSelfUpdateAsync()
+    {
+        if (_cfg == null || LauncherEnv.Options.NoSelfUpdate || LauncherEnv.Options.Portable || !LauncherEnv.IsInstalledCopy) return false;
+        SelfUpdater.Release rel;
+        try
+        {
+            rel = await SelfUpdater.FetchAsync(_cfg.ReleaseSource, CancellationToken.None);
+            _release = rel;
+        }
+        catch (Exception ex)
+        {
+            LauncherEnv.Error($"런처 업데이트 확인 실패: {ex.Message}");
+            ShowBanner("업데이트 정보를 확인하지 못했습니다.\n" + ex.Message);
+            return false;
+        }
+        if (!SelfUpdater.IsNewer(rel)) return false;
+
+        ShowBanner($"새 런처 v{rel.Version} 를 받는 중입니다… (지금 v{LauncherEnv.LauncherVersion})");
+        LoginButton.IsEnabled = RegisterButton.IsEnabled = false;
+        var progress = new Progress<GameUpdater.Progress>(p =>
+        {
+            if (p.Total > 0) BannerText.Text = $"새 런처 v{rel.Version} 를 받는 중입니다… {p.Done * 100 / p.Total}%";
+        });
+        try
+        {
+            await SelfUpdater.DownloadAndApplyAsync(_cfg.ReleaseSource, rel, Array.Empty<string>(), progress, CancellationToken.None);
+            BannerText.Text = $"런처 v{rel.Version} 로 다시 엽니다…";
+            ((App)Application.Current).ReleaseSingleInstance();
+            Application.Current.Shutdown(0);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LauncherEnv.Error($"런처 업데이트 실패: {ex}");
+            ShowBanner($"런처 업데이트(v{rel.Version})에 실패해 지금 런처(v{LauncherEnv.LauncherVersion})로 계속합니다.\n{ex.Message}");
+            LoginButton.IsEnabled = RegisterButton.IsEnabled = true;
+            return false;
+        }
+    }
+
+    SelfUpdater.Release? _release;
+
+    void ShowBanner(string text)
+    {
+        Banner.Visibility = Visibility.Visible;
+        BannerText.Text = _cfgError != null ? _cfgError + "\n" + text : text;
     }
 
     // ================= 서버 상태 =================
@@ -355,7 +410,7 @@ public partial class MainWindow : Window
         SetGame(GameState.Checking, "게임 버전 확인 중…");
         try
         {
-            _remote = await GameUpdater.FetchAsync(_cfg.GameSource, CancellationToken.None);
+            _remote = await GameUpdater.FetchAsync(SelfUpdater.ManifestSource(_cfg.ReleaseSource), CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -364,21 +419,48 @@ public partial class MainWindow : Window
             Say(ReadyMsg, ex.Message, BadBrush);
             return;
         }
+        await RefreshHealthAsync();
         var installed = GameUpdater.Installed();
-        if (_health != null && _remote.Protocol != _health.Protocol)
-        {
-            SetGame(GameState.NoMatch, $"서버(프로토콜 {_health.Protocol})에 맞는 게임 파일이 아직 없습니다.");
-            Say(ReadyMsg, $"받을 수 있는 게임은 빌드 {_remote.Build}(프로토콜 {_remote.Protocol}) 입니다. 운영자에게 알려 주세요.", BadBrush);
-            return;
-        }
+        int? server = _health?.Protocol;
+        bool remoteFits = server == null || _remote.Protocol == server;          // 서버가 꺼져 있으면 받기는 막지 않음 (시작 때 다시 확인)
+        bool installedFits = installed != null && (server == null || installed.Protocol == server);
+
         if (GameUpdater.IsCurrent(installed, _remote))
         {
-            SetGame(GameState.Ready, $"게임 빌드 {installed!.Build} · 최신");
+            if (installedFits) SetGame(GameState.Ready, $"게임 빌드 {installed!.Build} · 최신");
+            else NoMatch(server!.Value);
             return;
         }
-        var what = installed == null ? "게임 받기" : $"업데이트 (빌드 {installed.Build} → {_remote.Build})";
-        SetGame(GameState.NeedDownload, $"{what} — {_remote.ZipSize / 1073741824.0:0.00}GB");
-        if (autoDownload) await DownloadAsync();
+        if (remoteFits)
+        {
+            var what = installed == null ? "게임 받기" : $"업데이트 (빌드 {installed.Build} → {_remote.Build})";
+            SetGame(GameState.NeedDownload, $"{what} — {_remote.ZipSize / 1073741824.0:0.00}GB");
+            if (autoDownload) await DownloadAsync();
+            return;
+        }
+        if (installedFits)
+        {
+            // 새 게임이 서버보다 먼저 올라옴 → 지금 게임으로 계속, 새 판은 서버 업데이트 뒤 받음
+            SetGame(GameState.Ready, $"게임 빌드 {installed!.Build}");
+            Say(ReadyMsg, $"새 게임 빌드 {_remote.Build} 는 서버 업데이트가 끝나면 받습니다.", InfoBrush);
+            return;
+        }
+        NoMatch(server!.Value);
+    }
+
+    /// <summary>서버 프로토콜과 맞는 게임이 없음 — 서버를 먼저 배포했을 때 / 게임을 먼저 올렸을 때 각각 안내 ([다시 확인])</summary>
+    void NoMatch(int server)
+    {
+        if (_remote!.Protocol < server)
+        {
+            SetGame(GameState.NoMatch, $"서버가 먼저 업데이트됐습니다 (프로토콜 {server}).");
+            Say(ReadyMsg, $"새 게임 파일이 아직 올라오지 않았습니다 (지금 받을 수 있는 빌드 {_remote.Build} · 프로토콜 {_remote.Protocol}). 잠시 뒤 [다시 확인] 을 눌러 주세요.", BadBrush);
+        }
+        else
+        {
+            SetGame(GameState.NoMatch, $"서버 업데이트를 기다리는 중입니다 (서버 프로토콜 {server}).");
+            Say(ReadyMsg, $"새 게임(빌드 {_remote.Build} · 프로토콜 {_remote.Protocol})이 서버보다 먼저 나왔습니다. 서버 업데이트가 끝나면 [다시 확인] 을 눌러 주세요.", BadBrush);
+        }
     }
 
     async Task DownloadAsync()
@@ -390,7 +472,7 @@ public partial class MainWindow : Window
         var progress = new Progress<GameUpdater.Progress>(OnProgress);
         try
         {
-            await GameUpdater.InstallAsync(_cfg.GameSource, _remote, progress, _downloadCts.Token);
+            await GameUpdater.InstallAsync(SelfUpdater.ManifestSource(_cfg.ReleaseSource), _remote, progress, _downloadCts.Token);
             UpdateVersionText();
             SetGame(GameState.Ready, $"게임 빌드 {_remote.Build} 설치 완료");
             Say(ReadyMsg, "[게임 시작] 을 누르세요.", OkBrush);

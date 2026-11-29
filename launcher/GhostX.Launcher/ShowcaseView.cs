@@ -10,7 +10,8 @@ using System.Windows.Shell;
 namespace GhostX.Launcher;
 
 /// <summary>
-/// 런처 왼쪽 전시 영역 — 홈(대문 키 비주얼 · 소개 · 특징 · 조작 키 · 1차/2차) · 원작과 다른 점 · 요괴병기 합성표(검색 · 계열 필터 · 합성/생성) · 대략적인 스토리.
+/// 런처 왼쪽 전시 영역 — 홈(대문 키 비주얼 · 특징 · 조작 키 · 1차/2차) · 원작과 다른 점 · 요괴병기 합성표(검색 · 계열 필터 · 합성/생성) · 대략적인 스토리
+/// · 실행 사양(리메이크 최소 · 권장 / 원작, QA 3-1 #2).
 /// 내용은 Showcase(showcase.json, 작업자 WEB 생성)를 그대로 그린다. 표 · 카드 위주라 화면은 코드로 만든다.
 /// </summary>
 public sealed class ShowcaseView
@@ -18,9 +19,9 @@ public sealed class ShowcaseView
     readonly Grid _host;
     readonly Showcase? _d;
     readonly string? _error;
-    readonly UIElement?[] _pages = new UIElement?[4];
+    static readonly string[] TabNames = { "홈", "원작과 다른 점", "요괴병기 합성표", "대략적인 스토리", "실행 사양" };
+    readonly UIElement?[] _pages = new UIElement?[TabNames.Length];
     readonly List<RadioButton> _tabs = new();
-    static readonly string[] TabNames = { "홈", "원작과 다른 점", "요괴병기 합성표", "대략적인 스토리" };
 
     // 합성표 상태
     StackPanel? _combineList;
@@ -54,7 +55,8 @@ public sealed class ShowcaseView
             0 => BuildHome(),
             1 => BuildChanges(),
             2 => BuildCombine(),
-            _ => BuildStory(),
+            3 => BuildStory(),
+            _ => BuildSpecs(),
         };
         _host.Children.Clear();
         _host.Children.Add(_pages[i]!);
@@ -180,11 +182,15 @@ public sealed class ShowcaseView
         else title.Text = h.Title;
         title.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 16, ShadowDepth = 0, Opacity = 0.9 };
         over.Children.Add(title);
-        var lead = Text(h.Lead, 16, "Text"); lead.Margin = new Thickness(0, 8, 0, 0); lead.Opacity = 0.85; lead.MaxWidth = 620; lead.HorizontalAlignment = HorizontalAlignment.Left;
-        over.Children.Add(lead);
+        // 소개 줄(lead)은 QA 3-1 #5 로 생성기에서 지움 — 비어 있으면 자리를 만들지 않고 지표를 제목 바로 아래로
+        if (!string.IsNullOrWhiteSpace(h.Lead))
+        {
+            var lead = Text(h.Lead, 16, "Text"); lead.Margin = new Thickness(0, 8, 0, 0); lead.Opacity = 0.85; lead.MaxWidth = 620; lead.HorizontalAlignment = HorizontalAlignment.Left;
+            over.Children.Add(lead);
+        }
         if (h.Meta.Count > 0)
         {
-            var meta = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+            var meta = new WrapPanel { Margin = new Thickness(0, string.IsNullOrWhiteSpace(h.Lead) ? 12 : 18, 0, 0) };
             meta.Children.Add(new Border { Width = 10, Height = 10, Background = B("Lime"), Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center });
             foreach (var m in h.Meta)
             {
@@ -596,6 +602,112 @@ public sealed class ShowcaseView
             }
         }
         if (!string.IsNullOrWhiteSpace(s.Source)) { var t = Text(s.Source, 12, "Muted"); t.Margin = new Thickness(0, 24, 0, 0); p.Children.Add(t); }
+        return Scroll(p);
+    }
+
+    // ================================================================ 실행 사양 (QA 3-1 #2)
+
+    /// <summary>값 + (근거 없는 값이면) 「추정」 표시</summary>
+    static TextBlock SpecValue(string value, bool estimate, double size = 15)
+    {
+        var tb = Text(value, size, "Text");
+        if (estimate)
+        {
+            tb.Inlines.Add(new Run("  "));
+            tb.Inlines.Add(new InlineUIContainer(new Border
+            {
+                BorderBrush = B("Magenta"), BorderThickness = new Thickness(1), Padding = new Thickness(5, 0, 5, 1),
+                Child = new TextBlock { Text = "추정", FontFamily = Font, FontSize = 11, Foreground = B("Magenta") },
+            }) { BaselineAlignment = BaselineAlignment.Center });
+        }
+        return tb;
+    }
+
+    /// <summary>항목 | 값 칸들 표 — 줄마다 아래에 근거 한 줄(작은 글자)</summary>
+    static Grid SpecTableGrid(IReadOnlyList<(string Head, string Brush)> heads, IEnumerable<(string Label, (string V, bool Est)[] Cells, string Basis)> rows)
+    {
+        var table = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+        foreach (var _ in heads) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        int r = 0;
+        table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var hb = new Border { Background = new SolidColorBrush(Color.FromRgb(0x10, 0x18, 0x28)), BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
+        Add(table, hb, 0, r); Grid.SetColumnSpan(hb, heads.Count + 1);
+        var h0 = Text("항목", 13, "Muted"); h0.Margin = new Thickness(12, 9, 8, 9); Add(table, h0, 0, r);
+        for (int i = 0; i < heads.Count; i++) { var h = Text(heads[i].Head, 14, heads[i].Brush); h.Margin = new Thickness(12, 9, 12, 9); Add(table, h, i + 1, r); }
+        r++;
+        foreach (var (label, cells, basis) in rows)
+        {
+            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var bg = new Border { Background = r % 2 == 0 ? new SolidColorBrush(Color.FromArgb(0x70, 0x0B, 0x10, 0x1A)) : Brushes.Transparent, BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
+            Add(table, bg, 0, r); Grid.SetColumnSpan(bg, heads.Count + 1);
+            var l = Text(label, 14, "Cyan"); l.Margin = new Thickness(12, 10, 8, 4); Add(table, l, 0, r);
+            var cellsPanel = new Grid();
+            for (int i = 0; i < heads.Count; i++) cellsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cellsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            cellsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 0; i < heads.Count && i < cells.Length; i++)
+            {
+                var v = SpecValue(cells[i].V, cells[i].Est, 14); v.Margin = new Thickness(12, 10, 12, 4);
+                Add(cellsPanel, v, i, 0);
+            }
+            if (!string.IsNullOrWhiteSpace(basis))
+            {
+                var b = Text("근거  " + basis, 12, "Muted"); b.Opacity = 0.8; b.Margin = new Thickness(12, 0, 12, 10);
+                Add(cellsPanel, b, 0, 1); Grid.SetColumnSpan(b, heads.Count);
+            }
+            Add(table, cellsPanel, 1, r); Grid.SetColumnSpan(cellsPanel, heads.Count);
+            r++;
+        }
+        return table;
+    }
+
+    UIElement BuildSpecs()
+    {
+        var p = new StackPanel { Margin = new Thickness(36, 0, 36, 32) };
+        p.Children.Add(SectionTitle("SYSTEM REQUIREMENTS", "실행 사양", 24));
+        var sp = _d!.Specs;
+        if (sp == null)
+        {
+            const string msg = "전시 데이터에 실행 사양(specs)이 없습니다 — python -I -X utf8 tools/site/gen_showcase.py 로 showcase.json 을 다시 만든 뒤 런처를 다시 빌드하세요.";
+            LauncherEnv.Error(msg);
+            p.Children.Add(Text(msg, 14, "ErrorBrush"));
+            return Scroll(p);
+        }
+        if (!string.IsNullOrWhiteSpace(sp.Note)) p.Children.Add(Text(sp.Note, 14, "Muted"));
+
+        // ---- 리메이크: 최소 · 권장
+        var rk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 22, 0, 0) };
+        rk.Children.Add(Text(sp.Remake.Title, 20, "Text", wrap: false));
+        if (!string.IsNullOrWhiteSpace(sp.Remake.Sub))
+            rk.Children.Add(new TextBlock { Text = sp.Remake.Sub, FontFamily = Font, FontSize = 13, Foreground = B("Lime"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) });
+        p.Children.Add(rk);
+        p.Children.Add(SpecTableGrid(new[] { ("최소 사양", "Text"), ("권장 사양", "Lime") },
+            sp.Remake.Rows.Select(r => (r.Label, new[] { (r.Min, r.MinEst), (r.Rec, r.RecEst) }, r.Basis))));
+
+        // ---- 원작
+        if (sp.Original != null)
+        {
+            var o = sp.Original;
+            var ok = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 30, 0, 0) };
+            ok.Children.Add(Text(o.Title, 20, "Text", wrap: false));
+            if (!string.IsNullOrWhiteSpace(o.Sub))
+                ok.Children.Add(new TextBlock { Text = o.Sub, FontFamily = Font, FontSize = 13, Foreground = Orange, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) });
+            p.Children.Add(ok);
+            p.Children.Add(SpecTableGrid(new[] { ("원작 클라이언트 파일로 확인되는 것", "Text") },
+                o.Rows.Select(r => (r.Label, new[] { (r.Value, r.Est) }, r.Basis))));
+            if (!string.IsNullOrWhiteSpace(o.Missing))
+            {
+                var m = new StackPanel();
+                m.Children.Add(Kicker("NOT FOUND", "Magenta"));
+                m.Children.Add(Text(o.Missing, 14, "Text"));
+                p.Children.Add(Card(m, new Thickness(0, 12, 0, 0), B("Magenta")));
+            }
+        }
+        var legend = new TextBlock { FontFamily = Font, FontSize = 12, Foreground = B("Muted"), Margin = new Thickness(0, 18, 0, 0), TextWrapping = TextWrapping.Wrap };
+        legend.Inlines.Add(new Run("추정") { Foreground = B("Magenta") });
+        legend.Inlines.Add(new Run(" = 실측하지 않았거나 공식 근거가 없는 값. 저장 공간은 마지막 배포 빌드 크기로 다시 만들 때마다 바뀝니다."));
+        p.Children.Add(legend);
         return Scroll(p);
     }
 }

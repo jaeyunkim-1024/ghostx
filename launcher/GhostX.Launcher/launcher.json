@@ -1,5 +1,5 @@
 {
   "apiBase": "http://127.0.0.1:5000",
   "siteUrl": "https://github.com/jaeyunkim-1024/ghostx",
-  "gameSource": "https://github.com/jaeyunkim-1024/ghostx/releases/latest/download/game_manifest.json"
+  "releaseSource": "https://github.com/jaeyunkim-1024/ghostx/releases/latest/download/release.json"
 }

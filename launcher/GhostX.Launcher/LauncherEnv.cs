@@ -69,13 +69,15 @@ public static class LauncherEnv
     /// <summary>
     /// launcher.json — 런처 exe 안에 들어 있다(make_release.ps1 이 apiBase · gameSource 를 채워 빌드).
     /// exe 옆에 launcher.json 이 있으면 그것을 쓴다(운영 중 주소 바꾸기 · 시험용, 로그에 남김).
-    /// gameSource = 게임 manifest(game_manifest.json) 위치: 로컬 파일 경로 또는 http(s) 주소 (3-1 로컬 build/dist, 3-3 GitHub Releases)
+    /// releaseSource = 최신 릴리스 정보(release.json) 위치: 로컬 파일 경로 또는 http(s) 주소
+    ///   (3-1 로컬 build/dist/release.json, 3-3 https://github.com/&lt;레포&gt;/releases/latest/download/release.json).
+    ///   같은 곳의 GhostXLauncher.exe(런처 자기 업데이트) · game_manifest.json + 조각(게임 업데이트)을 쓴다.
     /// </summary>
     public sealed class Config
     {
         public string ApiBase { get; set; } = "";
         public string SiteUrl { get; set; } = "";
-        public string GameSource { get; set; } = "";
+        public string ReleaseSource { get; set; } = "";
     }
 
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
@@ -105,7 +107,7 @@ public static class LauncherEnv
             if (c == null) return (null, $"설정이 비어 있습니다 ({from}).");
             if (!Uri.TryCreate(c.ApiBase, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
                 return (null, $"설정의 apiBase 가 올바른 주소가 아닙니다: \"{c.ApiBase}\" ({from})");
-            if (string.IsNullOrWhiteSpace(c.GameSource)) return (null, $"설정의 gameSource(게임 파일 위치)가 비어 있습니다 ({from}).");
+            if (string.IsNullOrWhiteSpace(c.ReleaseSource)) return (null, $"설정의 releaseSource(업데이트 받을 곳)가 비어 있습니다 ({from}).");
             c.ApiBase = c.ApiBase.TrimEnd('/');
             return (c, null);
         }
@@ -146,6 +148,9 @@ public static class LauncherEnv
 ///   --no-shortcut / --no-register 바로가기 · HKCU 제거 항목을 만들지 않음 (시험)
 ///   --silent-install              창 없이 설치만 하고 끝 (시험 · 종료 코드 0/1)
 ///   --update-game                 창 없이 게임 파일만 받아 설치하고 끝 (시험 · 운영, 설치된 사본에서)
+///   --update-all                  창 없이 런처 자기 업데이트 → (새 런처로 다시 실행되어) 게임 업데이트까지 하고 끝 (시험 · 운영)
+///   --wait-pid &lt;pid&gt;              그 프로세스가 끝날 때까지 기다린 뒤 시작 (자기 업데이트 뒤 다시 실행 · 제거 임시 사본)
+///   --no-self-update              시작할 때 런처 업데이트 확인 안 함 (시험)
 ///   --uninstall [--silent] [--purge-user]   제거 (앱 및 기능의 제거 단추가 부름)
 ///   --uninstall-run --dir &lt;폴더&gt; --wait-pid &lt;pid&gt;   (내부) 임시 폴더 사본이 실제 삭제
 ///   --portable                    설치 없이 이 폴더에서 바로 (개발 실행용)
@@ -154,7 +159,7 @@ public static class LauncherEnv
 public sealed class LaunchOptions
 {
     public string? InstallDir;
-    public bool NoShortcut, NoRegister, SilentInstall, UpdateGame, Uninstall, UninstallRun, Silent, PurgeUser, Portable;
+    public bool NoShortcut, NoRegister, SilentInstall, UpdateGame, UpdateAll, NoSelfUpdate, Uninstall, UninstallRun, Silent, PurgeUser, Portable;
     public string? Dir;
     public int WaitPid;
     public string? LogFile;
@@ -173,6 +178,8 @@ public sealed class LaunchOptions
                 case "--no-register": o.NoRegister = true; break;
                 case "--silent-install": o.SilentInstall = true; break;
                 case "--update-game": o.UpdateGame = true; break;
+                case "--update-all": o.UpdateAll = true; break;
+                case "--no-self-update": o.NoSelfUpdate = true; break;
                 case "--uninstall": o.Uninstall = true; break;
                 case "--uninstall-run": o.UninstallRun = true; break;
                 case "--silent": o.Silent = true; break;

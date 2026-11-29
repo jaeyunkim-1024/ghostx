@@ -130,6 +130,7 @@ namespace GhostX.Client.Quest
             else Debug.LogError($"[GhostX] 이벤트 장면 {scene.Id}: HUD 가 없어 대사를 못 띄움");
 
             if (scene.CamT.Count == 0) Debug.LogError($"[GhostX] 이벤트 장면 {scene.Id}: 카메라 키 없음 (cam{scene.Id}.xml) → 필드 카메라 그대로");
+            FindPictures();
             Debug.Log($"[GhostX] 이벤트 장면 es{scene.Id} 시작 ({scene.Origin}, {scene.SceneTime:0.#}초, 배우 {scene.Actors.Count} · 동작 {scene.Acts.Count} · 카메라 키 {scene.CamT.Count}) · 맵 {ctx.MapId}");
             Apply(0f);
         }
@@ -546,7 +547,97 @@ namespace GhostX.Client.Quest
             if (Done || _s.CamT.Count == 0) return false;
             OriginalPathCamera.Sample(_t, _s.CamT, _s.CamP, _s.CamR, ref _camSeg, out var p, out var r);
             cam.SetPositionAndRotation(p, OriginalPathCamera.GameRotation(r));
+            FitPictures(cam);
             return true;
+        }
+
+        // ------------------------------------------------------------------ 장면 그림 꽉 채우기 (QA-T 2026-11-29, QA #9)
+        // 원작 es1(폭발 사고 — 제노바 · Dr.X 대화)의 cam1 0~13초는 맵 11 의 판 개체 132 t_intro_01(25.6 × 21.9, 원작 (200, 0, 0))을 정면으로 보며 뒤로 물러남.
+        // 원작 화면(4:3)에서도 끝 무렵엔 판 위쪽이 화면보다 작고(카메라 높이 16.9 · 거리 11.5 · 세로 화각 58.06° → 위 23.3 > 판 21.9),
+        // 16:9 · 21:9 에선 좌우까지 판 밖이 보여 리메이크 카메라 바탕(회색)이 드러났음.
+        // → 카메라 경로가 그 판을 보는 동안의 모든 화면이 판 안에 들도록, 화면 가운데가 닿는 점을 중심으로 판을 한 번에 키움 (cover — 그림 비율 유지, 넘친 쪽만 잘림).
+        //   카메라 · 경로 · 화각은 원작 그대로, 화면 비율이 바뀌면 다시 계산. 장면이 끝나면 원래 크기로.
+        sealed class ScenePicture { public Transform T; public Vector3 Pos0, Scale0; public float Aspect = -1f; }
+        readonly List<ScenePicture> _pics = new List<ScenePicture>();
+
+        void FindPictures()
+        {
+            foreach (var mr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (mr.name.IndexOf("_t_intro", StringComparison.OrdinalIgnoreCase) < 0 || mr.GetComponent<MeshFilter>() == null) continue;   // 원작 장면 그림 판 (맵 11 t_intro_01)
+                _pics.Add(new ScenePicture { T = mr.transform, Pos0 = mr.transform.position, Scale0 = mr.transform.localScale });
+            }
+        }
+
+        void FitPictures(Transform cam)
+        {
+            if (_pics.Count == 0) return;
+            var c = cam.GetComponent<Camera>();
+            if (c == null) return;
+            foreach (var pic in _pics)
+            {
+                if (pic.T == null || Mathf.Abs(c.aspect - pic.Aspect) < 1e-3f) continue;
+                pic.Aspect = c.aspect;
+                pic.T.position = pic.Pos0; pic.T.localScale = pic.Scale0;
+                float k = CoverScale(pic.T, c.fieldOfView, c.aspect, out var pivot);
+                if (k <= 1.0001f) continue;
+                pic.T.position = pivot + (pic.Pos0 - pivot) * k;
+                pic.T.localScale = new Vector3(pic.Scale0.x * k, pic.Scale0.y * k, pic.Scale0.z);
+                Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 장면 그림 {pic.T.name} 을 화면 비율 {c.aspect:0.00} 에 꽉 차게 ×{k:0.00} (원작 카메라 경로 그대로)");
+            }
+        }
+
+        /// <summary>
+        /// 판(원작 판 = 로컬 (±0.5, 0~1) 사각형)을 카메라 경로가 정면으로 보는 시각마다 화면 네 모서리 광선이 판 평면에 닿는 사각형을 구해,
+        /// 첫 시각의 화면 가운데 점(pivot)을 중심으로 몇 배 키워야 모두 판 안에 드는지. 판을 보지 않으면 1
+        /// </summary>
+        float CoverScale(Transform t, float fovY, float aspect, out Vector3 pivot)
+        {
+            pivot = t.position;
+            var o = t.TransformPoint(new Vector3(-0.5f, 0f, 0f));
+            var ax = t.TransformPoint(new Vector3(0.5f, 0f, 0f)) - o;
+            var ay = t.TransformPoint(new Vector3(-0.5f, 1f, 0f)) - o;
+            var n = Vector3.Cross(ax, ay).normalized;
+            float ax2 = ax.sqrMagnitude, ay2 = ay.sqrMagnitude;
+            if (ax2 < 1e-6f || ay2 < 1e-6f) return 1f;
+            float ty = Mathf.Tan(fovY * 0.5f * Mathf.Deg2Rad), tx = ty * aspect;
+            bool have = false; float u0 = 0f, v0 = 0f, k = 1f;
+            int seg = 0;
+            for (float tm = 0f; tm <= _s.SceneTime; tm += 0.05f)
+            {
+                OriginalPathCamera.Sample(tm, _s.CamT, _s.CamP, _s.CamR, ref seg, out var p, out var r);
+                var rot = OriginalPathCamera.GameRotation(r);
+                var f = rot * Vector3.forward;
+                if (!Hit(p, f, out float cu, out float cv) || cu < 0f || cu > 1f || cv < 0f || cv > 1f || Mathf.Abs(Vector3.Dot(f, n)) < 0.5f) continue;
+                float umin = float.MaxValue, umax = float.MinValue, vmin = float.MaxValue, vmax = float.MinValue;
+                bool ok = true;
+                for (int sx = -1; sx <= 1 && ok; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        var d = rot * new Vector3(sx * tx, sy * ty, 1f);
+                        if (!Hit(p, d, out float u, out float v)) { ok = false; break; }
+                        umin = Mathf.Min(umin, u); umax = Mathf.Max(umax, u); vmin = Mathf.Min(vmin, v); vmax = Mathf.Max(vmax, v);
+                    }
+                if (!ok) continue;
+                if (!have) { have = true; u0 = cu; v0 = cv; pivot = o + ax * u0 + ay * v0; }
+                if (u0 > 1e-3f) k = Mathf.Max(k, (u0 - umin) / u0);
+                if (u0 < 1f - 1e-3f) k = Mathf.Max(k, (umax - u0) / (1f - u0));
+                if (v0 > 1e-3f) k = Mathf.Max(k, (v0 - vmin) / v0);
+                if (v0 < 1f - 1e-3f) k = Mathf.Max(k, (vmax - v0) / (1f - v0));
+            }
+            return have && k > 1f ? k * 1.01f : 1f;   // 1% 여유 (가장자리 한 줄 비침 방지)
+
+            bool Hit(Vector3 from, Vector3 dir, out float u, out float v)
+            {
+                u = v = 0f;
+                float den = Vector3.Dot(dir, n);
+                if (Mathf.Abs(den) < 1e-5f) return false;
+                float s = Vector3.Dot(o - from, n) / den;
+                if (s <= 0f) return false;
+                var h = from + dir * s - o;
+                u = Vector3.Dot(h, ax) / ax2; v = Vector3.Dot(h, ay) / ay2;
+                return true;
+            }
         }
 
         /// <summary>장면 끝 (시간이 다 됨 · Esc 건너뛰기 · 맵을 떠남) — 어느 경우든 같은 정리</summary>
@@ -559,6 +650,8 @@ namespace GhostX.Client.Quest
             _caption.RemoveFromHierarchy();
             _skipHint.RemoveFromHierarchy();
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
+            foreach (var pic in _pics) if (pic.T != null) { pic.T.position = pic.Pos0; pic.T.localScale = pic.Scale0; }   // 장면 그림 원래 크기로
+            _pics.Clear();
             if (_meHidden && _ctx.MeView != null) _ctx.MeView.SetModelVisible(true);
             if (_mePetHidden != null) _mePetHidden.SetActive(true);
             Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id} 끝 ({_t:0.#}초)");

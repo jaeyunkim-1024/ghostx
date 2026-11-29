@@ -129,12 +129,16 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
             exits.append(e)
 
     keepouts = []
+    # QA-T 2026-11-29: 원작 상자 그대로(자르지 않음) — 내 캐릭터 이동 높이 판정용 (WalkArea.IsWalkable(x, z, feetY) · Keepouts3D, 원작 0x68adc0:
+    # 발 높이가 상자 MinY − 0.8 ~ MaxY − 0.3 일 때만 벽 → 턱은 점프로 올라서고 위층 상자 위는 걸음). 아래 "keepouts" (평면 판정용 잘린 상자)는 그대로
+    keepouts3d = []
     for m in re.finditer(r"<info>\s*([^:<]+):([^<]+)</info>", section(text, "keepoutlist")):
         a = [float(v) for v in m.group(1).split()]
         b = [float(v) for v in m.group(2).split()]
         ga = [-a[0], a[1], -a[2]]
         gb = [-b[0], b[1], -b[2]]
         k = {"min": [r2(min(ga[i], gb[i])) for i in range(3)], "max": [r2(max(ga[i], gb[i])) for i in range(3)]}
+        keepouts3d.append(k)
         # C4 2026-11-29: 원작 keepout 은 3D 상자 — 겹친 걷는 사각형 바닥(rangelist 마지막 값)에 선 캐릭터 몸 높이(+0.1 ~ +1.6m, 추정)와
         # 높이가 안 겹치는 상자(천장 판 · 문 위 상자 · 바닥 밑 판)는 막지 않음. 근거: 190 극장복도는 y 5.99~6.03 천장 판이 맵 전체를 덮어
         # xz 로만 막으면 원작에서도 못 걸었을 것 (198 · 150198 도 바닥 밑 판 y −1.14~0 이 전체를 덮음). 사각형과 안 겹치는 상자는 그대로 둠
@@ -170,6 +174,7 @@ def export(map_id, raw_dir, routes=None, write=True, quiet=False):
         "rects": rects,
         "exits": exits,
         "keepouts": keepouts,
+        "keepouts3d": keepouts3d,
         "camInfoRaw": cam,
         "bgColor": bg_hex,
     }

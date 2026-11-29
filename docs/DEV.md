@@ -1,6 +1,6 @@
 # GhostX Remake — 개발
 
-> 비공개·비상업 리메이크 (친구 7명용). 원작 에셋·데이터는 JoyCity 소유이며 이 리포는 **공개 금지**.
+> 비상업 리메이크 (친구 7명용 프리서버). 원작 에셋·데이터의 권리는 JoyCity 에 있습니다. 비밀값(.env · 키 · 계정 설정)은 커밋하지 않습니다.
 > (2026-11-29 리포 첫 화면 README.md 를 전시 페이지로 바꾸면서 기존 개발용 내용을 이 문서로 옮김)
 
 [← 처음으로 (README)](../README.md)
@@ -46,6 +46,11 @@ python -I -X utf8 tools/site/render_banners.py launcher_hero   # 일부만
 # 2) 데이터 · 문서 · 아이콘: data/*.csv → launcher/GhostX.Launcher/Showcase/showcase.json · docs/showcase/합성표.md · 스토리.md · icons/*.png
 #    (원작 아이콘 시트는 클라에 반입된 HUD 그림을 씀 — 없으면 먼저 python -I tools/ui/import_hud_assets.py)
 python -I -X utf8 tools/site/gen_showcase.py
+#    「실행 사양」 탭의 저장 공간 · 받기 크기는 build/dist(make_release 결과) 실측 — 새 배포 빌드 뒤 다시 돌리면 갱신
+
+# 3) 실행 아이콘 = 원작 고스트X 클라이언트 아이콘 (99.AS-IS Client 의 원작 exe 아이콘 리소스를 읽기만 함)
+#    → launcher/Art/ghostx.ico (런처 exe · 창 · 바로가기 · 제거 항목) + client/.../Art/OriginalUI/AppIcon/*.png (Unity 배포 빌드 메뉴가 게임 exe 아이콘으로)
+python -I -X utf8 tools/dist/gen_icon.py
 ```
 
 ## 규칙

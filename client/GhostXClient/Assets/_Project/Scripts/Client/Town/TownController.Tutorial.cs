@@ -45,13 +45,7 @@ namespace GhostX.Client.Town
                 for (int i = 0; i < _tutScript.Count; i++) if (_tutScript[i].Value == TutorialRules.Hall1ReturnFrom) { _tutIdx = i; break; }
             }
             if (Hud != null) _tutGuide = new TutorialGuidePanel(Hud.UiRoot);
-            // 14 → 11 도착 = 위층 문(출구 2014, 원작 높이 7.65) — 입장 높이는 바닥에서 재므로 위층으로 올림 (그 뒤 사다리로 내려감)
-            if (_mapId == TutorialRules.Hall1 && _meView != null)
-            {
-                var sp = _meView.transform.position;
-                if (sp.x < TutorialRules.LadderLeaveX + 0.5f && sp.x > -39f && sp.z <= -3f)
-                    _meView.transform.position = new Vector3(sp.x, GroundHeight.Sample(sp.x, sp.z, TutorialRules.LadderTopY + 0.3f), sp.z);
-            }
+            // 14 → 11 도착 = 위층 문(출구 2014, 원작 높이 7.65): TownController 입장이 원작 keepout 상자(위층 건물) 윗면에 세움 (MapWalkArea.StandHeight — QA-T)
             if (_me != null)
             {
                 var prev = _me.InputBlocked;
@@ -278,86 +272,85 @@ namespace GhostX.Client.Town
         /// <summary>Tab 합체: 요괴병기를 고르기 전엔 없음</summary>
         bool TutorialArmBlocked() => _tut && !TutChosen;
 
-        // ------------------------------------------------------------------ 사다리 (맵 11 — 원작 개체 131 f_sadali_01, tpglist 종류 2)
+        // ------------------------------------------------------------------ 사다리 (맵 11 — 원작 판정 개체 131 f_sadali_01, tpglist 종류 2. QA-T 2026-11-29 원작대로 다시)
 
-        bool _climbing, _ladderTopGuideShown;
-        float _ladderBottomY, _ladderGuideRep;
-        string _climbClip;
+        bool _climbing;
+        int _climbDir;           // 원작 0x415d20 의 방향 값: 1 = 오름(입력 없을 때도 1), −1 = 내림
+        bool _ladderGuide3Shown;
 
         /// <summary>
-        /// 원작 안내 「사다리로 올라오세요」(2) · 「위쪽으로」(3) · 「오른쪽으로 사다리에서 내리세요」(4) + 동작 CA_CLIMBUP · CA_CLIMBDOWN (중국판 exe 0x422be0~0x422c3d).
-        /// 사다리 자리에서 ↑ = 잡고 오름, ↓ = 내림(바닥에 닿으면 놓음), 맨 위에서 → = 위층에 내림. 위층 가장자리에서 ↓ = 다시 잡고 내려감.
-        /// 서버는 평면 x·z 만 봄(높이는 클라) — 오르내리는 동안 x·z 는 그대로.
+        /// 원작 그대로 (중국판 exe — TutorialRules.LadderTest 주석): 땅에서 움직이다 사다리 판정 상자(사다리 앞 1m 까지) 안에 들어가면 잡음 →
+        /// 사다리 앞(원작 x maxX − 0.6)에 붙어 사다리 쪽(270°)을 봄. ↑ = 오름 · ↓ = 내림 1.0 m/초(입력 없으면 그 자세로 멈춤),
+        /// 위 끝(정수(maxY) − 1.6 = 6.4)을 넘으면 위층 끝(y 8 · x maxX − 0.3)으로 올라섬(CA_HANG2JUMP) → 위층 건물 상자 윗면 7.65 에 섬,
+        /// 아래 끝(minY + 0.5)에서 0.62 물러나 낙하(CA_FALL1). 위층에서 사다리 쪽으로 걸어 들어가면 y = maxY − 1.4 에서 잡음.
+        /// 안내: 잡으면 「위쪽(↑)으로 올라가세요」(3), 올라서면 「오른쪽(→)으로 사다리에서 내리세요」(4) (중국판 tyro.png 칸 3 · 4).
+        /// 높이는 클라, 서버는 x·z + 발 높이(C2S_Move.Y)를 같은 keepout 높이 규칙으로 봄.
         /// </summary>
         void UpdateLadder(float dt)
         {
-            if (_mapId != TutorialRules.Hall1 || _meView == null) return;
+            if (_mapId != TutorialRules.Hall1 || _meView == null || _me == null) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null) return;
             var t = _meView.transform;
             var p = t.position;
-            bool up = kb.upArrowKey.isPressed, down = kb.downArrowKey.isPressed, right = kb.rightArrowKey.wasPressedThisFrame;
+            bool typing = _me.InputBlocked != null && _me.InputBlocked();   // 채팅 입력 · 대화창 등 이동 잠금이면 방향키를 사다리에도 안 씀
+            bool up = !typing && kb.upArrowKey.isPressed, down = !typing && kb.downArrowKey.isPressed;
+            bool mounted = _meView.WeaponFamily == 4 && _meView.Armed;
             if (!_climbing)
             {
-                if (_tutLock || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsJumping) return;
-                bool atBottom = TutorialRules.AtLadder(p.x, p.z) && p.y < 1.5f;
-                bool atTopEdge = p.y > TutorialRules.LadderTopY - 0.5f && p.x >= TutorialRules.LadderLeaveX - 0.6f && p.z <= TutorialRules.LadderZMax;
-                if (atBottom && up) { _ladderBottomY = p.y; StartClimb(new Vector3(Mathf.Clamp(p.x, TutorialRules.LadderX0 + 0.5f, TutorialRules.LadderX1 - 0.5f), p.y, p.z)); }
-                else if (atTopEdge && down) { _ladderBottomY = GroundHeight.Sample(-30.5f, p.z, 0.5f); StartClimb(new Vector3(-30.5f, TutorialRules.LadderTopY, p.z)); }
+                // 원작 0x415010: 땅에서 움직일 때(0x1f78)만 판정 상자를 봄 — 점프 · 잠금 · 장면 · 죽음이면 안 잡음
+                if (_tutLock || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsJumping || _meView.IsDead) return;
+                bool moving = !typing && (up || down || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed);
+                if (!moving) return;
+                float ox = -p.x, oy = p.y, oz = -p.z;
+                int dir = 0;
+                if (!TutorialRules.LadderTest(ref ox, ref oy, ref oz, ref dir, mounted)) return;
+                _climbing = true;
+                _climbDir = up ? 1 : down ? -1 : 1;
+                _ladderGuide3Shown = false;
+                t.SetPositionAndRotation(new Vector3(-ox, oy, -oz), CharacterView.DirToRotation(dir * 45f));   // 원작 방향 6 = 270° (사다리 쪽 = 원작 +x)
+                _meView.PlayClimb(_climbDir < 0, !(up || down));
+                Debug.Log($"[GhostX] 튜토리얼 사다리 잡음 ({-ox:0.00}, {oy:0.00}, {-oz:0.00}) · 방향 {dir * 45}°");
                 return;
             }
-            float y = p.y;
-            if (up) { y += TutorialRules.ClimbSpeed * dt; PlayClimb("CA_CLIMBUP", true); }
-            else if (down) { y -= TutorialRules.ClimbSpeed * dt; PlayClimb("CA_CLIMBDOWN", true); }
-            else PlayClimb(null, false);
-            y = Mathf.Min(y, TutorialRules.LadderTopY);
-            t.position = new Vector3(p.x, y, p.z);
-            if (y >= TutorialRules.LadderTopY - 0.01f)
+            if (S.Dead || _meView.IsDead) { _climbing = false; _meView.EndClimb(); return; }
+            // 원작 0x415d20: 이동 벡터 z(↑ +1 · ↓ −1)만 오르내림, 탑승 합체면 2.4배. 입력이 없으면 방향 값은 그대로 1 이고 자리 · 동작 멈춤
+            float vy = up && !down ? 1f : down && !up ? -1f : 0f;
+            int d = vy > 0f ? 1 : vy < 0f ? -1 : 1;
+            if (vy == 0f) { _meView.PlayClimb(_climbDir < 0, true); return; }   // 0x415f01: 속도 0 이면 아무것도 안 함
+            _climbDir = d;
+            float speed = TutorialRules.ClimbSpeed * (mounted ? TutorialRules.ClimbMountScale : 1f);
+            float nx = -p.x, ny = p.y + vy * speed * dt, nz = -p.z;
+            if (TutorialRules.LadderTest(ref nx, ref ny, ref nz, ref d, mounted))
             {
-                _ladderGuideRep -= dt;
-                if (_ladderGuideRep <= 0f) { TutGuide(4); _ladderGuideRep = 5f; }   // 반복초 = 1102 와 같은 5초 (추정)
-                if (right) { EndClimb(new Vector3(TutorialRules.LadderLeaveX, TutorialRules.LadderTopY, p.z)); return; }
+                t.position = new Vector3(-nx, ny, -nz);
+                _meView.PlayClimb(vy < 0f, false);
+                if (!_ladderGuide3Shown && vy > 0f) { _ladderGuide3Shown = true; TutGuide(3); }
+                return;
             }
-            else if (!_ladderTopGuideShown) { _ladderTopGuideShown = true; TutGuide(3); }
-            if (y <= _ladderBottomY) EndClimb(new Vector3(p.x, _ladderBottomY, p.z));
-        }
-
-        void StartClimb(Vector3 at)
-        {
-            _climbing = true;
-            _ladderTopGuideShown = false;
-            _ladderGuideRep = 0f;
-            _meView.transform.SetPositionAndRotation(at, CharacterView.DirToRotation(180f));   // 사다리 쪽(원작 +z = 게임 −z)을 봄
-            PlayClimb("CA_CLIMBUP", false);
-            Debug.Log($"[GhostX] 튜토리얼 사다리 잡음 ({at.x:0.0}, {at.y:0.00}, {at.z:0.0})");
-        }
-
-        void EndClimb(Vector3 at)
-        {
             _climbing = false;
-            _climbClip = null;
-            at.y = GroundHeight.Sample(at.x, at.z, at.y + 0.3f);
-            _meView.transform.SetPositionAndRotation(at, CharacterView.DirToRotation(270f));
-            _meView.SetState(MoveState.Idle);
-            _me?.QueueSync(0.05f);   // 위층에 내리면 바뀐 x·z 를 바로 서버에
-            Debug.Log($"[GhostX] 튜토리얼 사다리 놓음 ({at.x:0.0}, {at.y:0.00}, {at.z:0.0})");
+            var at = new Vector3(-nx, ny, -nz);
+            if (vy > 0f)
+            {
+                // 위 끝 (0x415f23 → 0x422030 CA_HANG2JUMP): y 8 · x maxX − 0.3 → 위층 건물 keepout 윗면(7.65)에 섬 (LocalPlayer 바닥 = 상자 윗면)
+                t.position = at;
+                _meView.PlayClimbTop();
+                TutGuide(4);
+                Debug.Log($"[GhostX] 튜토리얼 사다리 위 끝 — 위층으로 올라섬 ({at.x:0.00}, {at.y:0.00}, {at.z:0.00})");
+            }
+            else
+            {
+                // 아래 끝 (0x415efa → 0x4223b0 CA_FALL1): 0.62 물러나 떨어짐 — 루트는 바닥에, 모델은 지금 높이에서 낙하
+                float ground = GroundHeight.TrySample(at.x, at.z, at.y + 0.35f, 30f, out var gy) ? gy : at.y;
+                var area = MapWalkArea.Current;
+                if (area != null) ground = Mathf.Max(ground, area.KeepoutFloor(at.x, at.z, at.y));
+                t.position = new Vector3(at.x, ground, at.z);
+                _meView.EndClimb();
+                _meView.StartDrop(at.y - ground);
+                Debug.Log($"[GhostX] 튜토리얼 사다리 아래 끝 — 놓고 떨어짐 ({at.x:0.00}, {at.y:0.00} → {ground:0.00}, {at.z:0.00})");
+            }
+            _me.QueueSync(0.05f);   // 바뀐 x·z · 발 높이를 바로 서버에
         }
-
-        /// <summary>원작 동작 클립 재생 (내 캐릭터 모델의 "<세트>_CA_CLIMBUP" 등). 못 찾으면 Error 한 번</summary>
-        void PlayClimb(string name, bool moving)
-        {
-            var anim = _meView.GetComponentInChildren<Animation>(true);
-            if (anim == null) return;
-            if (name == null) { if (_climbClip != null && anim[_climbClip] != null) anim[_climbClip].speed = 0f; return; }
-            string clip = null;
-            foreach (AnimationState s in anim)
-                if (s.name.ToUpperInvariant().Split('+')[0].EndsWith("_" + name)) { clip = s.name; break; }
-            if (clip == null) { if (s_climbErr.Add(name)) Debug.LogError($"[GhostX] 튜토리얼 사다리: 캐릭터 모델에 원작 동작 {name} 클립이 없음 (원작 sap 에는 있음 — 캐릭터 동작 반입 확인)"); return; }
-            if (_climbClip != clip || !anim.IsPlaying(clip)) { anim[clip].wrapMode = WrapMode.Loop; anim.CrossFade(clip, 0.1f); _climbClip = clip; }
-            anim[clip].speed = moving ? 1f : 1f;
-        }
-
-        static readonly HashSet<string> s_climbErr = new HashSet<string>();
 
         // ------------------------------------------------------------------ 통제구역 고르기
 

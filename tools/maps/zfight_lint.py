@@ -57,6 +57,7 @@ COS_PAR = math.cos(math.radians(0.5))
 MIN_AREA = 1e-4        # 겹친 면적 하한 (m², 1cm²)
 HIDDEN_STEPS = (1.5, 2.5, 3.5, 5, 7, 9, 12, 15)   # 꺼진 개체 대각선 이동 후보 (축마다 STEP × k = 3~30mm). 보이는 판이 2mm 간격으로 쌓인 곳은 그 위·아래로 나가야 함
 FIX_ATTEMPTS = 12      # 개체 하나 다시 보기 최대 횟수 (C4 11-29: 6 → 12)
+FIX_PASSES = 3         # 분리 → 다시 검사 → 남으면 다시 분리, 최대 횟수 (ZFIX 2: Unity 는 저장된 실제 메시를 다시 모아 봄 — 927 · 10150926 자기 쌍)
 MAX_OBJ_SHIFT = 0.03   # 개체 통째로 옮기는 한도. 넘으면 삼각형 단위로
 ZERO_SCALE = 1e-4      # 원작 크기 0 축(map_132 w_wall_05 · w_wall_09 의 scale z 0) → 이 값. 0 이면 Unity 에서 삼각형 이동을
                        # 개체 로컬로 바꿀 수 없어(역행렬 없음) 앞뒷면이 그대로 겹침. 927 iz_stair_01 원작 1.4e-4 와 같은 납작한 판 (MapAssembler.Parse 와 같음)
@@ -622,7 +623,7 @@ def _move(t, d):
     t.aabb = (t.v.min(axis=0), t.v.max(axis=0))
 
 
-def apply_fix(tris, objs):
+def apply_fix(tris, objs, acc=None):
     """
     순서대로 하나씩 확정한다 (앞 개체는 이미 확정 → 뒤 개체만 맞춘다 → 반드시 끝남).
     - 불투명 개체를 목록 순서로, 그다음 투명 판(스프라이트)을.
@@ -677,6 +678,7 @@ def apply_fix(tris, objs):
         return out
 
     def hidden_diag_shift(j, ff):
+        saved = [(tris[i].v.copy(), tris[i].aabb) for i in by_obj[j]]   # 실패한 후보는 정확히 되돌림 (ZFIX 2, MapZFight.HiddenDiag 와 같음)
         for k in HIDDEN_STEPS:
             for sx, sy, sz in HIDDEN_DIRS:
                 d = np.array([sx, sy, sz], dtype=float) * (STEP * k)
@@ -684,8 +686,8 @@ def apply_fix(tris, objs):
                     _move(tris[i], d)
                 if not ff(j):
                     return d
-                for i in by_obj[j]:
-                    _move(tris[i], -d)
+                for i, (v, bb) in zip(by_obj[j], saved):
+                    tris[i].v, tris[i].aabb = v.copy(), bb
         return None
 
     for j in order:
@@ -735,7 +737,22 @@ def apply_fix(tris, objs):
         if tris[by_obj[j][0]].sprite and fights_for(j) and hidden_diag_shift(j, fights_for) is not None:
             moved_obj.add(j)
         done.add(j)
+    if acc is not None:
+        acc["obj"] |= moved_obj
+        acc["tri"] += len(moved_tri)
     return len(moved_obj), len(moved_tri)
+
+
+def fix_passes(tris, objs):
+    """분리 → 다시 검사(TOL) → 남으면 다시 분리, 최대 FIX_PASSES 번 (ZFIX 2, MapZFight.Fix 와 같음 — Unity 는 저장된 실제 메시를 다시 모아 봄).
+    → (개체 이동 수 = 합집합, 삼각형 이동 수 = 합, 분리 횟수)"""
+    acc = {"obj": set(), "tri": 0}
+    passes = 0
+    for passes in range(1, FIX_PASSES + 1):
+        apply_fix(tris, objs, acc)
+        if not any(p[2] == "fight" for p in find_pairs(tris)):
+            break
+    return len(acc["obj"]), acc["tri"], passes
 
 
 # ------------------------------------------------------------------ 실행
@@ -755,7 +772,7 @@ def lint_map(mid, raw_dir, glb_dir, fixed, detail):
     res = {"map": mid, "tris": len(tris), "before": len(fights), "sort": len(sorts), "missing": missing,
            "hidden": len({t.obj for t in tris if getattr(t, "hidden", False)})}
     if fixed:
-        mo, mt = apply_fix(tris, objs)
+        mo, mt, _ = fix_passes(tris, objs)
         after = [p for p in find_pairs(tris) if p[2] == "fight"]
         res.update(after=len(after), moved_obj=mo, moved_tri=mt)
         show = after

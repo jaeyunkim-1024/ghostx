@@ -33,7 +33,13 @@ namespace GhostX.Client.Town
 
         public int MapId;
         public List<Rect2> Rects = new List<Rect2>();
+        /// <summary>평면 판정용 상자 (C4: 겹친 사각형 바닥의 몸 높이와 겹치는 것만 사각형 안쪽으로 자름 — export_map_walk "keepouts")</summary>
         public List<Box> Keepouts = new List<Box>();
+        /// <summary>
+        /// 원작 keepout 상자 그대로 (자르지 않음 — export_map_walk "keepouts3d", QA-T 2026-11-29). 내 캐릭터 이동 높이 판정(원작 0x68adc0)은 이것으로.
+        /// 비어 있으면 이 기능 전에 조립된 프리팹 → 잘린 상자로 대신하고 Error 한 번 (맵 다시 조립)
+        /// </summary>
+        public List<Box> Keepouts3D = new List<Box>();
         /// <summary>원작 bgcolor (참고)</summary>
         public Color BackgroundColor = Color.black;
         /// <summary>원작 caminfo 원문 (참고, 해석 추정)</summary>
@@ -56,29 +62,67 @@ namespace GhostX.Client.Town
                 var rects = new List<GhostX.Shared.Data.WalkArea.Rect>(Rects.Count);
                 foreach (var r in Rects)
                     rects.Add(new GhostX.Shared.Data.WalkArea.Rect { X0 = r.X0, X1 = r.X1, Z0 = r.Z0, Z1 = r.Z1, Code = r.Code });
+                // 튜토리얼 keepout 예외(C1)는 없앰 — 원작 keepout = 높이 있는 3D 상자 (QA-T 2026-11-29, 서버 Walkable 과 같은 Shared 규칙)
                 var boxes = new List<GhostX.Shared.Data.WalkArea.Box>(Keepouts.Count);
-                // 튜토리얼 11~14: keepout = 뛰어오르는 턱 · 사다리 위층(원작 높이 상자)이라 벽으로 막으면 길이 끊김 → 빼고 바닥 콜라이더 높이로 (C1 2026-11-29, 11 문서 · 서버 Walkable 과 같음)
-                if (!GhostX.Shared.Rules.TutorialRules.IsTutorialMap(MapId))
-                foreach (var b in Keepouts)
-                    boxes.Add(new GhostX.Shared.Data.WalkArea.Box
-                    {
-                        MinX = Mathf.Min(b.Min.x, b.Max.x), MaxX = Mathf.Max(b.Min.x, b.Max.x),
-                        MinZ = Mathf.Min(b.Min.z, b.Max.z), MaxZ = Mathf.Max(b.Min.z, b.Max.z),
-                    });
+                foreach (var b in Keepouts) boxes.Add(ToShared(b));
                 _shared = new GhostX.Shared.Data.WalkArea(MapId, rects, boxes);
+                foreach (var b in Keepouts3D) _shared.Keepouts3D.Add(ToShared(b));
+                if (Keepouts3D.Count == 0 && Keepouts.Count > 0 && s_no3dLogged.Add(MapId))
+                    Debug.LogError($"[GhostX] 맵 {MapId}: 원작 keepout 상자(Keepouts3D)가 프리팹에 없음 — 이 기능 전에 조립된 맵이라 높이 판정이 잘린 상자로 동작 (위층 밑 · 상자 위 서기가 원작과 다를 수 있음). "
+                                   + "GhostX/Map/맵 일괄 조립 으로 이 맵을 다시 조립하세요.");
                 return _shared;
             }
         }
 
-        /// <summary>서버와 같은 규칙: 사각형(출구 포함) 하나 안 && keepout 상자 밖. 판정 자료가 없는 맵은 어디든 허용</summary>
+        static readonly HashSet<int> s_no3dLogged = new HashSet<int>();
+
+        static GhostX.Shared.Data.WalkArea.Box ToShared(Box b) => new GhostX.Shared.Data.WalkArea.Box
+        {
+            MinX = Mathf.Min(b.Min.x, b.Max.x), MaxX = Mathf.Max(b.Min.x, b.Max.x),
+            MinY = Mathf.Min(b.Min.y, b.Max.y), MaxY = Mathf.Max(b.Min.y, b.Max.y),
+            MinZ = Mathf.Min(b.Min.z, b.Max.z), MaxZ = Mathf.Max(b.Min.z, b.Max.z),
+        };
+
+        /// <summary>서버와 같은 평면 규칙: 사각형(출구 포함) 하나 안 && keepout 상자 밖. 판정 자료가 없는 맵은 어디든 허용</summary>
         public bool IsWalkable(float x, float z) => Rects.Count == 0 || Shared.IsWalkable(x, z);
 
-        /// <summary>from→to 이동을 걷는 곳 안으로: 막히면 x·z 축 하나씩 미끄러지기, 그래도 막히면 제자리</summary>
+        /// <summary>
+        /// 서버 이동 검증과 같은 높이 규칙 (Shared WalkArea.IsWalkable(x, z, feetY) — 원작 0x68adc0): 발 높이가 keepout 상자 MinY − 0.8 ~ MaxY − 0.3 이면 벽.
+        /// 턱은 땅에서 막히고 점프로 발이 윗면 − 0.3 을 넘으면 들어가 올라섬, 위층 건물 밑은 막힘
+        /// </summary>
+        public bool IsWalkable(float x, float z, float feetY) => Rects.Count == 0 || Shared.IsWalkable(x, z, feetY);
+
+        /// <summary>keepout 상자 윗면 바닥 (발 높이 기준, 없으면 −∞) — Shared WalkArea.KeepoutFloor</summary>
+        public float KeepoutFloor(float x, float z, float feetY) => Rects.Count == 0 ? float.NegativeInfinity : Shared.KeepoutFloor(x, z, feetY);
+
+        /// <summary>입장 · 도착 자리에서 설 높이 (상자 안이면 그 윗면) — Shared WalkArea.StandHeight</summary>
+        public float StandHeight(float x, float z, float groundY) => Rects.Count == 0 ? groundY : Shared.StandHeight(x, z, groundY);
+
+        /// <summary>발 높이에서 벽인 상자 안이면 옆면 밖으로 (Shared WalkArea.PushOut — 원작 0x68adc0). 옮겼으면 true</summary>
+        public bool PushOut(ref Vector3 p, float feetY)
+        {
+            if (Rects.Count == 0) return false;
+            float x = p.x, z = p.z;
+            if (!Shared.PushOut(ref x, ref z, feetY)) return false;
+            p.x = x; p.z = z;
+            return true;
+        }
+
+        /// <summary>from→to 이동을 걷는 곳 안으로 (평면 규칙): 막히면 x·z 축 하나씩 미끄러지기, 그래도 막히면 제자리</summary>
         public Vector3 Slide(Vector3 from, Vector3 to)
         {
             if (IsWalkable(to.x, to.z)) return to;
             if (IsWalkable(to.x, from.z)) return new Vector3(to.x, to.y, from.z);
             if (IsWalkable(from.x, to.z)) return new Vector3(from.x, to.y, to.z);
+            return new Vector3(from.x, to.y, from.z);
+        }
+
+        /// <summary>from→to 이동을 높이 규칙(발 높이 feetY)으로 — 내 캐릭터 (LocalPlayer). 막히면 축 하나씩 미끄러지기</summary>
+        public Vector3 Slide(Vector3 from, Vector3 to, float feetY)
+        {
+            if (IsWalkable(to.x, to.z, feetY)) return to;
+            if (IsWalkable(to.x, from.z, feetY)) return new Vector3(to.x, to.y, from.z);
+            if (IsWalkable(from.x, to.z, feetY)) return new Vector3(from.x, to.y, to.z);
             return new Vector3(from.x, to.y, from.z);
         }
 
@@ -132,6 +176,19 @@ namespace GhostX.Client.Town
             if (Physics.Raycast(new Vector3(x, currentY + StepUp, z), Vector3.down, out var hit, StepUp + 30f, Mask, QueryTriggerInteraction.Ignore)) return hit.collider.name;
             if (Physics.Raycast(new Vector3(x, currentY + 30f, z), Vector3.down, out hit, 60f, Mask, QueryTriggerInteraction.Ignore)) return hit.collider.name + " (위에서 다시)";
             return null;
+        }
+
+        /// <summary>
+        /// originY 에서 아래로 maxDist 만큼 바닥 콜라이더를 찾음 (Error 없음). 공중(점프 · 낙하) 중 발 위 조금에서 쏴 발밑 바닥만 찾을 때 (LocalPlayer — QA-T).
+        /// 맞으면 true
+        /// </summary>
+        public static bool TrySample(float x, float z, float originY, float maxDist, out float y)
+        {
+            y = 0f;
+            if (Mask == 0) return false;
+            if (!Physics.Raycast(new Vector3(x, originY, z), Vector3.down, out var hit, maxDist, Mask, QueryTriggerInteraction.Ignore)) return false;
+            y = hit.point.y;
+            return true;
         }
 
         public static float Sample(float x, float z, float currentY)

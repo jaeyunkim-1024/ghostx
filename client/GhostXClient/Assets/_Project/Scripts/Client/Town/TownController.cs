@@ -71,14 +71,18 @@ namespace GhostX.Client.Town
             var start = new Vector3(self.X, 0f, self.Z);
             var area = MapWalkArea.Current;
             bool moved = false;
-            if (area != null && !area.IsWalkable(start.x, start.z))
+            // 입장 자리가 원작 keepout 상자 안이면 그 윗면에 섬 (12 시작 단 1.7 · 14 → 11 위층 7.65 — 원작 시작 자리가 상자 위, 높이 규칙 QA-T 2026-11-29)
+            float stand = area != null ? area.StandHeight(start.x, start.z, 0f) : 0f;
+            if (area != null && !area.IsWalkable(start.x, start.z, stand))
             {
                 // 서버(W10)도 같은 판정이라 보통은 걷는 곳 안이다. 그래도 밖이면(맵 자료·좌표가 어긋난 경우) 가장 가까운 걷는 곳으로 옮기고 한 번 알림
                 Debug.LogWarning($"[GhostX] 입장 위치 ({start.x:F1}, {start.z:F1}) 가 맵 {_mapId} 걷는 영역 밖 — 가까운 곳으로 보정");
                 start = area.NearestWalkable(start);
                 moved = true;
+                stand = area.StandHeight(start.x, start.z, 0f);
             }
-            start.y = GroundHeight.Sample(start.x, start.z, 0f);
+            if (stand > 0f) start.y = GroundHeight.TrySample(start.x, start.z, stand + GroundHeight.StepUp, GroundHeight.StepUp + 0.5f, out var onTop) ? Mathf.Max(onTop, stand) : stand;
+            else start.y = GroundHeight.Sample(start.x, start.z, 0f);
             _meView.transform.SetPositionAndRotation(start, CharacterView.DirToRotation(self.Dir));
             _me = _meView.gameObject.AddComponent<LocalPlayer>();
             if (moved) _me.QueueSync(0.6f);

@@ -43,6 +43,8 @@ namespace GhostX.EditorTools
         const float MaxObjShift = 0.03f;
         /// <summary>개체 하나 다시 보기 최대 횟수 (C4 11-29: 6 → 12). zfight_lint.FIX_ATTEMPTS</summary>
         const int FixAttempts = 12;
+        /// <summary>분리 → 실제 메시 다시 모아 검사 → 남으면 다시 분리, 최대 횟수 (ZFIX 2). zfight_lint.FIX_PASSES</summary>
+        const int FixPasses = 3;
         /// <summary>원작 크기 0 축 → 이 값 (MapAssembler.Parse 가 씀). 0 이면 삼각형 이동을 개체 로컬로 못 바꿔(역행렬 없음) 앞뒷면이 그대로 겹침
         /// (map_132 w_wall_05 · w_wall_09 scale z 0). 927 iz_stair_01 원작 1.4e-4 와 같은 납작한 판. zfight_lint.ZERO_SCALE</summary>
         public const float ZeroScale = 1e-4f;
@@ -397,7 +399,31 @@ namespace GhostX.EditorTools
             var tris = Collect(root);
             st.Before = FindPairs(tris).Count;
             if (st.Before == 0) return st;
+            // ZFIX 2 (2026-11-29): 분리 한 번 뒤 **실제 메시를 다시 모아** 검사하고, 남으면 그 상태에서 분리를 다시 (최대 FixPasses 번).
+            // 한 번만 하면 메모리 속 삼각형(float 이동 누적)과 저장된 메시가 µm 단위로 달라, 크기 1.4e-4 로 납작한 927 iz_stair_01(윗면 · 아랫면 간격 µm)
+            // · 10150926 ix_leftup_01 자기 쌍(1.2cm²)이 Unity 에서만 남았음. zfight_lint.fix_passes 와 같음 (Python 은 1번째에 0 이라 결과 그대로)
+            var movedObjAll = new HashSet<int>();
+            int triMoved = 0;
+            for (int pass = 1; ; pass++)
+            {
+                var (mo, mt) = FixPass(tris, assetDir, late);
+                movedObjAll.UnionWith(mo);
+                triMoved += mt;
+                tris = Collect(root);
+                var left = FindPairs(tris);
+                st.After = left.Count;
+                if (st.After == 0 || pass >= FixPasses) break;
+                Debug.Log($"[GhostX] {root.name}: z-fighting 분리 {pass}번째 뒤 실제 메시에 겹친 삼각형쌍 {st.After} 남음 → 다시 분리 ({pass + 1}/{FixPasses})\n" +
+                          string.Join("\n", Group(left).Take(10).Select(f => "  " + f)));
+            }
+            st.ObjMoved = movedObjAll.Count;
+            st.TriMoved = triMoved;
+            return st;
+        }
 
+        /// <summary>분리 한 번 (개체 순서대로 확정). 옮긴 개체 번호 · 옮긴 삼각형 수를 돌려주고, 옮긴 삼각형은 메시 사본으로 저장</summary>
+        static (HashSet<int> movedObj, int movedTri) FixPass(List<Tri> tris, string assetDir, Func<GameObject, bool> late)
+        {
             var byObj = tris.GroupBy(t => t.Obj).ToDictionary(g => g.Key, g => g.ToList());
             bool IsLate(int o) => late != null && late(byObj[o][0].Root);
             var solids = byObj.Keys.Where(o => !byObj[o][0].Sprite && !IsLate(o)).OrderBy(o => o).ToList();
@@ -439,17 +465,21 @@ namespace GhostX.EditorTools
             bool HiddenDiag(int j)
             {
                 var objRoot = byObj[j][0].Root.transform;
+                // 실패한 후보는 원래 값으로 **정확히** 되돌림 (ZFIX 2: +d · −d 를 64번 하면 float 반올림이 쌓여 납작한 메시의 µm 간격이 흐트러짐)
+                var mine = byObj[j];
+                var saved = mine.Select(t => (t.A, t.B, t.C, t.Min, t.Max)).ToArray();
+                var pos0 = objRoot.position;
                 foreach (var k in HiddenSteps)
                     for (int sy = 1; sy >= -1; sy -= 2)
                         for (int sx = 1; sx >= -1; sx -= 2)
                             for (int sz = 1; sz >= -1; sz -= 2)
                             {
                                 var d = new Vector3(sx, sy, sz) * (Step * k);
-                                foreach (var t in byObj[j]) t.Shift(d);
-                                objRoot.position += d;
+                                foreach (var t in mine) t.Shift(d);
+                                objRoot.position = pos0 + d;
                                 if (FightsFor(j).Count == 0) return true;
-                                foreach (var t in byObj[j]) t.Shift(-d);
-                                objRoot.position -= d;
+                                for (int i = 0; i < mine.Count; i++) (mine[i].A, mine[i].B, mine[i].C, mine[i].Min, mine[i].Max) = saved[i];
+                                objRoot.position = pos0;
                             }
                 return false;
             }
@@ -501,11 +531,8 @@ namespace GhostX.EditorTools
                 if (byObj[j][0].Sprite && FightsFor(j).Count > 0 && HiddenDiag(j)) movedObj.Add(j);
                 done.Add(j);
             }
-            st.ObjMoved = movedObj.Count;
-            st.TriMoved = movedTri.Count;
             if (movedTri.Count > 0) WriteMeshCopies(movedTri, assetDir);
-            st.After = FindPairs(Collect(root)).Count;
-            return st;
+            return (movedObj, movedTri.Count);
         }
 
         /// <summary>삼각형 단위로 옮긴 메시: 그 삼각형의 정점을 따로 떼어(이웃 삼각형은 그대로) 옮긴 사본을 만든다</summary>

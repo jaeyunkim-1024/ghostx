@@ -2,7 +2,8 @@
 GhostX 배포 파일 만들기 (3-1 내부테스트, LAUNCH 2026-11-29) — 런처 exe 하나 + 게임 zip 조각 + manifest
 
   사용 (리포 루트, Windows PowerShell):
-    powershell -ExecutionPolicy Bypass -File tools/dist/make_release.ps1 [-Build <번호>] [-ApiBase <주소>] [-GameSource local|github|<주소·경로>]
+    powershell -ExecutionPolicy Bypass -File tools/dist/make_release.ps1 [-Build <번호>] [-ApiBase <주소>] [-Source local|github|<주소·경로>]
+    (배포 한 번에: tools/dist/release.ps1 — 빌드 번호 · make_release -Source github · publish_release)
 
   입력:  client/GhostXClient/Build/Windows   ← Unity 메뉴 'GhostX/Build/Windows 배포 빌드' 결과 (없으면 오류로 멈춤)
          launcher/GhostX.Launcher             ← self-contained 단일 exe 로 publish (launcher.json 을 채워 exe 안에 넣음)
@@ -11,15 +12,15 @@ GhostX 배포 파일 만들기 (3-1 내부테스트, LAUNCH 2026-11-29) — 런�
          GhostXLauncher.exe                   ← 사용자가 받는 유일한 파일 (첫 실행 때 스스로 설치)
          game_manifest.json                   ← 게임 빌드 · 프로토콜 · 조각 목록 · SHA256 (런처 GameUpdater 가 읽음)
          GhostX_Game_b<번호>.zip.001 …        ← 게임 zip 조각 (-PartSizeMB, 기본 1900MB — GitHub 릴리스 첨부 2GB 한도)
-         release.json                         ← publish_release.ps1 용 (태그 · 파일 · 해시)
-  -GameSource: local(기본, 3-1) = 이 PC 의 build/dist/game_manifest.json 절대 경로,
-               github = launcher/GhostX.Launcher/launcher.json 의 GitHub Releases 주소(3-3), 그 밖의 값 = 그대로.
+         release.json                         ← 최신 릴리스 정보 (버전 · 프로토콜 · 파일 · 해시) — 런처가 읽어 자기 업데이트 · 게임 업데이트, publish_release 도 씀
+  -Source: 런처의 releaseSource(release.json 위치) — local(기본, 3-1) = 이 PC 의 build/dist/release.json 절대 경로,
+           github = launcher/GhostX.Launcher/launcher.json 의 GitHub Releases latest 주소(3-3), 그 밖의 값 = 그대로.
   빌드 번호: -Build 를 안 주면 build/dist/build_number.txt + 1. 버전 = 0.3.<번호> (3단계), 태그 = v0.3.<번호>
 #>
 param(
     [int]$Build = 0,
     [string]$ApiBase = '',
-    [string]$GameSource = 'local',
+    [string]$Source = 'local',
     [int]$PartSizeMB = 1900,
     # 시험용 덮어쓰기 (기본 = 위 입력 · 출력 경로)
     [string]$UnityBuild = '',
@@ -129,15 +130,15 @@ $manifestPath = Join-Path $dist 'game_manifest.json'
 Step '런처 publish (self-contained 단일 exe)'
 $cfg = Get-Content (Join-Path $repo 'launcher\GhostX.Launcher\launcher.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($ApiBase) { $cfg.apiBase = $ApiBase.TrimEnd('/') }
-switch ($GameSource) {
-    'local'  { $cfg.gameSource = $manifestPath }
-    'github' { }   # launcher.json 의 GitHub Releases 주소 그대로
-    default  { $cfg.gameSource = $GameSource }
+switch ($Source) {
+    'local'  { $cfg.releaseSource = (Join-Path $dist 'release.json') }
+    'github' { }   # launcher.json 의 GitHub Releases latest 주소 그대로
+    default  { $cfg.releaseSource = $Source }
 }
 $cfgPath = Join-Path $work 'launcher.json'
 [IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json), $utf8)
 Write-Host "  apiBase = $($cfg.apiBase)"
-Write-Host "  gameSource = $($cfg.gameSource)"
+Write-Host "  releaseSource = $($cfg.releaseSource)"
 & dotnet publish $launcherProj -c Release -r win-x64 --artifacts-path (Join-Path $work 'art') -o (Join-Path $work 'launcher') `
     "-p:Version=$version" "-p:LauncherConfigFile=$cfgPath" --nologo -v q
 if ($LASTEXITCODE -ne 0) { Fail '런처 dotnet publish 실패' }
@@ -148,7 +149,7 @@ Copy-Item $launcherOut (Join-Path $dist 'GhostXLauncher.exe')
 # ---------------------------------------------------------------- 5. release.json · 정리
 $relFiles = @([ordered]@{ file = 'GhostXLauncher.exe'; size = (Get-Item (Join-Path $dist 'GhostXLauncher.exe')).Length; sha256 = (Sha (Join-Path $dist 'GhostXLauncher.exe')) },
               [ordered]@{ file = 'game_manifest.json'; size = (Get-Item $manifestPath).Length; sha256 = (Sha $manifestPath) }) + $parts
-$rel = [ordered]@{ build = $Build; version = $version; tag = $tag; protocol = $protocol; apiBase = $cfg.apiBase; gameSource = $cfg.gameSource
+$rel = [ordered]@{ build = $Build; version = $version; tag = $tag; protocol = $protocol; apiBase = $cfg.apiBase; releaseSource = $cfg.releaseSource
                    createdAt = $manifest.builtAt; files = $relFiles }
 [IO.File]::WriteAllText((Join-Path $dist 'release.json'), ($rel | ConvertTo-Json -Depth 5), $utf8)
 Set-Content -Path $numFile -Value $Build -Encoding ASCII
@@ -158,7 +159,7 @@ Remove-Item -Force $zip
 Write-Host ''
 Write-Host "완료: $dist" -ForegroundColor Green
 Write-Host "  GhostXLauncher.exe · game_manifest.json · 조각 $($parts.Count)개 (zip $([math]::Round($zipSize / 1MB)) MB) · 빌드 $Build · 프로토콜 $protocol"
-if ($GameSource -eq 'local') {
-    Write-Host '  gameSource = 이 PC 의 로컬 경로(3-1) — 이 런처는 GitHub 에 올리지 말 것 (올릴 때는 -GameSource github 로 다시 만듦).' -ForegroundColor Yellow
+if ($Source -eq 'local') {
+    Write-Host '  releaseSource = 이 PC 의 로컬 경로(3-1) — 이 런처는 GitHub 에 올리지 말 것 (올릴 때는 tools/dist/release.ps1).' -ForegroundColor Yellow
 }
 Write-Host '다음: build/dist/GhostXLauncher.exe 실행 → 설치 → 로그인 → 게임 받기 → 게임 시작'

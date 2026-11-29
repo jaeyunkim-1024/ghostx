@@ -24,6 +24,23 @@ public sealed class Showcase
     public List<Recipe> Combine { get; set; } = new();
     public List<CreateRow> Create { get; set; } = new();
     public StoryData Story { get; set; } = new();
+    /// <summary>실행 사양 탭 (QA 3-1 #2) — 없으면(옛 showcase.json) 탭에 이유 표시</summary>
+    public SpecsData? Specs { get; set; }
+
+    // ---- 실행 사양 (est = 실측 · 공식 근거 없는 값 → 「추정」 표시)
+    public sealed class SpecRow
+    {
+        public string Label { get; set; } = "";
+        public string Min { get; set; } = "";
+        public string Rec { get; set; } = "";
+        public string Value { get; set; } = "";
+        [JsonPropertyName("min_est")] public bool MinEst { get; set; }
+        [JsonPropertyName("rec_est")] public bool RecEst { get; set; }
+        public bool Est { get; set; }
+        public string Basis { get; set; } = "";
+    }
+    public sealed class SpecTable { public string Title { get; set; } = ""; public string Sub { get; set; } = ""; public List<SpecRow> Rows { get; set; } = new(); public string Missing { get; set; } = ""; }
+    public sealed class SpecsData { public string Note { get; set; } = ""; public SpecTable Remake { get; set; } = new(); public SpecTable? Original { get; set; } }
 
     // ---- hero
     public sealed class Meta { public string Label { get; set; } = ""; public string Value { get; set; } = ""; }

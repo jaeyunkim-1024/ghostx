@@ -101,6 +101,8 @@ namespace GhostX.Shared.Net
         public float Z { get; set; }
         public short Dir { get; set; }
         public MoveState State { get; set; }
+        /// <summary>발 높이 (바닥 + 점프 · 사다리 높이, m) — 서버가 원작 keepout 높이 규칙(WalkArea.IsWalkable(x, z, feetY), 0x68adc0)으로 검사 (QA-T 2026-11-29)</summary>
+        public float Y { get; set; }
     }
 
     /// <summary>틱마다 룸 안에서 움직인 개체만 (본인 제외)</summary>
