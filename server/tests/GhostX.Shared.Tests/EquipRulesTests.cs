@@ -147,10 +147,11 @@ public class EquipRulesTests
     [Fact]
     public void Titles_loaded_from_original_reputation()
     {
-        // 한국판 list_reputation 64 (1차) — 도감 조건 10종 (40001~40010)
-        Assert.Equal(64, D.Titles.Values.Count(t => t.Phase == 1));
+        // 한국판 list_reputation 64 + 예외 GM 칭호 50216 (운영자 지급 전용, 2026-11-30) = 1차 65 — 도감 조건 10종 (40001~40010)
+        Assert.Equal(65, D.Titles.Values.Count(t => t.Phase == 1));
         // 사용자 결정 S4: 중국판 전용 칭호 전부 제거 (옵션 종류 15 · 16 도 같이 사라짐), 중국판 미션 퍼펙트는 칭호 없음
-        Assert.Equal(64, D.Titles.Count);
+        Assert.Equal(65, D.Titles.Count);
+        Assert.True(D.Titles.TryGetValue(50216, out var gm) && gm.Name == "GM" && gm.Cond == "etc");
         Assert.DoesNotContain(D.Titles.Values, t => t.Ability.Any(o => o.Kind == 15 || o.Kind == 16));
         Assert.All(D.Missions.Values.Where(m => m.Phase == 2 && m.RewardTitle.Length > 0), m => Assert.True(GameData.MissionTitleExcluded(m)));
         Assert.All(D.Missions.Values.Where(m => m.Phase == 1 && m.RewardTitle.Trim().Length > 0), m => Assert.Contains(D.Titles.Values, t => t.Name == m.RewardTitle.Trim()));

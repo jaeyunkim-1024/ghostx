@@ -76,10 +76,13 @@ def main():
         kof[(r["id"], r["kind"])] = r["ko_text"].strip()
     titles = []
     dropped_cn = 0
+    # 예외: 중국판 전용이지만 GM 칭호(원작 50216 "GM", GM专属称号)는 운영자 캐릭터용으로 남김 (사용자 요청 2026-11-30)
+    GM_TITLE_ID = "50216"
     for r in read_csv(os.path.join(MASTER, "reputation.csv")):
         tid = r["id"]
         cn = r["source"] == "중국판"
-        if cn:
+        gm = tid == GM_TITLE_ID
+        if cn and not gm:
             # 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호는 전부 제거 — 2차 배포에도 넣지 않음 (28 문서 §9)
             dropped_cn += 1
             continue
@@ -92,7 +95,11 @@ def main():
             k, v = part.split(":")
             ab.append(f"{int(k)}:{int(v)}")
         c, ref, lv, cnt = cond_of(explain)
-        titles.append((int(tid), name.strip(), 2 if cn else 1, int(r["unique"] or 0), ";".join(ab), c, ref, lv, cnt, explain.replace("\n", " ")))
+        # GM 칭호는 운영용이라 1차부터 씀 (사용자 요청 2026-11-30) — 얻는 조건 없음(운영자가 DB 로 지급), 능력치는 원작 값 그대로
+        phase = 1 if gm else (2 if cn else 1)
+        if gm:
+            c, ref, lv, cnt = "etc", 0, 0, 0
+        titles.append((int(tid), name.strip(), phase, int(r["unique"] or 0), ";".join(ab), c, ref, lv, cnt, explain.replace("\n", " ")))
 
     if errors:
         print("오류 — 생성 안 함:\n  " + "\n  ".join(errors)); sys.exit(1)
@@ -105,7 +112,7 @@ def main():
             f.write(",".join([str(s[0]), cell(s[1]), s[2], s[3], str(s[4])]) + "\n")
     with open(os.path.join(DATA, "titles.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 원작 명예칭호 (평판 reputation — master reputation.csv). tools/data/gen_equip.py 로 생성 — 손으로 고치지 말 것. 근거 28-장비_능력치_평판_도감.md §6\n")
-        f.write(f"# 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호 {dropped_cn}개는 전부 제거 (2차 배포에도 없음) — 한국판 list_reputation 출처(둘다 · 한국판)만\n")
+        f.write(f"# 사용자 결정 2026-11-28 (S4): 중국판 전용 칭호 {dropped_cn}개는 전부 제거 (2차 배포에도 없음) — 한국판 list_reputation 출처(둘다 · 한국판)만. 예외: 50216 GM 칭호(운영자 지급 전용, 2026-11-30)\n")
         f.write("# ability = 옵션종류:값 (;) — 장착한 칭호만 능력치에 더함 · unique = 원작 서버 전체에 한 명 · explain = 원작 얻는 조건\n")
         f.write("# cond = dogam(cond_level 레벨에 요괴병기 cond_count 개 등록 — 서버가 스스로 검사) / mission(ref = 미션 번호 퍼펙트) / maze / pvp(리메이크 없음) / etc\n")
         f.write("id,name,phase,unique,ability,cond,ref,cond_level,cond_count,explain\n")
