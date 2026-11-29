@@ -58,8 +58,9 @@ services:
       Jwt__Key: "${JWT_KEY:?deploy/.env 에 JWT_KEY 필요 (. deploy/dev-env.ps1 한 번 실행하면 생성)}"
       Redis__Connection: "host.docker.internal:6379"
       Data__Dir: /data
-      # 개발용 (dev-env.ps1 과 같음): 요괴병기 스킬 습득 레벨 무시. 운영 배포에는 넣지 말 것
-      GX_DEV_SKILL_ANY_LEVEL: "1"
+      # 요괴병기 스킬 습득 레벨 = 운영과 같게 지킴 (QA 32, 2026-11-29 — 사용자가 실사용자처럼 테스트). 개발용 습득 레벨 무시는 꺼 둠.
+      # 다시 켜려면(개발 확인용만, 운영 배포 금지) 아래 줄 주석을 풀고 game 컨테이너 재생성 + dev-env.ps1 도 같이:
+      # GX_DEV_SKILL_ANY_LEVEL: "1"
       TZ: Asia/Seoul
     ports:
       - "7777:7777"   # 호스트 dotnet run 과 같이 모든 인터페이스(0.0.0.0) — 친구·LAN 접속 그대로

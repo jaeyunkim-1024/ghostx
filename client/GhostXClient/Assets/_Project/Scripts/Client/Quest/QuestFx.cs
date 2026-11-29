@@ -12,7 +12,7 @@ namespace GhostX.Client
     /// | OnSuccess(q, code) | type 4 조사 성공 순간 (S2C_QuestInvestigateResult Result 0 · Done) | trigger_cfg success (장면 또는 입력 잠금 + 카메라 · 이펙트 · 소리 · 흔들림 · 개체), 지점 표시 지움 |
     /// | OnFinished(q) | 퀘스트 완료(보상 받음) 직후 (S2C_QuestCompleteResult 0) | 하드코딩 완료 장면 (1240→141 등, 0x497907), 조사 지점 정리 |
     /// | OnQuestRemoved(q) | 포기 · 실패 정리로 목록에서 빠질 때 | 조사 지점 정리 |
-    /// | OnMissionEntered(m) | 미션 입장 직후 (미션 번호) | 미션 입장 장면 (0x49b0e0 표, 미션 1→장면 9 등) — 맵이 뜬 뒤 틈 |
+    /// | OnMissionCleared(m, map) | 미션 클리어 결과 창 → 랭킹2 를 닫을 때 (원작 = 클리어 보상 상자 창을 닫을 때 0x48b570) | 미션 클리어 장면 (0x49b0e0 표, 미션 1→장면 9 등 — 예전 "입장 장면"은 잘못 읽은 것, QA #33) |
     /// | SetGuide(q, state) | 안내 상태가 바뀔 때 (22 문서 §7-6: 미션 입장 = (시작/이어할 퀘스트, 2) · 수락 = 3 · 달성 = 4 · 완료 = 5 또는 다음 퀘스트 2 · 미션 나감 = (0, 0)) | 미션 안내 화살표 guide.xml |
     ///
     /// 필드 씬이 아직 없으면 요청을 기억했다가(ready · 안내 · 장면) 씬이 생기면 적용. 실패는 한글 Error 로그 (몰래 생략 없음).
@@ -28,7 +28,7 @@ namespace GhostX.Client
         public static void OnSuccess(int questId) => Quest.QuestFxRunner.Success(questId, -1);
         public static void OnFinished(int questId) => Quest.QuestFxRunner.Finished(questId);
         public static void OnQuestRemoved(int questId) => Quest.QuestFxRunner.Removed(questId);
-        public static void OnMissionEntered(int missionId) => Quest.QuestFxRunner.MissionEntered(missionId);
+        public static void OnMissionCleared(int missionId, int mapId) => Quest.QuestFxRunner.MissionCleared(missionId, mapId);
         public static void SetGuide(int questId, int state) => Quest.QuestFxRunner.SetGuide(questId, state);
 
         /// <summary>이벤트 장면이나 조사 성공 카메라가 도는 중 (이동 · 공격 · 단축키 입력을 막을 때 — 원작 0x4316e0(1))</summary>

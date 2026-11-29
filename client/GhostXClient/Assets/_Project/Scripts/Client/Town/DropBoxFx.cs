@@ -20,10 +20,20 @@ namespace GhostX.Client.Town
     /// </summary>
     public sealed class DropBoxFx
     {
-        const float PopTime = 0.75f;      // 0x838a34
-        const float PopPeak = 1f;         // 4u(1−u)×1
-        const float SuckTime = 0.75f;     // 상태 4
+        // 튀어나옴 · 빨려 들어감 시간 = data/tuning.csv drop.pop_ms · drop.suck_ms (원작 0.75초 0x838a34 · 상태 4) — 서버 줍기 판정과 같은 값 (QA-35, Shared DropPickupRules)
+        static float PopTime => TuningSec(ClientData.Data.Tuning.DropPopMs, "drop.pop_ms");
+        static float SuckTime => TuningSec(ClientData.Data.Tuning.DropSuckMs, "drop.suck_ms");
+        const float PopPeak = GhostX.Shared.Rules.DropPickupRules.PopPeak;   // 4u(1−u)×1
         const float ShrinkTime = 0.75f;   // 상태 5
+        const float OriginalSec = 0.75f;  // 원작 값 (tuning.csv 에 값이 없을 때만 — Error 로그)
+        static bool s_tuningErr;
+
+        static float TuningSec(int ms, string key)
+        {
+            if (ms > 0) return ms / 1000f;
+            if (!s_tuningErr) { s_tuningErr = true; Debug.LogError($"[GhostX] 드롭 상자: StreamingAssets/data/tuning.csv 에 {key} 가 없음 — 원작 0.75초로 보임. GhostX.Shared 다시 빌드(데이터 복사) 필요"); }
+            return OriginalSec;
+        }
         const float GroundLift = 0.02f;   // 바닥 면과 겹치지 않게 (원작 값 아님 — z-fighting 금지 규칙)
         const string ResDir = "DropModel/";
 
@@ -130,7 +140,13 @@ namespace GhostX.Client.Town
         /// <summary>서버 바닥 상자 — 착지까지 남았으면 몬스터 자리에서 튀어나오고, 이미 바닥이면 바로 놓음</summary>
         public void Spawn(GhostX.Shared.Net.DropInfo d, float groundY)
         {
-            if (_boxes.ContainsKey(d.DropId)) return;
+            if (_boxes.TryGetValue(d.DropId, out var old))
+            {
+                // 서버 줍기 DB 실패로 다시 온 상자 (QA-35 — 날아가던 중이면 지우고 바닥에 다시 놓음). 그 밖엔 이미 있음
+                if (old.Phase != Phase.Suck && old.Phase != Phase.Shrink) return;
+                if (old.Go != null) Object.Destroy(old.Go);
+                _boxes.Remove(d.DropId);
+            }
             var orig = ToOriginalId(d.ItemId);
             var (icon, scale) = OriginalModel(orig);
             var prefab = Prefab(icon);
@@ -144,8 +160,10 @@ namespace GhostX.Client.Town
             var b = new Box { Go = go, Base = scale, Start = new Vector3(d.FromX, groundY + GroundLift, d.FromZ), Land = land };
             if (d.LandMsLeft > 0)
             {
-                // 서버 착지 시각에 맞춤: 지연(원작 거리/2 초) 뒤 0.75초 튀어나옴
-                b.Delay = Mathf.Max(0f, d.LandMsLeft / 1000f - PopTime);
+                // 서버 착지 시각에 맞춤: 지연(원작 거리/2 초) 뒤 0.75초 튀어나옴. 이미 튀어나오는 중이면 그만큼 앞에서 시작 (늦게 받은 상자)
+                float left = d.LandMsLeft / 1000f;
+                b.Delay = Mathf.Max(0f, left - PopTime);
+                b.T = Mathf.Max(0f, PopTime - left);
                 b.Phase = Phase.Wait;
                 go.transform.localScale = Vector3.zero;
                 go.transform.position = b.Start;
@@ -164,7 +182,11 @@ namespace GhostX.Client.Town
         public void Despawn(long dropId, bool mine)
         {
             if (!_boxes.TryGetValue(dropId, out var b)) return;
-            if (b.Phase == Phase.Wait || b.Phase == Phase.Pop) { b.Go.transform.position = b.Land; }
+            if (b.Go == null) return;
+            // 원작: 튀어나오는 중(상태 1~3)에 주워지면 그 자리(공중)에서 바로 빨려 들어감 (QA-35 — 서버가 착지 전에도 주움).
+            // 아직 안 나온 상자(지연 중)는 몬스터 자리에서, 남이 주운 상자는 착지점에서 작아짐
+            if (b.Phase == Phase.Wait) b.Go.transform.position = mine ? b.Start : b.Land;
+            else if (b.Phase == Phase.Pop && !mine) b.Go.transform.position = b.Land;
             b.Start = b.Go.transform.position;
             b.T = 0f;
             b.Phase = mine ? Phase.Suck : Phase.Shrink;
@@ -218,7 +240,7 @@ namespace GhostX.Client.Town
                 {
                     case Phase.Wait:
                         b.Delay -= dt;
-                        if (b.Delay <= 0f) { b.Phase = Phase.Pop; b.T = 0f; }
+                        if (b.Delay <= 0f) b.Phase = Phase.Pop;   // T = 튀어나옴 시작 위치 (Spawn 에서 정함, 보통 0)
                         break;
 
                     case Phase.Pop:

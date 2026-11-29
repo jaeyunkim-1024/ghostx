@@ -76,12 +76,13 @@ public sealed partial class GameWorld
         for (int i = 0; i < items.Count; i++)
         {
             var (lx, lz, dist) = lands[i];
+            // 원작: 출발 지연 = 거리/2 초 (타이머 −거리, 음수일 땐 두 배로 흐름 — exe 0x4ebc7d·0x4ec123) + 튀어나옴 0.75초 — 값은 tuning.csv drop.* (QA-35)
+            var popAt = now + TimeSpan.FromSeconds(DropPickupRules.PopDelaySeconds(_data.Tuning, dist));
             var d = new Drop
             {
                 ItemId = items[i].ItemId, Count = items[i].Count, SourceMonsterId = m.Def.Id, SourceEntityId = m.EntityId,
                 X = lx, Z = lz, FromX = m.X, FromZ = m.Z,
-                // 원작: 출발 지연 = 거리/2 초 (타이머 −거리, 음수일 땐 두 배로 흐름 — exe 0x4ebc7d·0x4ec123) + 튀어나옴 0.75초
-                LandAt = now + TimeSpan.FromSeconds(dist / 2f) + Drop.PopTime,
+                PopAt = popAt, LandAt = popAt + TimeSpan.FromSeconds(DropPickupRules.PopSeconds(_data.Tuning)),
                 Owners = owners, OwnUntil = now + Drop.OwnTime, ExpireAt = now + Drop.LifeTime,
             };
             m.Room.Drops[d.DropId] = d;
@@ -118,28 +119,28 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// 자동 줍기 반경 (수평 m). <b>원작과 다름 — 사용자 지정 (2026-11-28)</b>: 원작은 상자와 캐릭터가 거의 닿아야(수평 0.8, exe 0x4ebded) 하나씩 주웠지만,
-    /// 리메이크는 이 반경 안의 착지한 상자를 전부 한 번에 줍는다 (가까운 순). 반경을 바꾸려면 이 값 하나만.
-    /// </summary>
-    public const float AutoPickupRange = 2.5f;
-
-    /// <summary>
-    /// 자동 줍기 (서버가 위치로 판정). 반경 안 착지한 상자 전부를 캐릭터 기준 가까운 순으로 가방에 계획 → DB 한 트랜잭션.
+    /// 자동 줍기 (서버가 위치로 판정). 반경(tuning.csv drop.pickup_range_cm — <b>사용자 지정 2.5m</b>, 2026-11-28 · 원작 0.8 exe 0x4ebded) 안 상자 전부를
+    /// 캐릭터 기준 가까운 순으로 가방에 계획 → DB 한 트랜잭션. 원작처럼 착지를 기다리지 않음 — 튀어나오는 중이라도 상자 지금 위치 · 높이(≤ 0.5)로 판정
+    /// (원작 상태 ≤ 2, exe 0x4ebdaa · QA-35 — Shared DropPickupRules). 몬스터 곁이면 튀어나오자마자 주움.
     /// 가방에 안 들어가는 상자만 바닥에 남고 2초 뒤 다시 시도 (원작 실패 규칙). DB 왕복 중엔 InvBusy 라 다음 묶음은 그 뒤.
     /// </summary>
     void UpdateAutoPickup(Room room, DateTime now)
     {
         if (room.Drops.Count == 0) return;
+        var tuning = _data.Tuning;
+        var range = DropPickupRules.RangeM(tuning);
         foreach (var p in room.Players)
         {
             if (p.Dead || p.InvBusy || !p.Ready) continue;
             List<(Drop d, float dist)>? near = null;
             foreach (var d in room.Drops.Values)
             {
-                if (d.PendingBy != 0 || now < d.LandAt || !d.CanTake(p.CharId, now)) continue;
+                if (d.PendingBy != 0 || now < d.PopAt || !d.CanTake(p.CharId, now)) continue;
                 if (d.RetryAt.TryGetValue(p.CharId, out var r) && now < r) continue;
-                var dist = Dist(p.X, p.Z, d.X, d.Z);
-                if (dist <= AutoPickupRange) (near ??= new()).Add((d, dist));
+                var (ok, bx, bz) = DropPickupRules.PickPoint(tuning, (d.PopAt - now).TotalSeconds, (d.LandAt - now).TotalSeconds, d.FromX, d.FromZ, d.X, d.Z);
+                if (!ok) continue;
+                var dist = Dist(p.X, p.Z, bx, bz);
+                if (dist <= range) (near ??= new()).Add((d, dist));
             }
             if (near == null) continue;
             near.Sort((a, b) => a.dist.CompareTo(b.dist));
@@ -193,9 +194,16 @@ public sealed partial class GameWorld
         if (anyFull) ItemResult(p, ItemResultCode.BagFull, LootFailText);   // 한 묶음에 한 번만
         if (plans.Count == 0) return;
 
-        foreach (var pl in plans) pl.Drop.PendingBy = p.CharId;
-        p.InvBusy = true;
         var charId = p.CharId;
+        // QA-35: 줍기로 정한 순간 룸에 DropDespawn(주운 사람) → 상자가 바로 캐릭터로 날아감 (원작: 줍기 요청 → 응답 즉시 상태 4).
+        // 예전엔 DB(클라우드 터널 · 저장 큐 한 줄) 커밋 뒤에 보내 그 왕복만큼 상자가 바닥에 멈춰 있었음. 가방 반영(InventoryDelta)은 그대로 DB 성공 뒤.
+        // 상자는 DB 결과까지 room.Drops 에 PendingBy 로 남아 남이 못 줍고(파티 독점 규칙 그대로), 실패하면 DropSpawn 으로 다시 보임.
+        foreach (var pl in plans)
+        {
+            pl.Drop.PendingBy = charId;
+            room.Broadcast(new S2C_DropDespawn { DropId = pl.Drop.DropId, PickerId = charId });   // 가까운 순서대로 날아감
+        }
+        p.InvBusy = true;
         RunDb(p, "pickup", async (c, tx) =>
         {
             var realUid = new Dictionary<long, long>();   // 음수 임시 번호 → DB 번호
@@ -227,17 +235,21 @@ public sealed partial class GameWorld
             p.InvBusy = false;
             if (!ok)
             {
+                var back = new S2C_DropSpawn();
+                var at = DateTime.UtcNow;
                 foreach (var pl in plans)
                 {
                     pl.Drop.PendingBy = 0;
-                    pl.Drop.RetryAt[charId] = DateTime.UtcNow + Drop.RetryTime;
+                    pl.Drop.RetryAt[charId] = at + Drop.RetryTime;
+                    if (room.Drops.ContainsKey(pl.Drop.DropId)) back.Drops.Add(pl.Drop.ToInfo(at));
                 }
+                _log.LogError("드롭 줍기 DB 실패 (캐릭터 {Char}, 상자 {Count}개) — 상자를 바닥에 다시 보이고 2초 뒤 다시 시도", charId, plans.Count);
+                if (back.Drops.Count > 0) room.Broadcast(back);   // 먼저 날아가던 상자를 바닥에 다시 (QA-35)
                 ItemResult(p, ItemResultCode.DbError, LootFailText);
                 return;
             }
-            // DB 에 들어갔으니 바닥에서는 무조건 치움 (주운 사람이 그 사이 나갔어도) — 가까운 순서대로 날아감
-            foreach (var pl in plans)
-                if (room.Drops.Remove(pl.Drop.DropId)) room.Broadcast(new S2C_DropDespawn { DropId = pl.Drop.DropId, PickerId = charId });
+            // DB 에 들어갔으니 바닥에서는 무조건 치움 (주운 사람이 그 사이 나갔어도). 날아가는 연출(DropDespawn)은 줍기로 정할 때 이미 보냄 (QA-35)
+            foreach (var pl in plans) room.Drops.Remove(pl.Drop.DropId);
             var changed = (List<ItemSlotInfo>)result!;
             foreach (var it in changed) p.Items[it.ItemUid] = InvItem.From(it);
             p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Pickup, Changed = changed });
@@ -250,8 +262,9 @@ public sealed partial class GameWorld
         if (p.Room.Drops.Count == 0) return;
         var now = DateTime.UtcNow;
         var msg = new S2C_DropSpawn();
-        foreach (var d in p.Room.Drops.Values) msg.Drops.Add(d.ToInfo(now));
-        p.Session.Send(msg);
+        foreach (var d in p.Room.Drops.Values)
+            if (d.PendingBy == 0) msg.Drops.Add(d.ToInfo(now));   // 줍는 중(이미 날아간) 상자는 빼고 (QA-35 — 실패하면 그때 DropSpawn 으로 다시 옴)
+        if (msg.Drops.Count > 0) p.Session.Send(msg);
     }
 
     void GiveGold(Player p, long amount)
@@ -565,7 +578,7 @@ public sealed partial class GameWorld
         x += p.Room.Map.SpawnX; z += p.Room.Map.SpawnZ;   // 입장 위치 기준 (DebugSpawn 과 같음)
         var d = new Drop
         {
-            ItemId = itemId, Count = count, X = x, Z = z, FromX = x, FromZ = z, SourceMonsterId = 0, LandAt = now,
+            ItemId = itemId, Count = count, X = x, Z = z, FromX = x, FromZ = z, SourceMonsterId = 0, PopAt = now, LandAt = now,
             Owners = owners.ToHashSet(), OwnUntil = now + Drop.OwnTime, ExpireAt = now + Drop.LifeTime,
         };
         p.Room.Drops[d.DropId] = d;

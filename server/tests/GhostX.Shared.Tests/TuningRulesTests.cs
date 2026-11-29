@@ -39,4 +39,18 @@ public class TuningRulesTests
         foreach (var item in new[] { 240000003, 240000002 })
             Assert.Contains(d.Npcs[10].Shops.Values.SelectMany(s => s), x => x.ItemId == item && x.Price == 6000 && x.Currency == ShopCurrency.Bp);
     }
+
+    /// <summary>QA-35 드롭 줍기: 원작 상태 ≤ 2 — 튀어나오기 시작하면 공중(높이 ≤ 0.5)이어도 지금 위치로 주움, 꼭대기 근처 · 나오기 전엔 못 주움</summary>
+    [Fact]
+    public void Drop_pickable_from_pop_start_not_mid_arc()
+    {
+        var t = Data().Tuning;
+        // 출발 지연 = 거리 × tuning drop.pop_delay_ms_per_m (원작 500, 2026-11-29 사용자 지정 0 — 값은 tuning.csv 따라감)
+        Assert.Equal(t.DropPopDelayMsPerM / 1000.0, DropPickupRules.PopDelaySeconds(t, 1f), 3);
+        if (t.DropPopDelayMsPerM > 0) Assert.False(DropPickupRules.PickPoint(t, 0.1, 0.85, 0, 0, 1, 0).Ok);   // 지연 중 (지연이 있을 때만)
+        var start = DropPickupRules.PickPoint(t, 0, 0.75, 0, 0, 1, 0);          // 튀어나옴 시작 = 몬스터 자리
+        Assert.True(start.Ok); Assert.Equal(0f, start.X, 3);
+        Assert.False(DropPickupRules.PickPoint(t, -0.375, 0.375, 0, 0, 1, 0).Ok);   // 꼭대기 (높이 1)
+        Assert.True(DropPickupRules.PickPoint(t, -1, -0.25, 0, 0, 1, 0) is (true, 1f, 0f));   // 바닥
+    }
 }

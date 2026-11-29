@@ -41,8 +41,12 @@ $env:Jwt__Key = $vals['JWT_KEY']
 # 채팅 Redis (docker compose 의 gx-redis, 127.0.0.1 전용·비밀번호 없음). 게임 서버 테스트도 같은 Redis 의 테스트 전용 채널 사용
 $env:Redis__Connection = "127.0.0.1:6379"
 $env:GX_TEST_REDIS = "127.0.0.1:6379"
-# 개발용: 요괴병기 스킬 습득 레벨 무시 (원작은 스킬마다 습득 레벨이 있음 — 테스트 캐릭터가 Lv1 이라 스킬을 확인하려고 켬). 운영 배포에는 넣지 말 것
-$env:GX_DEV_SKILL_ANY_LEVEL = "1"
+# 요괴병기 스킬 습득 레벨 = 운영과 같게 지킴 (QA 32, 2026-11-29 — 사용자가 실사용자처럼 테스트). 개발용 습득 레벨 무시는 꺼 둠.
+# 다시 켜려면(개발 확인용만, 운영 배포 금지) 아래 줄 주석을 풀고 docker-compose.yml game 의 같은 줄도 풀기.
+# 클라(에디터 · 개발 빌드)는 Unity 를 띄운 셸에 같은 환경변수가 있을 때만 따라감 (TownController.Combat DevSkillAnyLevel)
+# $env:GX_DEV_SKILL_ANY_LEVEL = "1"
+# 이 셸에 예전 값이 남아 있으면 지움 (같은 셸에서 dev-env 를 다시 불러도 운영과 같게)
+Remove-Item Env:GX_DEV_SKILL_ANY_LEVEL -ErrorAction SilentlyContinue
 
 $env:Mail__GmailUser = $vals['GMAIL_USER']
 $env:Mail__GmailAppPassword = $vals['GMAIL_APP_PASSWORD']

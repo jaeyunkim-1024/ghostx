@@ -354,13 +354,31 @@ namespace GhostX.Client.UI.Hud
         }
 
         int _skillSig;
+        /// <summary>QA-32: 이 레벨보다 습득 레벨이 높은 칸은 빈 칸 (TownController.SkillOpenLevel 이 넣음, 넣기 전엔 전부 빈 칸)</summary>
+        int _skillOpenLevel;
+        int[] _skillLearned;
+
+        /// <summary>
+        /// 스킬 칸 열림 레벨 (QA-32). 원작 중국판 exe 0x5aba3e~0x5aba87: 스킬 습득 레벨 > 요괴병기 레벨이면 그 칸을 0 으로 —
+        /// 아이콘 없는 빈 칸(어둡게 · 자물쇠 표시 없음). 레벨이 닿으면 바로 아이콘을 채움
+        /// </summary>
+        public int SkillOpenLevel => _skillOpenLevel;
+
+        public void SetSkillOpenLevel(int level)
+        {
+            if (level == _skillOpenLevel) return;
+            _skillOpenLevel = level;
+            if (Loaded) RefreshSkillIcons(_skillLearned);
+        }
 
         void RefreshSkillIcons(int[] learned)
         {
+            _skillLearned = learned;
             int[] arr = _weaponId != 0 ? GhostX.Shared.Rules.SkillTreeRules.Effective(ClientData.Data, _weaponId, learned) : null;
             for (int i = 0; i < 8; i++)
             {
                 int id = arr != null ? arr[i] : 0;
+                if (id != 0 && ClientData.Data.Skills.TryGetValue(id, out var lk) && lk.Level > _skillOpenLevel) id = 0;   // 습득 전 = 빈 칸 (원작)
                 Skill.SetSprite($"ID_PETSKILL_SPR_SLOT{i + 1}", id != 0 ? HudArt.SkillIcon(id, false) : null);
                 if (_skillDark[i] != null && _skillDark[i].childCount > 0)
                 {

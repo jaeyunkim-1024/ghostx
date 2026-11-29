@@ -41,7 +41,7 @@ namespace GhostX.EditorTools
             using (new EditorGUILayout.HorizontalScope())
             {
                 _mission = EditorGUILayout.IntField("미션 번호", _mission);
-                if (GUILayout.Button("입장 장면", GUILayout.Width(80))) GhostX.Client.QuestFx.OnMissionEntered(_mission);
+                if (GUILayout.Button("클리어 장면", GUILayout.Width(80))) GhostX.Client.QuestFx.OnMissionCleared(_mission, 0);   // QA-FLOW: 0x49b0e0 표 = 클리어 장면
             }
             using (new EditorGUILayout.HorizontalScope())
             {

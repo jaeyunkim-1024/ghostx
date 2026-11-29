@@ -95,14 +95,41 @@ namespace GhostX.Client.Quest
 
         public static void Removed(int q) => ClearQuest(q);
 
-        public static void MissionEntered(int m)
+        /// <summary>
+        /// 미션 클리어 장면 (원작 0x49b0e0 표 — 미션 1 → es9 「루나: 역시 대단해」 · 3 → es21 「트위너: 수고하셨습니다」 …, 표의 장면은 전부 클리어 · 보스 처치 뒤 대사).
+        /// 원작에서 0x49b0e0 을 부르는 곳은 0x48b570 한 곳 = 미션 클리어 보상 상자 창(item_chest_dice · 패킷 0x1f4a → 0x59c430 → 창 0x48b480)을 닫을 때 (QA-FLOW 2026-11-29 확인).
+        /// 예전엔 "미션 입장 장면"으로 잘못 읽어 미션 1 시작(튜토리얼 직후 루나의 방)에 쇼핑타운 상인들이 고맙다고 인사하는 장면이 나왔음 (QA #33).
+        /// 리메이크엔 보상 상자 창이 없어 결과 창 → 랭킹2 를 닫을 때 부름 (TownController.Mission — 자리 추정)
+        /// </summary>
+        public static void MissionCleared(int m, int mapId)
         {
             int s = QuestFxData.SceneFor("mission", m);
-            if (s != 0) QueueScene(s, $"미션 {m} 입장");
-            // 미션 1·10·28·29 는 장면 전에 0x553290(120·906·235·26) — 뜻 미확인 (27 문서 §2-3)
-            if (m == 1 || m == 10 || m == 28 || m == 29)
-                Debug.LogWarning($"[GhostX] 미션 {m} 입장: 원작은 장면 전에 0x553290 을 부르는데 뜻 미확인 → 안 함");
+            if (s == 0) return;
+            // 미션 1·10·28·29 는 장면 전에 0x553290(맵 120·906·235·26) = 맵 불러오기(11 문서 §1-2 의 0x553290(11, 1) 과 같은 함수) — 그 맵 무대의 장면
+            // (es9 좌표 · 카메라 = 맵 120 쇼핑타운, 장면 끝 0x557720 갈래 9 가 맵 120 의 원작 (21, 0, 14) 에 세움).
+            // QA-SCENE 2026-11-29 (QA #30): 지금 방에서 틀면 카메라가 무대 맵 좌표를 찍어 배경 · 배우 없이 회색 → 리메이크는 맵을 따로 불러오지 않으므로
+            //   무대 맵(미션 방은 원래 맵 = 번호 % 10000)에 들어갈 때까지 기다렸다가 틈. 미션 1 은 클리어 뒤 귀환 맵(ok_map 120)이 곧 무대.
+            int stage = StageMapOfMission(m);
+            if (stage != 0 && MapBase(mapId) != stage)
+            {
+                bool exists = false;
+                foreach (var id in GhostX.Client.ClientData.Data.Maps.Keys) if (MapBase(id) == stage) { exists = true; break; }
+                if (!exists) { Debug.LogError($"[GhostX] 미션 {m} 클리어 장면 es{s}: 원작 무대 맵 {stage} 이 리메이크 맵 표에 없음 → 장면을 못 틈 (맵 조립 필요 — 대조표 이벤트장면_원작대조.md)"); return; }
+                s_stageScenes.Add((s, stage));
+                Debug.Log($"[GhostX] 미션 {m} 클리어 → 이벤트 장면 es{s} 은 원작 무대 맵 {stage} 장면 — 그 맵에 들어가면 틈 (지금 맵 {mapId})");
+                return;
+            }
+            QueueScene(s, $"미션 {m} 클리어");
         }
+
+        /// <summary>미션 클리어 장면의 원작 무대 맵 (0x49b153 · 0x49b234 · 0x49b39a · 0x49b3cf 의 0x553290 인자), 없으면 0 = 지금 맵</summary>
+        public static int StageMapOfMission(int m) => m == 1 ? 120 : m == 10 ? 906 : m == 28 ? 235 : m == 29 ? 26 : 0;
+
+        /// <summary>원래 맵 번호 (미션 방 = 미션×10000 + 원래 맵 → % 10000)</summary>
+        static int MapBase(int id) => id >= 10000 ? id % 10000 : id;
+
+        /// <summary>무대 맵에 들어가길 기다리는 장면 (QA-SCENE — 맵을 옮겨도 남음)</summary>
+        static readonly List<(int scene, int stage)> s_stageScenes = new List<(int, int)>();
 
         public static void SetGuide(int q, int state)
         {
@@ -137,6 +164,13 @@ namespace GhostX.Client.Quest
             if (!QuestFxData.Ok) return;
             foreach (var q in s_ready) ApplyReady(q);
             s_arrow = new MissionGuideArrow(ctx.UiRoot, ctx.MapId);
+            // 무대 맵에 들어오면 기다리던 클리어 장면 (QA-SCENE #30)
+            for (int i = s_stageScenes.Count - 1; i >= 0; i--)
+                if (s_stageScenes[i].stage == MapBase(ctx.MapId))
+                {
+                    QueueScene(s_stageScenes[i].scene, $"원작 무대 맵 {ctx.MapId} 도착");
+                    s_stageScenes.RemoveAt(i);
+                }
         }
 
         /// <summary>그 씬의 문맥일 때만 뗌 (다음 씬이 이미 붙였으면 그대로)</summary>

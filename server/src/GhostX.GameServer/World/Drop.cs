@@ -4,7 +4,8 @@ namespace GhostX.GameServer.World;
 
 /// <summary>
 /// 바닥 드롭 상자 (원작 — 03-몬스터_전투_UI.md §6-1, 중국판 exe 드롭 관리자 0x88f38c).
-/// 몬스터 자리에서 튀어나와(지연 거리/2 초 + 0.75초) 착지점에 떨어짐 → 착지 뒤 캐릭터가 수평 0.8 안이면 서버가 자동으로 주움.
+/// 몬스터 자리에서 튀어나와(지연 거리/2 초 + 0.75초) 착지점에 떨어짐 → 튀어나오는 중(높이 ≤ 0.5)이든 착지 뒤든 상자 지금 위치가 캐릭터 반경 안이면 서버가 자동으로 주움
+/// (원작 상태 ≤ 2 판정 exe 0x4ebdaa, 반경 = 사용자 지정 2.5m — 값은 data/tuning.csv drop.*, QA-35).
 /// 소유: 막타 친 파티 10초 → 이후 아무나, 60초 뒤 사라짐 (설계 06 §6-6 값 — 원작 서버 값 미확인, 추정). 파티원 각자 따로 굴리지 않음(1회).
 /// 로직 스레드만 만진다.
 /// </summary>
@@ -12,8 +13,7 @@ public sealed class Drop
 {
     public static readonly TimeSpan OwnTime = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan LifeTime = TimeSpan.FromSeconds(60);
-    /// <summary>원작 튀어나옴 0.75초 (exe 0x838a34)</summary>
-    public static readonly TimeSpan PopTime = TimeSpan.FromSeconds(0.75);
+    // 튀어나옴 시간 · 출발 지연 · 줍기 반경은 data/tuning.csv drop.* (QA-35 — Shared DropPickupRules)
     /// <summary>원작 자동 줍기 실패(가방 가득) 뒤 다시 시도까지 2초 (exe 상태 7, 0x4ec2ed)</summary>
     public static readonly TimeSpan RetryTime = TimeSpan.FromSeconds(2);
     static long s_seq;
@@ -28,7 +28,9 @@ public sealed class Drop
     public float FromX { get; init; }
     public float FromZ { get; init; }
     public long SourceEntityId { get; init; }
-    /// <summary>바닥에 닿는 시각 — 이 전에는 줍지 않음</summary>
+    /// <summary>튀어나오기 시작하는 시각 (처치 + 출발 지연) — 이 전에는 줍지 않음. 이 뒤로는 공중이어도 높이 조건만 맞으면 주움 (원작 상태 ≤ 2, QA-35)</summary>
+    public DateTime PopAt { get; init; }
+    /// <summary>바닥에 닿는 시각 (PopAt + 튀어나옴 시간)</summary>
     public DateTime LandAt { get; init; }
     /// <summary>캐릭터 → 다시 줍기 시도 가능한 시각 (가방 가득으로 실패한 뒤 2초)</summary>
     public Dictionary<long, DateTime> RetryAt { get; } = new();

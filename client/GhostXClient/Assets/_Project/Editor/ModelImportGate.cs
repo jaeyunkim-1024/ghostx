@@ -15,6 +15,7 @@ namespace GhostX.EditorTools
     ///  - 몬스터: spawns.csv 에 서 있는 몬스터의 monsters.csv model → MobCatalog (MobModelImporter.Import)
     ///  - NPC: npcs.csv · mission_npcs.csv 에 서 있는 NPC model → NpcCatalog (NpcModelImporter.Import)
     ///  - 요괴병기: items.csv 요괴병기 전부의 본체 xp · 손 무기 xa/xb/xc (WeaponLook.AllModels) → WeaponCatalog (WeaponModelImporter.Import)
+    ///  - 이벤트 장면 배우: event_scene_actors.csv 몹 · NPC · CHAINFO(NPC 모습 · 옷) model → 장면 모델 카탈로그 (QuestFxImporter.ImportModels — QA-SCENE)
     ///  - 스킬 이펙트: skills.csv fx (SkillFxImporter.Import) + 전수 검사(SkillFxImporter.Check)
     /// 반입해도 없는 것(원작 파일 없음 · 임포트 실패)은 목록으로 Error. 알려진 "원작 모델 파일 없음"(KnownMissingMobModels)만 허용 목록.
     /// 캡슐 대체(CharacterView)는 그대로 — 런타임에 Error 로그.
@@ -68,6 +69,7 @@ namespace GhostX.EditorTools
                 parts.Add(CheckMobs(work, data, r));
                 parts.Add(CheckNpcs(data, r));
                 parts.Add(CheckWeapons(r));
+                parts.Add(CheckSceneModels(r));
                 parts.Add(CheckSkillFx(r));
             }
             catch (System.Exception e)
@@ -158,6 +160,31 @@ namespace GhostX.EditorTools
             foreach (var m in need.Where(m => !MobModelImporter.HasModel(cat, m)))
                 r.Blocking.Add($"요괴병기 모델 {m}: 원작 glb 없음 또는 임포트 실패 (data/arm_assets.csv · Console 의 무기 모델 반입 Error) → 그 부품 없이 그려짐");
             return $"요괴병기 모델 {need.Count}종";
+        }
+
+        // ------------------------------------------------------------------ 이벤트 장면 배우 모델 (QA-SCENE 2026-11-29, QA #29)
+        // data/event_scene_actors.csv 의 MOBINFO · NPCINFO · CHAINFO(NPC 모습 nx%05d · 옷 i%d) 모델 → 장면 모델 카탈로그(Resources — 빌드에 들어감).
+        // 빠지면 장면 배우가 캡슐(Error) — 예전엔 CHAINFO 를 플레이어 모델로 몰래 대체해 옥상 장면이 주인공 셋이었음.
+
+        static string CheckSceneModels(Report r)
+        {
+            var need = QuestFxImporter.RequiredSceneModels();
+            var cat = QuestFxImporter.LoadCatalog();
+            var lack = need.Where(m => !MobModelImporter.HasModel(cat, m.key)).ToList();
+            bool stale = cat == null || cat.UpscaleVersion != ModelUpscale.Version;
+            if (lack.Any(m => File.Exists(m.glb)) || stale)
+            {
+                QuestFxImporter.ImportModels(true);
+                cat = QuestFxImporter.LoadCatalog();
+                r.Imported.Add(lack.Count > 0 ? $"장면 배우 모델 {lack.Count}종 ({string.Join(", ", lack.Select(m => m.key).Take(10))}{(lack.Count > 10 ? " …" : "")})" : "장면 모델 카탈로그 업스케일 짝 갱신");
+            }
+            foreach (var m in need.Where(m => !MobModelImporter.HasModel(cat, m.key)))
+            {
+                var model = m.key.Substring(m.key.IndexOf('/') + 1);
+                if (!File.Exists(m.glb) && KnownMissingMobModels.Contains(model)) { r.Allowed.Add($"장면 몹 {m.key}"); continue; }
+                r.Blocking.Add($"장면 배우 모델 {m.key}: " + (File.Exists(m.glb) ? "반입했지만 카탈로그에 없음(Console 의 이벤트 장면 모델 반입 Error)" : $"원작 glb 없음 ({m.glb}) — CHAINFO NPC 모습이면 python -I tools/data/gen_scene_cha_models.py") + " → 장면에서 캡슐");
+            }
+            return $"장면 배우 {need.Count}종";
         }
 
         // ------------------------------------------------------------------ 스킬 이펙트

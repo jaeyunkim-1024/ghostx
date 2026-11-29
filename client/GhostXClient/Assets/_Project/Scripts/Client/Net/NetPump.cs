@@ -168,6 +168,18 @@ namespace GhostX.Client.Net
             }
         }
 
+        /// <summary>
+        /// 두 맵이 같은 미션의 방인지 (QA-FLOW #34, 2026-11-29). 미션 방은 원작 마을 맵을 복제한 인스턴스(미션×10000 + 원래 맵)라
+        /// 화면은 마을 이동과 같음 → 마을↔마을 페이드 규칙을 씀. 튜토리얼 11~14 · 미션 입장(마을 → 미션) · 귀환(미션 → 마을)은 해당 없음(바로 전환)
+        /// </summary>
+        static bool SameMissionRooms(int fromMap, int toMap)
+        {
+            var d = ClientData.Data;
+            if (d == null) return false;
+            var a = d.MissionOfMap(fromMap);
+            return a != null && ReferenceEquals(a, d.MissionOfMap(toMap));
+        }
+
         static bool IsFlowMessage(object m) =>
             m is S2C_HelloAck || m is S2C_AuthResult || m is S2C_EnterMap || m is S2C_Kick || m is S2C_Pong;
 
@@ -210,7 +222,8 @@ namespace GhostX.Client.Net
                     // 페이드는 마을↔마을(던전 · 몬스터 맵이 아닌 맵 사이) 이동에만 (사용자 지정 2026-11-28).
                     // 첫 입장 · 던전 입장/귀환은 원작처럼 바로 씬 전환.
                     bool fade = State != null && State.MapId != 0 && State.MapId != e.MapId
-                                && State.MapKind != GhostX.Shared.Data.MapKind.Dungeon && kind != GhostX.Shared.Data.MapKind.Dungeon;   // 마을 · 필드 사이 (C7 필드 맵 = 마을↔마을 이동처럼)
+                                && ((State.MapKind != GhostX.Shared.Data.MapKind.Dungeon && kind != GhostX.Shared.Data.MapKind.Dungeon)   // 마을 · 필드 사이 (C7 필드 맵 = 마을↔마을 이동처럼)
+                                    || SameMissionRooms(State.MapId, e.MapId));   // QA-FLOW #34: 같은 미션 안 방 사이(10122 루나의 방 → 10121 기지 → 10120 쇼핑타운 …)도 마을↔마을처럼 — 미션 입장 · 귀환은 그대로 바로
                     if (State != null)
                     {
                         State.MapId = e.MapId;

@@ -10,8 +10,9 @@ namespace GhostX.Client.Town
 {
     /// <summary>
     /// MISSION (2026-11-28, 하위 작업자 N): 미션 진행 화면 — 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md
-    /// - S2C_MissionEnter(First) → 미션 제목 mission_title (2.2초) + 미션 입장 장면 QuestFx.OnMissionEntered (27 문서)
+    /// - S2C_MissionEnter(First) → 미션 제목 mission_title (2.2초). (예전 "미션 입장 장면"은 원작 0x49b0e0 표를 잘못 읽은 것 — 그 표는 클리어 장면, QA-FLOW #33)
     /// - S2C_MissionResult → 결과 연출 missionscene(실패 · 클리어 · 퍼펙트) → 결과 창 mission_result → [확인] → 랭킹2 → 닫으면 기록 다시 요청
+    ///   + 클리어였으면 미션 클리어 장면 QuestFx.OnMissionCleared (원작 = 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0)
     /// - 미션 정보 창(MAPUI 의 MapUiMissionInfo — 시티맵 흐름) [랭킹보기] → 랭킹 창 mission_ranking (그 사이 미션 정보 창은 숨김, 닫으면 다시)
     /// - 가방의 「부활의 생령 (파티)」 150000002 사용 → 파티원 부활 창 party_rebirth → C2S_PartyRevive (원작 0xc89)
     /// - 클리어 전 '던전 나가기' → 원작 s_00420 「진행 중인 미션을 포기하시겠습니까?」 (묻는 위치는 원작에서 못 찾음 — 추정)
@@ -25,6 +26,8 @@ namespace GhostX.Client.Town
         // 씬(맵)이 바뀌어도 이어지는 미션 진행 상태 — 방을 옮기면 필드 씬을 새로 만들기 때문
         static int s_missionId;
         static bool s_missionCleared;
+        /// <summary>클리어 결과를 받고 아직 못 튼 미션 클리어 장면의 미션 번호 (랭킹2 를 닫을 때, 그 전에 방이 바뀌어 창이 사라졌으면 새 방에서 틈 — QA-FLOW)</summary>
+        static int s_clearScenePending;
 
         MissionTitleFx _missionTitle;
         MissionSceneFx _missionScene;
@@ -54,8 +57,10 @@ namespace GhostX.Client.Town
             _missionRanking2 = new MissionRankingPanel(root, second: true)
             {
                 // 원작: 랭킹2 를 닫으면 0x597 다시 요청 (미션 창 갱신, exe 0x7a36f9)
-                OnClose = () => _pump.Send(new C2S_MissionRecordsReq()),
+                OnClose = () => { _pump.Send(new C2S_MissionRecordsReq()); PlayPendingClearScene(); },
             };
+            // 결과 창 · 랭킹2 가 열린 채 방이 바뀌어(퀘스트 흐름 이동 등) 창이 사라졌으면 새 방에서 클리어 장면
+            if (s_clearScenePending != 0) PlayPendingClearScene();
             _partyRevive = new PartyRevivePanel(root)
             {
                 OnRevive = id => { Debug.Log($"[GhostX] 파티원 부활 요청 → 캐릭터 {id}"); _pump.Send(new C2S_PartyRevive { TargetId = id }); },
@@ -112,7 +117,8 @@ namespace GhostX.Client.Town
                         s_missionId = me.MissionId;
                         s_missionCleared = false;
                         _missionTitle?.Play(me.MissionId);
-                        GhostX.Client.QuestFx.OnMissionEntered(me.MissionId);   // 미션 입장 장면 (QFX, 27 문서)
+                        s_clearScenePending = 0;
+                        // 입장 장면 없음: 원작 0x49b0e0 표(미션 1 → es9 상인들 감사 인사)는 클리어 장면 → OnMissionResult · PlayPendingClearScene (QA-FLOW #33)
                     }
                     else s_missionId = me.MissionId;
                     return true;
@@ -152,8 +158,18 @@ namespace GhostX.Client.Town
             ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
             s_missionCleared = true;   // 결과가 오면(클리어 · 실패 모두) 진행 끝 — 나가기에 포기 확인을 더 묻지 않음 (실패 = 전원 사망 · 포기, M6)
             Debug.Log($"[GhostX] 미션 {r.MissionId} 결과: 종류 {r.Kind} · {r.Seconds}초 · 처치 {r.MonsterKills}(보스 {r.BossKills}) · 사망 {r.Deaths} · 최대 콤보 {r.MaxCombo} · 점수 {r.Score} · 최초 {r.FirstClear}");
+            if (r.Kind != 0) s_clearScenePending = r.MissionId;   // 클리어 · 퍼펙트 → 결과 창 · 랭킹2 를 닫으면 클리어 장면 (원작 보상 상자 창 닫힘 자리)
             if (_missionScene == null || _missionResult == null) { Debug.LogError("[GhostX] 미션 결과 화면이 없음 (InitMission 안 됨) → 결과를 못 띄움"); return; }
             _missionScene.Play(r.Kind, () => _missionResult.Open(r, m));
+        }
+
+        /// <summary>미션 클리어 장면 (원작 0x48b570 → 0x49b0e0: 클리어 보상 상자 창을 닫으면 미션 번호 표의 장면) — 리메이크는 랭킹2 를 닫을 때</summary>
+        void PlayPendingClearScene()
+        {
+            int m = s_clearScenePending;
+            if (m == 0) return;
+            s_clearScenePending = 0;
+            GhostX.Client.QuestFx.OnMissionCleared(m, _mapId);
         }
 
         void OpenRanking2(S2C_MissionResult r)

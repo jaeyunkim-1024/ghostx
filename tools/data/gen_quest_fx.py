@@ -369,6 +369,20 @@ for mr in es_master:
             mm = re.match(r'((?:-?\d+\s+){6})arms\s+(\d+)', rest + ' ')
             if mm:
                 row['parts'] = ' '.join(mm.group(1).split()); row['arms'] = mm.group(2)
+                # QA-SCENE 2026-11-29 (QA #29): 첫 칸 = 몸 모습 (중국판 exe — 같은 엔진, 근거 tools/data/gen_scene_cha_models.py 머리 주석)
+                #   0x4f1ae1 +0x35 = (첫 칸 < 20000) → 남자(1)/여자(0) — flag 칸에 그대로 · 0x412800/0x413420 % 100000 > 30000 → NPC 모습 n%05d(% 10000)
+                #   + 동작 nx%05d(0x412ec0) = 변환 모델 nx%05d.glb (gen_scene_cha_models.py) · 그 밖 0 아니면 Character/i%d.smd(옷 한 벌) + 동작 c10001/c20001
+                #   · 0 = i0.smd 없음 → 몸 없음(es2 요괴병기만). 예전엔 해석 못 해 플레이어 남자 모델로 대체했음(QA #29 주인공 셋).
+                a0 = int(row['parts'].split()[0]); a5 = a0 % 100000
+                row['flag'] = 1 if a0 < 20000 else 0
+                if a5 > 30000:
+                    row['model'], row['model_src'] = model_name('nx', 'NPC', a5 % 10000, sid, aid, 'KR')
+                    if not row['model_src']:
+                        errors.append(f'장면 {sid} 배우 {aid}: CHAINFO {a0} = NPC 모습 nx{a5 % 10000:05d} 변환 모델 없음 → python -I tools/data/gen_scene_cha_models.py')
+                elif a5 != 0:
+                    row['model'], row['model_src'] = model_name('i', 'Character', a5, sid, aid, origin)
+                    if not row['model_src']:
+                        errors.append(f'장면 {sid} 배우 {aid}: CHAINFO {a0} = 옷 i{a5} 변환 모델 없음')
                 ow = int(mm.group(2))
                 if ow and ow != 88888:   # 88888 = 진화 장면의 "진화 결과" 자리 (EvolveScene 이 따로)
                     # 원작 요괴병기 번호 → 리메이크 ID (장면이 나온 판 먼저 — arm_assets.csv, ID 충돌 규칙)
@@ -450,7 +464,7 @@ write('quest_fx_points.csv', [
     '조사 지점 (ready 의 obj 0 = 이 code, 지점이 있는 맵에서만 ready 적용). 위치 = 중국판 interface/list_maptriggerlist.xml (cm → 게임 좌표). ' + COMMON,
 ], ['quest', 'code', 'map', 'x', 'y', 'z'], points)
 write('quest_fx_scenes.csv', [
-    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 입장(key = 미션 번호) · trigger = 조사 성공. ' + COMMON,
+    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음) · trigger = 조사 성공. ' + COMMON,
 ], ['when', 'key', 'scene', 'source'], scene_links)
 write('event_scenes.csv', [
     '원작 이벤트 장면 EventScene/es<번호>.xml (master/eventscene.csv 177개: 한국판 152 = 출처 둘다, 중국판 전용 25). ' + COMMON,
@@ -460,7 +474,7 @@ write('event_scene_cams.csv', [
     '원작 cam<번호>.xml 경로 카메라 키 (게임 좌표 · 각 원작 단위 65536 = 360°, 보간 = OriginalPathCamera). ' + COMMON,
 ], ['scene', 'seq', 'time', 'x', 'y', 'z', 'pitch', 'yaw', 'roll'], cams)
 write('event_scene_actors.csv', [
-    '장면 배우. kind USRINFO = 내 캐릭터 복사(flag 원작 값 그대로, 뜻 미확인) · MOBINFO/NPCINFO face = 원작 모델 번호 → model(m/n%05d) · model_src = 변환 모델 판(KR/CN, 장면이 나온 판 먼저) · CHAINFO parts 6칸(뜻 미확인) + arms 원작 요괴병기 번호 → arms_remake 리메이크 ID (arm_assets.csv). ' + COMMON,
+    '장면 배우. kind USRINFO = 내 캐릭터 복사(flag 원작 값 그대로, 뜻 미확인) · MOBINFO/NPCINFO face = 원작 모델 번호 → model(m/n%05d) · model_src = 변환 모델 판(KR/CN, 장면이 나온 판 먼저) · CHAINFO parts 6칸 = 원작 부위 칸(첫 칸 = 몸 모습: % 100000 > 30000 → NPC 모습 model nx%05d = n 메시 + nx 동작 · 그 밖 → 옷 i%d + 동작 c10001/c20001 · 0 → 몸 없음, flag = 원작 +0x35 남자 1/여자 0 — 중국판 exe 0x412800 · 0x412ec0 · 0x4f1ae1) + arms 원작 요괴병기 번호 → arms_remake 리메이크 ID (arm_assets.csv). ' + COMMON,
 ], ['scene', 'actor', 'kind', 'face', 'flag', 'model', 'model_src', 'parts', 'arms', 'arms_remake'], actors)
 write('event_scene_actions.csv', [
     '장면 동작 (원작 action 줄을 나눈 것, 순서 = seq). x y z = 게임 좌표 (SKC 는 흔들림 크기) · n1 n2 정수 · f1 실수(TXT 표시 초 · SND 음량 · walk/run 속도 · SKC 시간). ' + COMMON,

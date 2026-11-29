@@ -27,6 +27,12 @@ namespace GhostX.Shared.Data
         public Dictionary<int, int> BpShop { get; } = new Dictionary<int, int>();
         /// <summary>mission.* = 미션 점수 · 결과 EXP (MISSION, 09 문서 M1 · M2 — MissionRules.Score · Exp). −1 = 파일에 없음(검사기가 잡음)</summary>
         public MissionTuning Mission { get; } = new MissionTuning();
+        /// <summary>drop.* = 드롭 상자 시간 · 자동 줍기 (QA-35 — DropPickupRules, 원작 값 + 사용자 지정 반경). −1 = 파일에 없음(검사기가 잡음)</summary>
+        public int DropPopMs { get; set; } = -1;
+        public int DropPopDelayMsPerM { get; set; } = -1;
+        public int DropPickupRangeCm { get; set; } = -1;
+        public int DropPickupHeightCm { get; set; } = -1;
+        public int DropSuckMs { get; set; } = -1;
     }
 
     /// <summary>미션 점수식 가중치 · 시간 기준 · 결과 EXP 비율 (data/tuning.csv mission.*)</summary>
@@ -135,6 +141,12 @@ namespace GhostX.Shared.Data
                     case "mission.sec_per_mob": t.Mission.SecPerMob = (int)v; break;
                     case "mission.exp_complete_pct": t.Mission.ExpCompletePct = (int)v; break;
                     case "mission.exp_perfect_pct": t.Mission.ExpPerfectPct = (int)v; break;
+                    // 드롭 상자 시간 · 자동 줍기 (QA-35 — DropPickupRules)
+                    case "drop.pop_ms": t.DropPopMs = (int)v; break;
+                    case "drop.pop_delay_ms_per_m": t.DropPopDelayMsPerM = (int)v; break;
+                    case "drop.pickup_range_cm": t.DropPickupRangeCm = (int)v; break;
+                    case "drop.pickup_height_cm": t.DropPickupHeightCm = (int)v; break;
+                    case "drop.suck_ms": t.DropSuckMs = (int)v; break;
                     default:
                         if (parts.Length == 2 && parts[0] == "bpshop" && int.TryParse(parts[1], out var item)) { t.BpShop[item] = (int)v; break; }
                         d.LoadIssues.Add($"{r.Where}: 모르는 조정값 '{key}'");
@@ -182,6 +194,11 @@ namespace GhostX.Shared.Data
                 if (v < 0) e.Add($"tuning.csv: mission.{k} 이 없거나 0 미만");
             if (mt.ScoreRound == 0 || mt.ComboFull == 0) e.Add("tuning.csv: mission.score_round · combo_full 은 1 이상");
             if (mt.TimeZeroPct <= mt.TimeFullPct) e.Add("tuning.csv: mission.time_zero_pct 는 time_full_pct 보다 커야 함");
+            // 드롭 상자 (QA-35): 범위 밖 · 없음
+            foreach (var (k, v, lo, hi) in new[] { ("pop_ms", t.DropPopMs, 50, 3000), ("pop_delay_ms_per_m", t.DropPopDelayMsPerM, 0, 2000),
+                                                   ("pickup_range_cm", t.DropPickupRangeCm, 10, 1000), ("pickup_height_cm", t.DropPickupHeightCm, 0, 200),
+                                                   ("suck_ms", t.DropSuckMs, 50, 3000) })
+                if (v < lo || v > hi) e.Add($"tuning.csv: drop.{k} 이 없거나 {lo}~{hi} 밖 (지금 {v})");
             foreach (var kv in t.BpShop)
             {
                 if (!d.Items.ContainsKey(kv.Key)) e.Add($"tuning.csv: bpshop.{kv.Key} 아이템이 items.csv 에 없음");

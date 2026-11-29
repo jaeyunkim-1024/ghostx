@@ -23,7 +23,12 @@ namespace GhostX.Client.Quest
     /// - 원작은 건너뛰기 키 없음 (장면 코드에 키 검사 없음 — 추정). 리메이크는 **Esc 로 항상 건너뜀** (사용자 결정 U3 2026-11-28, QuestFxRunner) + 오른쪽 아래 "ESC 건너뛰기" 안내.
     /// 그래픽 개선: 원작 이펙트 = OriginalFx(가산 감마·업스케일), 대사 = 진화 장면과 같은 반투명 자막 띠(도현체, 이름 청록), 모델 = GX_Toon·외곽선·업스케일.
     /// 추정(원작 숫자 없음/미확인 — 27 문서 §5): 방향 0~7 기준(EvolveScene 과 같음), TXT 자리 0(위)·2(가운데), petrun 속도(요괴병기 따라오기와 같은 0.25초 감쇠),
-    /// 한 번 동작의 반복 여부(이름에 STAND·WAIT·READY·WARMODE·GROGGY·CONFUSION 이 있으면 반복), CHAINFO 외형 6칸(기본 남자 모델 + Error).
+    /// 한 번 동작의 반복 여부(이름에 STAND·WAIT·READY·WARMODE·GROGGY·CONFUSION 이 있으면 반복).
+    /// QA-SCENE 2026-11-29 (3-1 QA #28 · 29 · 30 — 대조표 01.Rebuild/00.설계/QA_3-1/이벤트장면_원작대조.md):
+    /// - 좌표 = 원작 절대 좌표 **높이 포함** (position 0x4f36ff · petpos 0x4f4523 = x y z 그대로). 예전엔 높이를 버리고 바닥 콜라이더에 붙여
+    ///   es3 「나」(원작 y 1.7 = 맵 12 시작 단, 단엔 콜라이더 없음 → 0)가 단 속에 묻혀 요괴병기만 보였음(#28).
+    /// - CHAINFO 몸 = 원작 첫 칸(0x412800 · 0x412ec0): NPC 모습 nx%05d(메시 n + 전용 동작) · 옷 i%d + 성별 기본 동작(c10001/c20001) · 0 = 몸 없음.
+    ///   예전엔 해석 못 해 플레이어 남자 모델로 대체 → 옥상 es5 주인공 셋(#29). 모델이 없으면 Error + 캡슐(몰래 플레이어로 대체하지 않음).
     /// </summary>
     public sealed class EventScenePlayer
     {
@@ -163,11 +168,16 @@ namespace GhostX.Client.Quest
         // 필드 개체(다른 캐릭터 · NPC · 몬스터 · 튜토리얼 요괴병기 셋 등 Entities 아래)도 장면 동안 안 그림 (QA-T2 #13):
         // 원작 프레임 0x55242f 장면 갈래엔 캐릭터 관리자 갱신 0x4419a0 · 그리기 0x407260 호출이 없음(장면이 없을 때만 0x55249c · 0x5524f1) — 장면은 자기 배우(복사본)만 보임.
         // 통제구역 es2 배우(요괴병기 셋, petpos (11,1,15)…)와 고르기용 셋(같은 자리, 원작 상태 0x1a 가 맵 들어올 때 만듦)이 겹쳐 두 겹으로 보였음.
+        // QA-SCENE: 숨기는 것은 Entities(필드 개체)뿐 — 장면 배우 · 배우 요괴병기 · 장면 이펙트는 _root 아래라 그대로 보임(원작 장면 갈래는 자기 배우만 그림).
+        //   장면 중에 새로 생긴 필드 개체(리스폰 · 들어온 다른 캐릭터 · 떨어진 상자)도 0.5초마다 다시 숨김.
         readonly List<Renderer> _entityHidden = new List<Renderer>();
+        Transform _entityRoot;
+        float _entityRescan;
 
         void HideFieldEntities(Transform entityRoot)
         {
             if (entityRoot == null) return;
+            _entityRoot = entityRoot;
             foreach (var r in entityRoot.GetComponentsInChildren<Renderer>(true))
             {
                 if (r.forceRenderingOff) continue;
@@ -216,14 +226,24 @@ namespace GhostX.Client.Quest
                 }
                 case "CHAINFO":
                 {
+                    // 원작 첫 칸 = 몸 모습 (중국판 exe 0x412800 · 0x413420 · 0x412ec0 — data/event_scene_actors.csv model · flag, tools/data/gen_quest_fx.py):
+                    //   % 100000 > 30000 → NPC 모습 nx%05d (n 메시 + nx 전용 동작 — 30003 트위너 · 30011) / 그 밖 → 옷 한 벌 i%d (29001 = 루나 옷, n00001 과 같은 메시)
+                    //   + 성별 기본 동작 c10001/c20001 (+0x35 = 첫 칸 < 20000 → 남자) / 0 → i0.smd 없음 = 몸 없이 요괴병기만 (es2 요괴병기 셋)
                     var parts = def.Parts.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                    av.NoBody = parts.Length > 0 && parts[0] == "0";   // 첫 칸 0 = 몸 없이 요괴병기만 (추정 — es2 요괴병기1~3)
+                    av.NoBody = parts.Length > 0 && parts[0] == "0";
                     if (!av.NoBody)
                     {
-                        // 외형 6칸(29001 · 30003 · 30011 …) 뜻 미확인 → 기본 남자 모델 (27 문서 §5)
-                        Warn("cha" + def.Parts, $"[GhostX] 이벤트 장면 {_s.Id} 배우 {def.Id}: CHAINFO 외형 번호 \"{def.Parts}\" 를 해석 못 함 (원작 뜻 미확인) → 기본 남자 모델", true);
-                        var info = new EntityInfo { Name = "", Gender = 0, Kind = EntityKind.Player, State = MoveState.Idle };
-                        av.View = CharacterView.Create($"장면 인물 {def.Id}", info, _ctx.Male, _ctx.Female, _ctx.Toon, av.Root);
+                        var key = def.ModelSrc.Length > 0 ? $"{def.ModelSrc}/{def.Model}" : def.Model;
+                        if (def.Model.Length == 0 || s_sceneModels == null || s_sceneModels.Find(key) == null)
+                            Debug.LogError($"[GhostX] 이벤트 장면 {_s.Id} 배우 {def.Id}: CHAINFO 몸 모습 \"{def.Parts}\" 의 원작 모델 {(key.Length > 0 ? key : "(없음)")} 이 장면 모델 카탈로그에 없음 → 캡슐 (플레이어 모델로 대체하지 않음). 메뉴 GhostX/Client/퀘스트 연출 반입 · python -I tools/data/gen_scene_cha_models.py");
+                        var info = new EntityInfo { Name = "", Model = key, Kind = EntityKind.Npc, State = MoveState.Idle, MaxHp = 1 };
+                        av.View = CharacterView.CreateMonster(info, s_sceneModels, _ctx.Toon, av.Root);
+                        av.View.name = $"장면 인물 {def.Id} {def.Model}";
+                        if (def.Model.StartsWith("i", StringComparison.Ordinal))
+                        {
+                            av.Family = 1;   // 원작 동작 묶음 c10001 / c20001 (0x412f5a: 0x4e21 − 남자 10000) → 리메이크 기본 모델의 c?0001 → c?0000 순
+                            AddBaseClips(av.View, def.Flag == 1 ? _ctx.Male : _ctx.Female, def.Flag == 1 ? "남자" : "여자");
+                        }
                     }
                     if (def.ArmsRemake > 0) av.Pet = MakePet(def.ArmsRemake, out av.PetAnim);
                     else if (def.Arms != 0 && def.Arms != 88888) Debug.LogError($"[GhostX] 이벤트 장면 {_s.Id} 배우 {def.Id}: 요괴병기 {def.Arms} 의 리메이크 ID 없음 (event_scene_actors.csv arms_remake)");
@@ -271,6 +291,32 @@ namespace GhostX.Client.Quest
             anim = go.GetComponentInChildren<Animation>(true);
             if (anim != null) { anim.playAutomatically = false; PlayClips(anim, "XA_STAND", 0, true); }
             return go;
+        }
+
+        // 옷 한 벌(i%d) 모습의 CHAINFO: 변환 모델엔 동작이 없음(원작도 캐릭터 동작 묶음 c10001/c20001 을 따로 씀) → 리메이크 성별 기본 모델(male_base · female_base,
+        // 원작 c1*/c2* 동작 전부)의 클립을 같은 뼈 이름(Armature/Bip01 …)으로 붙임. 기본 모델 클립은 한 번만 모음.
+        static readonly Dictionary<GameObject, List<AnimationClip>> s_baseClips = new Dictionary<GameObject, List<AnimationClip>>();
+
+        void AddBaseClips(CharacterView view, GameObject basePrefab, string sex)
+        {
+            var model = view.transform.Find("Model");
+            if (model == null) return;   // 캡슐 (모델 없음 — 이미 Error)
+            if (basePrefab == null) { Debug.LogError($"[GhostX] 이벤트 장면 {_s.Id}: {sex} 기본 모델이 없어 CHAINFO 옷 모습에 원작 캐릭터 동작을 못 붙임 (씬 만들기 다시)"); return; }
+            if (!s_baseClips.TryGetValue(basePrefab, out var clips))
+            {
+                clips = new List<AnimationClip>();
+                var tmp = UnityEngine.Object.Instantiate(basePrefab, new Vector3(0f, -10000f, 0f), Quaternion.identity);
+                var a = tmp.GetComponentInChildren<Animation>(true);
+                if (a != null) foreach (AnimationState s in a) if (s.clip != null) clips.Add(s.clip);
+                UnityEngine.Object.DestroyImmediate(tmp);
+                s_baseClips[basePrefab] = clips;
+            }
+            if (clips.Count == 0) { Debug.LogError($"[GhostX] 이벤트 장면 {_s.Id}: {sex} 기본 모델에 동작 클립이 없음 → CHAINFO 옷 모습이 기본 자세로 보임"); return; }
+            var anim = model.GetComponent<Animation>();
+            if (anim == null) anim = model.gameObject.AddComponent<Animation>();
+            anim.playAutomatically = false;
+            anim.cullingType = AnimationCullingType.AlwaysAnimate;
+            foreach (var c in clips) if (anim.GetClip(c.name) == null) anim.AddClip(c, c.name);
         }
 
         static string DefaultIdle(ActorView av)
@@ -384,8 +430,14 @@ namespace GhostX.Client.Quest
 
         // ------------------------------------------------------------------ 좌표
 
-        /// <summary>바닥 높이 (원작 y 는 그 맵 바닥 기준 — 걷는 판정 바닥에 붙임, 추정)</summary>
-        static Vector3 Ground(Vector3 p) => new Vector3(p.x, GroundHeight.Sample(p.x, p.z, p.y), p.z);
+        /// <summary>
+        /// 장면 좌표 높이 (QA-SCENE #28): 원작은 장면 좌표를 맵 절대 좌표로 그대로 씀(position 0x4f36ff → 배우 vtable+0x40 에 x y z) — 높이도 원작 값.
+        /// 리메이크 바닥 콜라이더가 그 높이 ±<see cref="FloorSnap"/> 안에 있으면 그 면에 붙이고(조립 바닥 2mm 같은 차이), 없으면 원작 높이 그대로.
+        /// 예전엔 원작 높이를 버리고 콜라이더를 찾아(없으면 판정 사각형 바닥 0) es3 「나」가 맵 12 시작 단(원작 y 1.7 · 숨은 상자 — 콜라이더 없음) 속에 묻혔음.
+        /// 걷기 · 달리기 중엔 지금 높이 기준으로 같은 규칙 (바닥을 따라가고, 바닥이 없으면 높이 유지).
+        /// </summary>
+        const float FloorSnap = 0.5f;
+        static Vector3 Ground(Vector3 p) => GroundHeight.TrySample(p.x, p.z, p.y + FloorSnap, FloorSnap * 2f, out var y) ? new Vector3(p.x, y, p.z) : p;
 
         /// <summary>방향 번호 0~7 (45° 단위, 0 = 원작 −z — EvolveScene 과 같은 추정)</summary>
         static Quaternion Dir8(int i)
@@ -401,6 +453,7 @@ namespace GhostX.Client.Quest
         {
             if (Done) return;
             _t += dt;
+            if (_entityRoot != null && (_entityRescan -= dt) <= 0f) { _entityRescan = 0.5f; HideFieldEntities(_entityRoot); }
             Apply(_t);
             foreach (var av in _actors.Values) TickActor(av, dt);
             if (_t >= _s.SceneTime) Finish();
@@ -529,7 +582,12 @@ namespace GhostX.Client.Quest
                     else PlayMotion(av, a.Text);
                     break;
                 case "petpos":
-                    if (av.Pet == null) { Warn("nopet" + av.Def.Id, $"[GhostX] 이벤트 장면 {_s.Id} 배우 {av.Def.Id}: petpos 인데 요괴병기 모델 없음", false); break; }
+                    if (av.Pet == null)
+                    {
+                        // CHAINFO arms 0 = 원작도 요괴병기 없음 → 0x4f44fc 에서 아무것도 안 함 (es5 루나 petpos 300 0 0) — 알릴 것 없음
+                        if (!(av.Def.Kind == "CHAINFO" && av.Def.Arms == 0)) Warn("nopet" + av.Def.Id, $"[GhostX] 이벤트 장면 {_s.Id} 배우 {av.Def.Id}: petpos 인데 요괴병기 모델 없음", false);
+                        break;
+                    }
                     av.PetPlaced = true; av.PetRunning = false;
                     ShowPet(av);
                     av.Pet.transform.position = PetSpot(a.P);
@@ -551,8 +609,9 @@ namespace GhostX.Client.Quest
             }
         }
 
-        /// <summary>요괴병기 자리: x·z 는 원작 좌표, y 는 그 자리 바닥 + 원작 y (원작 장면 y 1.0 = 발 +1m — 추정)</summary>
-        static Vector3 PetSpot(Vector3 p) => new Vector3(p.x, GroundHeight.Sample(p.x, p.z, 0f) + p.y, p.z);
+        /// <summary>요괴병기 자리 = 원작 절대 좌표 그대로 (petpos 0x4f4505~0x4f4523 → 0x4f5c50(x y z) — es3 petpos y 2.7 = 시작 단 1.7 + 1, es5 y 1 = 바닥 0 + 1 로 확인).
+        /// 진화 장면 8888 의 종류 2 +0.5 는 EvolveScene 몫</summary>
+        static Vector3 PetSpot(Vector3 p) => p;
 
         void ShowText(QuestFxData.Act a)
         {
@@ -686,6 +745,7 @@ namespace GhostX.Client.Quest
                 foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 {
                     if (r.forceRenderingOff || IsPicture(r.transform)) continue;
+                    if (_root != null && r.transform.IsChildOf(_root)) continue;   // 장면 배우 · 배우 요괴병기는 그림 앞에서도 보임 (QA-SCENE — 끌 것은 맵 개체뿐)
                     r.forceRenderingOff = true;
                     _picHidden.Add(r);
                 }

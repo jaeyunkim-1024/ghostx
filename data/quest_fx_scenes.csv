@@ -1,4 +1,4 @@
-# 퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 입장(key = 미션 번호) · trigger = 조사 성공. 근거 01.Rebuild/03.원작_동작_분석/27-이벤트장면_트리거_연출.md · tools/data/gen_quest_fx.py 로 만듦 — 손으로 고치지 말 것. 클라 표시 전용 (서버가 안 읽음, dataVersion 밖)
+# 퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음) · trigger = 조사 성공. 근거 01.Rebuild/03.원작_동작_분석/27-이벤트장면_트리거_연출.md · tools/data/gen_quest_fx.py 로 만듦 — 손으로 고치지 말 것. 클라 표시 전용 (서버가 안 읽음, dataVersion 밖)
 when,key,scene,source
 accept,67,11,CN exe 0x497226~0x497305
 accept,94,23,CN exe 0x497226~0x497305

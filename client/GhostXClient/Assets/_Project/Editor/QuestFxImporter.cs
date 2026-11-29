@@ -80,6 +80,19 @@ namespace GhostX.EditorTools
             return list;
         }
 
+        /// <summary>변환 모델 폴더: n%05d · nx%05d(CHAINFO NPC 모습) = NPC, i%d(CHAINFO 옷 한 벌) = Character, 그 밖 = Mob</summary>
+        static string FolderOf(string model) => model.StartsWith("n") ? "NPC" : model.StartsWith("i") ? "Character" : "Mob";
+
+        /// <summary>반입 검사(ModelImportGate)용: 장면 배우 모델 키 목록 ("KR/m00062" …)과 원작 glb 경로</summary>
+        public static List<(string key, string glb)> RequiredSceneModels()
+        {
+            var work = LookdevSampleImporter.FindWorkspaceRoot();
+            return SceneModels().Select(m => (m.key, work == null ? "" :
+                Path.Combine(work, "02.Content", "00.Blender", m.src == "CN" ? "02.중국판원본모델" : "00.원본모델", "glb", FolderOf(m.model), m.model + ".glb"))).ToList();
+        }
+
+        public static ModelCatalog LoadCatalog() => AssetDatabase.LoadAssetAtPath<ModelCatalog>(CatalogPath);
+
         public static bool ModelsUpToDate()
         {
             var cat = AssetDatabase.LoadAssetAtPath<ModelCatalog>(CatalogPath);
@@ -105,7 +118,7 @@ namespace GhostX.EditorTools
                 {
                     foreach (var m in models)
                     {
-                        var folder = m.model.StartsWith("n") ? "NPC" : "Mob";
+                        var folder = FolderOf(m.model);
                         var src = Path.Combine(work, "02.Content", "00.Blender", m.src == "CN" ? "02.중국판원본모델" : "00.원본모델", "glb", folder, m.model + ".glb");
                         if (!File.Exists(src)) { missing.Add($"{m.key} (glb 없음)"); continue; }
                         LookdevSampleImporter.CopyIfChanged(src, LookdevSampleImporter.ToFull($"{Dir}/{m.key}.glb"));
@@ -125,25 +138,30 @@ namespace GhostX.EditorTools
                     catalog = ScriptableObject.CreateInstance<ModelCatalog>();
                     AssetDatabase.CreateAsset(catalog, CatalogPath);
                 }
-                // 업스케일 짝은 몹(03.업스케일/…/Mob) · NPC(…/NPC) 폴더가 달라 따로 채운 뒤 합침
+                // 업스케일 짝은 몹(03.업스케일/…/Mob) · NPC(…/NPC) · 옷(…/Character — CHAINFO i%d, QA-SCENE) 폴더가 달라 따로 채운 뒤 합침
                 var mobs = ScriptableObject.CreateInstance<ModelCatalog>();
                 var npcs = ScriptableObject.CreateInstance<ModelCatalog>();
+                var chars = ScriptableObject.CreateInstance<ModelCatalog>();
                 foreach (var m in copied)
                 {
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Dir}/{m.key}.glb");
                     if (prefab == null) { missing.Add(m.key + " (임포트 실패)"); continue; }
-                    (m.model.StartsWith("n") ? npcs : mobs).Entries.Add(new ModelCatalog.Entry { Model = m.key, Prefab = prefab });
+                    var f = FolderOf(m.model);
+                    (f == "NPC" ? npcs : f == "Character" ? chars : mobs).Entries.Add(new ModelCatalog.Entry { Model = m.key, Prefab = prefab });
                 }
                 EditorUtility.DisplayProgressBar("GhostX 클라", "업스케일 텍스처 연결…", 0.8f);
                 upMob = ModelUpscale.Fill(work, mobs, Dir, k => $"{Dir}/{k}.glb", "Mob", k => k.Split('/')[0]);
                 upNpc = ModelUpscale.Fill(work, npcs, Dir, k => $"{Dir}/{k}.glb", "NPC", k => k.Split('/')[0]);
+                var upChar = ModelUpscale.Fill(work, chars, Dir, k => $"{Dir}/{k}.glb", "Character", k => k.Split('/')[0]);
+                upNpc += $" · 옷 {upChar}";
                 catalog.Entries.Clear();
                 catalog.Entries.AddRange(mobs.Entries);
                 catalog.Entries.AddRange(npcs.Entries);
+                catalog.Entries.AddRange(chars.Entries);
                 catalog.UpscaleVersion = ModelUpscale.Version;
                 EditorUtility.SetDirty(catalog);
                 AssetDatabase.SaveAssets();
-                Object.DestroyImmediate(mobs); Object.DestroyImmediate(npcs);
+                Object.DestroyImmediate(mobs); Object.DestroyImmediate(npcs); Object.DestroyImmediate(chars);
             }
             finally { EditorUtility.ClearProgressBar(); }
             var msg = $"이벤트 장면 모델 {copied.Count}/{models.Count}종 반입 (몹 {upMob} · NPC {upNpc})";

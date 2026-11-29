@@ -50,6 +50,8 @@ namespace GhostX.Client.Quest
             public int Face;
             public string Model = "", ModelSrc = "", Parts = "";
             public int Arms, ArmsRemake;
+            /// <summary>USRINFO = 원작 끝 숫자(뜻 미확인) · CHAINFO = 원작 +0x35 남자 1 / 여자 0 (첫 칸 &lt; 20000, 중국판 exe 0x4f1ae1 — QA-SCENE)</summary>
+            public int Flag;
         }
 
         public sealed class Act
@@ -215,7 +217,7 @@ namespace GhostX.Client.Quest
                     s.Actors.Add(new Actor
                     {
                         Id = r.Int("actor"), Kind = r.Str("kind"), Face = I(r.Str("face")), Model = r.Str("model"), ModelSrc = r.Str("model_src"),
-                        Parts = r.Str("parts"), Arms = I(r.Str("arms")), ArmsRemake = I(r.Str("arms_remake")),
+                        Parts = r.Str("parts"), Arms = I(r.Str("arms")), ArmsRemake = I(r.Str("arms_remake")), Flag = I(r.Str("flag")),
                     });
                 }
 

@@ -46,7 +46,10 @@ namespace GhostX.Client.Town
                 _npcBoxOrder.Sort((a, b) => a.Def.Id.CompareTo(b.Def.Id));
             }
             NpcView near = null;
-            if (!InDungeon && S != null && !S.Dead && _meView != null)
+            // 던전(미션 방)도 검사 — 미션 맵 NPC(mission_npcs.csv, 루나 10011 등)는 던전 인스턴스에만 서고 퀘스트를 줌.
+            // 예전 `!InDungeon` 조건 때문에 미션 1 시작 방 10122 의 루나에게 D 가 안 먹어 퀘스트 1 을 못 받았음 (QA-FLOW #33, 2026-11-29).
+            // 던전에서 _npcs 는 미션 NPC 뿐 (마을 NPC 는 InitNpcs 가 던전이면 안 세움)
+            if (S != null && !S.Dead && _meView != null)
             {
                 var p = _meView.transform.position;
                 bool mounted = _meView.Armed && _meView.WeaponFamily == 4;

@@ -52,13 +52,17 @@ namespace GhostX.Client.Town
             var arr = GhostX.Shared.Rules.SkillTreeRules.Effective(ClientData.Data, S.WeaponItemId, act != null && act.ItemId == S.WeaponItemId ? act.ArmSkills : null);
             for (int i = 0; i < 8; i++) ids.Add(arr[i]);
             SkillKeys = ids.ToArray();
+            // QA-32: 습득 레벨이 요괴병기 레벨보다 높은 칸은 비움 (원작 중국판 exe 0x5aba3e~0x5aba87 — 스킬 [+4] > 요괴병기 레벨이면 HUD 칸에 0)
+            _skillOpenLevel = SkillOpenLevel();
             if (Hud == null) return;
+            Hud.Original?.SetSkillOpenLevel(_skillOpenLevel);
             var slots = new List<(string, string, int)>();
             for (int i = 0; i < SkillKeys.Length; i++)
             {
                 var id = SkillKeys[i];
                 string key = SkillKeyLabels[Mathf.Min(i, SkillKeyLabels.Length - 1)];
                 if (id == 0 || !ClientData.Data.Skills.TryGetValue(id, out var sk)) { slots.Add((key, "", 0)); continue; }
+                if (i > 0 && sk.Level > _skillOpenLevel) { slots.Add((key, "", 0)); continue; }   // 잠긴 칸 = 빈 칸 (원작)
                 // 아직 못 쓰는 칸: 두 번째 형태 전용·형태 전환·패시브 (원작 기능 미구현)
                 string name = sk.Usable ? sk.Name : sk.Name + (sk.Form == 8 ? " (패시브)" : " (형태 전환)");
                 slots.Add((key, name, sk.Mp));
@@ -88,6 +92,7 @@ namespace GhostX.Client.Town
         {
             if (_me == null || S == null) return;
             CombatInput();
+            UpdateSkillLock();   // QA-32 레벨이 닿은 스킬 칸 바로 채움
             CooldownHud();
             UpdateItems();
             UpdateWeaponExp();   // 요괴병기 경험치 구슬·레벨 (TownController.WeaponExp.cs)
@@ -220,9 +225,10 @@ namespace GhostX.Client.Town
             if (!Ready(skillId)) return;
             if (skillId != BasicAttack)
             {
+                // 원작: 스킬 습득 레벨 ≤ 요괴병기 레벨 (중국판 exe 0x5aba43, 16-요괴병기_경험치_레벨.md). 모자라면 HUD 칸이 비어 있고,
+                // 빈 칸 키 = s_01229 "스킬이 등록되지 않았습니다." 빨강 (0x73e0e0 칸 상태 0 → −2 → 0x4201d5, 색 0xffff0000) — QA-32
+                if (sk.Level > SkillOpenLevel()) { if (notice) SkillLockedNotice(); return; }
                 if (!sk.Usable) { if (notice) Hud?.AddNotice(sk.Form == 8 ? "패시브 스킬입니다." : "형태 전환은 아직 없습니다."); return; }
-                // 원작: 스킬 습득 레벨 ≤ 요괴병기 레벨 (중국판 exe 0x5aba43, 16-요괴병기_경험치_레벨.md)
-                if (ActiveWeaponLevel() < sk.Level && !DevSkillAnyLevel) { if (notice) Hud?.AddNotice($"Lv.{sk.Level} 부터 쓸 수 있습니다."); return; }
             }
             if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("GP 부족 상태 입니다."); return; }   // 원작 문장 그대로 (list_armsay.xml)
 
@@ -268,13 +274,71 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>
-        /// 개발용 습득 레벨 무시 — 서버(dev-env.ps1 의 GX_DEV_SKILL_ANY_LEVEL=1)와 같은 규칙. 에디터·개발 빌드에서만, 그리고
-        /// 환경변수가 켜져 있거나 개발 계정(Automation/config.json)으로 들어왔을 때. Unity 에디터는 dev-env 환경변수를 못 받으므로
-        /// 개발 계정 파일 유무로도 켠다 (2026-11-26: 최고 레벨 10 이라 Lv.12~38 스킬 테스트 불가 → 설계 최고 레벨은 그대로 두고 개발 계정만)
+        /// 개발용 습득 레벨 무시 — 서버(GX_DEV_SKILL_ANY_LEVEL=1)와 같은 규칙. 에디터·개발 빌드에서, 환경변수가 켜져 있을 때만.
+        /// QA-32 (2026-11-29): 기본은 끔 — 운영과 같게 습득 레벨을 지킴(사용자가 실사용자처럼 테스트). 예전엔 개발 계정 파일
+        /// (Automation/config.json)만 있어도 켜져 Lv1 에서도 스킬이 써졌음 → 그 조건 삭제.
+        /// 다시 켜려면: deploy/dev-env.ps1 · docker-compose.yml game 의 GX_DEV_SKILL_ANY_LEVEL 주석을 풀고, 같은 변수를 둔 셸에서 Unity 실행
         /// </summary>
         static readonly bool DevSkillAnyLevel = (Application.isEditor || Debug.isDebugBuild)
-                                                && (System.Environment.GetEnvironmentVariable("GX_DEV_SKILL_ANY_LEVEL") == "1"
-                                                    || System.IO.File.Exists(GhostX.Client.LaunchAuth.DevConfigPath));
+                                                && System.Environment.GetEnvironmentVariable("GX_DEV_SKILL_ANY_LEVEL") == "1";
+
+        /// <summary>HUD Q~V 에 지금 붙어 있는 열림 레벨 (이 값보다 습득 레벨이 높은 칸은 빈 칸)</summary>
+        int _skillOpenLevel;
+
+        /// <summary>
+        /// 스킬 칸이 열리는 요괴병기 레벨 (QA-32). 서버 값(가방 ArmLevel)을 쓰되, 레벨업 구슬이 아직 날아가는 중이면 화면 레벨까지만 —
+        /// 원작은 레벨업을 구슬이 닿을 때 적용(16 문서 §1, 0x448bce)하므로 칸도 "요괴병기 레벨이 N 되었습니다" 와 함께 열림
+        /// </summary>
+        int SkillOpenLevel()
+        {
+            if (DevSkillAnyLevel) return int.MaxValue;
+            int lv = ActiveWeaponLevel();
+            var w = S?.Equipped(GhostX.Shared.Rules.BagPlanner.EquipWeapon);
+            if (w != null && _pendingBatches > 0 && w.ItemUid == _shownUid && _shownLevel > 0 && _shownLevel < lv) lv = _shownLevel;
+            return lv;
+        }
+
+        /// <summary>잠긴(빈) 칸 키 — 원작 s_01229 빨강 시스템 문구</summary>
+        void SkillLockedNotice()
+        {
+            if (_loot != null) _loot.System("스킬이 등록되지 않았습니다.", new Color(1f, 0f, 0f));
+            else Debug.LogError("[GhostX] 시스템 메시지 칸(LootFx)이 없어 '스킬이 등록되지 않았습니다.' 문구를 못 띄움");
+        }
+
+        /// <summary>
+        /// 매 프레임: 요괴병기 레벨이 올라 습득 레벨에 닿은 칸을 바로 채움 + 원작 노란 문구 (QA-32).
+        /// 원작 0x484ea0: 새로 열린 칸마다 HUD 칸 설정(0x742be0) + s_01542/s_01543 "요괴병기 스킬 [%s]를(을) 사용할 수 있습니다." (0xffffff00)
+        /// 요괴병기 교체 · 합체 해제 · 진화는 OnEquipChanged → RefreshSkillSlots 가 다시 붙임 (문구 없음)
+        /// </summary>
+        void UpdateSkillLock()
+        {
+            if (S == null || _skillsWeaponId != S.WeaponItemId) return;
+            // 원작 HUD 가 늦게 생기거나 새로 만들어졌으면 지금 값을 다시 넣음 (넣기 전엔 전부 빈 칸)
+            var orig = Hud != null ? Hud.Original : null;
+            if (orig != null && orig.SkillOpenLevel != _skillOpenLevel) orig.SetSkillOpenLevel(_skillOpenLevel);
+            int lv = SkillOpenLevel();
+            if (lv == _skillOpenLevel) return;
+            int old = _skillOpenLevel;
+            RefreshSkillSlots();
+            if (lv <= old) return;
+            for (int i = 1; i < SkillKeys.Length; i++)
+            {
+                if (SkillKeys[i] == 0 || !ClientData.Data.Skills.TryGetValue(SkillKeys[i], out var sk)) continue;
+                if (sk.Level <= old || sk.Level > lv) continue;
+                if (_loot != null) _loot.System($"요괴병기 스킬 [{sk.Name}]{SkillObjJosa(sk.Name)} 사용할 수 있습니다.", new Color(1f, 1f, 0f));
+                else Debug.LogError($"[GhostX] 시스템 메시지 칸(LootFx)이 없어 스킬 개방 문구를 못 띄움 ({sk.Name})");
+            }
+        }
+
+        /// <summary>s_01542 "를" / s_01543 "을" — 이름 끝 글자 받침으로 고름 (한글 아니면 숫자 읽기, 그 밖 "를")</summary>
+        static string SkillObjJosa(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "를";
+            char c = name[name.Length - 1];
+            if (c >= '가' && c <= '힣') return (c - '가') % 28 != 0 ? "을" : "를";
+            if (c >= '0' && c <= '9') return "013678".IndexOf(c) >= 0 ? "을" : "를";
+            return "를";
+        }
 
         /// <summary>원작 스킬 동작(CA_X_&lt;anim&gt;) + 원작 이펙트(effect/&lt;fx&gt;.pps). 없으면 3타 동작으로 대신</summary>
         static void PlaySkillVisual(CharacterView v, GhostX.Shared.Data.SkillDef sk)
@@ -564,7 +628,7 @@ namespace GhostX.Client.Town
                 case SkillFailReason.NoTarget: return "대상이 없습니다.";
                 case SkillFailReason.Dead: return "쓰러진 상태에서는 쓸 수 없습니다.";
                 case SkillFailReason.NotReady: return "아직 준비되지 않았습니다.";
-                case SkillFailReason.NoSkill: return "배우지 않은 스킬입니다.";
+                case SkillFailReason.NoSkill: return "스킬이 등록되지 않았습니다.";   // 원작 s_01229 (QA-32 — 서버가 습득 레벨 모자람도 이걸로 거절)
                 default: return "스킬을 쓸 수 없습니다.";
             }
         }
