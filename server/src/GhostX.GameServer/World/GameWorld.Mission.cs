@@ -187,11 +187,21 @@ public sealed partial class GameWorld
         }
     }
 
-    /// <summary>C2S_DungeonLeave 목적지: 클리어한 미션이면 원작 ok_map, 아니면 기본 마을. ok_map 이 아직 조립 안 됐으면 Error 로그 후 기본 마을</summary>
+    /// <summary>
+    /// C2S_DungeonLeave 목적지: 클리어한 미션이면 원작이 클리어 장면 전에 불러오는 맵(MissionRules.ClearStageMap — 미션 1 → 120 · 28 → 235)이 게임 맵으로 있으면 그 맵,
+    /// 아니면 원작 ok_map, 클리어 전이면 기본 마을. ok_map 이 아직 조립 안 됐으면 Error 로그 후 기본 마을
+    /// </summary>
     Room MissionLeaveTarget(Player p)
     {
         var run = MissionOf(p.Room);
         if (run is not { Cleared: true }) return DefaultTown();
+        int stage = MissionRules.ClearStageMap(run.Def.Id);
+        if (stage != 0)
+        {
+            if (_rooms.TryGetValue(stage, out var st)) return st;
+            _log.LogWarning("미션 {Mission} 클리어 뒤 원작이 불러오는 맵 {Stage} 이 리메이크 게임 맵에 없음 — 귀환 맵(ok_map) {OkMap} 으로 (원작과 다름, 30 문서 §5)",
+                run.Def.Id, stage, run.Def.OkMap);
+        }
         if (_rooms.TryGetValue(run.Def.OkMap, out var ok)) return ok;
         _log.LogError("미션 {Mission} 귀환 맵(ok_map) {OkMap} 이 아직 조립되지 않음 — 기본 마을 {Town} 으로 보냄 (원작과 다름, 30 문서 §5)",
             run.Def.Id, run.Def.OkMap, DefaultTown().MapId);

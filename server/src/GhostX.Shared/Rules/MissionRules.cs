@@ -17,6 +17,13 @@ namespace GhostX.Shared.Rules
         public const double ComboResetSeconds = 3.0;
 
         /// <summary>
+        /// 미션 클리어 장면 전에 원작 클라가 불러오는 맵 (0x49b0e0 의 0x553290 인자 — 0x49b153 · 0x49b234 · 0x49b39a · 0x49b3cf, 27 문서 §2-3), 없으면 0.
+        /// 원작은 그 맵에 캐릭터를 세움(장면 끝 0x557720: es9 → 120 · es43 → 906) → 리메이크는 클리어 뒤 나가기 목적지로 씀 (리메이크 게임 맵에 있을 때만).
+        /// 그 밖 미션은 원작이 클리어 뒤 어디로 옮기는지 자료 없음 → ok_map (30 문서 §5)
+        /// </summary>
+        public static int ClearStageMap(int missionId) => missionId switch { 1 => 120, 10 => 906, 28 => 235, 29 => 26, _ => 0 };
+
+        /// <summary>
         /// 미션 점수 — 원작 계산식 없음(서버) → 사용자 결정 M1 (2026-11-28, 09-결정_적용_수치.md · 30 문서 §12), 값은 data/tuning.csv mission.*:
         /// P × (45·처치율 + 15·보스율 + 25·T + 20·min(1, 최대콤보/50) + 20·노데쓰 − 5·사망 수) ÷ 100, 10점 단위 내림, 0 미만 없음.
         /// P = 원작 perfect_score (없으면 default_score 22,000 — 랭킹용). 처치율 · 보스율 = 파티 합 ÷ 원작 배치표 수(mob_count · boss_count, 최대 1, 보스 없으면 1).

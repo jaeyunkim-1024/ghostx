@@ -185,6 +185,26 @@ namespace GhostX.Client.Town
             if (m == 0) return;
             s_clearScenePending = 0;
             GhostX.Client.QuestFx.OnMissionCleared(m, _mapId);
+            ReturnToStageMap(m);
+        }
+
+        /// <summary>
+        /// 미션 클리어 장면 전에 원작이 무대 맵을 불러옴(0x49b153 등의 0x553290(120 …) — 27 문서 §2-3) = 캐릭터가 그 맵으로 옮겨짐.
+        /// 그 무대 맵이 리메이크 게임 맵이면(미션 1 → 120 쇼핑타운 · 28 → 235 히말라야) 여기서 나가기 요청 → 서버가 그 맵으로 옮기고(MissionLeaveTarget · 페이드) 도착하면 클리어 장면.
+        /// 안 하면 출구 없는 막다른 방(미션 1 창고 1006 등)에 갇힘 (사용자 QA 2026-11-30).
+        /// 무대가 게임 맵이 아닌 미션(10 → 906 · 29 → 26 — 장면 동안만 무대 씬, scene_stage_maps.csv)은 원작 도착지가 리메이크에 없어 자동 이동 안 함(Warning) — ESC [미션포기] 로 ok_map
+        /// </summary>
+        void ReturnToStageMap(int m)
+        {
+            int stage = GhostX.Shared.Rules.MissionRules.ClearStageMap(m);
+            if (stage == 0 || !InDungeon) return;
+            if (!ClientData.Data.Maps.TryGetValue(stage, out var sm) || ClientData.Data.MissionOfMap(stage) != null)
+            {
+                Debug.LogWarning($"[GhostX] 미션 {m} 클리어: 원작이 불러오는 맵 {stage} 이 리메이크 게임 맵에 없음 → 자동 이동 안 함 (ESC [미션포기] = 귀환 맵)");
+                return;
+            }
+            Debug.Log($"[GhostX] 미션 {m} 클리어 장면 전 원작 맵 불러오기(0x553290 → {stage} {sm.Name}) → 그 맵으로 이동 요청");
+            _pump.Send(new C2S_DungeonLeave());
         }
 
         void OpenRanking2(S2C_MissionResult r)

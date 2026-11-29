@@ -80,6 +80,26 @@ namespace GhostX.Shared.Data
             }
             foreach (var r in Table(texts, "arm_combine.csv").Rows)
                 d.ArmCombines.Add(new ArmCombineDef { A = r.Int("a"), B = r.Int("b"), Result = r.Int("result"), Chance = r.Float("chance") });
+            RenameSeeds(d);
+        }
+
+        static readonly System.Text.RegularExpressions.Regex SeedSerial =
+            new System.Text.RegularExpressions.Regex(@"^(GX-seed\s*:\s*)GX-\d+[A-Z]*\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// 시드 화면 이름 = "GX-seed : 요괴병기 이름" (사용자 QA 2026-11-30: 시리얼번호 GX-101W 말고 요괴병기 이름).
+        /// 리메이크 요괴병기가 있으면(arm_create seed) 그 요괴병기 이름, 없으면 원작 이름에서 시리얼만 뺌. csv 는 원작 이름 그대로 둠.
+        /// </summary>
+        static void RenameSeeds(GameData d)
+        {
+            foreach (var it in d.Items.Values)
+            {
+                if (it.Type != ItemType.Seed) continue;
+                if (d.SeedWeapons.TryGetValue(it.Id, out var wid) && d.Items.TryGetValue(wid, out var w) && w.Name.Length > 0)
+                    it.Name = "GX-seed : " + w.Name;
+                else
+                    it.Name = SeedSerial.Replace(it.Name, "$1");
+            }
         }
 
         /// <summary>요괴병기 메뉴 표 검사 (GameDataValidator 가 부름)</summary>

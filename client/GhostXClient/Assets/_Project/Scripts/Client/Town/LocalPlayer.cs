@@ -94,6 +94,29 @@ namespace GhostX.Client.Town
             return amount > 0f ? raw.normalized : Vector2.zero;
         }
 
+        /// <summary>스킬 동작 잠금 중에 누르고 있던 방향키 (손을 뗄 때까지 스킬을 끊지 않음)</summary>
+        bool _moveHeldFromSkill;
+
+        /// <summary>
+        /// 사용자 QA 2026-11-30 "스킬 타격 안 됨": 이동하며(방향키 누른 채) 스킬을 쓰면 잠금(skill.after_ms 0.5초)이 풀리는 순간
+        /// 누르고 있던 방향키가 바로 달리기로 스킬을 끊었고(QA-54), 서버가 남은 타격을 취소함(GameWorld.SkillCancel.cs) →
+        /// 첫 타격이 0.45초 넘는 스킬(플레이어 스킬 68개 중 49개)은 한 번도 안 맞음. 판정 위치는 원래 타격 순간 위치(UpdateSkillHits).
+        /// 고침: 스킬 시전 · 잠금 동안 누르고 있던 방향키는 손을 뗄 때까지 무시(스킬 동작 끝나면 그대로 달림). 끊기는 손을 뗐다 새로 누를 때만.
+        /// </summary>
+        void HoldSkillAgainstHeldMove(Keyboard kb, Gamepad gp, Move360Settings mv, ref Vector2 input, ref float amount)
+        {
+            if (View == null || !View.IsSkillAnimating) { _moveHeldFromSkill = false; return; }
+            if (View.IsSkillCasting)
+            {
+                ReadMove360(kb, gp, mv, out var held);
+                if (held > 0f) _moveHeldFromSkill = true;
+                return;
+            }
+            if (!_moveHeldFromSkill) return;
+            if (amount > 0f) { input = Vector2.zero; amount = 0f; }
+            else _moveHeldFromSkill = false;
+        }
+
         /// <summary>true 면 이번 프레임 이동 · 높이를 다른 곳이 직접 함 (튜토리얼 사다리 오르내리기 — TownController.Tutorial.cs, C1)</summary>
         public System.Func<bool> ExternalMove;
 
@@ -111,6 +134,7 @@ namespace GhostX.Client.Town
             bool blocked = InputBlocked != null && InputBlocked();
             if (!transforming && !blocked) input = ReadMove360(kb, gp, mv, out amount);
             if (!transforming && !blocked) { input = KeyRules(kb, input, ref amount); transforming = View != null && (View.IsTransforming || View.IsSkillCasting); }   // QA-25 Ctrl/Alt · Shift 자동 달리기 · →→ 대쉬 (LocalPlayer.Keys.cs)
+            HoldSkillAgainstHeldMove(kb, gp, mv, ref input, ref amount);
             if (kb != null && !transforming && !blocked && !CtrlAltHeld(kb))   // QA-25 왼쪽 Ctrl · Alt 중엔 점프 없음 (원작 0x4e9559)
             {
                 // 공격 중 점프: combo 지점(마지막 타는 타격 시각) 이후면 공격을 끊고 바로 점프

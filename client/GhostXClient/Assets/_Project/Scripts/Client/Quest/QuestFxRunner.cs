@@ -270,7 +270,7 @@ namespace GhostX.Client.Quest
         }
 
         /// <summary>미션 클리어 장면의 원작 무대 맵 (0x49b153 · 0x49b234 · 0x49b39a · 0x49b3cf 의 0x553290 인자), 없으면 0 = 지금 맵</summary>
-        public static int StageMapOfMission(int m) => m == 1 ? 120 : m == 10 ? 906 : m == 28 ? 235 : m == 29 ? 26 : 0;
+        public static int StageMapOfMission(int m) => GhostX.Shared.Rules.MissionRules.ClearStageMap(m);   // 서버 나가기 목적지와 같은 표 (Shared)
 
         /// <summary>원래 맵 번호 (미션 방 = 미션×10000 + 원래 맵 → % 10000)</summary>
         static int MapBase(int id) => id >= 10000 ? id % 10000 : id;
