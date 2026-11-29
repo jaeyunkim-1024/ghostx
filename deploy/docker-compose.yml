@@ -1,7 +1,7 @@
 # 로컬 개발용 MySQL 8 + Redis 7 (설계 06 §4-6, 2026-11-24 결정: 채팅은 Redis) + 게임 서버(선택, profile game)
 # 사용: cd deploy ; copy .env.example .env (비밀번호 수정) ; docker compose up -d
 # ※ 2026-11-29~ 개발 DB·Redis 는 오라클 클라우드가 원본 → 로컬 mysql·redis 를 켜는 "docker compose up -d" 금지(포트 충돌).
-#   deploy/db-tunnel.ps1 을 켜 두고, 게임 서버는 deploy/game-rebuild.ps1 · game-start.ps1 로만 (game 서비스만 다룸). 로컬 볼륨은 백업으로 남김(지우지 말 것).
+#   deploy/db-tunnel.ps1 을 켜 두고, 게임 서버는 deploy/game-rebuild.ps1 · game-start.ps1 로만 (game 서비스만 다룸). 로컬 mysql·redis 컨테이너 · 볼륨은 11-29 삭제함(클라우드가 유일한 원본).
 # 포트는 127.0.0.1 에만 노출 (외부 비공개)
 name: ghostx
 
