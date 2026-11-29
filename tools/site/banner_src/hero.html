@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .hero { position: relative; width: 880px; height: 460px; overflow: hidden; background: #05070d; }
+  .art { position: absolute; inset: 0 0 40px 300px; background: url("_art/scene3.png") 18% center / cover no-repeat; }
+  .shade { position: absolute; inset: 0;
+    background: linear-gradient(90deg, #05070d 0%, #05070d 30%, rgba(5,7,13,.78) 46%, rgba(5,7,13,.12) 70%, rgba(5,7,13,.35) 100%),
+                linear-gradient(0deg, rgba(5,7,13,.9) 0%, rgba(5,7,13,0) 30%); }
+  .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
+  .grid { position: absolute; left: 0; top: 0; width: 440px; height: 460px; opacity: .5;
+    background-image: linear-gradient(rgba(45,226,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(45,226,255,.07) 1px, transparent 1px);
+    background-size: 22px 22px; -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 100%); }
+  .tag { position: absolute; left: 44px; top: 30px; color: #2de2ff; font-size: 11px; display: flex; gap: 14px; align-items: center; }
+  .tag i { display: inline-block; width: 28px; height: 2px; background: #2de2ff; box-shadow: 0 0 8px #2de2ff; }
+  .logo { position: absolute; left: 30px; top: 52px; width: 330px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+  .copy { position: absolute; left: 44px; top: 272px; width: 400px; }
+  .copy h1 { font-size: 46px; color: #fff; line-height: 1.05; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+  .copy h1 b { color: #c6f43a; font-weight: 400; }
+  .copy p { margin-top: 12px; color: #b8c2cf; font-size: 15px; line-height: 1.55; }
+  .meta { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; border-top: 1px solid rgba(45,226,255,.28);
+    display: flex; align-items: baseline; padding: 12px 44px 0; gap: 26px; color: #8fa0b2; font-size: 10.5px; background: rgba(5,7,13,.72); }
+  .meta b { color: #eef3f8; font-family: "DoHyeon"; font-size: 15px; letter-spacing: 0; font-weight: 400; margin-left: 8px; text-transform: none; }
+  .meta .on { color: #c6f43a; }
+  .br { position: absolute; width: 18px; height: 18px; border-color: #2de2ff; border-style: solid; opacity: .9; }
+  .br.tl { left: 14px; top: 14px; border-width: 2px 0 0 2px; } .br.tr { right: 14px; top: 14px; border-width: 2px 2px 0 0; }
+  .br.bl { left: 14px; bottom: 54px; border-width: 0 0 2px 2px; } .br.brr { right: 14px; bottom: 54px; border-width: 0 2px 2px 0; }
+  .code { position: absolute; right: 30px; top: 30px; text-align: right; color: rgba(238,243,248,.7); font-size: 10px; line-height: 1.8; }
+  /* 폰 폭 (440 × 620) — 세로 배치 */
+  html.m .hero { width: 440px; height: 620px; }
+  html.m .art { inset: 0 0 64px 0; background-position: 26% center; }
+  html.m .shade { background: linear-gradient(180deg, rgba(5,7,13,.35) 0%, rgba(5,7,13,.55) 38%, #05070d 66%); }
+  html.m .grid, html.m .code { display: none; }
+  html.m .tag { left: 28px; top: 26px; }
+  html.m .logo { left: 50%; transform: translateX(-50%); top: 52px; width: 300px; }
+  html.m .copy { left: 28px; top: 366px; width: 384px; }
+  html.m .copy h1 { font-size: 42px; }
+  html.m .copy p { font-size: 14.5px; }
+  html.m .meta { height: 64px; flex-wrap: wrap; align-content: center; padding: 8px 28px; gap: 4px 20px; font-size: 9.5px; }
+  html.m .meta b { font-size: 14px; }
+  html.m .br.bl, html.m .br.brr { bottom: 78px; }
+</style></head>
+<body>
+<div class="hero">
+  <div class="art"></div><div class="shade"></div><div class="grid"></div><div class="scan"></div>
+  <div class="tag en"><i></i>REMAKE · PRIVATE SERVER</div>
+  <img class="logo" src="_art/logo.png" alt="">
+  <div class="copy">
+    <h1 class="dh">요괴병기와 <b>합체</b>하라</h1>
+    <p>그 시절 고스트X 를 Unity 로 다시 만들었다.<br>친구들만의 서버, 1차 오픈 — 원작 한국판 콘텐츠 전부.</p>
+  </div>
+  <div class="code en">SEOUL · 20XX<br>WHITE AURORA</div>
+  <div class="meta en">
+    <span class="on">■ PHASE 1</span>
+    <span>PLATFORM<b>Windows</b></span>
+    <span>LEVEL<b>1 – 49</b></span>
+    <span>MISSION<b>45</b></span>
+    <span>YOKAI WEAPON<b>101</b></span>
+  </div>
+  <i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br brr"></i>
+</div>
+<script src="params.js"></script>
+</body></html>

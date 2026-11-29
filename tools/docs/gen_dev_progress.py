@@ -858,13 +858,29 @@ p1.append({"title": "필드 몬스터 (공통 + 한국판, 미션 밖)", "tasks"
 p1.append({"title": "요괴병기 한국판 (공통 + 한국판)", "tasks": [C7["arm"]] + weapon_area("KR")})
 p1.append({"title": "1차 통합 검증", "tasks": [
     T("Play 확인 (사용자 몫 — 남은 일에서 뺌, 11-29 사용자 지시)", "done", "Lv1 → 49 통으로 플레이 · 여러 명 동시 플레이(배포 뒤) · 거기서 나온 버그 수정은 사용자 Play 피드백으로 진행. 데이터로 확인 가능한 막힘은 각 영역 퀘스트 줄의 정적 검사로 표시.")]})
-p1.append({"title": "1차 배포 구축 (1차 개발이 끝난 뒤)", "tasks": [
-    T("Oracle 인스턴스 · 도메인", "doing", "가입 완료, SSH 키 ~/.ssh/ghostx_oci. A1.Flex 2 OCPU/12GB · Ubuntu 24.04 · DuckDNS."),
-    T("VM 설치 (MySQL · Redis · API · 게임 · 관리자 · Caddy · 방화벽)", "todo", "deploy/ 파일 준비됨."),
-    T("운영 기본 (백업 · 로그 · 자동 재시작)", "todo", "일일 mysqldump · 복구 시험."),
-    T("Windows 실행 파일 빌드", "todo", "원작 에셋 · StreamingAssets 포함 확인, 서버 주소."),
-    T("가입 · 로그인 웹페이지 · 런처 · 업데이트 받기", "todo", "런처가 --gx-token 으로 실행."),
-    T("비공개 배포 · 실서버 리허설", "todo", "친구만 받는 링크, 1명과 접속 시험.")]})
+# 3단계 배포 (사용자 계획 2026-11-29): 배포 = 서버 배포 + 사용자 공급(설치 exe). 가입 · 로그인 = 런처 창(사용자 선택).
+DEPLOY_STATUS = {   # 작업 제목 → (상태, 설명) — 작업자는 자기 줄만 고침
+    "전시 홈페이지": ("done", "WEB(11-29): 전시 페이지 = GitHub 리포 README.md, 실제 게임 사이트처럼 그림 디자인 — 원작 로고(로비 동영상에서 오림) 키 비주얼 · 버튼 · 절 제목 · 특징 · 바뀐 점 · 설치 단계 그림(라이트/다크 · 폰 폭 <picture>, tools/site/render_banners.py + banner_src 템플릿 → docs/showcase/img 37장). 합성표.md(합성 45 · 생성 101) · 스토리.md(원작 미션 소개 글 + 미션 그림) — tools/site/gen_showcase.py. GitHub /markdown 렌더 미리보기로 확인. 사용자: 원작 그림 커밋 여부 · 친구 리포 초대."),
+    "런처 · 설치 exe": ("done", "LAUNCH(11-29): launcher/GhostX.Launcher(WPF · 원작 시작화면 영상 · 도현체 · 로그인/가입/로그인 유지 · /health 프로토콜 비교 · 게임 시작 --gx-token -api) + launcher/GhostX.Setup(단일 exe 설치 · 덮어 설치=업데이트 · 바로가기 · 앱 및 기능 제거 · ghostx:// HKCU) + Unity 메뉴 GhostX/Build/Windows 배포 빌드 + tools/dist/make_setup.ps1 → build/dist/GhostX_Setup.exe · publish_release.ps1(GitHub Releases, 메인이 실행). 빌드 오류 0, scratch 시험 설치 · 덮어 설치 · 제거 OK, 로그인 시험 1 통과. 사용자: Unity 메뉴로 빌드 → make_setup → 설치 → 런처 가입 · 게임 시작 확인(실제 Unity 빌드 · 등록 · 바로가기는 미검증)."),
+}
+def _ds(t, default_s, default_d):
+    s, d = DEPLOY_STATUS.get(t, (default_s, default_d))
+    return T(t, s, d)
+p1.append({"title": "3-1 내부테스트 (서버 배포 없이 로컬)", "tasks": [
+    _ds("전시 홈페이지", "todo", "index.html — 원작과 다른 점 · 요괴병기 합성표 · 대략적 스토리 · 게임 시작/다운로드 버튼."),
+    _ds("런처 · 설치 exe", "todo", "런처 창 로그인 · 가입 → 게임 실행, 상용 게임처럼 설치."),
+    _ds("홈페이지로 게임 실행 · 전체 플레이 · QA 피드백", "todo", "사용자 Play — 로컬 서버(gx-game · API) 기준.")]})
+p1.append({"title": "3-2 QA 개선", "tasks": [
+    _ds("QA 개선", "todo", "3-1 피드백 반영."),
+    _ds("2차 플레이", "todo", "사용자 Play.")]})
+p1.append({"title": "3-3 CI/CD 구축 · 오라클 클라우드", "tasks": [
+    _ds("홈페이지 · 런처로 게임 업데이트", "todo", "main 에 올린 업데이트를 사용자가 런처/홈페이지로 받음."),
+    _ds("구버전 게임 실행 막기 · 업데이트 유도", "todo", "인게임에서도 버전이 다르면 업데이트로 안내."),
+    _ds("Oracle 인스턴스 · 도메인", "doing", "가입 완료, SSH 키 ~/.ssh/ghostx_oci. A1.Flex 2 OCPU/12GB · Ubuntu 24.04 · DuckDNS."),
+    _ds("VM 설치 (MySQL · Redis · API · 게임 · 관리자 · Caddy · 방화벽)", "todo", "deploy/ 파일 준비됨."),
+    _ds("운영 기본 (백업 · 로그 · 자동 재시작)", "todo", "일일 mysqldump · 복구 시험."),
+    _ds("CI/CD (GitHub Actions 또는 로컬 스크립트 → 오라클)", "todo", "로컬에서 클라우드로."),
+    _ds("친구 배포 · 실서버 리허설", "todo", "친구 6~7명, 1명과 접속 시험 먼저.")]})
 
 p2 = build_section("p2")
 p2.append({"title": "필드 몬스터 (중국판 전용, 미션 밖)", "tasks": field_mob_area("p2")})

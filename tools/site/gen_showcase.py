@@ -1,0 +1,457 @@
+"""전시 페이지(GitHub README) 부속 문서 생성기 — 요괴병기 합성표 · 대략적인 스토리 + 원작 아이콘.
+
+사용: python -I -X utf8 tools/site/gen_showcase.py
+
+만드는 것 (리포 docs/showcase/):
+  - 합성표.md   : 1차(한국판, items.csv phase 1) 요괴병기 합성(arm_combine.csv) · 생성(arm_create.csv) 표, 계열별 절
+  - 스토리.md   : 원작 미션 소개 글(missions.csv dlg, 원작 list_mission 원문) 기준 큰 줄기
+  - icons/*.png : 표에 쓰는 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px)
+
+아이콘 규칙 (agent_rules — 원작 번호로 바로 찾지 않음):
+  - 요괴병기 = 리메이크 ID → data/arm_assets.csv (출처 · 원작 ID · portrait_sheet/col/row) → 시트 칸 128px (클라 HudArt.ArmPortrait 와 같음)
+  - 그 밖 아이템 = cubes.csv → souls.csv → arm_items.csv · items.csv png "열 행" + origin → 시트 {cn_}icon_item_{행//11+1:02} 칸 46px
+    (클라 CubeAssets.Icon · GameData ItemIcons 와 같은 순서, RM 출처는 KR 시트)
+  - 시트 = 클라에 반입된 업스케일 그림 client/.../GhostXOriginalUI/hud/*.png (원작 크기는 같은 폴더 manifest.txt) — 그래픽은 개선판 사용.
+    시트가 없으면 몰래 대체하지 않고 오류로 멈춤 (먼저 python -I tools/ui/import_hud_assets.py).
+  - 같은 칸(시트 · 열 · 행)은 파일 하나로 묶음: icons/<시트>_<열>_<행>.png
+
+PNG 는 표준 라이브러리만으로 읽고 자름 (python -I 에서 PIL 을 못 씀).
+"""
+import csv
+import os
+import struct
+import sys
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
+DATA = os.path.join(REPO, 'data')
+HUD = os.path.join(REPO, 'client', 'GhostXClient', 'Assets', '_Project', 'Art', 'OriginalUI', 'Resources', 'GhostXOriginalUI', 'hud')
+OUT = os.path.join(REPO, 'docs', 'showcase')
+ICONS = os.path.join(OUT, 'icons')
+
+PORTRAIT_CELL, ICON_CELL, ICON_ROWS_PER_SHEET = 128, 46, 11
+PORTRAIT_OUT = 128          # 초상은 업스케일 시트(×2)에서 잘라 128px 로 줄임
+ICON_W_PORTRAIT, ICON_W_ITEM = 48, 32   # md 표시 크기 (px)
+
+
+def fail(msg):
+    print(f'[오류] {msg}', file=sys.stderr)
+    sys.exit(1)
+
+
+def rd(name):
+    path = os.path.join(DATA, name)
+    with open(path, encoding='utf-8') as f:
+        return list(csv.DictReader(line for line in f if not line.startswith('#')))
+
+
+# ---------------------------------------------------------------- PNG (8비트 RGBA/RGB, 비인터레이스)
+
+class Png:
+    def __init__(self, path):
+        with open(path, 'rb') as f:
+            b = f.read()
+        if b[:8] != b'\x89PNG\r\n\x1a\n':
+            fail(f'PNG 가 아님: {path}')
+        pos, idat = 8, []
+        while pos < len(b):
+            n, typ = struct.unpack('>I4s', b[pos:pos + 8])
+            body = b[pos + 8:pos + 8 + n]
+            if typ == b'IHDR':
+                self.w, self.h, bd, ct, _, _, il = struct.unpack('>IIBBBBB', body)
+                if bd != 8 or ct not in (2, 6) or il != 0:
+                    fail(f'지원하지 않는 PNG 형식 (비트 {bd} · 색 {ct} · 인터레이스 {il}): {path}')
+                self.bpp = 4 if ct == 6 else 3
+            elif typ == b'IDAT':
+                idat.append(body)
+            elif typ == b'IEND':
+                break
+            pos += 12 + n
+        self.path = path
+        self._z = zlib.decompressobj()
+        self._buf = bytearray()
+        self._src = iter(idat)
+        self.rows = []          # 필터 푼 줄 (위에서부터 필요한 만큼만)
+        self.stride = self.w * self.bpp
+
+    def _need(self, y):
+        """y 번째 줄까지 풀어 둠"""
+        bpp, st = self.bpp, self.stride
+        while len(self.rows) <= y:
+            while len(self._buf) < st + 1:
+                chunk = next(self._src, None)
+                if chunk is None:
+                    self._buf += self._z.flush()
+                    if len(self._buf) < st + 1:
+                        fail(f'PNG 데이터가 모자람: {self.path}')
+                    break
+                self._buf += self._z.decompress(chunk)
+            ft = self._buf[0]
+            r = bytearray(self._buf[1:st + 1])
+            del self._buf[:st + 1]
+            prev = self.rows[-1] if self.rows else bytearray(st)
+            if ft == 1:
+                for i in range(bpp, st):
+                    r[i] = (r[i] + r[i - bpp]) & 255
+            elif ft == 2:
+                for i in range(st):
+                    r[i] = (r[i] + prev[i]) & 255
+            elif ft == 3:
+                for i in range(st):
+                    left = r[i - bpp] if i >= bpp else 0
+                    r[i] = (r[i] + ((left + prev[i]) >> 1)) & 255
+            elif ft == 4:
+                for i in range(st):
+                    a = r[i - bpp] if i >= bpp else 0
+                    bb = prev[i]
+                    c = prev[i - bpp] if i >= bpp else 0
+                    p = a + bb - c
+                    pa, pb, pc = abs(p - a), abs(p - bb), abs(p - c)
+                    pr = a if (pa <= pb and pa <= pc) else (bb if pb <= pc else c)
+                    r[i] = (r[i] + pr) & 255
+            elif ft != 0:
+                fail(f'알 수 없는 PNG 필터 {ft}: {self.path}')
+            self.rows.append(r)
+
+    def crop(self, x, y, w, h):
+        """RGBA 줄 목록"""
+        x, y = int(round(x)), int(round(y))
+        w, h = int(round(w)), int(round(h))
+        if x < 0 or y < 0 or x + w > self.w or y + h > self.h:
+            fail(f'자를 칸이 그림 밖: {self.path} ({x},{y},{w},{h}) / {self.w}×{self.h}')
+        self._need(y + h - 1)
+        out = []
+        for yy in range(y, y + h):
+            seg = self.rows[yy][x * self.bpp:(x + w) * self.bpp]
+            if self.bpp == 3:
+                rgba = bytearray()
+                for i in range(0, len(seg), 3):
+                    rgba += seg[i:i + 3] + b'\xff'
+                seg = rgba
+            out.append(bytearray(seg))
+        return out
+
+
+def shrink(rows, size):
+    """정수 배 상자 평균 축소 (RGBA)"""
+    h = len(rows)
+    k = h // size
+    if k <= 1:
+        return rows
+    out = []
+    kk = k * k
+    for oy in range(size):
+        src = rows[oy * k:(oy + 1) * k]
+        line = bytearray(size * 4)
+        for ox in range(size):
+            for ch in range(4):
+                s = 0
+                for r in src:
+                    base = ox * k * 4 + ch
+                    for dx in range(k):
+                        s += r[base + dx * 4]
+                line[ox * 4 + ch] = (s + kk // 2) // kk
+        out.append(line)
+    return out
+
+
+def write_png(path, rows):
+    h, w = len(rows), len(rows[0]) // 4
+    raw = bytearray()
+    for r in rows:      # Sub 필터 (작게)
+        f = bytearray(r)
+        for i in range(len(r) - 1, 3, -1):
+            f[i] = (r[i] - r[i - 4]) & 255
+        raw += b'\x01' + f
+
+    def chunk(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + \
+        chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b'')
+    with open(path, 'wb') as f:
+        f.write(data)
+
+
+# ---------------------------------------------------------------- 시트 · 아이콘
+
+def load_manifest():
+    path = os.path.join(HUD, 'manifest.txt')
+    if not os.path.exists(path):
+        fail(f'반입된 HUD 그림이 없음: {path}\n  먼저 python -I tools/ui/import_hud_assets.py 로 원작 HUD 그림을 반입하세요.')
+    m = {}
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            p = line.split()
+            if len(p) >= 3:
+                m[p[0]] = (int(p[1]), int(p[2]))
+    return m
+
+
+MANIFEST = None
+SHEETS = {}
+
+
+def sheet(key):
+    if key not in SHEETS:
+        path = os.path.join(HUD, key + '.png')
+        if not os.path.exists(path):
+            fail(f'시트 그림이 없음: {path} (import_hud_assets.py 반입 목록 확인)')
+        if key not in MANIFEST:
+            fail(f'manifest.txt 에 원작 크기가 없음: {key}')
+        print(f'  시트 읽기: {key}.png')
+        SHEETS[key] = Png(path)
+    return SHEETS[key]
+
+
+MADE = {}
+
+
+def cell_icon(key, col, row, cell, out_size):
+    """시트 칸 → icons/<시트>_<열>_<행>.png, md 상대 경로 반환"""
+    name = f'{key}_{col}_{row}.png'
+    if name not in MADE:
+        s = sheet(key)
+        ow, oh = MANIFEST[key]
+        sx, sy = s.w / ow, s.h / oh
+        rows = s.crop(col * cell * sx, row * cell * sy, cell * sx, cell * sy)
+        if out_size and len(rows) > out_size:
+            rows = shrink(rows, out_size)
+        write_png(os.path.join(ICONS, name), rows)
+        MADE[name] = True
+    return 'icons/' + name
+
+
+MPIC_W, MPIC_H = 158, 148      # 원작 m_missionpic1 6×6 칸 (클라 MapUiMissionInfo 와 같음)
+
+
+def mission_pic(png):
+    """missions.csv png "시트 열 행" → icons/m_missionpic1_<열>_<행>.png (업스케일판 그대로, 2배)"""
+    p = png.split()
+    if len(p) != 3 or p[0] != '1':
+        fail(f'미션 그림 칸 "{png}" 을 모름 (한국판 시트는 m_missionpic1 한 장)')
+    col, row = int(p[1]), int(p[2])
+    key = 'm_missionpic1'
+    name = f'{key}_{col}_{row}.png'
+    if name not in MADE:
+        s = sheet(key)
+        ow, oh = MANIFEST[key]
+        sx, sy = s.w / ow, s.h / oh
+        write_png(os.path.join(ICONS, name), s.crop(col * MPIC_W * sx, row * MPIC_H * sy, MPIC_W * sx, MPIC_H * sy))
+        MADE[name] = True
+    return 'icons/' + name
+
+
+# ---------------------------------------------------------------- 데이터
+
+def main():
+    global MANIFEST
+    MANIFEST = load_manifest()
+    os.makedirs(ICONS, exist_ok=True)
+    for f in os.listdir(ICONS):           # 지난 생성물 정리 (이번에 안 쓰는 칸 남기지 않음)
+        if f.endswith('.png'):
+            os.remove(os.path.join(ICONS, f))
+
+    items = {r['id']: r for r in rd('items.csv')}
+    arm_items = {r['id']: r for r in rd('arm_items.csv')}
+    cubes = {r['id']: r for r in rd('cubes.csv')}
+    souls = {r['item_id']: r for r in rd('souls.csv')}
+    assets = {r['remake_id']: r for r in rd('arm_assets.csv')}
+    fams = {r['id']: r['name'] for r in rd('families.csv')}
+    combine = rd('arm_combine.csv')
+    create = rd('arm_create.csv')
+
+    def phase1(wid):
+        it = items.get(wid)
+        return it is not None and it['type'] == 'weapon' and it['phase'] == '1'
+
+    def wname(wid):
+        it = items.get(wid)
+        if not it:
+            fail(f'요괴병기 {wid} 가 items.csv 에 없음')
+        return it['name']
+
+    def portrait(wid):
+        a = assets.get(wid)
+        if not a:
+            fail(f'요괴병기 {wid} 가 arm_assets.csv 에 없음 (리메이크 ID → 원작 ID 표)')
+        if not a['portrait_sheet']:
+            fail(f'요괴병기 {wid} {a["name"]} 은 원작 초상이 없음 (arm_assets portrait_sheet 비어 있음)')
+        key = a['portrait_sheet'] if a['portrait_src'] == 'KR' else 'cn_' + a['portrait_sheet']
+        if a['portrait_src'] not in ('KR', 'CN'):
+            fail(f'요괴병기 {wid} 초상 출처 "{a["portrait_src"]}" 를 모름')
+        return cell_icon(key, int(a['portrait_col']), int(a['portrait_row']), PORTRAIT_CELL, PORTRAIT_OUT)
+
+    def item_name(iid):
+        r = arm_items.get(iid) or items.get(iid)
+        if not r:
+            fail(f'아이템 {iid} 이름을 못 찾음 (arm_items.csv · items.csv)')
+        return r['name']
+
+    def item_icon(iid):
+        png = origin = None
+        for t in (cubes, souls):
+            if iid in t:
+                png, origin = t[iid]['png'], t[iid]['origin']
+                break
+        else:
+            r = arm_items.get(iid) or items.get(iid)
+            if r and r.get('png'):
+                png, origin = r['png'], ('KR' if r['origin'] == 'RM' else r['origin'])
+        if not png:
+            fail(f'아이템 {iid} {item_name(iid)} 의 원작 아이콘 칸이 없음 (cubes · souls · arm_items · items png)')
+        if origin not in ('KR', 'CN'):
+            fail(f'아이템 {iid} 출처 "{origin}" 를 모름 (KR/CN)')
+        col, row = (int(v) for v in png.split())
+        key = f'{"cn_" if origin == "CN" else ""}icon_item_{row // ICON_ROWS_PER_SHEET + 1:02d}'
+        return cell_icon(key, col, row % ICON_ROWS_PER_SHEET, ICON_CELL, 0)
+
+    def wcell(wid, size=ICON_W_PORTRAIT):
+        return f'<img src="{portrait(wid)}" width="{size}" alt=""><br>**{wname(wid)}**'
+
+    def icell(iid, cnt=None, size=ICON_W_ITEM):
+        n = item_name(iid)
+        c = f' ×{cnt}' if cnt else ''
+        return f'<img src="{item_icon(iid)}" width="{size}" alt="" title="{n}"> {n}{c}'
+
+    # ---- 1차 걸러내기
+    c1 = [r for r in combine if phase1(r['a']) and phase1(r['b']) and phase1(r['result'])]
+    c_skip = len(combine) - len(c1)
+    m1 = [r for r in create if phase1(r['weapon_id'])]
+    m_skip = len(create) - len(m1)
+    req = {r['weapon_id']: int(r['req_level']) for r in create}
+    weapons1 = sorted((w for w in items.values() if w['type'] == 'weapon' and w['phase'] == '1'), key=lambda w: int(w['id']))
+
+    print(f'1차 합성 {len(c1)}개 (2차 제외 {c_skip}) · 생성 {len(m1)}종 (2차 제외 {m_skip}) · 1차 요괴병기 {len(weapons1)}종')
+
+    # ---- 합성표.md
+    L = []
+    L += ['<!-- tools/site/gen_showcase.py 생성물 (data/arm_combine.csv · arm_create.csv · items.csv) — 손으로 고치지 말 것 -->', '',
+          '<p align="center"><img src="img/head_combine.png" width="880" alt="요괴병기 합성표 — 1차 · 한국판, 합성 45개 · 생성 101종"></p>', '',
+          '<p align="center"><sub><a href="../../README.md">← 처음으로</a> · 아이콘은 원작 그림(업스케일판) · 브라우저에서 <b>Ctrl + F</b> 로 요괴병기 이름을 찾으면 빠릅니다</sub></p>', '',
+          '| 바로 가기 | |', '|:---|:---|',
+          '| **합성** · 결과 계열 | ' + ' · '.join(f'[{fams[f]}](#합성--{fams[f]})' for f in sorted(fams)) + ' |',
+          '| **재료로 찾기** | [내 요괴병기가 어디에 쓰이나](#재료로-찾기) |',
+          '| **생성** · 계열 | ' + ' · '.join(f'[{fams[f]}](#생성--{fams[f]})' for f in sorted(fams)) + ' |', '',
+          '요괴병기 계열은 ' + ' · '.join(fams[k] for k in sorted(fams)) +
+          ' 다섯 가지입니다 (요괴병기 번호 첫 자리). 직업이 없고, 장착한 요괴병기의 계열이 싸우는 방식을 정합니다.', '']
+
+    all100 = all(r['chance'] == '100' for r in c1)
+    L += ['## 합성', '',
+          '요괴병기 메뉴의 **합성** 탭에 재료 요괴병기 두 개(순서 상관없음)를 넣으면 결과 요괴병기가 나옵니다. 재료 두 개는 사라집니다.',
+          f'1차 합성 조합 **{len(c1)}개**' + (' — 모두 확률 100%.' if all100 else '.'), '']
+    for fid in sorted(fams):
+        rows = sorted((r for r in c1 if r['result'][0] == fid), key=lambda r: (int(r['result']), int(r['a'])))
+        L += [f'### 합성 · {fams[fid]}', '']
+        if not rows:
+            L += ['(1차에는 이 계열 결과 합성이 없습니다.)', '']
+            continue
+        L += ['| 재료 | | 재료 | | 결과 |' + ('' if all100 else ' 확률 |'),
+              '|:---:|:---:|:---:|:---:|:---:|' + ('' if all100 else ':---:|')]
+        for r in rows:
+            L.append(f'| {wcell(r["a"], 40)} | ＋ | {wcell(r["b"], 40)} | → | {wcell(r["result"], 56)} |' +
+                     ('' if all100 else f' {r["chance"]}% |'))
+        L.append('')
+
+    use = {}
+    for r in c1:
+        for k, other in (('a', 'b'), ('b', 'a')):
+            use.setdefault(r[k], []).append((r[other], r['result']))
+    L += ['## 재료로 찾기', '',
+          '가진 요괴병기가 어떤 합성의 재료가 되는지 번호 순으로 정리했습니다.', '',
+          '| 요괴병기 | 같이 넣을 재료 → 결과 |', '|:---|:---|']
+    for wid in sorted(use, key=int):
+        parts = [f'{wname(o)} → **{wname(res)}**' for o, res in sorted(use[wid], key=lambda t: int(t[1]))]
+        L.append(f'| <img src="{portrait(wid)}" width="32" alt=""> {wname(wid)} | ' + '<br>'.join(parts) + ' |')
+    L.append('')
+
+    L += ['## 생성', '',
+          '요괴병기 메뉴의 **생성** 탭에서 만듭니다. 순서:',
+          '1. **GX-Seed** 를 가방에서 오른쪽 클릭 → 도감에 등록 (등록된 요괴병기만 생성할 수 있습니다).',
+          '2. 필요한 재료를 모읍니다 (요혼 · 부품 등).',
+          '3. 캐릭터 레벨이 **필요 레벨** 이상이면 생성.', '',
+          f'1차에 생성할 수 있는 요괴병기는 **{len(m1)}종**입니다.', '']
+    for fid in sorted(fams):
+        rows = sorted((r for r in m1 if r['weapon_id'][0] == fid), key=lambda r: (int(r['req_level']), int(r['weapon_id'])))
+        L += [f'### 생성 · {fams[fid]}', '', '| 요괴병기 | 필요 레벨 | GX-Seed | 재료 |', '|:---:|:---:|:---|:---|']
+        for r in rows:
+            mats = []
+            for m in r['materials'].split():
+                iid, cnt = m.split('x')
+                mats.append(icell(iid, cnt))
+            L.append(f'| {wcell(r["weapon_id"])} | Lv {r["req_level"]} | {icell(r["seed"])} | ' + '<br>'.join(mats) + ' |')
+        L.append('')
+    L += ['---', '', f'1차 요괴병기 {len(weapons1)}종 기준 · 2차(중국판) 요괴병기는 2차 업데이트 때 이 표에 추가됩니다.', '']
+    with open(os.path.join(OUT, '합성표.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(L))
+
+    # ---- 스토리.md
+    write_story()
+    print(f'아이콘 {len(MADE)}개 → {ICONS}')
+    print(f'출력: {os.path.join(OUT, "합성표.md")} · {os.path.join(OUT, "스토리.md")}')
+
+
+# 장 묶음: 원작 미션 번호 순서 (01.Rebuild/00.설계/10-메인스토리_미션_구분.md 의 1차 줄기 순서). 묶음 이름은 무대 · 레벨만 적음
+# 넷째 값 = 그 장의 대표 그림으로 쓸 미션 (원작 미션 그림 m_missionpic1, missions.csv png)
+STORY_GROUPS = [
+    ('서울 — 화이트오로라의 새 요원', 'Lv 1 ~ 19', [1, 1003, 2, 3, 1001, 4, 5, 1002, 6, 7, 8], 5),
+    ('서울 — 요마의 날 이후', 'Lv 20 ~ 29', [9, 10, 1004, 11, 12, 1005, 13, 14, 15, 1006, 1009, 1010], 9),
+    ('빼마 — 혜안의 언', 'Lv 30 ~ 38', [1007, 1008, 16, 17, 1011, 18, 1012, 1013, 19, 20], 18),
+    ('다시 서울', 'Lv 39 ~ 43', [21, 22, 1014, 23, 1015], 21),
+    ('빼마 · 히말라야', 'Lv 44 ~ 49', [24, 25, 26, 27, 1016, 28, 29], 29),
+]
+
+
+def write_story():
+    ms = {int(r['id']): r for r in rd('missions.csv')}
+    used = {m for _, _, ids, _ in STORY_GROUPS for m in ids}
+    p1 = {i for i, r in ms.items() if r['phase'] == '1'}
+    if used != p1:
+        fail(f'스토리 묶음과 1차 미션이 다름: 빠짐 {sorted(p1 - used)} · 남음 {sorted(used - p1)}')
+
+    def dlg(r):
+        t = r['dlg'].replace('[nl]', ' ').replace('|', '／').strip()
+        return ' '.join(t.split())
+
+    L = ['<!-- tools/site/gen_showcase.py 생성물 (data/missions.csv 원작 미션 소개 글) — 손으로 고치지 말 것 -->', '',
+         '<p align="center"><img src="img/head_story.png" width="880" alt="대략적인 스토리 — 서울에서 빼마, 히말라야까지"></p>', '',
+         '<p align="center"><sub><a href="../../README.md">← 처음으로</a> · 이야기는 원작 그대로 — 아래 인용은 원작 미션 정보 창의 소개 글입니다 · 미션 목록은 접어 두었습니다</sub></p>', '',
+         '## 시작', '',
+         'X파크에 놀러 갔다가 폭발 사고에 휘말린 주인공은, 통제구역에서 말하는 요괴병기 셋 가운데 하나를 골라 데리고 나옵니다.',
+         '그 요괴병기와 계약해 처음으로 **합체**하고, 옥상에서 화이트 오로라의 루나 일행을 만나면서 이야기가 시작됩니다.', '',
+         '- **화이트 오로라** — 요괴들과 싸우는 단체. 상가 아래에 기지가 있고, 주인공은 이곳과 뜻을 같이하게 됩니다.',
+         '- **요괴병기** — 요혼을 큐브에 담아 연성 · 생성 · 합성으로 만드는 병기. 세검 · 이도 · 대검 · 탑승 · 너클 다섯 계열. 평소엔 옆에 떠 있다가 합체하면 무기가 됩니다.',
+         '- **무대** — 서울(쇼핑타운 · 지하수로 · 공원 · 지하철 · 고스트코퍼레이션 · 유람선 · 시네마 타워 · 마천루 거리), 히말라야 기슭의 빼마 사원, 히말라야.', '',
+         '## 1부 (1차 · 한국판)', '',
+         '본편 미션 1 ~ 29 와 미궁 미션 1001 ~ 1016. 게임 안에서는 이 줄기에 해당하는 퀘스트 · 미션 제목 앞에 **[메인스토리]** 가 붙습니다.', '']
+    for title, lv, ids, lead in STORY_GROUPS:
+        main = [i for i in ids if i < 1000]
+        maze = [i for i in ids if i >= 1000]
+        first, pic = ms[main[0]], ms[lead]
+        L += [f'### {title}', '',
+              '<table><tr>',
+              f'<td width="250"><img src="{mission_pic(pic["png"])}" width="240" alt="원작 미션 {lead} 「{pic["title"]}」 그림"></td>',
+              f'<td><sub>{lv} · 미션 {main[0]} ~ {main[-1]}</sub><br><b>미션 {main[0]} 「{first["title"]}」</b><br><br>{dlg(first)}</td>',
+              '</tr></table>', '',
+              '<details><summary>이 장의 미션 펼쳐 보기</summary>', '',
+              '| 미션 | 권장 | 원작 소개 글 |', '|:---|:---:|:---|']
+        for i in main:
+            r = ms[i]
+            L.append(f'| {i}. **{r["title"]}** | Lv {r["level"]} | {dlg(r)} |')
+        if maze:
+            L.append('| | | |')
+            for i in maze:
+                r = ms[i]
+                L.append(f'| 미궁 {i}. **{r["title"]}** | Lv {r["level"]} | {dlg(r)} |')
+        L += ['', '</details>', '']
+    m30 = ms.get(30)
+    L += ['## 2부 (2차 업데이트 예정 · 중국판 「고스트X 얼티밋」 콘텐츠)', '',
+          '원작 한국판 서비스가 멈춘 뒤 중국판에만 추가된 이야기입니다. 2차 업데이트 때 한국어로 들어옵니다 (Lv 50 ~ 59, 사막도시 권역).', '']
+    if m30:
+        L += [f'> {dlg(m30)}', '', f'— 미션 30 「{m30["title"]}」 소개 글', '']
+    with open(os.path.join(OUT, '스토리.md'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(L))
+
+
+if __name__ == '__main__':
+    main()

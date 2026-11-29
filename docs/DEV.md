@@ -1,0 +1,52 @@
+# GhostX Remake — 개발
+
+> 비공개·비상업 리메이크 (친구 7명용). 원작 에셋·데이터는 JoyCity 소유이며 이 리포는 **공개 금지**.
+> (2026-11-29 리포 첫 화면 README.md 를 전시 페이지로 바꾸면서 기존 개발용 내용을 이 문서로 옮김)
+
+[← 처음으로 (README)](../README.md)
+
+## 구조 (설계 06)
+
+| 폴더 | 내용 |
+|---|---|
+| `server/` | .NET 10 솔루션 — Shared(netstandard2.1, MemoryPack) · Server.Core · Api · GameServer · DataTool · tests |
+| `client/` | Unity 6.3 LTS 프로젝트 (`client/GhostXClient`, URP) |
+| `data/` | DataTool이 뽑은 게임 데이터 CSV |
+| `admin-server/` | 관리자 API (Spring Boot / Kotlin) |
+| `admin-web/` | 관리자 화면 (Next.js) |
+| `deploy/` | docker-compose (MySQL 8.4 + Redis 7), 배포 스크립트 |
+| `docs/` | 개발 메모 · 전시 페이지 부속 문서(`docs/showcase/`) |
+| `tools/` | 데이터 생성기 · 검사 도구 · 진행표 · 전시 페이지 생성기(`tools/site/gen_showcase.py`) |
+
+## 빠른 시작
+
+```powershell
+# 서버 빌드·테스트
+cd server
+dotnet build
+dotnet test
+
+# 로컬 DB·Redis
+cd ..\deploy
+copy .env.example .env   # 비밀번호 수정
+docker compose up -d
+```
+
+## 전시 페이지 (README) 부속 문서 다시 만들기
+
+```powershell
+# data/*.csv → docs/showcase/합성표.md · 스토리.md · icons/*.png
+# (원작 아이콘 시트는 클라에 반입된 HUD 그림을 씀 — 없으면 먼저 python -I tools/ui/import_hud_assets.py)
+python -I -X utf8 tools/site/gen_showcase.py
+
+# README · 문서 디자인 그림 (HTML/CSS 템플릿 tools/site/banner_src/ → 헤드리스 Chrome → docs/showcase/img/, 라이트/다크 · 폰 폭, 2배)
+# 원작 재료(_art/, gitignore)는 처음 한 번 또는 --prep 때 만듦: 원작 로비 동영상 로고 · HUD 그림 · 도감 렌더 (ffmpeg · Real-ESRGAN 필요)
+python -I -X utf8 tools/site/render_banners.py            # 전부
+python -I -X utf8 tools/site/render_banners.py hero changes   # 일부만
+```
+
+## 규칙
+
+- 비밀값(.env, 키, 비밀번호)은 커밋하지 않는다.
+- 아트·사운드 바이너리는 Git LFS로 올린다 (`.gitattributes`).
+- `GhostX.Shared`는 C# 9 / netstandard2.1 유지 (Unity 호환). 빌드하면 `client/GhostXClient/Assets/Plugins/GhostX/`로 자동 복사된다.

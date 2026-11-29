@@ -1,0 +1,26 @@
+/* 전시 페이지(README) 그림 공용 스타일 — render_banners.py 가 헤드리스 Edge 로 찍어 docs/showcase/img/*.png 로 만듦.
+   컨셉: 현대 사이버펑크(네온 시안 · HUD 선) + 원작 톤(로고의 주황 · 라임, 돔의 청록). 보라 그라데이션 · 이모지 · 둥근 카드 금지. */
+@font-face { font-family: "DoHyeon"; src: url("../../../client/GhostXClient/Assets/_Project/Fonts/Resources/GhostXFonts/DoHyeon-Regular.ttf"); }
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url("../../../client/GhostXClient/Assets/_Project/Fonts/Resources/GhostXFonts/Pretendard-Regular.otf"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url("../../../client/GhostXClient/Assets/_Project/Fonts/Resources/GhostXFonts/Pretendard-Bold.otf"); }
+@font-face { font-family: "Orbitron"; src: url("../../../client/GhostXClient/Assets/_Project/Fonts/Resources/GhostXFonts/Orbitron-Black.ttf"); }
+@font-face { font-family: "Chakra"; src: url("../../../client/GhostXClient/Assets/_Project/Fonts/Resources/GhostXFonts/ChakraPetch-BoldItalic.ttf"); }
+
+:root {
+  --ink: #0b1018; --ink-2: #3c4654; --muted: #5d6876;
+  --cyan: #0089ad; --lime: #4f7d00; --orange: #d9580a; --magenta: #c2179a;
+  --line: rgba(0, 137, 173, .35); --line-2: rgba(11, 16, 24, .12);
+  --panel: rgba(11, 16, 24, .035);
+}
+:root[data-theme="dark"] {
+  --ink: #eef3f8; --ink-2: #b8c2cf; --muted: #8592a1;
+  --cyan: #2de2ff; --lime: #c6f43a; --orange: #ff8a2a; --magenta: #ff5cd6;
+  --line: rgba(45, 226, 255, .38); --line-2: rgba(238, 243, 248, .12);
+  --panel: rgba(238, 243, 248, .04);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; width: 100%; height: 100%; overflow: hidden; }
+body { font-family: "Pretendard", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+.dh { font-family: "DoHyeon", sans-serif; font-weight: 400; letter-spacing: -0.01em; }
+.en { font-family: "Orbitron", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.chakra { font-family: "Chakra", sans-serif; }

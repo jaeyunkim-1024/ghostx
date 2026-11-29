@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  /* 버튼 그림 (링크로 감쌈). primary = 라임 채움, ghost = 어두운 바탕 + 시안 테두리. 모서리는 비스듬히 자름 (HUD 느낌) */
+  .b { position: absolute; inset: 6px 4px; display: flex; align-items: center; padding: 0 22px 0 24px;
+       clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  .b .t { flex: 1; }
+  .b .label { font-family: "DoHyeon"; font-size: 24px; line-height: 1; }
+  .b .sub { margin-top: 6px; font-size: 8.5px; }
+  .b .arw { width: 26px; height: 26px; position: relative; }
+  .b .arw::before { content: ""; position: absolute; left: 4px; top: 7px; width: 10px; height: 10px; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(45deg); }
+  .b .arw::after { content: ""; position: absolute; left: 13px; top: 7px; width: 10px; height: 10px; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(45deg); opacity: .45; }
+  .primary { background: linear-gradient(180deg, #d4ff4f 0%, #b4e62a 100%); color: #0b1018; }
+  .primary .sub { color: rgba(11,16,24,.62); }
+  .ghost { background: #0d141f; color: #eef3f8; }
+  .ghost::before { content: ""; position: absolute; inset: 0; border: 1.5px solid rgba(45,226,255,.75);
+       clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  .ghost .sub { color: #2de2ff; }
+  .ghost .arw { color: #2de2ff; }
+  .ghost .cut { position: absolute; left: 0; top: 0; width: 20px; height: 20px;
+       background: linear-gradient(135deg, rgba(45,226,255,.9) 0 50%, transparent 50%); clip-path: polygon(0 14px, 14px 0, 16px 0, 0 16px); }
+</style></head>
+<body>
+<div class="b" data-cls="v"><i class="cut"></i>
+  <div class="t"><div class="label" data-p="label">버튼</div><div class="sub en" data-p="sub">SUB</div></div>
+  <i class="arw"></i>
+</div>
+<script src="params.js"></script>
+</body></html>

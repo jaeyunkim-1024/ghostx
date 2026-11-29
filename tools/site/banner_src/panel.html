@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  /* 합성표 · 스토리 바로가기 패널 · 문서 머리 그림 (크기는 창 크기 = render_banners.py SPECS).
+     k=combine → 원작 요괴병기 초상 시트 모자이크, k=story → 원작 미션 연출 그림 */
+  .p { position: absolute; inset: 0; overflow: hidden; background: #05070d;
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)); }
+  .bg { position: absolute; inset: 0; }
+  .combine .bg { inset: -80px -60px -80px 30%; background: url("_art/pet_list1.png") -20px -10px / 560px auto repeat, #05070d; transform: rotate(-10deg); opacity: .8; }
+  .story .bg { left: 30%; background: url("_art/scene1.png") center 30% / cover; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, #05070d 0%, #05070d 30%, rgba(5,7,13,.7) 52%, rgba(5,7,13,.15) 100%); }
+  .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px); }
+  .frame { position: absolute; inset: 0; border: 1px solid rgba(45,226,255,.35);
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)); }
+  .txt { position: absolute; left: 34px; top: 50%; transform: translateY(-50%); max-width: 62%; }
+  .en { font-size: 10px; color: #2de2ff; display: flex; align-items: center; gap: 10px; }
+  .en i { width: 22px; height: 2px; background: #2de2ff; display: inline-block; }
+  .title { margin-top: 10px; font-family: "DoHyeon"; font-size: 40px; line-height: 1.05; color: #fff; }
+  .sub { margin-top: 10px; font-size: 13.5px; color: #b8c2cf; line-height: 1.5; }
+  .go { margin-top: 16px; font-family: "DoHyeon"; font-size: 17px; color: #c6f43a; display: flex; align-items: center; gap: 8px; }
+  .go i { width: 34px; height: 1.5px; background: #c6f43a; position: relative; display: inline-block; }
+  .go i::after { content: ""; position: absolute; right: 0; top: -3.5px; width: 7px; height: 7px; border: solid #c6f43a; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  .nogo .go { display: none; }
+  .nogo .title { font-size: 46px; }
+</style></head>
+<body>
+<div class="p" data-cls="k"><div class="bg"></div><div class="bg2"></div><div class="shade"></div><div class="scan"></div><div class="frame"></div>
+  <div class="txt" data-cls="mode">
+    <div class="en"><i></i><span data-p="en">EN</span></div>
+    <div class="title" data-p="title">제목</div>
+    <div class="sub" data-p="sub">설명</div>
+    <div class="go">바로 보기<i></i></div>
+  </div>
+</div>
+<script src="params.js"></script>
+</body></html>

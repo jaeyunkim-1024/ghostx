@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- GhostX 런처 (3-1 내부테스트, LAUNCH 2026-11-29)
+       로그인 · 가입(이메일 인증) · 서버 상태 · 게임 시작(Game\GhostX.exe - -gx-token <토큰> -api <주소>).
+       배포: tools/dist/make_setup.ps1 이 self-contained 단일 exe 로 publish 해서 설치 프로그램에 넣는다.
+       서버 · Shared 프로젝트를 참조하지 않는다(Shared 빌드가 Unity 폴더로 복사하는 부작용 + 런처는 API JSON 만 씀). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GhostXLauncher</AssemblyName>
+    <RootNamespace>GhostX.Launcher</RootNamespace>
+    <ApplicationIcon>..\Art\ghostx.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>GhostX</Product>
+    <Company>GhostX Remake</Company>
+    <Version>0.3.0</Version>
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- publish (make_setup.ps1): dotnet publish -c Release -r win-x64 - -self-contained -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 공통 글꼴 도현체 (클라와 같은 파일, OFL) -->
+    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\DoHyeon-Regular.ttf" Link="Fonts\DoHyeon-Regular.ttf" />
+    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\Orbitron-Black.ttf" Link="Fonts\Orbitron-Black.ttf" />
+    <Resource Include="..\Art\ghostx.ico" Link="Art\ghostx.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 설치 폴더에 그대로 놓이는 설정 (단일 exe 밖) -->
+    <None Update="launcher.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+</Project>

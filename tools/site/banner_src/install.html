@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  /* 설치 · 실행 4단계 — 번호 + 짧은 문장, 단계 사이 화살 선 */
+  .g { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .c { position: relative; padding: 18px 26px 0 0; }
+  .n { font-family: "Orbitron"; font-size: 40px; color: transparent; -webkit-text-stroke: 1.2px var(--cyan); line-height: 1; }
+  .c:last-child .n { -webkit-text-stroke-color: var(--orange); }
+  .line { position: absolute; left: 70px; right: 18px; top: 38px; height: 1px; background: var(--line); }
+  .line::after { content: ""; position: absolute; right: -2px; top: -4px; width: 8px; height: 8px; border: solid var(--cyan); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  .c:last-child .line { display: none; }
+  h4 { margin-top: 14px; font-family: "DoHyeon"; font-weight: 400; font-size: 23px; color: var(--ink); }
+  p { margin-top: 6px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+  p b { color: var(--ink); font-weight: 700; }
+  /* 폰 폭 (440 × 290) — 2 × 2 */
+  html.m .g { grid-template-columns: repeat(2, 1fr); row-gap: 6px; }
+  html.m .line { display: none; }
+  html.m .n { font-size: 34px; }
+  html.m h4 { margin-top: 8px; font-size: 22px; }
+</style></head>
+<body>
+<div class="g">
+  <div class="c"><div class="n">01</div><i class="line"></i><h4>받기</h4><p>Releases 에서<br><b>GhostX_Setup.exe</b></p></div>
+  <div class="c"><div class="n">02</div><i class="line"></i><h4>설치</h4><p>설치하면 바탕화면에<br><b>GhostX</b> 아이콘</p></div>
+  <div class="c"><div class="n">03</div><i class="line"></i><h4>런처 로그인</h4><p>런처 창에서<br><b>가입 → 로그인</b></p></div>
+  <div class="c"><div class="n">04</div><h4>게임 시작</h4><p>새 캐릭터는<br><b>X파크</b> 튜토리얼부터</p></div>
+</div>
+<script src="params.js"></script>
+</body></html>

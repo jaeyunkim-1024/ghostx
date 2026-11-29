@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  /* 원작과 다른 점 — 원작(BEFORE) → 리메이크 4×2. 칸은 선으로만 나눔 (카드 상자 없음) */
+  .g { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 1fr; }
+  .c { position: relative; padding: 20px 18px 0 18px; border-top: 1px solid var(--line-2); }
+  .c:not(:nth-child(4n)) { border-right: 1px solid var(--line-2); }
+  .c::before { content: ""; position: absolute; left: -1px; top: -2px; width: 28px; height: 3px; background: var(--cyan); }
+  .c:nth-child(n+5)::before { background: var(--orange); }
+  .k { font-size: 9px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .k s { text-decoration: line-through; text-decoration-color: var(--orange); font-family: "Pretendard"; letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--muted); }
+  .big { margin-top: 12px; font-family: "DoHyeon"; font-size: 27px; line-height: 1.05; color: var(--ink); }
+  .big em { font-style: normal; color: var(--cyan); }
+  .big .mg { color: var(--magenta); }
+  .d { margin-top: 10px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+  /* 폰 폭 (440 × 640) — 2열 × 4줄 */
+  html.m .g { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); }
+  html.m .c { border-right: 0; padding: 16px 12px 0 14px; }
+  html.m .c:nth-child(odd) { border-right: 1px solid var(--line-2); }
+  html.m .big { font-size: 24px; margin-top: 10px; }
+  html.m .d { font-size: 12px; margin-top: 8px; }
+  html.m .k s { font-size: 11px; }
+  .ix { position: absolute; right: 14px; top: 16px; font-family: "Orbitron"; font-size: 10px; color: var(--muted); letter-spacing: .1em; }
+</style></head>
+<body>
+<div class="g">
+  <div class="c"><i class="ix">01</i><div class="k en">원작 <s>PvP 대전</s></div><div class="big">BP 는 <em>사냥</em>으로</div><div class="d">PvP 없음. 몬스터를 잡으면<br>BP 가 들어온다.</div></div>
+  <div class="c"><i class="ix">02</i><div class="k en">원작 <s>캐시 상점</s></div><div class="big"><em>결제</em> 없음</div><div class="d">원작 캐시 물건은<br>BP 상점에서 BP 로.</div></div>
+  <div class="c"><i class="ix">03</i><div class="k en">원작 <s>딱딱한 4·8방향</s></div><div class="big">부드러운 <em>8방향</em></div><div class="d">회전 · 가속이 자연스럽게.<br>카메라는 원작 그대로.</div></div>
+  <div class="c"><i class="ix">04</i><div class="k en">원작 <s>다가가면 자동 대화</s></div><div class="big"><em>D</em> 로 대화</div><div class="d">「D 대화한다」 안내가 뜨면<br>D 를 눌러 대화창을 연다.</div></div>
+  <div class="c"><i class="ix">05</i><div class="k en">원작 <s>화면 깜빡임</s></div><div class="big">페이드 <em>전환</em></div><div class="d">마을 · 필드 이동은 천천히<br>어두워졌다 밝아진다.</div></div>
+  <div class="c"><i class="ix">06</i><div class="k en">원작 <s>줄기 구분 없음</s></div><div class="big"><span class="mg">[메인스토리]</span></div><div class="d">이야기 줄기 퀘스트 · 미션<br>제목 앞에 표시.</div></div>
+  <div class="c"><i class="ix">07</i><div class="k en">원작 <s>가방 확장</s></div><div class="big">가방 <em>90</em>칸</div><div class="d">창고도 90칸. 모든 캐릭터가<br>처음부터 30칸 × 3쪽.</div></div>
+  <div class="c"><i class="ix">08</i><div class="k en">원작 <s>저해상도 그래픽</s></div><div class="big">선명한 <em>그래픽</em></div><div class="d">업스케일 텍스처 · 외곽선,<br>글꼴은 도현체.</div></div>
+</div>
+<script src="params.js"></script>
+</body></html>

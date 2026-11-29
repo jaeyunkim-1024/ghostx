@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- GhostX 설치 · 제거 프로그램 (3-1 내부테스트, LAUNCH 2026-11-29). 외부 설치 도구 없이 .NET 만으로.
+       GhostX_Setup.exe = 이 프로젝트의 self-contained 단일 exe(스텁) + zip 페이로드(런처 + Unity 빌드) + 16바이트 꼬리표.
+       꼬리표 = [페이로드 길이 int64 LE][매직 "GXPAYLD1"] — tools/dist/make_setup.ps1 이 붙인다.
+       설치하면 스텁 부분만 잘라 설치 폴더에 GhostX_Uninstall.exe 로 둔다(같은 exe 가 - -uninstall 로 제거 담당). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GhostX.Setup</AssemblyName>
+    <RootNamespace>GhostX.Setup</RootNamespace>
+    <ApplicationIcon>..\Art\ghostx.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>GhostX</Product>
+    <Company>GhostX Remake</Company>
+    <Version>0.3.0</Version>
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\DoHyeon-Regular.ttf" Link="Fonts\DoHyeon-Regular.ttf" />
+    <Resource Include="..\..\client\GhostXClient\Assets\_Project\Fonts\Resources\GhostXFonts\Orbitron-Black.ttf" Link="Fonts\Orbitron-Black.ttf" />
+    <Resource Include="..\Art\ghostx.ico" Link="Art\ghostx.ico" />
+  </ItemGroup>
+
+</Project>

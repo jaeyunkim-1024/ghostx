@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  /* 절 제목 막대. 배경 투명 — 라이트/다크 두 벌 (README <picture>) */
+  .s { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+  .no { position: absolute; left: 0; top: 14px; font-family: "Orbitron"; font-size: 34px; color: transparent;
+        -webkit-text-stroke: 1.2px var(--cyan); letter-spacing: .02em; }
+  .en { position: absolute; left: 74px; top: 14px; font-size: 10px; color: var(--cyan); }
+  .title { position: absolute; left: 72px; top: 28px; font-size: 32px; color: var(--ink); }
+  .rule { position: absolute; left: 0; right: 0; bottom: 6px; height: 1px; background: var(--line-2); }
+  .rule::before { content: ""; position: absolute; left: 0; top: -1px; width: 150px; height: 3px; background: var(--cyan); }
+  .rule::after { content: ""; position: absolute; left: 158px; top: -1px; width: 18px; height: 3px; background: var(--orange); }
+  .ticks { position: absolute; right: 0; bottom: 14px; display: flex; gap: 4px; }
+  .ticks i { width: 3px; height: 10px; background: var(--line); }
+  .ticks i:nth-child(4n) { height: 16px; background: var(--cyan); }
+</style></head>
+<body>
+<div class="s">
+  <div class="no" data-p="no">01</div>
+  <div class="en" data-p="en">SECTION</div>
+  <div class="title dh" data-p="title">제목</div>
+  <div class="ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="rule"></div>
+</div>
+<script src="params.js"></script>
+</body></html>
