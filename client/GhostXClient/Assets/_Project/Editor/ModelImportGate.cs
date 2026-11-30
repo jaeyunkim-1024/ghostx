@@ -71,6 +71,7 @@ namespace GhostX.EditorTools
                 parts.Add(CheckWeapons(r));
                 parts.Add(CheckSceneModels(r));
                 parts.Add(CheckSkillFx(r));
+                parts.Add(CheckCostumes(r));
             }
             catch (System.Exception e)
             {
@@ -118,6 +119,21 @@ namespace GhostX.EditorTools
                 r.Blocking.Add($"몹 모델 {m} — 몬스터 {who}: {why} → 필드에서 초록 캡슐");
             }
             return $"몹 {need.Count}종";
+        }
+
+        // ------------------------------------------------------------------ 의상 (2026-11-30 — CostumeModelImporter)
+
+        static string CheckCostumes(Report r)
+        {
+            if (!CostumeModelImporter.UpToDate())
+            {
+                CostumeModelImporter.Import(silent: true);
+                r.Imported.Add("의상 모델");
+            }
+            var cat = CostumeModelImporter.Load();
+            int n = cat != null ? cat.Entries.Count(e => e != null && e.Prefab != null) : 0;
+            if (cat == null) r.Blocking.Add("의상 카탈로그(CostumeCatalog.asset)를 만들지 못함 → 의상을 입어도 기본 부위로 보임");
+            return $"의상 {n}종";
         }
 
         // ------------------------------------------------------------------ NPC

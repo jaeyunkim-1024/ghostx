@@ -113,7 +113,14 @@ public sealed class Player
         EntityId = CharId, Kind = EntityKind.Player, Name = Name, Gender = Gender, AppearanceId = AppearanceId,
         Level = Level, FamilyId = FamilyId, WeaponItemId = WeaponItemId, X = X, Z = Z, Dir = Dir, State = State,
         Hp = Hp, MaxHp = MaxHp, Dead = Dead, Armed = Armed, TitleId = Equip?.TitleId ?? 0,   // 머리 위 이름표 칭호 (피드백 5 후속)
+        Costumes = CostumeIds(),   // 의상 겉모습 (2026-11-30)
     };
+
+    /// <summary>입은 의상 아이템 번호 (EquipRules.CostumeSlots 순서, 빈 칸 0)</summary>
+    public int[] CostumeIds() => GhostX.Shared.Rules.EquipRules.CostumeSlots.Select(s => EquippedAt(s)?.ItemId ?? 0).ToArray();
+
+    /// <summary>같은 방에 마지막으로 알린 의상 (바뀌면 S2C_EntityCostume — GameWorld.AfterCharStatsChange)</summary>
+    public string ShownCostumes = "";
 
     /// <summary>같은 방에 마지막으로 알린 칭호 (바뀌면 S2C_EntityTitle — GameWorld.AfterCharStatsChange)</summary>
     public int ShownTitleId;

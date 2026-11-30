@@ -88,6 +88,9 @@ namespace GhostX.Client.Town
         public bool Done { get; private set; }
         public Action OnFinished;
 
+        /// <summary>장면의 「나」 (의상 겉모습을 입히려고 — 2026-11-30)</summary>
+        public GhostX.Client.View.CharacterView Me => _me;
+
         public EvolveScene(VisualElement uiRoot, byte gender, int fromWeapon, int toWeapon, string say1, string say2,
                            GameObject male, GameObject female, Shader toon, ModelCatalog weapons)
         {

@@ -44,6 +44,8 @@ namespace GhostX.Shared.Net
         public bool Armed { get; set; }
         /// <summary>장착 명예칭호 (플레이어만, 0 = 없음) — 머리 위 이름표 칭호 줄 (피드백 5 후속, 프로토콜 30)</summary>
         public int TitleId { get; set; }
+        /// <summary>입은 의상 아이템 번호 (머리 · 상의 · 하의 · 장갑 · 신발 = 장비 칸 11~15 순서, 0 = 빈 칸) — 겉모습 (2026-11-30, 프로토콜 31)</summary>
+        public int[] Costumes { get; set; } = System.Array.Empty<int>();
     }
 
     [MemoryPackable]

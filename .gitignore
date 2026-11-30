@@ -77,6 +77,10 @@ client/GhostXClient/Assets/_Project/Art/Maps.meta
 client/GhostXClient/Assets/_Project/Art/Mobs/
 client/GhostXClient/Assets/_Project/Art/Mobs.meta
 
+# 원작 의상 부위 모델 (메뉴 'GhostX/Client/의상 모델 반입' 이 02.Content 에서 복사, 원작 에셋이라 리포 제외 — 2026-11-30)
+client/GhostXClient/Assets/_Project/Art/Costumes/
+client/GhostXClient/Assets/_Project/Art/Costumes.meta
+
 # 손에 드는 원작 무기 모델 (메뉴 GhostX/Client/무기 모델 반입 이 02.Content 에서 복사, 원작 에셋이라 리포 제외)
 client/GhostXClient/Assets/_Project/Art/Weapons/
 client/GhostXClient/Assets/_Project/Art/Weapons.meta

@@ -37,6 +37,8 @@ namespace GhostX.Shared.Rules
         public const int SlotCap = 11, SlotJacket = 12, SlotPants = 13, SlotGlove = 14, SlotShoe = 15,
                          SlotAccessory = 16, SlotYulpae = 17, SlotNecklace = 18, SlotRingA = 19, SlotRingB = 20;
         public const int FirstSlot = SlotCap, LastSlot = SlotRingB;
+        /// <summary>겉모습에 보이는 의상 칸 (머리 · 상의 · 하의 · 장갑 · 신발) — EntityInfo.Costumes 순서 (2026-11-30)</summary>
+        public static readonly int[] CostumeSlots = { SlotCap, SlotJacket, SlotPants, SlotGlove, SlotShoe };
         /// <summary>스탯 순서 (원작 phone_info STR · SPR · VIT · DEX · PAT = 힘 · 기 · 체 · 속 · 인)</summary>
         public const int StatCount = 5;
         public static readonly string[] StatNames = { "힘", "기", "체", "속", "인" };

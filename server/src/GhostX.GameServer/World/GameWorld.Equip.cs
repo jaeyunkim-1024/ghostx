@@ -294,6 +294,16 @@ public sealed partial class GameWorld
     }
 
     /// <summary>스탯 · 칭호가 바뀐 뒤: 스탯 다시 → HP · GP 위 · 정보창</summary>
+    /// <summary>의상 겉모습 (2026-11-30): 입은 의상이 바뀌었으면 같은 방 모두(나 포함)에게 S2C_EntityCostume</summary>
+    void BroadcastCostumeIfChanged(Player p)
+    {
+        var costumes = p.CostumeIds();
+        var key = string.Join(",", costumes);
+        if (key == p.ShownCostumes) return;
+        p.ShownCostumes = key;
+        p.Room?.Broadcast(new S2C_EntityCostume { EntityId = p.CharId, Costumes = costumes });
+    }
+
     void AfterCharStatsChange(Player p)
     {
         // 머리 위 이름표 칭호 (피드백 5 후속 2026-11-30): 장착 칭호가 바뀌었으면 같은 방 모두(나 포함)에게
@@ -302,6 +312,7 @@ public sealed partial class GameWorld
             p.ShownTitleId = p.Equip.TitleId;
             p.Room?.Broadcast(new S2C_EntityTitle { EntityId = p.CharId, TitleId = p.Equip.TitleId });
         }
+        BroadcastCostumeIfChanged(p);
         RefreshEquipment(p);
         SendSelfStats(p);
         SendCharSheet(p);

@@ -23,6 +23,8 @@ namespace GhostX.Client.Town
         public ModelCatalog MobCatalog;
         /// <summary>손에 드는 요괴병기 모델 (메뉴 GhostX/Client/무기 모델 반입, 없으면 무기 안 그림)</summary>
         public ModelCatalog WeaponCatalog;
+        /// <summary>의상 부위 모델 (메뉴 GhostX/Client/의상 모델 반입 — 2026-11-30). 없으면 의상을 입어도 기본 부위</summary>
+        public ModelCatalog CostumeCatalog;
         public FollowCamera FollowCam;
         public TownHud Hud;
 
@@ -107,6 +109,7 @@ namespace GhostX.Client.Town
                 Hud.OnRevive = useItem => _pump.Send(new C2S_Revive { UseItem = useItem });   // 원작 0xc85: 부활 아이템 / 후송
                 Hud.AddTag(_meView, TagStyle.Self);
                 Hud.SetTagTitle(_meView, self.TitleId);   // 머리 위 이름표 칭호 (피드백 5 후속)
+                _meView.SetCostumes(self.Costumes, CostumeCatalog);   // 의상 겉모습 (2026-11-30)
                 Hud.SetDungeonMode(InDungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(_mapId));   // 튜토리얼엔 던전 나가기 없음 (C1, 원작에 건너뛰기 없음)
                 var mapName = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : $"맵 {_mapId}";
                 Hud.SetInfo($"{self.Name} · {mapName}");
@@ -172,6 +175,10 @@ namespace GhostX.Client.Town
                 case S2C_EntityTitle et:   // 같은 방 캐릭터 칭호 바뀜 (피드백 5 후속, 0x010D)
                     if (S != null && et.EntityId == S.CharId) Hud?.SetTagTitle(_meView, et.TitleId);
                     else if (_others.TryGetValue(et.EntityId, out var tr)) Hud?.SetTagTitle(tr.View, et.TitleId);
+                    break;
+                case S2C_EntityCostume ec:   // 같은 방 캐릭터 의상 바뀜 (0x010E, 2026-11-30)
+                    if (S != null && ec.EntityId == S.CharId) _meView?.SetCostumes(ec.Costumes, CostumeCatalog);
+                    else if (_others.TryGetValue(ec.EntityId, out var cr)) cr.View?.SetCostumes(ec.Costumes, CostumeCatalog);
                     break;
                 case S2C_EntityDespawn d:
                     Despawn(d.EntityId);
@@ -267,7 +274,7 @@ namespace GhostX.Client.Town
             else if (e.Kind == EntityKind.Player) view = CharacterView.Create($"Player {e.Name}", e, MalePrefab, FemalePrefab, ToonShader, _entityRoot);
             else return;   // NPC 는 아직 없음
 
-            if (e.Kind == EntityKind.Player) { view.SetWeapon(e.FamilyId, e.WeaponItemId, WeaponCatalog); view.SetArmed(e.Armed, animate: false); }
+            if (e.Kind == EntityKind.Player) { view.SetWeapon(e.FamilyId, e.WeaponItemId, WeaponCatalog); view.SetArmed(e.Armed, animate: false); view.SetCostumes(e.Costumes, CostumeCatalog); }   // 의상 겉모습 (2026-11-30)
             var r = view.gameObject.AddComponent<RemoteEntity>();
             r.View = view;
             r.Init(e);
@@ -288,6 +295,15 @@ namespace GhostX.Client.Town
             Hud?.RemoveTag(r.View);
             Destroy(r.gameObject);
             _others.Remove(id);
+        }
+
+        /// <summary>내가 입은 의상 아이템 번호 (EquipRules.CostumeSlots 순서) — 장면 · 진화 장면의 「나」 겉모습 (2026-11-30)</summary>
+        int[] SelfCostumes()
+        {
+            var slots = GhostX.Shared.Rules.EquipRules.CostumeSlots;
+            var r = new int[slots.Length];
+            if (S != null) for (int i = 0; i < slots.Length; i++) r[i] = S.EquippedItemId(slots[i]);
+            return r;
         }
 
         TagStyle StyleOf(RemoteEntity r) =>

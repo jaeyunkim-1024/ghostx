@@ -13,13 +13,23 @@ namespace GhostX.Shared.Net
         public int TitleId { get; set; }
     }
 
+    /// <summary>캐릭터가 입은 의상이 바뀜 (같은 방 모두에게 — 겉모습, 2026-11-30 · 0x010E). 순서 = EntityInfo.Costumes</summary>
+    [MemoryPackable]
+    public partial class S2C_EntityCostume
+    {
+        public long EntityId { get; set; }
+        public int[] Costumes { get; set; } = System.Array.Empty<int>();
+    }
+
     public static partial class MessageRegistry
     {
         public const ushort EntityTitle = 0x010D;
+        public const ushort EntityCostume = 0x010E;
 
         static void AddTitleShow()
         {
             Add<S2C_EntityTitle>(EntityTitle);
+            Add<S2C_EntityCostume>(EntityCostume);
         }
     }
 }

@@ -28,7 +28,9 @@ namespace GhostX.Client.Town
                     Family = S != null ? S.FamilyId : 0,
                     Weapon = S != null ? S.WeaponItemId : 0,
                     Armed = _meView != null && _meView.Armed,
+                    Costumes = SelfCostumes(),
                 },
+                Costumes = CostumeCatalog,
                 Disarm = SceneDisarm,
                 QuestStage = QuestFxQuestStage,   // QA-40 맵 입장 · 보스 처치 장면 조건
             };

@@ -226,6 +226,7 @@ namespace GhostX.Client.Quest
                     var self = _ctx.Self != null ? _ctx.Self() : default;
                     var info = new EntityInfo { Name = "", Gender = self.Gender, Kind = EntityKind.Player, State = MoveState.Idle };
                     av.View = CharacterView.Create("장면 나", info, _ctx.Male, _ctx.Female, _ctx.Toon, av.Root);
+                    av.View.SetCostumes(self.Costumes, _ctx.Costumes);   // 장면 속 「나」도 입은 의상 (2026-11-30)
                     av.Family = self.Family;
                     // QA 39 (사용자 결정 2026-11-29): 장면 속 「나」 = 합체 해제 모습(맨손 + 옆에 요괴병기 한 벌). 원작 USRINFO 줄엔 합체 여부 칸이 없음(flag 뜻 미확인 — 27 문서 §5)
                     //   → 정한 게 없으니 해제. 진짜 캐릭터도 장면 시작 때 실제로 해제(_ctx.Disarm, 생성자). 예전엔 플레이 때 합체 상태를 복사해 손에 무기 + petpos 요괴병기 = 두 벌(es5 옥상)

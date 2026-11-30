@@ -107,6 +107,7 @@ namespace GhostX.Client.Town
                     _evolveScene = new EvolveScene(Hud.UiRoot, _selfGender, r.FromItemId, r.ToItemId, wl?.EvolveSay1, wl?.EvolveSay2,
                                                    MalePrefab, FemalePrefab, ToonShader, WeaponCatalog)
                     { OnFinished = () => _evolveScene = null };
+                    _evolveScene.Me?.SetCostumes(SelfCostumes(), CostumeCatalog);   // 진화 장면 「나」도 입은 의상 (2026-11-30)
                     Debug.Log($"[GhostX] 요괴병기 진화: {r.FromItemId} → {r.ToItemId} (장면 8888)");
                     break;
                 }

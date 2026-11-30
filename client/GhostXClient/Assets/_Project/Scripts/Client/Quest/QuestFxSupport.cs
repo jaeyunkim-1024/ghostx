@@ -19,6 +19,8 @@ namespace GhostX.Client.Quest
         public ModelCatalog Weapons;
         /// <summary>내 캐릭터 정보 (장면 USRINFO 복사본 · 대사 %s)</summary>
         public Func<SelfInfo> Self;
+        /// <summary>의상 부위 모델 카탈로그 (2026-11-30)</summary>
+        public GhostX.Client.View.ModelCatalog Costumes;
         /// <summary>
         /// 합체 중이면 실제로 합체 해제 (QA 39 — 사용자 결정 2026-11-29: 장면이 시작될 때 합체 중이면 풀어 둠, 장면이 끝나도 해제된 채로).
         /// Tab 해제와 같은 길 = 내 캐릭터 SetArmed(false) + 서버 C2S_SetArmed(false). 해제했으면 true
@@ -33,6 +35,8 @@ namespace GhostX.Client.Quest
             public byte Gender;
             public int Family, Weapon;
             public bool Armed;
+            /// <summary>입은 의상 아이템 번호 (EquipRules.CostumeSlots 순서) — 장면 속 「나」 겉모습 (2026-11-30)</summary>
+            public int[] Costumes;
         }
     }
 

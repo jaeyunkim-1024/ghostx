@@ -509,6 +509,7 @@ public sealed partial class GameWorld
         p.Session.Send(delta);
         SendSelfStats(p);
         SendCharSheet(p);   // 캐릭터 정보 창 숫자 (GameWorld.Equip.cs)
+        BroadcastCostumeIfChanged(p);   // 의상 겉모습 (2026-11-30)
         if (p.WeaponItemId != oldWeapon)
             p.Room.Broadcast(new S2C_EquipChanged { EntityId = p.CharId, WeaponItemId = p.WeaponItemId, FamilyId = p.FamilyId });
         SaveCharacter(p);   // W11 이벤트 저장: 장비 변경 (최대 HP 등이 바뀜 — 아이템 칸은 이미 트랜잭션으로 저장됨)
