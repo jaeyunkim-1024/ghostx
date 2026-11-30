@@ -33,6 +33,9 @@ REPO = os.path.normpath(os.path.join(HERE, "..", ".."))            # 03.Dev/ghos
 WORK = os.path.normpath(os.path.join(REPO, "..", ".."))            # 워크스페이스
 SRC = os.path.join(WORK, "02.Content", "00.Blender", "02.중국판원본모델", "raw", "Config", "list_armsinfo.xml")
 ASSETS = os.path.join(REPO, "data", "arm_assets.csv")
+# 중국판 표에 항목이 없는 한국판 전용 요괴병기 → 가장 비슷한 원작 항목의 부착 값을 빌림 (추정 — 한국판 표는 실행 파일 안이라 못 읽음).
+# 20020 쿠니시게(이도, xa · xb 손 칼 + xc 큰 날개 장식 1.5×1.4m) ← 20019 섀도폭스(이도, 날개 장식 xc Bip01 Spine2) — 2026-11-30 사용자 보고 「합체하면 안 보임」
+ATTACH_BORROW = {"20020": "20019"}
 OUT = os.path.join(REPO, "client", "GhostXClient", "Assets", "_Project", "Data", "Resources", "GhostXData", "armsinfo.txt")
 
 
@@ -74,6 +77,9 @@ def main():
     with open(ASSETS, encoding="utf-8") as f:
         for a in csv.DictReader(l for l in f if not l.startswith("#")):
             rid, aid = a["remake_id"], a["attach_id"]
+            if not aid and rid in ATTACH_BORROW:
+                aid = ATTACH_BORROW[rid]
+                problems.append(f"{rid}: 중국판 부착 표에 없음 → {aid} 항목 값을 빌림 (추정, ATTACH_BORROW)")
             if not aid:
                 problems.append(f"{rid}: 부착 표 항목 없음 (arm_assets attach_id 비어 있음), 손 무기를 그리지 않음")
                 continue
