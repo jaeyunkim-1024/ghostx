@@ -190,6 +190,8 @@ namespace GhostX.Client.Town
         public Vector3 Slide(Vector3 from, Vector3 to, float feetY, bool ride = false)
         {
             if (IsWalkable(to.x, to.z, feetY, from.x, from.z, ride)) return to;
+            // 원작 칸 사이 z 틈 넘기 (피드백 22 — 원작 0x558e60 「x 안 · z ±1.2」 칸으로 바꾸고 그 칸 안으로 자름, Shared WalkArea.GapStep). 예 210 사원 앞 z 0.5m 틈
+            if (Rects.Count > 0 && Shared.GapStep(from.x, from.z, to.x, to.z, feetY, ride, out var gx, out var gz)) return new Vector3(gx, to.y, gz);
             if (IsWalkable(to.x, from.z, feetY, from.x, from.z, ride)) return new Vector3(to.x, to.y, from.z);
             if (IsWalkable(from.x, to.z, feetY, from.x, from.z, ride)) return new Vector3(from.x, to.y, to.z);
             return new Vector3(from.x, to.y, from.z);

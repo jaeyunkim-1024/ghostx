@@ -80,6 +80,7 @@ public sealed partial class GameWorld : IHostedService
         foreach (var m in data.Maps.Values.Where(m => m.Kind == MapKind.Town)) _rooms[m.Id] = new Room(m);
         InitFieldRooms();   // 필드 맵 상시 룸 + 몬스터 (GameWorld.Field.cs, C7)
         AddQuestReturnExits();   // 출구 없는 퀘스트 맵 들어온 자리 「D 나간다」 (GameWorld.QuestExit.cs, QA 52)
+        FixMissionArrivals();    // 미션 방 입장 위치가 내용 없는 칸 묶음이면 고쳐 씀 + Error (GameWorld.MissionArrival.cs, 피드백 22)
     }
 
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
@@ -652,6 +653,8 @@ public sealed partial class GameWorld : IHostedService
         var allowed = p.MoveSpeed * (float)elapsed * MoveTolerance + MoveSlack;
         // 대쉬 이동(원작 0x421e70: 달리기 속도 +0x1f44 × 2) — 대쉬 중이거나 대쉬가 막 끝난 묶음은 2배까지 (QA-25)
         if (m.State == MoveState.Dash || p.State == MoveState.Dash) allowed = p.MoveSpeed * DashSpeedMul * (float)elapsed * MoveTolerance + MoveSlack;
+        // 원작 칸 사이 z 틈 넘기(클라 MapWalkArea.Slide → Shared WalkArea.GapStep, 피드백 22)는 틈만큼 순간 이동 → 틈을 지난 묶음은 그만큼 여유
+        if (dist > allowed && _walk.TryGetValue(p.Room.MapId, out var gapArea) && gapArea.CrossesGap(p.X, p.Z, m.X, m.Z)) allowed += WalkArea.GapZ;
 
         // 속도 검사 + 원작 맵 판정(rangelist 안, 발 높이에서 벽인 keepout 밖 — L2 · 원작 0x68adc0, QA-T · 높은 칸은 발 ≥ 바닥 − 0.32 — 원작 0x558e60, QA-21)
         bool valid = dist <= allowed && Walkable(p, m.X, m.Z, m.Y);

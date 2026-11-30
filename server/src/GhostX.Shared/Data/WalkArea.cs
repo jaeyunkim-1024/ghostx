@@ -398,5 +398,81 @@ namespace GhostX.Shared.Data
 
         /// <summary>출구 종류: 'city' 시티맵 · 'door' 문으로 들어감 · 'walk' 걸어 나감</summary>
         public static string ExitKind(int code) => code >= 4000 ? "city" : code >= 2000 ? "door" : "walk";
+
+        /// <summary>원작 칸 사이 z 틈 여유 (m) — 사각형 찾기 0x558e60 의 「x 안 · z ±1.2」 갈래 (0x5593a3~0x559587, 06-카메라.md §9-4 · §9-6)</summary>
+        public const float GapZ = 1.2f;
+
+        /// <summary>
+        /// 원작 칸 사이 틈 넘기 (피드백 22 2026-11-30, 원작 0x558e60 → 0x446a90 · 자리 자르기 0x68b140 — 06-카메라.md §9-4 · §9-6 확인):
+        /// 새 자리가 어느 칸에도 없으면 원작은 「x 가 칸 안이고 z 가 칸에서 ±1.2m 안이며 높이 조건을 만족하는 마지막 칸」(지금 칸과 다를 때)을 지금 칸으로 바꾸고
+        /// 자리를 그 칸 안으로 자른다 → 원작 rangelist 의 z 틈(예 210 사원 앞 z 20.5 ~ 21.0)을 걸어서 넘음. 리메이크는 칸 밖 점을 막아 틈 너머가 갇힌 구역이 됐음.
+        /// 넘어가면 true + 그 칸 안으로 자른 자리. 칸 안 점이거나 넘어갈 칸이 없으면 false (예전처럼 막힘). x 쪽 틈은 원작도 여유 없음
+        /// </summary>
+        public bool GapStep(float fromX, float fromZ, float x, float z, float feetY, bool ride, out float nx, out float nz)
+        {
+            nx = x; nz = z;
+            if (InAnyRect(x, z)) return false;
+            float limit = RectEnterLimit(fromX, fromZ, feetY, ride);
+            Rect? hit = null;
+            foreach (var r in Rects)
+                if (x >= r.X0 && x <= r.X1 && z >= r.Z0 - GapZ && z <= r.Z1 + GapZ && r.Floor <= limit && !r.Contains(fromX, fromZ)) hit = r;   // 원작 = 마지막 칸
+            if (hit == null) return false;
+            nz = z < hit.Z0 ? hit.Z0 : z > hit.Z1 ? hit.Z1 : z;
+            foreach (var k in Boxes3D) if (k.Contains(nx, nz) && k.BlocksAt(feetY)) return false;
+            return true;
+        }
+
+        /// <summary>from → (x, z) 직선이 칸 밖 점(틈)을 지나는지 — 서버 이동 속도 검사가 틈 넘기(GapStep) 만큼 여유를 줄 때 (PathStep 간격)</summary>
+        public bool CrossesGap(float fromX, float fromZ, float x, float z)
+        {
+            float dx = x - fromX, dz = z - fromZ;
+            float len = (float)Math.Sqrt(dx * dx + dz * dz);
+            int n = Math.Max(1, (int)Math.Ceiling(len / PathStep));
+            for (int i = 1; i < n; i++)
+            {
+                float t = (float)i / n;
+                if (!InAnyRect(fromX + dx * t, fromZ + dz * t)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 걷는 칸 묶음 (피드백 22): 걸어서 서로 오갈 수 있는 칸끼리 같은 번호. 이어짐 = x 가 겹치거나 맞닿고 z 가 겹치거나 틈 ≤ GapZ(원작 틈 넘기 GapStep).
+        /// 높이(사다리 · 경사로)는 보지 않음 — 평면 근사. 결과[i] = Rects[i] 의 묶음 번호
+        /// </summary>
+        public int[] Groups()
+        {
+            const float eps = 0.05f;
+            var par = new int[Rects.Count];
+            for (int i = 0; i < par.Length; i++) par[i] = i;
+            int Find(int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; }
+            for (int i = 0; i < Rects.Count; i++)
+                for (int j = i + 1; j < Rects.Count; j++)
+                {
+                    var a = Rects[i]; var b = Rects[j];
+                    bool xOver = a.X0 <= b.X1 + eps && b.X0 <= a.X1 + eps;   // x 는 맞닿음까지만 (원작 x 여유 없음)
+                    bool zNear = a.Z0 <= b.Z1 + GapZ && b.Z0 <= a.Z1 + GapZ;  // z 는 겹침 · 맞닿음 · 1.2m 틈
+                    if (xOver && zNear) par[Find(i)] = Find(j);
+                }
+            var g = new int[Rects.Count];
+            for (int i = 0; i < g.Length; i++) g[i] = Find(i);
+            return g;
+        }
+
+        /// <summary>(x,z) 가 속한 칸 묶음 (Groups 결과 기준) — 칸 밖이면 가장 가까운 칸의 묶음, 칸이 없으면 −1</summary>
+        public int GroupAt(int[] groups, float x, float z)
+        {
+            int best = -1;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < Rects.Count; i++)
+            {
+                var r = Rects[i];
+                float dx = x < r.X0 ? r.X0 - x : x > r.X1 ? x - r.X1 : 0f;
+                float dz = z < r.Z0 ? r.Z0 - z : z > r.Z1 ? z - r.Z1 : 0f;
+                float d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; best = groups[i]; }
+            }
+            return best;
+        }
     }
 }
