@@ -89,6 +89,7 @@ namespace GhostX.Client.Town
             };
             _missionInfo = new MapUiMissionInfo(root)
             {
+                Viewer = () => S,   // 아이템 칸 설명창 (피드백 18 후속)
                 OnStart = StartMission,
                 OnRanking = id =>
                 {

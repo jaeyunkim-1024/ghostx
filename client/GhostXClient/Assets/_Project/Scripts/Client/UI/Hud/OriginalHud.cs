@@ -214,6 +214,11 @@ namespace GhostX.Client.UI.Hud
         const float ChatScale = 1.35f;
         const int ChatFontPx = 14;
 
+        /// <summary>채팅 기록 글자가 화면에 그려지는 크기 (px, 창 배율 포함) — 말풍선이 같은 글씨로 (사용자 2026-11-30)</summary>
+        public float ChatTextScreenPx => ChatFontPx * _s * ChatScale;
+        /// <summary>채팅 기록 배경 그림 = 원작 chat.xml ID_CHAT_SPR_HISBACK (petbank_02.png 745,193~928,275) — 말풍선 배경도 이것</summary>
+        public static UnityEngine.Sprite ChatHistoryBack() => HudArt.Crop("petbank_02", 745, 193, 928, 275);
+
         void Relayout()
         {
             float w = _root.layout.width, h = _root.layout.height;

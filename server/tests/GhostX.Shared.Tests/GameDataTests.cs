@@ -63,14 +63,14 @@ public class GameDataTests
         // 기본 공격 최소 간격 = 원작 sap combo 지점 최솟값 (세검 0.20 · 이도 0.20 · 대검 0.37 · 너클 0.20(점프 2타), 탑승 ATK_0 0.7)
         Assert.Equal(new[] { 0.20f, 0.20f, 0.37f, 0.7f, 0.20f }, d.Families.Values.OrderBy(f => f.Id).Select(f => f.AttackInterval));
 
-        // §6-4 공식 50 × L^1.8 (10 단위 반올림) × k 15 (사용자 결정 2026-11-28 PROPOSE, tuning.csv exp.k) 을 만렙 60 까지 (Lv1~59). Lv10 까지 누적 9,740 × 15
-        Assert.Equal(15, d.Tuning.ExpK);
-        Assert.Equal(9740 * 15, d.ExpRows.Where(r => r.Level < 10).Sum(r => r.Need));
-        Assert.Equal(1661250L * 15, d.ExpRows.Sum(r => r.Need));
+        // §6-4 공식 50 × L^1.8 (10 단위 반올림) × k (tuning.csv exp.k — 2026-11-28 사용자 결정 15 → 2026-11-30 피드백 19 사용자 결정 25) 을 만렙 60 까지 (Lv1~59). Lv10 까지 누적 9,740 × 25
+        Assert.Equal(25, d.Tuning.ExpK);
+        Assert.Equal(9740 * 25, d.ExpRows.Where(r => r.Level < 10).Sum(r => r.Need));
+        Assert.Equal(1661250L * 25, d.ExpRows.Sum(r => r.Need));
         Assert.Equal(59, d.ExpRows.Count);
         foreach (var r in d.ExpRows)
-            Assert.Equal((long)(Math.Round(50 * Math.Pow(r.Level, 1.8) / 10, MidpointRounding.AwayFromZero) * 10) * 15, r.Need);
-        Assert.Equal(16420 * 15, d.ExpToNext(25));
+            Assert.Equal((long)(Math.Round(50 * Math.Pow(r.Level, 1.8) / 10, MidpointRounding.AwayFromZero) * 10) * 25, r.Need);
+        Assert.Equal(16420 * 25, d.ExpToNext(25));
         Assert.Equal(-1, d.ExpToNext(60));
 
         // 던전 = 원작 악마의 발톱3(10010004) 배치 그대로: 미글 9 · 앨리오 4 · 드라크 6 · 모스키 1 (설계 §6-3 의 A30 B15 C6 대신, 2026-11-25)
@@ -82,7 +82,7 @@ public class GameDataTests
         Assert.Equal(1, Count(1004));
         Assert.Equal(1, Count(10010065));   // 원작 미궁의 아스타로 (배치표 mobidx 2, 메인 결정 2 — C2 2026-11-29)
         // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값) — 아스타로 몫은 따로
-        Assert.Equal(1757 * 15, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 15 (2026-11-28 PROPOSE)
+        Assert.Equal(1757 * 25, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 25 (2026-11-30 피드백 19, 예전 15)
 
         // QA-43 (2026-11-30): 미궁 몬스터 1001~1004 드롭 = 원작 한국판 서버 드롭(도감, orig_id 경유) — 예전 §6-6 MVP 손 드롭표(리메이크 물약 ·
         //   요괴병기 · 시험 아이템 2201 · 2202 · 2301 · 2901)는 원작에 없는 시험 콘텐츠라 1차 실제 던전에서 뺌

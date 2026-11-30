@@ -6,6 +6,7 @@ using GhostX.Client.UI;
 using GhostX.Client.UI.Hud;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -783,18 +784,16 @@ namespace GhostX.Client.Town
         void ShowTip(ItemSlotInfo item, VisualElement anchor, string extra = null)
         {
             if (item == null || item.ItemId == 0) { _tip.Hide(); return; }
-            var lines = Describe(item, _s);
-            var nl = lines.IndexOf('\n');
-            string title = nl >= 0 ? lines.Substring(0, nl) : lines, body = nl >= 0 ? lines.Substring(nl + 1) : "";
-            if (extra != null) body = body.Length > 0 ? body + "\n" + extra : extra;
-            _tip.ShowText(title, body, anchor.worldBound);
+            _tip.ShowItem(item, _s, anchor.worldBound, extra);   // 칸 옵션 · 박힌 소마는 서버 답이 오면 다시 그림 (피드백 16)
         }
 
         /// <summary>옵션 종류 1~14 이름 (원작 s_00214~s_00225 · HP/GP — 28 문서 §2)</summary>
         static string OptName(int kind) => kind switch
         {
             1 => "힘", 2 => "기", 3 => "체", 4 => "속", 5 => "인", 6 => "모든능력치", 7 => "HP", 8 => "GP",
-            9 => "물리공격력", 10 => "요력공격력", 11 => "물리방어력", 12 => "요력방어력", 13 => "크리티컬", 14 => "방어율", _ => null,
+            9 => "물리공격력", 10 => "요력공격력", 11 => "물리방어력", 12 => "요력방어력", 13 => "크리티컬", 14 => "방어율",
+            101 => "스턴저항력",   // 원작 s_00226 (옵션 종류 0x65 — 설명창 0x725703)
+            _ => null,
         };
 
         static int[] AttrInts(string attr)
@@ -807,43 +806,106 @@ namespace GhostX.Client.Town
 
         /// <summary>설명창 빨간 줄 (원작 [red] — 성별 · 레벨이 안 맞음)</summary>
         const string TipRed = "#FF5A5A";
+        /// <summary>원작 설명창 색 (중국판 exe): 회색 0xff9b9b9b(성별/분류/레벨 · 기본 방어 · 소마 장착가능 · 세트 안 찬 줄) · 노랑 0xffffff64(노란 옵션 · 찬 세트 효과 · 소마 부위)</summary>
+        const string TipGray = "#9B9B9B", TipYellow = "#FFFF64";
+
+        /// <summary>등급 색 (원작 표 0x88bdac: 0 · 1 흰색, 2 고급 #008EFF, 3 희귀 #00FF00, 4 궁극 #FFD700, 5 전설 #FF00A8) — null = 흰색</summary>
+        static string GradeColor(int g) => g switch { 2 => "#008EFF", 3 => "#00FF00", 4 => "#FFD700", 5 => "#FF00A8", _ => null };
+
+        /// <summary>이름 앞 등급 (원작 s_00102 "고급 %s" · s_00339 희귀 · s_00340 궁극 · s_00341 전설, 등급 2~5만)</summary>
+        static string GradeName(int g, string name) => g switch { 2 => $"고급 {name}", 3 => $"희귀 {name}", 4 => $"궁극 {name}", 5 => $"전설 {name}", _ => name };
+
+        static string Colored(string text, string color) => color == null ? text : $"<color={color}>{text}</color>";
+
+        /// <summary>고유 장비 등급 (items.csv grade — 없으면 1 일반)</summary>
+        static int DataGrade(int itemId) => ClientData.Data.ItemGrades.TryGetValue(itemId, out var g) ? g : 1;
+
+        /// <summary>노란 옵션 한 줄 (원작 0x7258c1 "%s +%d" · 0x7258d5 "%s %d"(음수))</summary>
+        static string OptLine(int type, int value)
+        {
+            var n = OptName(type);
+            if (n == null) { Debug.LogError($"[GhostX] 아이템 설명창: 모르는 옵션 종류 {type} (값 {value}) — 줄을 못 그림 (28 문서 §2 옵션 종류 1~14 · 101)"); return null; }
+            return Colored(value > 0 ? $"{n} +{value}" : $"{n} {value}", TipYellow);
+        }
 
         /// <summary>
-        /// items.csv 효과 그대로 (무기는 요괴병기 계열). 첫 줄 = 이름.
+        /// items.csv 효과 그대로 (무기는 요괴병기 계열). 첫 줄 = 이름 (등급 색 · 등급 이름, 리치 텍스트).
         /// 피드백 8 (2026-11-30): 원작 설명창 순서(중국판 exe 0x7232c0~) — 이름 → 성별(의상 남자/여자 s_00312/s_00311, 내 성별과 다르면 빨강 s_00742/s_00743 · 장비 공통 s_00741)
-        /// → 분류(머리 s_00744 · 상의 s_00328 · 하의 s_00329 · 장갑 s_00330 · 신발 s_00331 · 반지 s_00242 · 목걸이 s_00243 · 율패 s_00745 · 소마 s_00750)
-        /// → 레벨(레벨%d s_00755, 내 레벨이 모자라면 빨강 s_00754 — 원작은 분류 21 특수에선 안 씀). who = 내 캐릭터(없으면 빨강 판정 안 함).
-        /// 빨강은 리치 텍스트(설명창 ItemTip 본문) — 이름 줄은 리치 텍스트 아님
+        /// / 분류(머리 s_00744 · 상의 s_00328 · 하의 s_00329 · 장갑 s_00330 · 신발 s_00331 · 반지 s_00242 · 목걸이 s_00243 · 율패 s_00745 · 소마 s_00750)
+        /// / 레벨(레벨%d s_00755, 내 레벨이 모자라면 빨강 s_00754 — 원작은 분류 21 특수에선 안 씀) — 원작은 한 줄 "%s/%s/%s" 회색(0x723d12). who = 내 캐릭터(없으면 빨강 판정 안 함).
+        /// 피드백 16 · 18 (2026-11-30, 40-아이템_설명창_능력치.md): 아이템 +0x2a4 덩어리(옷 = 박힌 소마 · 반지 · 목걸이 · 율패 · 소마 = 자기)의
+        /// 기본 방어(회색) → 노란 옵션 3줄(노랑, 칸마다 = 서버 ItemExtraCache · 없으면 고유 장비 고정 옵션 items.csv opts) → 세트 → 소마 부위.
+        /// 옷은 박힌 소마 줄(등급 색 "등급 소마이름") 또는 회색 "소마진/소마인 장착가능"(s_00771 · s_00772)
         /// </summary>
-        public static string Describe(ItemSlotInfo item, SessionState who = null)
+        public static string Describe(ItemSlotInfo item, SessionState who = null, ItemExtraCache.Entry given = null)
         {
             if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var d)) return $"아이템 {item.ItemId}";
-            var lines = new List<string> { item.Count > 1 ? $"{d.Name}  ×{item.Count}" : d.Name };
-            if (d.Type == ItemType.Costume || d.Type == ItemType.Gear)
+            bool gearLike = d.Type == ItemType.Costume || d.Type == ItemType.Gear;
+            bool cloth = d.Type == ItemType.Costume && d.Kind >= 1 && d.Kind <= 5;
+            // 칸마다 값 (가방 · 장비 칸 = 서버에 물은 값 · 미션 보상 칸 = 원작 표 "번호 등급 종류 값…"(given) — 상점 · 퀘스트 보상 칸은 아이템 표 값만)
+            var ex = !gearLike ? null : given ?? (item.ItemUid != 0 && who != null ? who.Extras.Get(item.ItemUid) : null);
+            bool exKnown = item.ItemUid == 0 || ex != null;   // 아직 묻는 중이면 소마 줄을 비워 둠 (답이 오면 ItemTip 이 다시 그림)
+            int somaId = cloth && ex != null ? ex.SomaItemId : 0;
+            ItemDef somaDef = null;
+            if (somaId != 0 && !ClientData.Data.Items.TryGetValue(somaId, out somaDef))
+                Debug.LogError($"[GhostX] 아이템 설명창: 옷 {item.ItemUid}({d.Id}) 에 박힌 소마 {somaId} 가 items.csv 에 없음 — 소마 줄을 못 그림");
+            // 덩어리 등급 (원작 +0x511 — 옷이면 박힌 소마의 것) · 이름 등급 = max(아이템 +0x278, +0x511) (0x722362)
+            int blockGrade = somaDef != null ? Math.Max(ex.Grade, DataGrade(somaDef.Id)) : Math.Max(ex?.Grade ?? 0, gearLike ? DataGrade(d.Id) : 0);
+            int nameGrade = gearLike ? Math.Max(DataGrade(d.Id), blockGrade) : 0;
+            string name = GradeName(nameGrade, d.Name);
+            if (item.Count > 1) name += $"  ×{item.Count}";
+            var lines = new List<string> { Colored(name, GradeColor(nameGrade)) };
+            if (gearLike)
             {
+                var head = new List<string>();
                 if (d.Type == ItemType.Costume && (d.Gender == 1 || d.Gender == 2))
                 {
                     bool bad = who != null && who.Gender >= 0 && (d.Gender == 1 ? who.Gender != 0 : who.Gender != 1);
                     string g = d.Gender == 1 ? "남자" : "여자";
-                    lines.Add(bad ? $"<color={TipRed}>{g}</color>" : g);
+                    head.Add(bad ? $"<color={TipRed}>{g}</color>" : g);
                 }
-                else lines.Add("공통");
+                else head.Add("공통");
                 string kind = d.Kind switch { 1 => "머리", 2 => "상의", 3 => "하의", 4 => "장갑", 5 => "신발", 6 => "반지", 7 => "목걸이", 9 => "율패", 19 => "소마", 20 => "소마", _ => null };
-                if (kind != null) lines.Add(kind);
+                if (kind != null) head.Add(kind);
+                if (d.Level > 0 && d.Kind != 21)
+                    head.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");
+                lines.Add(Colored(string.Join("/", head), TipGray));
+                if (NpcFnRules.IsNamed(d.Id)) lines.Add(Colored("고유아이템", TipGray));   // s_00758 (원작 +0x7b0 고유 표시, 0x723dfd)
             }
-            if (d.Level > 0 && d.Kind != 21)
+            else if (d.Level > 0 && d.Kind != 21)
                 lines.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");
-            // 능력치 줄 (피드백 8 후속 2026-11-30 — 원작 설명창 0x724e30~0x7257cc): 기본 방어(반지 물리방어력 · 목걸이 요력방어력 · 소마 둘 다, attr)
-            // → 고정 옵션(items.csv opts, 종류 1~14 = 원작 s_00214~s_00225 이름). 노란 옵션(아이템마다)은 강화 창에서만 받아 와서 여기선 안 보임
-            if (d.Type == ItemType.Gear)
+
+            // 소마 칸 (옷, 원작 0x72464f~0x724b9d): 박힌 소마 = 등급 색 "등급 이름" (원작은 소마 아이콘 + 줄) · 없으면 회색 "소마진/소마인 장착가능"
+            if (cloth && exKnown)
             {
-                var a = AttrInts(d.OrigAttr);
-                if (d.Kind == 6 && a.Length >= 3 && a[2] > 0) lines.Add($"물리방어력 +{a[2]}");
-                else if (d.Kind == 7 && a.Length >= 3 && a[2] > 0) lines.Add($"요력방어력 +{a[2]}");
-                else if ((d.Kind == 19 || d.Kind == 20) && a.Length >= 4) { if (a[2] > 0) lines.Add($"물리방어력 +{a[2]}"); if (a[3] > 0) lines.Add($"요력방어력 +{a[3]}"); }
+                if (somaDef != null) lines.Add(Colored(GradeName(blockGrade, somaDef.Name), GradeColor(blockGrade)));
+                else if (somaId == 0) lines.Add(Colored(d.Kind == 2 || d.Kind == 3 ? "소마진 장착가능" : "소마인 장착가능", TipGray));
             }
-            if (ClientData.Data.ItemFixOpts.TryGetValue(d.Id, out var fix))
-                foreach (var o in fix) { var n = OptName(o.Kind); if (n != null && o.Value != 0) lines.Add($"{n} +{o.Value}"); }
+            // 능력치 덩어리 (원작 0x724ddb~0x725aa4): 옷 = 박힌 소마, 반지 · 목걸이 · 율패 · 소마 = 자기
+            ItemDef block = cloth ? somaDef : (d.Type == ItemType.Gear ? d : null);
+            if (block != null)
+            {
+                // 기본 방어 (attr — 반지 물리방어력 · 목걸이 요력방어력 · 소마 둘 다, 회색 0x724fcc)
+                var a = AttrInts(block.OrigAttr);
+                if (block.Kind == 6 && a.Length >= 3 && a[2] > 0) lines.Add(Colored($"물리방어력 +{a[2]}", TipGray));
+                else if (block.Kind == 7 && a.Length >= 3 && a[2] > 0) lines.Add(Colored($"요력방어력 +{a[2]}", TipGray));
+                else if ((block.Kind == 19 || block.Kind == 20) && a.Length >= 4)
+                {
+                    if (a[2] > 0) lines.Add(Colored($"물리방어력 +{a[2]}", TipGray));
+                    if (a[3] > 0) lines.Add(Colored($"요력방어력 +{a[3]}", TipGray));
+                }
+                // 노란 옵션 3줄 (원작 +0x514 종류 · +0x518 값, 0x72521d~): 칸 값(강화 · 미션 보상 · 박힌 소마) → 없으면 고유 장비 고정 옵션(fixattr = 같은 꼴)
+                if (ex != null && ex.Lines.Count > 0)
+                    foreach (var (t, v) in ex.Lines) { var s = OptLine(t, v); if (s != null) lines.Add(s); }
+                else if (ClientData.Data.ItemFixOpts.TryGetValue(block.Id, out var fix))
+                    foreach (var o in fix) { if (o.Value == 0) continue; var s = OptLine(o.Kind, o.Value); if (s != null) lines.Add(s); }
+            }
+            // 세트 (원작 0x726aa3~0x727375 — 아이템 세트, 없으면 박힌 소마의 세트)
+            int setId = d.SetId != 0 ? d.SetId : somaDef?.SetId ?? 0;
+            if (gearLike && setId != 0) AddSetLines(lines, setId, nameGrade, who);
+            // 소마 부위 (원작 0x727375~: 진 s_00781 · 인 s_00782, 노랑)
+            if (d.Type == ItemType.Gear && d.Kind == 19) lines.Add(Colored("상의/하의에 장착가능", TipYellow));
+            else if (d.Type == ItemType.Gear && d.Kind == 20) lines.Add(Colored("머리/장갑/신발에 장착가능", TipYellow));
             switch (d.Type)
             {
                 case ItemType.Consumable: lines.Add("소비"); break;
@@ -890,6 +952,41 @@ namespace GhostX.Client.Town
             if (d.Crit > 0) lines.Add($"치명타 +{d.Crit * 100f:0.#}%");
             if (d.Stack > 1) lines.Add($"최대 {d.Stack}개까지 겹침");
             return string.Join("\n", lines);
+        }
+
+        /// <summary>
+        /// 세트 줄 (원작 0x726aa3~0x727375): "세트이름 (낀 수/전체)" 회색 → 세트 아이템 " 이름"(낀 것 = 이 아이템 등급 색, 안 낀 것 = 회색)
+        /// → 효과 "(N)세트 : 옵션 +값"(s_00780, 낀 수 ≥ N 이면 노랑 · 아니면 회색). 낀 것 = 장비 칸 아이템 + 입은 옷에 박힌 소마 (세트 952 = 소마로만 된 세트)
+        /// </summary>
+        static void AddSetLines(List<string> lines, int setId, int grade, SessionState who)
+        {
+            if (!ClientData.Data.Sets.TryGetValue(setId, out var set))
+            {
+                Debug.LogError($"[GhostX] 아이템 설명창: 세트 {setId} 가 sets.csv 에 없음 — 세트 줄을 못 그림");
+                return;
+            }
+            var worn = new HashSet<int>();
+            if (who != null)
+                foreach (var it in who.Items.Values)
+                {
+                    if (it.Container != 1) continue;
+                    worn.Add(it.ItemId);
+                    if (NpcFnRules.IsCloth(it.ItemId)) { var e = who.Extras.Get(it.ItemUid); if (e != null && e.SomaItemId != 0) worn.Add(e.SomaItemId); }
+                }
+            int have = 0;
+            foreach (var id in set.Items) if (worn.Contains(id)) have++;
+            lines.Add(Colored($"{set.Name} ({have}/{set.Items.Length})", TipGray));
+            foreach (var id in set.Items)
+            {
+                string n = ClientData.Data.Items.TryGetValue(id, out var md) ? md.Name : $"아이템 {id}";
+                lines.Add(Colored(" " + n, worn.Contains(id) ? GradeColor(grade) : TipGray));
+            }
+            foreach (var b in set.Bonus)
+            {
+                var on = OptName(b.Kind);
+                if (on == null) { Debug.LogError($"[GhostX] 아이템 설명창: 세트 {setId} 효과 옵션 종류 {b.Kind} 를 모름 — 줄을 못 그림"); continue; }
+                lines.Add(Colored($"({b.Need})세트 : {on} +{b.Value}", have >= b.Need ? TipYellow : TipGray));
+            }
         }
 
         // ------------------------------------------------------------------ 작은 도우미
@@ -941,7 +1038,7 @@ namespace GhostX.Client.Town
                 }
             _box.style.paddingLeft = 9; _box.style.paddingRight = 12; _box.style.paddingTop = 8; _box.style.paddingBottom = 10;
             _box.style.maxWidth = MaxW;
-            _name = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+            _name = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };   // 등급 색 이름 (원작 0x72311b — 피드백 16). 아이템 이름에 '<' 없음
             _name.style.fontSize = 14; _name.style.color = Color.white;
             _name.style.marginBottom = 4;
             GhostX.Client.UI.UiKit.Ellipsis(_name);   // 이름 = 한 줄, 설명창 폭(MaxW)을 넘치면 … (시드 "비류(GX-101W)" 등)
@@ -960,8 +1057,56 @@ namespace GhostX.Client.Town
             });
         }
 
+        // 아이템 설명 (ShowItem) — 서버에서 칸 옵션(ItemExtraCache)이 늦게 오면 그때 다시 그림
+        ItemSlotInfo _item;
+        SessionState _who;
+        GhostX.Client.Net.ItemExtraCache _extras;
+        string _extra;
+        Rect _anchor;
+        GhostX.Client.Net.ItemExtraCache.Entry _given;
+
+        /// <summary>
+        /// 아이템 설명창 = InventoryPanel.Describe (가방 · 장비 칸 · 퀵슬롯 · 상점 · 퀘스트 보상 칸 공용, 피드백 8 · 16 · 18).
+        /// 칸(ItemUid)의 등급 · 노란 옵션 · 박힌 소마를 아직 안 받았으면 서버에 묻고, 답이 오면 이 창이 그 아이템을 보이는 동안 다시 그림. extra = 맨 아래 조작 안내
+        /// </summary>
+        public void ShowItem(ItemSlotInfo item, SessionState who, Rect anchor, string extra = null, GhostX.Client.Net.ItemExtraCache.Entry given = null)
+        {
+            if (item == null || item.ItemId == 0) { Hide(); return; }
+            Unhook();
+            _item = item; _who = who; _anchor = anchor; _extra = extra; _given = given;
+            if (who != null) { _extras = who.Extras; _extras.Changed += OnExtras; }
+            RenderItem();
+        }
+
+        void RenderItem()
+        {
+            var lines = InventoryPanel.Describe(_item, _who, _given);
+            var nl = lines.IndexOf('\n');
+            string title = nl >= 0 ? lines.Substring(0, nl) : lines, body = nl >= 0 ? lines.Substring(nl + 1) : "";
+            if (!string.IsNullOrEmpty(_extra)) body = body.Length > 0 ? body + "\n" + _extra : _extra;
+            Show(title, body, _anchor);
+        }
+
+        void OnExtras(long uid)
+        {
+            // 그 칸 또는 세트 줄에 쓰는 입은 옷의 박힌 소마가 왔을 때도 다시 그림
+            if (_item != null && _box.style.display == DisplayStyle.Flex) RenderItem();
+        }
+
+        void Unhook()
+        {
+            if (_extras != null) _extras.Changed -= OnExtras;
+            _extras = null; _item = null;
+        }
+
         /// <summary>제목·설명을 anchor(패널 좌표 사각형) 오른쪽 위에 — 화면 밖이면 왼쪽으로</summary>
         public void ShowText(string title, string body, Rect anchor)
+        {
+            Unhook();
+            Show(title, body, anchor);
+        }
+
+        void Show(string title, string body, Rect anchor)
         {
             _name.text = title ?? "";
             _info.text = body ?? "";
@@ -981,6 +1126,6 @@ namespace GhostX.Client.Town
             _box.BringToFront();
         }
 
-        public void Hide() => _box.style.display = DisplayStyle.None;
+        public void Hide() { Unhook(); _box.style.display = DisplayStyle.None; }
     }
 }

@@ -216,9 +216,7 @@ namespace GhostX.Client.UI.Hud
             int k = _page * PerPage + cellIndex;
             if (_tip == null || k >= _items.Count) { _tip?.Hide(); return; }
             var it = _items[k];
-            var lines = GhostX.Client.Town.InventoryPanel.Describe(new ItemSlotInfo { ItemId = it.ItemId, Count = 1 }, Viewer?.Invoke());
-            var nl = lines.IndexOf('\n');
-            _tip.ShowText(nl >= 0 ? lines.Substring(0, nl) : lines, nl >= 0 ? lines.Substring(nl + 1) : "", cell.worldBound);
+            _tip.ShowItem(new ItemSlotInfo { ItemId = it.ItemId, Count = 1 }, Viewer?.Invoke(), cell.worldBound);
         }
 
         void Select(int cellIndex)

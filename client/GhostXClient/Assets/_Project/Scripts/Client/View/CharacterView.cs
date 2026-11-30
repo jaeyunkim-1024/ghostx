@@ -1086,6 +1086,16 @@ namespace GhostX.Client.View
         {
             if (!IsJumping || Mathf.Abs(dy) < 1e-5f) return;
             _hopY -= dy; _hopFrom -= dy;
+            // 사용자 보고 2026-11-30 「경사에서 점프가 안 됨」(지하수로2 132 · 20132): 점프를 누른 프레임엔 아직 점프 높이가 0 이라
+            // 그 프레임 이동으로 발밑이 조금만 올라가도(오르막 경사 · 계단 한 단) 여기서 바로 착지 → 점프가 취소됐음 (경사로 판정 32맵 · 계단 콜라이더 전 맵 공통).
+            // 원작은 점프를 상태로만 막고(0x4221ac · 0x4221c8, 33 문서 §3) 시작 높이를 따로 둠(+0x1f6c) — 오르는 중엔 발밑이 원작 서기 여유(± 0.3, 0x544f40) 안에서
+            // 올라가도 착지하지 않고 그 높이를 새 시작 높이로 이어 오름. 0.3 넘게 높은 바닥(턱 · 상자 윗면)은 예전처럼 바로 착지
+            if (_hopY <= 0f && (_phase == HopPhase.Rise1 || _phase == HopPhase.Rise2) && _hopY > -GhostX.Shared.Data.WalkArea.KeepoutTopMargin)
+            {
+                _hopFrom -= _hopY;
+                SetHopHeight(0f);
+                return;
+            }
             if (_hopY <= 0f) { LandNow(); return; }
             SetHopHeight(_hopY);
         }

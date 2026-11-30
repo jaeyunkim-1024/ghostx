@@ -25,4 +25,6 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 | `025_invite_code.sql` | 초대 코드 가입(전시 피드백 W10): invite_code(code · max_uses · used_count · expires_at · disabled · note) + account.invite_code. 코드는 DB 에 직접 INSERT(시드 없음) |
 | `026_potion_to_original_food.sql` | QA-43(원작 우선): 리메이크 물약 2001 · 2002 폐기 → 원작 삼각김밥 100010001 · 소다수 100020001. 가방 · 창고는 원작 칸 먼저 20 씩 다시 채우고(남은 옛 칸 지움) 모자라면 빈 칸, 빈 칸도 없으면 남는 개수를 쪽지(31일)로. 쪽지 첨부 · 마켓 · 퀵슬롯(kind 2) · item_log 도 원작 번호로 |
 | `028_feedback_status.sql` | 피드백 처리 상태(관리자 메뉴 「피드백」): feedback_post.status(0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절) · status_updated_at · status_admin, feedback_comment 관리자 댓글(account_id NULL · admin_login) — 거절 사유 자동 댓글 |
+| `029_soma_option_to_cloth.sql` | 피드백 16: 옷에 박은 소마의 등급 · 노란 옵션(character_item_option)을 옷 줄로 — 그 전에 결합해 소마 줄만 남은 것을 결합 기록(item_log 61)으로 찾아 옮기고 주인 없는 소마 줄은 지움. 이후는 게임 서버가 결합 · 분리 때 옮김 |
+| `030_exp_k25.sql` | 피드백 19(사용자 결정 11-30): 경험치 배수 k 15 → 25 — character.exp(레벨 안 값) × 25/15 내림, 레벨 · 레벨 안 진행 비율 유지 (exp.csv · monsters.csv exp 도 같은 배율로 재생성) |
 | `027_character_scene.sql` | QA-40: 캐릭터가 이미 본 이벤트 장면 character_scene(char_id · scene_id · seen_at) — 원작 서버가 보내던 장면(맵 첫 입장 트리거)을 캐릭터마다 한 번만 |

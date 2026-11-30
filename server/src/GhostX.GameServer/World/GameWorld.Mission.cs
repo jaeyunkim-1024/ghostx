@@ -313,17 +313,18 @@ public sealed partial class GameWorld
             int score = MissionRules.Score(run.Def, _data.Tuning.Mission, kills, boss, s.MaxCombo, seconds, s.Deaths);
             var checks = MissionRules.PerfectChecks(run.Def, score, seconds, s.Deaths);
             byte kind = MissionRules.Kind(true, checks);
-            long exp = MissionRules.Exp(_data, run.Def, kind);   // 결과 EXP = 사용자 결정 M2 (권장 레벨 필요 경험치 × 30% · 60%)
+            // 결과 EXP = 사용자 결정 M2 (권장 레벨 필요 경험치 × 30% · 60%) — 사용자 결정 2026-11-30 피드백 19: 캐릭터마다 그 미션 첫 클리어만, 반복 클리어 0.
+            // 첫 클리어인지는 character_mission.cleared (SaveMissionRecord 의 DB 트랜잭션) 로 판정 → 지급 · 결과 창 EXP 칸은 거기서
+            long exp = MissionRules.Exp(_data, run.Def, kind);
             var res = new S2C_MissionResult
             {
                 MissionId = run.Def.Id, Kind = kind,
                 MaxCombo = (short)Math.Min(s.MaxCombo, short.MaxValue), Deaths = (short)Math.Min(s.Deaths, short.MaxValue),
                 MonsterKills = (short)Math.Min(kills, short.MaxValue), BossKills = (short)Math.Min(boss, short.MaxValue),   // 파티 합 (M3)
-                Seconds = seconds, QuestPercent = 100, Score = score, Exp = exp,
+                Seconds = seconds, QuestPercent = 100, Score = score, Exp = 0,
                 ScoreOk = checks.ScoreOk, TimeOk = checks.TimeOk, NoDeathOk = checks.NoDeathOk,
             };
-            SaveMissionRecord(p, res);
-            if (exp > 0) AddExp(p, exp);   // 파티원 각자 · 클리어마다 (레벨업 · S2C_ExpGain 은 AddExp)
+            SaveMissionRecord(p, res, exp);
             if (res.Kind == MissionRules.Perfect) GrantMissionPerfectTitle(p, run.Def);   // 원작 list_mission rewardTitle = PERFECT CLEAR 보상칭호 (GameWorld.Equip.cs)
         }
     }
@@ -348,7 +349,8 @@ public sealed partial class GameWorld
         });
     }
 
-    void SaveMissionRecord(Player p, S2C_MissionResult res)
+    /// <summary>기록 저장 → 첫 클리어(저장 전 cleared ≠ 1)면 결과 EXP firstExp 지급(MissionRules.ExpFor) · 결과 창 EXP 칸, 반복 클리어는 0. DB 실패면 첫 클리어를 모르니 지급 안 함(Error 로그)</summary>
+    void SaveMissionRecord(Player p, S2C_MissionResult res, long firstExp)
     {
         long charId = p.CharId; int mid = res.MissionId;
         byte earned = res.Kind == MissionRules.Perfect ? RewardEarnedBit : (byte)0;
@@ -367,9 +369,12 @@ public sealed partial class GameWorld
         },
         (ok, r) =>
         {
-            if (!ok) _log.LogError("미션 {Mission} 기록 저장 실패 · {Name} (캐릭터 {Char}) — 결과 창은 보냄", mid, p.Name, charId);
+            if (!ok) _log.LogError("미션 {Mission} 기록 저장 실패 · {Name} (캐릭터 {Char}) — 결과 창은 보냄, 첫 클리어를 알 수 없어 결과 EXP {Exp} 지급 안 함", mid, p.Name, charId, firstExp);
             var (first, got) = ok ? ((bool, byte))r! : (false, (byte)0);
             res.FirstClear = first;
+            res.Exp = MissionRules.ExpFor(firstExp, first);
+            if (res.Exp > 0) AddExp(p, res.Exp);   // 파티원 각자 (레벨업 · S2C_ExpGain 은 AddExp)
+            else if (ok && firstExp > 0) _log.LogInformation("미션 {Mission} 반복 클리어 · {Name} (캐릭터 {Char}) — 결과 EXP 0 (첫 클리어만, 사용자 결정 11-30)", mid, p.Name, charId);
             // 원작 s_01601 「새로운 맵이 열렸습니다.」 — 보스 처치 직후 화면 위 (05 문서 §5, 영상 02:30). 처음 깼을 때만 (추정: 새 미션이 열리는 때)
             if (res.FirstClear) p.Session.Send(new S2C_SystemNotice { Text = "새로운 맵이 열렸습니다." });
             p.Session.Send(res);

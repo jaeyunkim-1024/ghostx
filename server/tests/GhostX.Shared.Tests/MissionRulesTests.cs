@@ -51,6 +51,20 @@ public class MissionRulesTests
         Assert.Equal(0, MissionFlowRules.MoveTarget(d, d.Missions[6], 60103, d.Quests[117], MissionFlowStage.Achieved));
     }
 
+    /// <summary>피드백 19 (사용자 결정 2026-11-30): 결과 EXP 는 캐릭터마다 그 미션 첫 클리어만 (권장 레벨 필요 × 30% / 60%), 반복 클리어 0</summary>
+    [Fact]
+    public void Mission_result_exp_only_on_first_clear()
+    {
+        var d = Repo();
+        var m3 = d.Missions[3];   // 도심 속의 실종사건 Lv8
+        long perfect = MissionRules.Exp(d, m3, MissionRules.Perfect);
+        Assert.Equal(d.ExpToNext(8) * 60 / 100, perfect);
+        Assert.Equal(d.ExpToNext(8) * 30 / 100, MissionRules.Exp(d, m3, MissionRules.Complete));
+        Assert.Equal(perfect, MissionRules.ExpFor(perfect, firstClear: true));
+        Assert.Equal(0, MissionRules.ExpFor(perfect, firstClear: false));
+        Assert.Equal(0, MissionRules.ExpFor(MissionRules.Exp(d, m3, MissionRules.Fail), firstClear: true));
+    }
+
     [Fact]
     public void Perfect_checks_follow_original_condition_lines()
     {

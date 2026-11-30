@@ -43,6 +43,10 @@ namespace GhostX.Client.UI.Hud
         readonly Label _page;
         readonly VisualElement _pic;
         readonly VisualElement[] _rewardIcon = new VisualElement[3];
+        /// <summary>보상 칸 설명창 (가방과 같은 InventoryPanel.Describe — 피드백 18 「퀘스트 아이템 보상 능력치 안 보임」)</summary>
+        readonly ItemTip _tip;
+        /// <summary>내 캐릭터 (설명창 성별 · 레벨 빨강 · 세트 낀 수)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
 
         QuestDef _q;
         int _npcId;
@@ -105,7 +109,10 @@ namespace GhostX.Client.UI.Hud
                 if (back != null) _p.OnClick($"ID_DLG_SPR_REWARD_BACK{i}", () => Pick(slot));
                 cell.pickingMode = PickingMode.Position;
                 cell.RegisterCallback<PointerDownEvent>(e => { if (e.button == 0) { Pick(slot); e.StopPropagation(); } });
+                cell.RegisterCallback<PointerEnterEvent>(_ => ShowRewardTip(slot, cell));
+                cell.RegisterCallback<PointerLeaveEvent>(_ => _tip?.Hide());
             }
+            _tip = new ItemTip(root);   // 창보다 뒤에 만들어 위에 뜸 (보일 때 BringToFront)
             // 경험치·돈 칸 그림(SPR_REWARD_EXP·MONEY)도 시트 전체 자리표시 — 원작에서 어떤 칸을 끼웠는지 못 찾음 → 비움 (값 글자는 보임)
             _p.SetSprite("ID_DLG_SPR_REWARD_EXP", null);
             _p.SetSprite("ID_DLG_SPR_REWARD_MONEY", null);
@@ -175,9 +182,18 @@ namespace GhostX.Client.UI.Hud
         {
             if (!Visible) return;
             _layer.style.display = DisplayStyle.None;
+            _tip?.Hide();
             _mode = Mode.None;
             _q = null;
             OnClosed?.Invoke();
+        }
+
+        /// <summary>보상 칸 마우스 올림 = 아이템 설명창 (피드백 18 — 원작 같은 설명창, 개수 = 보상 개수)</summary>
+        void ShowRewardTip(int slot, VisualElement cell)
+        {
+            var rw = _q != null && Visible ? _q.Rewards.Find(x => x.Slot == slot) : null;
+            if (rw == null || _tip == null) { _tip?.Hide(); return; }
+            _tip.ShowItem(new GhostX.Shared.Net.ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound);
         }
 
         int PageCount => Math.Max(1, _pages.Count + (_rewardPage ? 1 : 0));
@@ -188,6 +204,7 @@ namespace GhostX.Client.UI.Hud
             _pageNo = Mathf.Clamp(_pageNo, 0, PageCount - 1);
             bool reward = _rewardPage && _pageNo == _pages.Count;
             bool last = _pageNo >= PageCount - 1;
+            _tip?.Hide();   // 쪽이 바뀌면 보상 칸 설명창을 닫음
             GhostX.Client.Quest.StoryQuestLabel.SetTitle(_p, "ID_DLG_TXT_TITLE", _q, QuestRules.Plain(_q.Title));   // 메인스토리 태그 (STORY)
             foreach (var id in RewardIds) _p.Show(id, reward);
             if (reward) ShowReward();

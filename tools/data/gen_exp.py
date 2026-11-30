@@ -5,8 +5,8 @@
   - 원작 숫자는 퀘스트 보상 EXP 뿐이고 예전 리메이크 표(50 × L^1.8)의 6~109배 → 사용자 결정: 예전 식 × k (k = data/tuning.csv exp.k = 15).
   - need(L) = 10 단위 반올림(50 × L^1.8) × k, Lv1~59 (만렙 60 = player.csv max_level).
   - 몬스터 처치 경험치도 같은 k 를 곱함 (tools/data/gen_monsters.py — 이 표를 먼저 만든 뒤 돌릴 것). 요괴병기 경험치(weapon_exp.csv)는 별개 (gen_weapon_levels.py).
-  - k 를 바꾸면 기존 캐릭터 exp 도 같은 비율로 보정하는 마이그레이션이 필요 (022 = × 15).
-쓰는 법: python -I tools/data/gen_exp.py → python -I -X utf8 tools/data/gen_monsters.py
+  - k 를 바꾸면 기존 캐릭터 exp 도 같은 비율로 보정하는 마이그레이션이 필요 (022 = × 15, 030 = 15 → 25 — 2026-11-30 피드백 19 사용자 결정 k = 25).
+쓰는 법: python -I tools/data/gen_exp.py → python -I -X utf8 tools/data/gen_monsters.py --exp-k-only <예전 k>  (몬스터 exp 열만, hp · atk 등 그대로)
 """
 import csv, os
 

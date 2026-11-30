@@ -30,6 +30,11 @@ namespace GhostX.Client.UI.Hud
         readonly OriginalPanel _p;
         readonly Label _story;
         MissionDef _m;
+        /// <summary>아이템 칸 설명창 (피드백 18 후속) · 칸 id → 원작 표 "번호 등급 종류 값…"</summary>
+        readonly ItemTip _tip;
+        readonly Dictionary<string, string> _cellRaw = new Dictionary<string, string>();
+        /// <summary>내 캐릭터 (설명창 성별 · 레벨 빨강 · 세트 낀 수)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
 
         /// <summary>[시작] → 미션 키</summary>
         public Action<int> OnStart;
@@ -61,7 +66,27 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick("ID_MISSION_BTN_START", () => { var id = MissionId; Close(); if (id != 0) OnStart?.Invoke(id); });
             _p.OnClick("ID_MISSION_BTN_RANKING", () => { if (_m != null) OnRanking?.Invoke(_m.Id); });
             _p.OnClick("ID_MISSION_BTN_CLOSE", Close);
+            // 필요 · 보상 아이템 칸 마우스 올림 = 아이템 설명창 (가방과 같은 InventoryPanel.Describe, 보상 등급 · 노란 옵션 = 원작 표 값 — 피드백 18 후속)
+            _tip = new ItemTip(root);
+            for (int i = 1; i <= 3; i++)
+                foreach (var id in new[] { $"ID_MISSION_SPR_ITEM{i}", $"ID_MISSION_SPR_RWITEM{i}" })
+                {
+                    var cell = _p.Get(id);
+                    if (cell == null) { Debug.LogError($"[GhostX] mission.xml 에 {id} 가 없음 — 그 칸 설명창 없음"); continue; }
+                    string key = id;
+                    cell.pickingMode = PickingMode.Position;
+                    cell.RegisterCallback<PointerEnterEvent>(_ => ShowItemTip(key, cell));
+                    cell.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
+                }
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+        }
+
+        void ShowItemTip(string id, VisualElement cell)
+        {
+            if (!Visible || !_cellRaw.TryGetValue(id, out var raw) || string.IsNullOrEmpty(raw)) { _tip.Hide(); return; }
+            var t = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length == 0 || !int.TryParse(t[0], out var itemId) || !ClientData.Data.Items.ContainsKey(itemId)) { _tip.Hide(); return; }
+            _tip.ShowItem(new ItemSlotInfo { ItemId = itemId, Count = 1 }, Viewer?.Invoke(), cell.worldBound, null, GhostX.Client.Net.ItemExtraCache.FromOriginal(raw));
         }
 
         public void Open(MissionDef m, MissionRecordInfo rec)
@@ -80,7 +105,7 @@ namespace GhostX.Client.UI.Hud
             if (Visible && _m != null) Fill(rec);
         }
 
-        public void Close() => _layer.style.display = DisplayStyle.None;
+        public void Close() { _layer.style.display = DisplayStyle.None; _tip?.Hide(); }
 
         void Fill(MissionRecordInfo rec)
         {
@@ -140,6 +165,7 @@ namespace GhostX.Client.UI.Hud
 
         void SetItem(string id, string raw)
         {
+            _cellRaw[id] = raw;   // 설명창 (ShowItemTip)
             Sprite icon = null;
             if (!string.IsNullOrEmpty(raw))
             {

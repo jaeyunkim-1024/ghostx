@@ -52,6 +52,7 @@ namespace GhostX.Client.Town
             if (Hud == null || ClientData.Data == null) return;
             _questDlg = new QuestDialogPanel(Hud.UiRoot)
             {
+                Viewer = () => S,   // 보상 칸 설명창 (피드백 18)
                 OnAccept = (q, npc) =>
                 {
                     Debug.Log($"[GhostX] 퀘스트 수락 요청: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npc})");
@@ -65,6 +66,7 @@ namespace GhostX.Client.Town
             };
             _questPhone = new QuestPhonePanel(Hud.UiRoot, () => QLog, () => S != null ? S.Level : 1)
             {
+                Viewer = () => S,   // 보상 칸 설명창 (피드백 18)
                 OnGiveUp = id => _pump.Send(new C2S_QuestGiveUp { QuestId = id }),
                 OnCall = q => { _questPhone.SetVisible(false); OpenQuestFinish(q, 0); },
                 OnReaccept = q => { _questPhone.SetVisible(false); OpenQuestOffer(q, 0); },   // 전화 온 퀘스트 다시 받기 (휴대폰, NPC 0)

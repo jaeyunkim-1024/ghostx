@@ -63,6 +63,13 @@ public class EquipRulesTests
         // 결합된 소마 (훈련 소마 진 190120004: attr "10 0 108 217" = 물방 108 · 요방 217, 고정 옵션 물공 8 · HP 120) + 노란 옵션 줄
         var so = EquipRules.Sum(D, new[] { 190120004 }, 0, new[] { new EquipOptValue(9, 5), new EquipOptValue(4, 2) });
         Assert.Equal((108, 217, 13, 120, 2), (so.BasePhysDef, so.BaseMagDef, so[EquipOpt.PhysAtk], so[EquipOpt.Hp], so[EquipOpt.Dex]));
+        // 피드백 16: 칸 줄이 있는 고유 장비(미션 보상 정예 요원의 반지 60110336 "3 9 38 7 300" = fixattr 9:38;7:300)는 칸 줄만 — 고정 옵션을 두 번 더하지 않음
+        var row = new[] { new EquipOptValue(9, 38), new EquipOptValue(7, 300) };
+        var once = EquipRules.Sum(D, new[] { 60110336 }, 0, row, new[] { 60110336 });
+        Assert.Equal((38, 300), (once[EquipOpt.PhysAtk], once[EquipOpt.Hp]));
+        var two = EquipRules.Sum(D, new[] { 60110336, 60110336 }, 0, row, new[] { 60110336 });   // 같은 반지 둘 중 하나만 칸 줄 → 다른 하나는 고정 옵션 (칸 줄 = fixattr 라 줄 없는 둘과 같음)
+        var plain = EquipRules.Sum(D, new[] { 60110336, 60110336 }, 0);
+        Assert.Equal((plain[EquipOpt.PhysAtk], plain[EquipOpt.Hp]), (two[EquipOpt.PhysAtk], two[EquipOpt.Hp]));
         // 세트 952 수제자 = 소마만으로 된 세트 (190120004 · 200120004 · 200120005) → 소마도 세트 개수에 들어감
         var sm = EquipRules.Sum(D, new[] { 190120004, 200120004 }, 0);
         Assert.Equal(2, sm.SetCounts[952]);

@@ -102,6 +102,19 @@ namespace GhostX.Client.UI.Hud
             return stage.Add(prefab, x01, height, 180f, baseY, maxWidth);
         }
 
+        /// <summary>
+        /// 3D 칸(PIC)을 원작 그리는 순서로: 창 그림 다 그린 뒤 3D, 그 위에 WINDOW 테두리만 (중국판 exe — 생성 창 0x7a7b65→0x7a7bc4→0x7a7bd5,
+        /// 도감 창 0x7a6f17→0x7a6f3d. 원작은 PIC·WINDOW 를 창 그림에서 숨기고 따로 그림). xml 에서 PIC 가 원형 바탕(petbank_02 불투명 회색 원)보다
+        /// 앞 줄인 창(pet_create · pet_view)은 xml 순서대로 쌓으면 바탕이 3D 를 가려 원형 칸이 빈 것처럼 보임 (피드백 17). 39-요괴병기_생성_3D_칸.md
+        /// </summary>
+        public static void PicUnderWindow(OriginalPanel p, VisualElement pic, string windowId)
+        {
+            if (p == null || pic == null) return;
+            var window = p.Get(windowId);
+            if (window != null && window.parent == pic.parent) pic.PlaceBehind(window);
+            else Debug.LogError($"[GhostX] {p.Name} 3D 칸 그리는 순서를 못 맞춤 ({windowId} 없음) → 원형 바탕이 요괴병기 3D 를 가림");
+        }
+
         /// <summary>본체 클립(이름 끝 suffix) 재생, 없으면 같은 계열에서 빌림. 길이(초)</summary>
         public static float Play(GameObject go, ModelCatalog weapons, int weapon, string suffix, WrapMode wrap)
         {

@@ -34,6 +34,10 @@ namespace GhostX.Client.UI.Hud
         readonly OriginalPanel _p;
         readonly ScrollView _list;
         readonly VisualElement[] _itemIcon = new VisualElement[3];
+        /// <summary>보상 칸 설명창 (피드백 18)</summary>
+        readonly ItemTip _tip;
+        /// <summary>내 캐릭터 (설명창 성별 · 레벨 빨강 · 세트 낀 수)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
         readonly ConfirmBox _confirm;
         readonly Func<GhostX.Client.Quest.QuestLog> _log;
         readonly Func<int> _level;
@@ -82,7 +86,13 @@ namespace GhostX.Client.UI.Hud
                 icon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 cell.Add(icon);
                 _itemIcon[i] = icon;
+                // 보상 칸 마우스 올림 = 아이템 설명창 (가방과 같은 InventoryPanel.Describe — 피드백 18)
+                int slot = i + 1;
+                cell.pickingMode = PickingMode.Position;
+                cell.RegisterCallback<PointerEnterEvent>(_ => ShowRewardTip(slot, cell));
+                cell.RegisterCallback<PointerLeaveEvent>(_ => _tip?.Hide());
             }
+            _tip = new ItemTip(root);
             _p.OnClick("ID_PHONEQUEST_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); SetVisible(false); });
             _p.OnClick("ID_PHONEQUEST_BTN_GIVEUP", GiveUp);
             _p.OnClick("ID_PHONEQUEST_BTN_CALL", Call);
@@ -115,6 +125,17 @@ namespace GhostX.Client.UI.Hud
             if (!_p.Loaded) { if (on) Debug.LogError("[GhostX] 휴대폰 퀘스트 창을 열 수 없음 (phone_quest.xml 반입 안 됨)"); return; }
             _layer.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (on) { _layer.BringToFront(); _drawn = -1; Refresh(); }
+            else _tip?.Hide();
+        }
+
+        /// <summary>고른 퀘스트의 보상 칸 설명창 (피드백 18)</summary>
+        void ShowRewardTip(int slot, VisualElement cell)
+        {
+            QuestDef q = null;
+            if (Visible && _sel != 0) ClientData.Data.Quests.TryGetValue(_sel, out q);
+            var rw = q?.Rewards.Find(x => x.Slot == slot);
+            if (rw == null || _tip == null) { _tip?.Hide(); return; }
+            _tip.ShowItem(new ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound);
         }
 
         /// <summary>기록이 바뀌면 다시 그림 (매 프레임 Tick 이 Version 으로 확인), 시간은 매 프레임</summary>

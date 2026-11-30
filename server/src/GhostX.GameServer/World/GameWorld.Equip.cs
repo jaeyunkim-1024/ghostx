@@ -87,9 +87,13 @@ public sealed partial class GameWorld
         // 장착한 옷 + 그 옷에 결합된 소마 (원작 exe 0x6ee2d0 — 옷을 입고 있을 때만 소마 능력치)
         var gear = worn.Select(i => i.ItemId).Concat(worn.Where(i => p.Equip.Somas.ContainsKey(i.Uid)).Select(i => p.Equip.Somas[i.Uid])).ToList();
         var extra = new List<EquipOptValue>();
+        var rowIds = new List<int>();   // 칸 줄이 있는 아이템(옷이면 박힌 소마) — 고정 옵션을 두 번 더하지 않게 (EquipRules.Sum rowItemIds, 피드백 16)
         foreach (var i in worn)
             if (p.Equip.ItemOptions.TryGetValue(i.Uid, out var o) && o.Length >= 6)
+            {
                 for (int k = 0; k < 3; k++) if (o[k * 2] != 0) extra.Add(new EquipOptValue(o[k * 2], o[k * 2 + 1]));
+                rowIds.Add(NpcFnRules.IsCloth(i.ItemId) ? (p.Equip.Somas.TryGetValue(i.Uid, out var sm) ? sm : i.ItemId) : i.ItemId);
+            }
         int[]? ws = null;
         var w = p.EquippedAt(BagPlanner.EquipWeapon);
         if (w != null && _data.WeaponLevels.TryGetValue(w.ItemId, out var wl))
@@ -98,7 +102,7 @@ public sealed partial class GameWorld
             ws = new int[EquipRules.StatCount];
             for (int i = 0; i < ws.Length; i++) ws[i] = Math.Max(0, WeaponExpRules.Stat(wl, i, lv));
         }
-        return new CharStatInput { Stats = p.Equip.Stats, WeaponStats = ws, Bonus = EquipRules.Sum(_data, gear, p.Equip.TitleId, extra), Def = CS };
+        return new CharStatInput { Stats = p.Equip.Stats, WeaponStats = ws, Bonus = EquipRules.Sum(_data, gear, p.Equip.TitleId, extra, rowIds), Def = CS };
     }
 
     // ------------------------------------------------------------------ 스탯 계수 운영값 (사용자 결정 2026-11-28 S1)

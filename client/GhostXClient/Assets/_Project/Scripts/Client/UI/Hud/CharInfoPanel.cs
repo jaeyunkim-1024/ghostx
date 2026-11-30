@@ -281,9 +281,7 @@ namespace GhostX.Client.UI.Hud
 
         void ShowTip(ItemSlotInfo item, VisualElement anchor)
         {
-            var lines = GhostX.Client.Town.InventoryPanel.Describe(item, _s);
-            var nl = lines.IndexOf('\n');
-            _tip.ShowText(nl >= 0 ? lines.Substring(0, nl) : lines, (nl >= 0 ? lines.Substring(nl + 1) + "\n" : "") + "두 번 클릭·오른쪽 클릭 = 벗기", anchor.worldBound);
+            _tip.ShowItem(item, _s, anchor.worldBound, "두 번 클릭·오른쪽 클릭 = 벗기");   // 가방과 같은 설명 (박힌 소마 · 노란 옵션 — 피드백 16)
         }
 
         void Relayout()

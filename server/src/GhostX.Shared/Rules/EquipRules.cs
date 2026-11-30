@@ -117,21 +117,29 @@ namespace GhostX.Shared.Rules
         /// (원작 exe 0x6ee2d0: 장비마다 옷 + 소마 두 덩이, 세트 개수에도 소마가 들어감 — 세트 952 수제자는 소마만으로 된 세트)</param>
         /// <param name="titleId">장착한 명예칭호 (0 = 없음)</param>
         /// <param name="extra">장착한 아이템의 노란 옵션 줄 (character_item_option — 원작 아이템 +0x514 종류 · +0x518 값)</param>
-        public static Bonus Sum(GameData data, IEnumerable<int> gearItemIds, int titleId, IEnumerable<EquipOptValue>? extra = null)
+        /// <param name="rowItemIds">
+        /// 노란 옵션 줄(extra)이 칸에 따로 있는 아이템 번호 (같은 번호가 여러 칸이면 그 수만큼) — 이 아이템들은 고유 장비 고정 옵션(fixattr)을 더하지 않음.
+        /// 원작 fixattr 은 아이템 칸 +0x514 옵션의 처음 값이라(미션 보상 "번호 등급 종류 값" = 같은 꼴) 칸 줄이 있으면 그 줄이 곧 그 아이템 옵션 (피드백 16, 2026-11-30 — 두 번 더하던 것 고침).
+        /// 옷에 박힌 소마는 옷 칸 줄이 그 소마의 줄 → 소마 번호를 넣음
+        /// </param>
+        public static Bonus Sum(GameData data, IEnumerable<int> gearItemIds, int titleId, IEnumerable<EquipOptValue>? extra = null, IEnumerable<int>? rowItemIds = null)
         {
-            var b0 = SumCore(data, gearItemIds, titleId);
+            var b0 = SumCore(data, gearItemIds, titleId, rowItemIds);
             if (extra != null) foreach (var o in extra) Add(b0, o.Kind, o.Value);
             return b0;
         }
 
-        static Bonus SumCore(GameData data, IEnumerable<int> gearItemIds, int titleId)
+        static Bonus SumCore(GameData data, IEnumerable<int> gearItemIds, int titleId, IEnumerable<int>? rowItemIds)
         {
             var b = new Bonus();
             var ids = gearItemIds.ToList();
+            var rows = new Dictionary<int, int>();
+            if (rowItemIds != null) foreach (var r in rowItemIds) rows[r] = (rows.TryGetValue(r, out var rn) ? rn : 0) + 1;
             foreach (var id in ids)
             {
                 if (!data.Items.TryGetValue(id, out var d)) continue;
-                if (data.ItemFixOpts.TryGetValue(id, out var opts))
+                if (rows.TryGetValue(id, out var left) && left > 0) rows[id] = left - 1;   // 칸 줄(extra)이 이 아이템 옵션 — 고정 옵션은 안 더함
+                else if (data.ItemFixOpts.TryGetValue(id, out var opts))
                     foreach (var o in opts) Add(b, o.Kind, o.Value);
                 if (d.Type == ItemType.Gear)
                 {

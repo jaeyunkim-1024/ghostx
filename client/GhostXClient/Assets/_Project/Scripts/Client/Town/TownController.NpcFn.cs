@@ -52,6 +52,8 @@ namespace GhostX.Client.Town
         {
             if (Hud == null) return;
             var root = Hud.UiRoot;
+            // 아이템 설명창이 칸의 등급 · 노란 옵션 · 박힌 소마를 서버에 물음 (피드백 16 — Net/ItemExtraCache.cs)
+            GhostX.Client.Net.ItemExtraCache.Send = uid => _pump.Send(new C2S_ItemOptionQuery { ItemUid = uid, Tip = true });
             _storage = new StoragePanel(root) { OnTakeOut = uid => SendStorageMove(uid, false) };
             _somaPanel = new SomaPanel(root)
             {
@@ -288,7 +290,10 @@ namespace GhostX.Client.Town
                 case S2C_NpcHealResult m: OnNpcHealResult(m); return true;
                 case S2C_SomaInfo m: _somaPanel?.Info(m); return true;
                 case S2C_SomaResult m: OnSomaResult(m); return true;
-                case S2C_ItemOptions m: _enchant?.Options(m); return true;
+                case S2C_ItemOptions m:
+                    S?.Extras.Receive(m);              // 설명창 캐시 (강화 창이 물은 답도 같은 값)
+                    if (!m.Tip) _enchant?.Options(m);  // 설명창이 물은 답은 강화 창에 안 보냄 (안내 문구가 다시 뜨지 않게)
+                    return true;
                 case S2C_EnchantResult m: OnEnchantResult(m); return true;
                 case S2C_JewelResult m: OnJewelResult(m); return true;
                 case S2C_NpcExchangeResult m: OnExchangeResult(m); return true;
@@ -298,7 +303,7 @@ namespace GhostX.Client.Town
 
         void OnSomaResult(S2C_SomaResult r)
         {
-            if (S != null) { S.Gold = r.Gold; _inv?.Refresh(S); }
+            if (S != null) { S.Gold = r.Gold; if (r.Code == NpcFnCode.Ok) S.Extras.Forget(r.ClothUid); _inv?.Refresh(S); }   // 박힌 소마 · 옵션이 바뀜 → 설명창 다시 물음
             string soma = ItemName(r.SomaItemId), cloth = ItemName(r.ClothItemId);
             if (r.Detach)
             {
@@ -328,7 +333,7 @@ namespace GhostX.Client.Town
 
         void OnEnchantResult(S2C_EnchantResult r)
         {
-            if (S != null) { S.Gold = r.Gold; _inv?.Refresh(S); }
+            if (S != null) { S.Gold = r.Gold; S.Extras.Forget(r.ItemUid); S.Extras.Forget(r.RimaeUid); _inv?.Refresh(S); }   // 옵션이 바뀜 → 설명창 다시 물음
             // 원작 0x244a
             string text;
             switch (r.Code)

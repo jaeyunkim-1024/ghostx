@@ -98,20 +98,20 @@ public class RulesTests
         Assert.Equal(6, ExpRules.ForMember(12, 1, 6, 1));        // 5레벨 이상 낮음 → ×0.5
         Assert.Equal(12, ExpRules.ForMember(12, 1, 5, 1));       // 4레벨 차이는 그대로
 
-        // 경험치 표 = 예전 식 × k 15 (data/tuning.csv exp.k — 사용자 결정 2026-11-28 PROPOSE)
-        var g = ExpRules.Add(d, 1, 745, 12);                     // 757 ≥ 750 → Lv2, 7 남음
+        // 경험치 표 = 예전 식 × k 25 (data/tuning.csv exp.k — 2026-11-28 사용자 결정 15 → 2026-11-30 피드백 19 사용자 결정 25)
+        var g = ExpRules.Add(d, 1, 1245, 12);                    // 1,257 ≥ 1,250 → Lv2, 7 남음
         Assert.Equal(2, g.Level);
         Assert.Equal(7, g.Exp);
         Assert.Equal(1, g.LevelsGained);
 
-        var big = ExpRules.Add(d, 1, 0, 9740 * 15);              // 누적 146,100 = Lv10 (만렙 60 이라 더 오를 수 있음)
+        var big = ExpRules.Add(d, 1, 0, 9740 * 25);              // 누적 243,500 = Lv10 (만렙 60 이라 더 오를 수 있음)
         Assert.Equal(10, big.Level);
         Assert.Equal(0, big.Exp);
         Assert.Equal(9, big.LevelsGained);
-        var past10 = ExpRules.Add(d, 10, 0, 3150 * 15 + 100);     // 예전 만렙 10 에서도 계속 오름
+        var past10 = ExpRules.Add(d, 10, 0, 3150 * 25 + 100);     // 예전 만렙 10 에서도 계속 오름
         Assert.Equal(11, past10.Level);
         Assert.Equal(100, past10.Exp);
-        var top = ExpRules.Add(d, 1, 0, 1661250L * 15);          // 누적 = 만렙 60
+        var top = ExpRules.Add(d, 1, 0, 1661250L * 25);          // 누적 = 만렙 60
         Assert.Equal(60, top.Level);
         Assert.Equal(0, top.Exp);
         var capped = ExpRules.Add(d, 60, 0, 500);

@@ -98,6 +98,10 @@ namespace GhostX.Client.UI.Hud
             var lp = _list.Get("ID_PETVIEW_SPR_PIC"); var dp = _detail.Get("ID_PETVIEWDETAIL_SPR_PIC");
             if (lp != null) _listStage.Bind(lp); else Debug.LogError("[GhostX] 도감 창 3D 칸(ID_PETVIEW_SPR_PIC) 없음");
             if (dp != null) _detailStage.Bind(dp); else Debug.LogError("[GhostX] 도감 상세 창 3D 칸(ID_PETVIEWDETAIL_SPR_PIC) 없음");
+            // 그리는 순서 (피드백 17 과 같은 문제): pet_view.xml 은 PIC(81002)가 원형 바탕 YVIEW01(petbank_02 불투명 회색 원)보다 앞 줄이라 xml 순서대로 쌓으면 3D 가 가려짐.
+            // 원작은 창 그림 → 3D(PIC 칸) → WINDOW 테두리 순 (중국판 exe 0x7a6878 PIC·WINDOW 숨김 → 0x7a6f17 3D → 0x7a6f3d WINDOW). 39-요괴병기_생성_3D_칸.md
+            ArmPet.PicUnderWindow(_list, lp, "ID_PETVIEW_SPR_WINDOW");
+            ArmPet.PicUnderWindow(_detail, dp, "ID_PETVIEWDETAIL_SPR_WINDOW");
             _listStage.Active = false; _detailStage.Active = false;
         }
 

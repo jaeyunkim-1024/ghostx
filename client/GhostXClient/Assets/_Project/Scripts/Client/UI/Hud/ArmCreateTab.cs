@@ -58,6 +58,10 @@ namespace GhostX.Client.UI.Hud
             var pic = P.Get("ID_PETCREATE_SPR_PIC");
             _stage = new UiStage("요괴병기 생성", new Vector2(169, 138), Host.Toon, 1.6f);
             if (pic != null) _stage.Bind(pic); else Debug.LogError("[GhostX] 생성 창 3D 칸(ID_PETCREATE_SPR_PIC) 없음");
+            // 그리는 순서 (피드백 17 — 원형 칸이 비어 보였음): pet_create.xml 은 PIC(83036)가 원형 바탕 CRAT01(petbank_02 불투명 회색 원)보다 **앞 줄**이라
+            // xml 순서대로 쌓으면 바탕 원이 3D 를 덮는다. 원작은 창 그림을 다 그린 뒤 3D 를 PIC 자리에 그리고 마지막에 WINDOW 테두리를 다시 그림
+            // (중국판 exe 0x7a7b65 창 그림 → 0x7a7bc4 3D(PIC 칸) → 0x7a7bd5 WINDOW) — 관리·합성 창 xml 은 원래 이 순서. 39-요괴병기_생성_3D_칸.md
+            ArmPet.PicUnderWindow(P, pic, "ID_PETCREATE_SPR_WINDOW");
             _stage.Active = false;
         }
 

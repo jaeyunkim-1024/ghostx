@@ -206,7 +206,11 @@ public sealed partial class GameWorld
             if (!_data.Somas.TryGetValue(soma, out var sd) || !ItemsReady(new[] { soma }, "소마 분리")) { R(NpcFnCode.NotReady, cloth.ItemId, soma); return; }
             long cost = NpcFnRules.SomaDetachCost(sd);
             if (p.Gold < cost) { R(S2C_SomaResult.NoGold, cloth.ItemId, soma); return; }   // 원작 −10 s_02081
-            var adds = BagPlanner.PlanAdd(BagSlots(p), _data.Items[soma], 1);
+            // 피드백 16: 옷 줄(character_item_option)에 소마 등급 · 노란 옵션이 있으면 빼낸 소마로 다시 옮김 → 그 소마는 다른 소마와 겹치지 않게 빈 칸에 (NoMerge 와 같은 규칙)
+            bool withOpt = p.Equip.ItemOptions.ContainsKey(cloth.Uid);
+            var bag = BagSlots(p);
+            if (withOpt) foreach (var s in bag) if (s.ItemId == soma) s.Count = int.MaxValue;
+            var adds = BagPlanner.PlanAdd(bag, _data.Items[soma], 1);
             if (adds == null) { R(S2C_SomaResult.BagFull, cloth.ItemId, soma); return; }   // 원작 −3 s_02010
             p.Gold -= cost;
             long gold = p.Gold; var charId = p.CharId; long clothUid = cloth.Uid;
@@ -216,15 +220,27 @@ public sealed partial class GameWorld
                 await c.ExecuteAsync("UPDATE `character` SET gold = @gold WHERE char_id = @charId", new { gold, charId }, tx);
                 var n = await c.ExecuteAsync("DELETE FROM character_item_soma WHERE item_uid = @clothUid AND char_id = @charId", new { clothUid, charId }, tx);
                 if (n != 1) throw new InvalidOperationException($"소마 분리: 옷 {clothUid} 에 붙은 소마가 DB 에 없음");
-                return await ApplyItems(c, tx, charId, new(), adds, LogSomaDetach, clothUid);
+                var change = await ApplyItems(c, tx, charId, new(), adds, LogSomaDetach, clothUid);
+                long newUid = 0;
+                if (withOpt)
+                {
+                    var got = change.Changed.LastOrDefault(x => x.ItemId == soma && x.Slot == adds[0].SlotIndex)
+                              ?? throw new InvalidOperationException($"소마 분리: 빼낸 소마 {soma} 의 새 칸을 못 찾음 (옷 {clothUid})");
+                    newUid = got.ItemUid;
+                    await c.ExecuteAsync("UPDATE character_item_option SET item_uid = @newUid WHERE item_uid = @clothUid AND char_id = @charId", new { newUid, clothUid, charId }, tx);
+                }
+                return (change, newUid);
             },
             (ok, result) =>
             {
                 p.InvBusy = false;
                 if (!ok) { p.Gold += cost; _log.LogError("소마 분리 DB 실패: 캐릭터 {Char} 옷 {Cloth} — 돈 되돌림", charId, clothUid); R(NpcFnCode.DbError, cloth.ItemId, soma); return; }
+                var (change, newUid) = ((ItemChange, long))result!;
                 map.Remove(clothUid);
+                // 옵션 캐시도 DB 와 똑같이 옷 → 빼낸 소마로 (피드백 16 — NoMerge · 능력치가 바로 따라감)
+                if (withOpt && p.Equip.ItemOptions.Remove(clothUid, out var ov)) p.Equip.ItemOptions[newUid] = ov;
                 OnSomaChanged(p, clothUid);   // 입은 옷이면 능력치 다시 (GameWorld.Equip.cs)
-                ApplyItemChange(p, (ItemChange)result!);
+                ApplyItemChange(p, change);
                 if (cost > 0) p.Session.Send(new S2C_GoldDelta { Delta = -cost, Gold = p.Gold });
                 R(NpcFnCode.Ok, cloth.ItemId, soma);
                 _log.LogInformation("소마 분리: 캐릭터 {Char} 옷 {Cloth}({ClothItem}) 소마 {Soma} 비용 {Cost}원", charId, clothUid, cloth.ItemId, soma, cost);
@@ -244,7 +260,7 @@ public sealed partial class GameWorld
         WithSomas(p, map =>
         {
             if (p.InvBusy) { R(NpcFnCode.Busy); return; }
-            var charId = p.CharId; long clothUid = cloth.Uid; int soma = sd.ItemId;
+            var charId = p.CharId; long clothUid = cloth.Uid; int soma = sd.ItemId; long somaUid = somaIt.Uid; bool somaLeft = somaIt.Count > 1;
             var takes = new List<(InvItem, int)> { (somaIt, 1) };
             p.InvBusy = true;
             RunDb(p, "soma_attach", async (c, tx) =>
@@ -252,6 +268,7 @@ public sealed partial class GameWorld
                 // 이미 붙은 소마는 사라짐 (원작 s_01490)
                 await c.ExecuteAsync("INSERT INTO character_item_soma (item_uid, char_id, soma_item_id) VALUES (@clothUid, @charId, @soma) ON DUPLICATE KEY UPDATE soma_item_id = @soma, created_at = CURRENT_TIMESTAMP",
                     new { clothUid, charId, soma }, tx);
+                await MoveSomaOptionsToCloth(c, tx, charId, somaUid, clothUid, somaLeft);
                 return await ApplyItems(c, tx, charId, takes, null, LogSomaAttach, clothUid);
             },
             (ok, result) =>
@@ -260,6 +277,13 @@ public sealed partial class GameWorld
                 if (!ok) { _log.LogError("소마 결합 DB 실패: 캐릭터 {Char} 옷 {Cloth} 소마 {Soma}", charId, clothUid, soma); R(NpcFnCode.DbError, cloth.ItemId, soma); return; }
                 var old = map.TryGetValue(clothUid, out var o) ? o : 0;
                 map[clothUid] = soma;
+                // 옵션 캐시도 DB(MoveSomaOptionsToCloth)와 똑같이: 소마 줄 → 옷 줄, 옵션 없는 소마면 옷 줄(전 소마 것) 지움 (피드백 16)
+                if (p.Equip.ItemOptions.TryGetValue(somaUid, out var so))
+                {
+                    p.Equip.ItemOptions[clothUid] = (int[])so.Clone();
+                    if (!somaLeft) p.Equip.ItemOptions.Remove(somaUid);
+                }
+                else p.Equip.ItemOptions.Remove(clothUid);
                 OnSomaChanged(p, clothUid);   // 입은 옷이면 능력치 다시 (GameWorld.Equip.cs)
                 ApplyItemChange(p, (ItemChange)result!);
                 R(NpcFnCode.Ok, cloth.ItemId, soma);
@@ -332,16 +356,40 @@ public sealed partial class GameWorld
             "CAST(opt3_type AS SIGNED) AS T3, CAST(opt3_value AS SIGNED) AS V3, CAST(enchant_used AS SIGNED) AS Used FROM character_item_option WHERE item_uid = @uid AND char_id = @charId",
             new { uid, charId }, tx);
 
+    /// <summary>
+    /// 소마 결합 때 소마의 등급 · 노란 옵션 줄을 옷 줄로 (피드백 16, 2026-11-30). 원작 설명창(중국판 exe 0x7248e6~0x725aa4)은 옷의 +0x2a4 덩어리 =
+    /// 박힌 소마의 등급(+0x511) · 옵션(+0x514~) 을 그리고, 옷은 강화 대상이 아님(0x761ec8) → 옷의 옵션 = 박힌 소마의 옵션.
+    /// 소마에 줄이 없으면 옷 줄을 지움(전에 박힌 소마의 옵션은 그 소마와 함께 사라짐 — 원작 s_01490). 겹친 소마(somaLeft)면 남은 묶음에도 줄을 남김
+    /// </summary>
+    static async Task MoveSomaOptionsToCloth(MySqlConnection c, MySqlTransaction tx, long charId, long somaUid, long clothUid, bool somaLeft)
+    {
+        var so = await ReadOptions(c, tx, somaUid, charId);
+        if (so == null)
+        {
+            await c.ExecuteAsync("DELETE FROM character_item_option WHERE item_uid = @clothUid AND char_id = @charId", new { clothUid, charId }, tx);
+            return;
+        }
+        await c.ExecuteAsync(
+            "INSERT INTO character_item_option (item_uid, char_id, grade, opt1_type, opt1_value, opt2_type, opt2_value, opt3_type, opt3_value, enchant_used) " +
+            "VALUES (@clothUid, @charId, @g, @t1, @v1, @t2, @v2, @t3, @v3, @used) " +
+            "ON DUPLICATE KEY UPDATE grade = @g, opt1_type = @t1, opt1_value = @v1, opt2_type = @t2, opt2_value = @v2, opt3_type = @t3, opt3_value = @v3, enchant_used = @used",
+            new { clothUid, charId, g = so.Grade, t1 = so.T1, v1 = so.V1, t2 = so.T2, v2 = so.V2, t3 = so.T3, v3 = so.V3, used = so.Used }, tx);
+        if (!somaLeft)
+            await c.ExecuteAsync("DELETE FROM character_item_option WHERE item_uid = @somaUid AND char_id = @charId", new { somaUid, charId }, tx);
+    }
+
     void OnItemOptionQuery(Player p, C2S_ItemOptionQuery m)
     {
-        if (!p.Items.ContainsKey(m.ItemUid)) { p.Session.Send(new S2C_ItemOptions { ItemUid = m.ItemUid }); return; }
-        var charId = p.CharId; long uid = m.ItemUid;
+        if (!p.Items.ContainsKey(m.ItemUid)) { p.Session.Send(new S2C_ItemOptions { ItemUid = m.ItemUid, Tip = m.Tip }); return; }
+        var charId = p.CharId; long uid = m.ItemUid; bool tip = m.Tip;
         RunDb(p, "item_option", async (c, tx) => await ReadOptions(c, tx, uid, charId),
             (ok, result) =>
             {
                 var r = ok ? (OptionRow?)result : null;
                 if (!ok) _log.LogError("아이템 옵션 DB 읽기 실패: 캐릭터 {Char} 아이템 {Uid}", charId, uid);
-                var msg = new S2C_ItemOptions { ItemUid = uid, Grade = (byte)(r?.Grade ?? 0) };
+                // 옷에 박힌 소마 (원작 설명창 +0x2a4 — 피드백 16). p.Equip.Somas = 소마 캐시(_somas)와 같은 사전 (InitEquip)
+                int soma = p.Equip.Somas.TryGetValue(uid, out var s) ? s : 0;
+                var msg = new S2C_ItemOptions { ItemUid = uid, Grade = (byte)(r?.Grade ?? 0), Tip = tip, SomaItemId = soma };
                 for (int i = 0; i < 3; i++) { var (t, v) = r?.Line(i) ?? ((byte)0, (short)0); msg.Lines.Add(new ItemOptionLine { Type = t, Value = v }); }
                 p.Session.Send(msg);
             });

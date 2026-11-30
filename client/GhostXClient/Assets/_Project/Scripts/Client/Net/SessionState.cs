@@ -37,6 +37,8 @@ namespace GhostX.Client.Net
 
         /// <summary>item_uid → 칸 (container 0 가방 / 1 장비)</summary>
         public readonly Dictionary<long, ItemSlotInfo> Items = new Dictionary<long, ItemSlotInfo>();
+        /// <summary>칸마다 등급 · 노란 옵션 · 박힌 소마 (아이템 설명창 — 피드백 16, 서버에 물어 받아 둠)</summary>
+        public readonly ItemExtraCache Extras = new ItemExtraCache();
         /// <summary>퀵슬롯 0~9 (null = 빔). 0~2 는 스킬 바, 3~6 은 아이템 칸(키 4~7)</summary>
         public readonly QuickslotInfo[] Quick = new QuickslotInfo[QuickSlots];
 
@@ -97,9 +99,11 @@ namespace GhostX.Client.Net
 
         public void ApplyDelta(S2C_InventoryDelta d)
         {
-            foreach (var uid in d.Removed) Items.Remove(uid);
+            foreach (var uid in d.Removed) { Items.Remove(uid); Extras.Forget(uid); }
             foreach (var c in d.Changed)
             {
+                // 설명창 캐시: 없어진 칸 · 새 칸 · 다른 아이템이 된 칸은 다시 물음 (자리만 옮긴 칸은 그대로)
+                if (!Items.TryGetValue(c.ItemUid, out var was) || was.ItemId != c.ItemId || c.Count <= 0) Extras.Forget(c.ItemUid);
                 if (c.Count <= 0) Items.Remove(c.ItemUid);
                 else Items[c.ItemUid] = c;
             }

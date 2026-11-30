@@ -71,7 +71,7 @@ namespace GhostX.Shared.Rules
 
         /// <summary>
         /// 미션 결과 EXP — 원작 값은 서버(퀘스트 보상)라 없음 → 사용자 결정 M2: 권장 레벨 L → L+1 필요 경험치(data/exp.csv 를 그때그때 읽음) ×
-        /// exp_complete_pct%(클리어) · exp_perfect_pct%(퍼펙트) · 실패 0. 파티원 각자, 클리어마다
+        /// exp_complete_pct%(클리어) · exp_perfect_pct%(퍼펙트) · 실패 0. 파티원 각자 — 실제 지급은 첫 클리어만(ExpFor)
         /// </summary>
         public static long Exp(GameData d, MissionDef m, byte kind)
         {
@@ -80,6 +80,12 @@ namespace GhostX.Shared.Rules
             long need = Math.Max(0, d.ExpToNext(Math.Max(1, m.Level)));
             return need * pct / 100;
         }
+
+        /// <summary>
+        /// 실제 지급 결과 EXP — 사용자 결정 2026-11-30 (피드백 19 「경험치가 빨리 오름」): 캐릭터마다 그 미션 **첫 클리어만** Exp() 값, 반복 클리어는 0.
+        /// 원작 클리어 퀘스트(okquest, 예 51 「징벌의 시간」) EXP 는 원작 값이라 반복해도 그대로 (GameWorld.Quest). 첫 클리어 = character_mission.cleared 가 없던 때
+        /// </summary>
+        public static long ExpFor(long exp, bool firstClear) => firstClear ? Math.Max(0, exp) : 0;
 
         /// <summary>퍼펙트 조건 3줄 (mission.xml IF1~3): 조건 값이 0 이면 그 줄이 없음 = 달성으로 봄</summary>
         public static (bool ScoreOk, bool TimeOk, bool NoDeathOk) PerfectChecks(MissionDef m, int score, int seconds, int deaths) =>

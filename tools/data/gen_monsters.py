@@ -21,12 +21,13 @@
   - 유지 목록 (KEEP): 1001~1004 (악마의 발톱, 테스트·스폰이 씀) 은 id·값 그대로. 원작 번호 10010008·10010026·10010007·10010060 은 이 4행으로 대신함
     (같은 몬스터를 두 번 넣지 않음).
   - 스폰(spawns.csv)은 건드리지 않음 — 배치는 지역 작업 때.
-  - 경험치 배수 k (data/tuning.csv exp.k = 15, 사용자 결정 2026-11-28 PROPOSE): 처치 exp = 위 식 × k (exp.csv 도 같은 k — gen_exp.py).
+  - 경험치 배수 k (data/tuning.csv exp.k = 15, 사용자 결정 2026-11-28 PROPOSE → 2026-11-30 피드백 19 = 25, --exp-k-only 로 exp 열만 바꿈): 처치 exp = 위 식 × k (exp.csv 도 같은 k — gen_exp.py).
   - **주의 (2026-11-28 PROPOSE 발견)**: EQUIP 작업으로 player.csv atk_per_lv = 0 이 된 뒤 이 스크립트를 다시 돌리면 hp 식(캐릭터ATK(L) 비례)이
     레벨이 올라도 거의 안 늘어남(Lv59 일반 hp 94). 지금 monsters.csv = 그 전 생성값 + exp × 15 만 바꾼 것. hp 식을 스탯 포인트 기준으로 고치기 전엔 다시 돌리지 말 것 (결정 필요).
   - **밸런스 (피드백 9, 2026-11-30)**: hp · atk 는 이 스크립트 값 위에 tools/data/balance_monsters.py 가 레벨별로 다시 맞춤
     (같은 레벨 일반 몬스터 = 기준 캐릭터 기본 공격 6대 · 한 대 = 캐릭터 HP 5%). 이 스크립트를 돌렸으면 반드시 balance_monsters.py 도 돌릴 것.
 쓰는 법: python -I tools/data/gen_monsters.py --models-only  (2026-11-29 C7: 모델 파일 없는 몬스터의 model·note 만 기본 몬스터 모델로 — 능력치 그대로)
+        python -I tools/data/gen_monsters.py --exp-k-only 15  (2026-11-30 피드백 19: tuning.csv exp.k 를 바꾼 뒤 exp 열만 예전 k 15 → 새 k — 다른 열 그대로, gen_exp.py 다음에)
         python -I tools/data/gen_monsters.py  (전체 재생성 — 위 주의 때문에 지금은 쓰지 말 것) → 그 다음 python -I tools/data/gen_drops.py → DataTool validate
 손으로 고치지 말 것 — 이 스크립트를 고친 뒤 다시 생성.
 """
@@ -213,10 +214,47 @@ def models_only():
     print(f"monsters.csv model 만 고침: {n}줄 (짝 {paired}) · 짝 없음 {len(missing)}: " + ", ".join(f"{i} {nm}" for i, nm in missing))
 
 
+def exp_k_only(old_k):
+    """--exp-k-only OLD: 지금 monsters.csv 의 exp 열만 tuning.csv exp.k 로 바꿈 (exp = 식 값 × k 라 exp ÷ OLD × k, 2026-11-30 피드백 19 k 15 → 25).
+    hp · atk(balance_monsters.py 가 맞춘 값) · 다른 열 · 줄은 바이트 그대로 — 전체 재생성은 머리 주석 PROPOSE 때문에 금지.
+    exp 가 OLD 로 나눠떨어지지 않는 줄이 있으면 (OLD 가 틀림) 아무것도 안 쓰고 멈춤"""
+    k = exp_k()
+    path = os.path.join(DATA, "monsters.csv")
+    lines = open(path, encoding="utf-8").read().split("\n")
+    head = None
+    bad, n = [], 0
+    q = lambda s: '"' + s.replace('"', '""') + '"' if ("," in s or '"' in s) else s
+    for i, l in enumerate(lines):
+        if l.startswith(f"#   exp = 위 식 값 × k = {old_k} "):
+            lines[i] = l.replace(f"× k = {old_k} ", f"× k = {k} ", 1)
+            continue
+        if not l or l.startswith("#"):
+            continue
+        cells = next(csv.reader([l]))
+        if head is None:
+            head = cells
+            continue
+        e = int(cells[head.index("exp")])
+        if e % old_k != 0:
+            bad.append(f"{cells[0]} exp {e}")
+            continue
+        cells[head.index("exp")] = str(e // old_k * k)
+        lines[i] = ",".join(q(c) for c in cells)
+        n += 1
+    if bad:
+        raise SystemExit(f"exp 가 {old_k} 로 나눠떨어지지 않는 줄 {len(bad)}개 — 예전 k 가 {old_k} 가 아님, 안 씀: " + ", ".join(bad[:10]))
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    print(f"monsters.csv exp 만 k {old_k} → {k}: {n}줄")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     if "--models-only" in sys.argv:
         models_only()
+        return
+    if "--exp-k-only" in sys.argv:
+        exp_k_only(int(sys.argv[sys.argv.index("--exp-k-only") + 1]))
         return
     errors = []
     mobs = read_csv(os.path.join(MASTER, "mob.csv"))

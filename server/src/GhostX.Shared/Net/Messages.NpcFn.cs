@@ -147,6 +147,11 @@ namespace GhostX.Shared.Net
     public partial class C2S_ItemOptionQuery
     {
         public long ItemUid { get; set; }
+        /// <summary>
+        /// 아이템 설명창(가방 · 장비 칸)이 묻는 것 — 답(S2C_ItemOptions.Tip)은 설명창 캐시로만 가고 강화 창에는 안 감. 프로토콜 32 (피드백 16).
+        /// 원작 설명창(중국판 exe 0x7245da~0x725aa4)은 아이템 +0x2a4 덩어리(옷 = 박힌 소마, 반지 · 목걸이 · 율패 · 소마 = 자기)의 등급 · 노란 옵션을 그림
+        /// </summary>
+        public bool Tip { get; set; }
     }
 
     [MemoryPackable]
@@ -157,6 +162,13 @@ namespace GhostX.Shared.Net
         public byte Grade { get; set; }
         /// <summary>옵션 3줄 (종류 0 = 빈 줄). 종류 = 도감 option_names 번호</summary>
         public List<ItemOptionLine> Lines { get; set; } = new List<ItemOptionLine>();
+        /// <summary>요청의 Tip 을 그대로 (설명창이 물은 답)</summary>
+        public bool Tip { get; set; }
+        /// <summary>
+        /// 옷(분류 1~5)에 박힌 소마 아이템 (0 = 없음 — character_item_soma). 원작 아이템 +0x2a4. 프로토콜 32.
+        /// 박은 소마의 등급 · 노란 옵션은 결합 때 옷 줄(character_item_option)로 옮겨지므로 Grade · Lines 가 곧 그 소마의 것
+        /// </summary>
+        public int SomaItemId { get; set; }
     }
 
     [MemoryPackable]

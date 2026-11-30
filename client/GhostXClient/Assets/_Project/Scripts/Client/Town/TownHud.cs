@@ -471,7 +471,7 @@ namespace GhostX.Client.Town
                 if (_log == null) return;
                 foreach (var c in _log.contentContainer.Children())
                     c.style.display = ChatLineShown(c.userData) ? DisplayStyle.Flex : DisplayStyle.None;
-                _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));
+                ChatScrollToEnd();
             };
         }
 
@@ -1518,7 +1518,50 @@ namespace GhostX.Client.Town
             if (!ChatLineShown(view)) l.style.display = DisplayStyle.None;
             _log.Add(l);
             while (_log.contentContainer.childCount > MaxLines) _log.contentContainer.RemoveAt(0);
-            _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));
+            ChatScrollToEnd();
+        }
+
+        /// <summary>새 줄이 오면 맨 아래로 붙음 (사용자가 위로 올려 보는 중이면 그대로)</summary>
+        bool _chatStick = true;
+        bool _chatScrollHooked;
+
+        /// <summary>
+        /// 채팅 기록 맨 아래로 (2026-11-30 사용자 「채팅치면 최신 메시지로 자동 스크롤 안 됨」).
+        /// 예전: schedule.Execute 로 scrollOffset = MaxValue — 새 줄 배치(줄바꿈 높이) 전에 돌면 스크롤 끝값이 옛 값이라 한두 줄 위에 멈춤.
+        /// 지금: 내용 크기가 바뀐 뒤(GeometryChangedEvent — ScrollView 가 끝값을 갱신한 다음) 끝값으로.
+        /// </summary>
+        void ChatScrollToEnd()
+        {
+            if (_log == null) return;
+            if (!_chatScrollHooked)
+            {
+                _chatScrollHooked = true;
+                _log.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => { if (_chatStick) ChatSnapEnd(); });
+                _log.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => { if (_chatStick) ChatSnapEnd(); });
+                _log.verticalScroller.valueChanged += v => _chatStick = v >= _log.verticalScroller.highValue - 2f;
+            }
+            _chatStick = true;
+            ChatSnapEnd();
+            _log.schedule.Execute(ChatSnapEnd);   // 배치가 다음 프레임으로 밀린 경우
+        }
+
+        void ChatSnapEnd()
+        {
+            if (_log == null) return;
+            float max = _log.contentContainer.layout.height - _log.contentViewport.layout.height;
+            if (float.IsNaN(max)) return;
+            var sc = _log.verticalScroller;
+            if (sc.highValue < max) sc.highValue = max;   // ScrollView 가 끝값을 아직 안 고친 경우
+            sc.value = Mathf.Max(0f, max);
+            _chatStick = true;
+        }
+
+        /// <summary>채팅창 한 줄 색 (말풍선도 같은 색 — 사용자 2026-11-30 「말풍선 = 채팅창과 같은 배경 · 같은 글씨」)</summary>
+        public Color ChatColorOf(S2C_ChatBroadcast c)
+        {
+            var f = ChatFormat?.Invoke(c);
+            if (f != null) return f.Value.color;
+            return c.Channel == ChatChannel.Party ? PartyColor : UiKit.Text;
         }
     }
 }
