@@ -157,7 +157,17 @@ public sealed partial class GameWorld
 
     // ------------------------------------------------------------------ ITEM_REMOVE
 
-    sealed record ItemRowDb(int ItemId, byte Container, short Slot, int Count);
+    /// <summary>
+    /// 오프라인 회수용 아이템 줄. 위치 생성자 record 면 Dapper 가 DB 형(container TINYINT = sbyte)과 정확히 같은 생성자를 찾다가 실패해
+    /// 오프라인 ITEM_REMOVE 가 늘 「처리 실패」였음(2026-11-30 운영 cmd 88) → 속성 클래스(숫자 형 변환은 Dapper 가 함)
+    /// </summary>
+    sealed class ItemRowDb
+    {
+        public int ItemId { get; set; }
+        public byte Container { get; set; }
+        public short Slot { get; set; }
+        public int Count { get; set; }
+    }
 
     static string ItemWhere(byte container) => container switch { 0 => "가방", 1 => "장비", 2 => "창고", 3 => "요괴병기 창고", _ => $"칸 {container}" };
 
