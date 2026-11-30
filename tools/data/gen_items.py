@@ -32,6 +32,14 @@ MASTER = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master")
 # 원작 도감 (BP상점 품목 = items[].src t "bp" — gen_npcs.py 가 npc_shops.csv BP 줄을 만드는 같은 출처)
 DOGAM = os.path.join(WS, "02.Content", "99.Etc", "01.GhostX_Encyclopedia", "data.js")
 SOMA_STACK = 99   # 피드백 14 — 소마의 진 · 인 겹침 개수
+# 2026-11-30 사용자: 겹치는 일반 아이템도 최대 99개 — 원작 묶음(음식 20 · 10 등)이 99 보다 작으면 99 로 올림. 이미 더 큰 것(재료 250 · 100)은 그대로
+#   (운영 DB 에 99 넘게 쌓인 칸이 있어 줄이지 않음). 안 겹치는 것(1)은 그대로
+STACK_MIN = 99
+
+
+def stack_up(n):
+    n = int(n)
+    return STACK_MIN if 1 < n < STACK_MIN else n
 
 COLS = ["id", "name", "type", "family", "stack", "hp", "mp", "atk", "def", "crit", "cooldown",
         "kind", "price", "level", "gender", "set", "origin", "orig_id", "phase", "png", "attr",
@@ -343,6 +351,7 @@ def main():
                        png=first_png(look.get("png")) if look else "", attr="")
             if iid in RM_LOOK and not row["png"]:
                 errors.append(f"리메이크 물약 {iid}: 원작 {RM_LOOK[iid]} 의 png 가 master item.csv 에 없음")
+        row["stack"] = stack_up(row["stack"])   # 겹치는 아이템 최소 99 (2026-11-30)
         row.setdefault("grade", 0)   # 유지 목록 = 요괴병기·물약·큐브 … — 고정 옵션 없음
         row.setdefault("opts", "")
         out_lines.append(",".join(str(row[c]) for c in COLS))
@@ -396,6 +405,7 @@ def main():
     for iid, row in gen.items():
         if row["kind"] in (19, 20) and row["stack"] <= 1:
             row["stack"] = SOMA_STACK
+        row["stack"] = stack_up(row["stack"])   # 겹치는 일반 아이템 최소 99 (2026-11-30 사용자)
 
     # 피드백 7 (2026-11-30 사용자 결정): BP상점 품목은 착용 레벨 제한 없음 — 그 아이템 자체 level = 0 (원 상점 · 드롭으로 얻어도 같음).
     # 대상 = 도감 src t "bp"(mod 없는 줄) 인 아이템 중 원작 레벨이 있는 것 (의상 30 · 장비 10 = 40, 2026-11-30). attr 원문(첫 값 = 원작 레벨)은 그대로 둠

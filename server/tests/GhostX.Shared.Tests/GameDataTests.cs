@@ -105,7 +105,7 @@ public class GameDataTests
         var crlf = lf.ToDictionary(k => k.Key, k => "﻿" + k.Value.Replace("\n", "\r\n"));
         Assert.Equal(GameData.ComputeVersion(lf), GameData.ComputeVersion(crlf));
 
-        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("100010001,삼각김밥,consumable,0,20,1200", "100010001,삼각김밥,consumable,0,20,1201") };
+        var changed = new Dictionary<string, string>(lf) { ["items.csv"] = lf["items.csv"].Replace("100010001,삼각김밥,consumable,0,99,1200", "100010001,삼각김밥,consumable,0,99,1201") };
         Assert.NotEqual(lf["items.csv"], changed["items.csv"]);   // 바꾸기가 실제로 일어났는지 먼저 확인
         Assert.NotEqual(GameData.ComputeVersion(lf), GameData.ComputeVersion(changed));
     }

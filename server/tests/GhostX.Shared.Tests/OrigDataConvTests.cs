@@ -33,7 +33,7 @@ public class OrigDataConvTests
         Assert.False(d.Items.ContainsKey(2001));
         Assert.False(d.Items.ContainsKey(2002));
         var hp = d.Items[100010001];
-        Assert.Equal((ItemType.Consumable, 20, 1200, 5f, "KR", 100010001), (hp.Type, hp.Stack, hp.Hp, hp.Cooldown, hp.Origin, hp.OrigId));
+        Assert.Equal((ItemType.Consumable, 99, 1200, 5f, "KR", 100010001), (hp.Type, hp.Stack, hp.Hp, hp.Cooldown, hp.Origin, hp.OrigId));
         Assert.Equal(79, d.Items[10001].Atk);
         Assert.Equal(("KR", 10001, 1), (d.Items[10001].Origin, d.Items[10001].OrigId, d.Items[10001].Phase));
         Assert.Equal(("CN", 30069, 2), (d.Items[30069].Origin, d.Items[30069].OrigId, d.Items[30069].Phase));
@@ -55,9 +55,9 @@ public class OrigDataConvTests
     public void Original_items_are_converted_with_origin_kind_and_icon()
     {
         var d = Data();
-        // 원작 삼각김밥: attr "0 5 1200" → HP 1200 · 재사용 5초, 묶음 = 원작 max 20
+        // 원작 삼각김밥: attr "0 5 1200" → HP 1200 · 재사용 5초, 묶음 = 원작 max 20 → 99 (2026-11-30 사용자)
         var rice = d.Items[100010001];
-        Assert.Equal((ItemType.Consumable, 1200, 0, 5f, 20, 10, "KR", 1), (rice.Type, rice.Hp, rice.Mp, rice.Cooldown, rice.Stack, rice.Kind, rice.Origin, rice.Phase));
+        Assert.Equal((ItemType.Consumable, 1200, 0, 5f, 99, 10, "KR", 1), (rice.Type, rice.Hp, rice.Mp, rice.Cooldown, rice.Stack, rice.Kind, rice.Origin, rice.Phase));
         Assert.Equal("1 0", d.ItemIcons[100010001].Png);
         // 원작 소다수 = GP
         Assert.Equal((ItemType.Consumable, 300), (d.Items[100020001].Type, d.Items[100020001].Mp));
@@ -144,7 +144,7 @@ public class OrigDataConvTests
         var d1 = LoadWith("drops.csv", t => t + "\n1,99,0.5,170021002,1,3,2,테스트\n");
         Assert.Contains(GameDataValidator.Validate(d1), x => x.Contains("count_max 2"));
         // 아이템 origin 이 KR/CN/RM 밖
-        var d2 = LoadWith("items.csv", t => t.Replace("100010001,삼각김밥,consumable,0,20,1200,0,0,0,0,5,10,1,0,0,0,KR,", "100010001,삼각김밥,consumable,0,20,1200,0,0,0,0,5,10,1,0,0,0,XX,"));
+        var d2 = LoadWith("items.csv", t => t.Replace("100010001,삼각김밥,consumable,0,99,1200,0,0,0,0,5,10,1,0,0,0,KR,", "100010001,삼각김밥,consumable,0,99,1200,0,0,0,0,5,10,1,0,0,0,XX,"));
         Assert.Contains(GameDataValidator.Validate(d2), x => x.Contains("100010001") && x.Contains("origin"));
         // 원작 장비(gear)에 리메이크 효과 열을 넣으면 오류
         var d3 = LoadWith("items.csv", t => t.Replace("60010006,여행자의 반지,gear,0,1,0,0,0,0,", "60010006,여행자의 반지,gear,0,1,0,0,0,20,"));

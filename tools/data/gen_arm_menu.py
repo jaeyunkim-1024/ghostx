@@ -134,6 +134,8 @@ def main():
         if rid in souls:
             continue
         stack = int(m["max"]) if (m.get("max") or "").strip() else 1
+        if 1 < stack < SEED_STACK:
+            stack = SEED_STACK   # 겹치는 재료도 최소 99 (2026-11-30 사용자 — 더 큰 250 은 그대로)
         if typ == "seed" and stack <= 1:
             stack = SEED_STACK   # 피드백 14 (2026-11-30 사용자): 시드는 겹침 (원작 max 없음 = 1)
         src_ko = (m.get("ko_source") or "").strip()

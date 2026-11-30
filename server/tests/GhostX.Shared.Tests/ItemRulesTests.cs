@@ -78,17 +78,17 @@ public class ItemRulesTests
     public void Bag_planner_stacks_first_then_uses_lowest_free_slots()
     {
         var data = Data();
-        var potion = data.Items[100010001];   // 원작 삼각김밥 stack 20 (QA-43 — 예전 리메이크 물약 2001 stack 99)
+        var potion = data.Items[100010001];   // 원작 삼각김밥 stack 99 (2026-11-30 사용자: 겹치는 아이템 최대 99 — 원작 묶음 20)
         var armor = data.Items[2201];    // stack 1
         var bag = new List<BagPlanner.Slot>
         {
-            new() { ItemUid = 10, ItemId = 100010001, SlotIndex = 0, Count = 16 },
+            new() { ItemUid = 10, ItemId = 100010001, SlotIndex = 0, Count = 95 },
             new() { ItemUid = 11, ItemId = 2201, SlotIndex = 1, Count = 1 },
         };
 
         var plan = BagPlanner.PlanAdd(bag, potion, 10)!;
         Assert.Equal(2, plan.Count);
-        Assert.Equal((10L, 20, 4), (plan[0].ItemUid, plan[0].NewCount, plan[0].Added));
+        Assert.Equal((10L, 99, 4), (plan[0].ItemUid, plan[0].NewCount, plan[0].Added));
         Assert.Equal((0L, 2, 6), (plan[1].ItemUid, plan[1].SlotIndex, plan[1].Added));
 
         var armorPlan = BagPlanner.PlanAdd(bag, armor, 2)!;
