@@ -9,6 +9,14 @@ namespace GhostX.Shared.Rules
     /// </summary>
     public static class MissionRules
     {
+        /// <summary>
+        /// 시티맵에 보이고 들어갈 수 있는 미션 · 던전 (2026-11-30 사용자 「퀘스트 · 레벨 조건이 안 되는데 다 열려 있음」):
+        /// 원작 limit 퀘스트 완료(22 문서 §8 — 원작 열린 미션 목록은 서버 값) + 캐릭터 레벨 ≥ 미션 레벨(원작 미션 창 「Lv. N」, list_mission level).
+        /// 클라 시티맵 목록 · 서버 OnMissionStart 공용. isDone = 퀘스트 완료 여부
+        /// </summary>
+        public static bool Open(GhostX.Shared.Data.MissionDef m, int charLevel, System.Func<int, bool> isDone) =>
+            charLevel >= m.Level && (m.LimitQuest <= 0 || (isDone != null && isDone(m.LimitQuest)));
+
         /// <summary>결과 종류 = 연출 missionscene 종류 (exe 0x7c171f: 0 Fail · 1 Complete · 2 Perfect)</summary>
         public const byte Fail = 0, Complete = 1, Perfect = 2;
 

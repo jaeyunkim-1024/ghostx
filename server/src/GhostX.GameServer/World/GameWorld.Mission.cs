@@ -84,6 +84,13 @@ public sealed partial class GameWorld
                 return;
             }
         }
+        // 레벨 조건 (2026-11-30 — MissionRules.Open, 파티면 들어갈 사람 모두)
+        var low = (p.Party?.Members.ToList() ?? new List<Player> { p }).FirstOrDefault(x => x.Level < m.Level);
+        if (low != null)
+        {
+            DungeonResult(p, DungeonResultCode.QuestNotDone, low == p ? $"레벨 {m.Level} 이상만 시작할 수 있는 미션입니다." : $"{low.Name}님의 레벨이 낮아 시작할 수 없는 미션입니다. (레벨 {m.Level} 이상)");
+            return;
+        }
         int entry = MissionEntryMap(m);
         if (entry == 0)
         {

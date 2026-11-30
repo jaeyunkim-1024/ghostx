@@ -43,6 +43,18 @@ public class Feedback1130Tests
     }
 
     [Fact]
+    public void Missions_open_by_limit_quest_and_level()
+    {
+        var d = GameData.LoadFromDirectory(DataDir());
+        var m1 = d.Missions[1]; var m2 = d.Missions[2]; var maze = d.Missions[1001];
+        Assert.True(MissionRules.Open(m1, 1, _ => false));                       // 미션 1 = 선행 없음 · Lv 1
+        Assert.False(MissionRules.Open(m2, 9, _ => false));                      // 선행 퀘스트 22 안 함
+        Assert.False(MissionRules.Open(m2, 4, q => q == m2.LimitQuest));         // 레벨 부족 (Lv 5)
+        Assert.True(MissionRules.Open(m2, 5, q => q == m2.LimitQuest));
+        Assert.False(MissionRules.Open(maze, 9, q => q == maze.LimitQuest));     // 악마의 발톱 Lv 10
+    }
+
+    [Fact]
     public void Sell_price_is_half_and_soma_seed_stack()
     {
         var d = GameData.LoadFromDirectory(DataDir());
