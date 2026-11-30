@@ -89,10 +89,11 @@ def read_csv(path):
 def exp_k():
     """캐릭터 경험치 배수 k (data/tuning.csv exp.k — 사용자 결정 2026-11-28 = 15, 원작 표 없음 · 퀘스트 EXP 규모 맞춤).
     exp.csv(gen_exp.py)와 같은 k 를 처치 경험치에 곱함 — 기준(유지 행 FIX-5 값 · 보스 배율)은 k 곱하기 전 값으로 계산"""
+    # 2026-11-30 피드백 19 사용자 결정 B: 몬스터 처치 경험치는 레벨 표(exp.k 25)와 따로 exp.mob_k(15) — 사냥은 느려지게
     for r in read_csv(os.path.join(DATA, "tuning.csv")):
-        if r["key"] == "exp.k":
+        if r["key"] == "exp.mob_k":
             return int(r["value"])
-    raise SystemExit("tuning.csv 에 exp.k 가 없음")
+    raise SystemExit("tuning.csv 에 exp.mob_k 가 없음")
 
 
 def xml_rows(path, tag, enc):
@@ -215,7 +216,7 @@ def models_only():
 
 
 def exp_k_only(old_k):
-    """--exp-k-only OLD: 지금 monsters.csv 의 exp 열만 tuning.csv exp.k 로 바꿈 (exp = 식 값 × k 라 exp ÷ OLD × k, 2026-11-30 피드백 19 k 15 → 25).
+    """--exp-k-only OLD: 지금 monsters.csv 의 exp 열만 tuning.csv exp.mob_k 로 바꿈 (11-30 B: 25 → 15 되돌림) (exp = 식 값 × k 라 exp ÷ OLD × k, 2026-11-30 피드백 19 k 15 → 25).
     hp · atk(balance_monsters.py 가 맞춘 값) · 다른 열 · 줄은 바이트 그대로 — 전체 재생성은 머리 주석 PROPOSE 때문에 금지.
     exp 가 OLD 로 나눠떨어지지 않는 줄이 있으면 (OLD 가 틀림) 아무것도 안 쓰고 멈춤"""
     k = exp_k()

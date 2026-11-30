@@ -82,7 +82,8 @@ public class GameDataTests
         Assert.Equal(1, Count(1004));
         Assert.Equal(1, Count(10010065));   // 원작 미궁의 아스타로 (배치표 mobidx 2, 메인 결정 2 — C2 2026-11-29)
         // 던전 1회 경험치 ≈ 설계 §6-3 목표 1,755 (2026-11-26 FIX-5: 원작 레벨 Lv10/12 로 바꾸며 재산정, 추정값) — 아스타로 몫은 따로
-        Assert.Equal(1757 * 25, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × k 25 (2026-11-30 피드백 19, 예전 15)
+        Assert.Equal(1757 * 15, spawns.Where(s => s.MonsterId != 10010065).Sum(s => s.Count * d.Monsters[s.MonsterId].Exp));   // × 몬스터 k 15 (tuning exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표만 25)
+        Assert.Equal(15, d.Tuning.MobExpK);
 
         // QA-43 (2026-11-30): 미궁 몬스터 1001~1004 드롭 = 원작 한국판 서버 드롭(도감, orig_id 경유) — 예전 §6-6 MVP 손 드롭표(리메이크 물약 ·
         //   요괴병기 · 시험 아이템 2201 · 2202 · 2301 · 2901)는 원작에 없는 시험 콘텐츠라 1차 실제 던전에서 뺌

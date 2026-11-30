@@ -23,6 +23,8 @@ namespace GhostX.Shared.Data
         public long JewelCost { get; set; }
         /// <summary>캐릭터 경험치 배수 k (사용자 결정 2026-11-28 = 15) — exp.csv · monsters.csv exp 는 생성기가 이미 곱해 둠</summary>
         public int ExpK { get; set; } = 1;
+        /// <summary>몬스터 처치 경험치 배수 (tuning.csv exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표 k 25 와 따로 15). 요괴병기 경험치는 처치 경험치 ÷ 이것</summary>
+        public int MobExpK { get; set; } = 0;
         /// <summary>BP상점 추가 품목 → 값 (gen_npcs.py 가 npc_shops.csv 에 넣음 — 서버는 검사만)</summary>
         public Dictionary<int, int> BpShop { get; } = new Dictionary<int, int>();
         /// <summary>mission.* = 미션 점수 · 결과 EXP (MISSION, 09 문서 M1 · M2 — MissionRules.Score · Exp). −1 = 파일에 없음(검사기가 잡음)</summary>
@@ -137,7 +139,8 @@ namespace GhostX.Shared.Data
                             t.JewelGradePct[g - 1] = (int)v; break;
                         }
                     case "jewel.cost": t.JewelCost = v; break;
-                    case "exp.k": t.ExpK = (int)v; break;   // 생성기(gen_exp.py · gen_monsters.py)가 씀 — 서버는 검사만
+                    case "exp.k": t.ExpK = (int)v; break;   // 생성기(gen_exp.py)가 씀 — 서버는 검사만
+                    case "exp.mob_k": t.MobExpK = (int)v; break;   // 생성기 gen_monsters.py · 서버 요괴병기 경험치
                     // 미션 점수 · 결과 EXP (MISSION — MissionRules)
                     case "mission.score_kill": t.Mission.ScoreKill = (int)v; break;
                     case "mission.score_boss": t.Mission.ScoreBoss = (int)v; break;
@@ -202,6 +205,7 @@ namespace GhostX.Shared.Data
             if (t.EnchantUpPct < 0 || t.EnchantDownPct < 0) e.Add("tuning.csv: enchant.up_pct · down_pct 는 0 이상");
             if (t.JewelGradePct.Any(x => x < 0) || t.JewelGradePct.Sum() != 100) e.Add($"tuning.csv: jewel.grade_pct 1~5 합은 100 이어야 함 (지금 {t.JewelGradePct.Sum()})");
             if (t.JewelCost < 0) e.Add("tuning.csv: jewel.cost < 0");
+            if (t.MobExpK < 1) e.Add("tuning.csv: exp.mob_k(몬스터 처치 경험치 배수) 가 없거나 1 미만");
             if (t.ExpK < 1) e.Add("tuning.csv: exp.k 는 1 이상");
             else if (d.ExpRows.Count > 0 && d.ExpRows[0].Level == 1 && d.ExpRows[0].Need != 50L * t.ExpK)
                 e.Add($"tuning.csv: exp.k {t.ExpK} 와 exp.csv Lv1 {d.ExpRows[0].Need} 가 안 맞음 (50 × k) — python -I tools/data/gen_exp.py · gen_monsters.py 다시");

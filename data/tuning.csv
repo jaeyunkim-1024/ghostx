@@ -20,7 +20,8 @@
 #   클라는 받자마자 몬스터 자리에서 suck_ms 동안 빨려 오는 연출(응답 기다림 없음) · 서버는 뒤에서 가방 DB → InventoryDelta 이벤트 / 가방 가득이면 DropSpawn(바닥에 다시) + "아이템 획득 실패!" 이벤트
 # basic.* = 기본 공격 타격 범위 (QA-46 2026-11-30, Shared BasicAttackRules — 근거 38-기본공격_타격범위.md): 반지름 = 계열 기본 공격 사거리(families.csv attack_range) + 지연 여유 0.5m
 key,value,note
-exp.k,25,캐릭터 경험치 표 · 몬스터 처치 경험치 배수
+exp.k,25,캐릭터 경험치 표(exp.csv) 배수
+exp.mob_k,15,몬스터 처치 경험치 배수 (사용자 결정 2026-11-30 피드백 19 B — 레벨 표만 k 25 · 몬스터 처치 경험치는 예전 15 → 사냥 레벨당 약 103마리)
 enchant.durability.2,5,고급
 enchant.durability.3,6,희귀
 enchant.durability.4,7,궁극
