@@ -180,6 +180,7 @@ namespace GhostX.Client.Town
                 // ---- 채팅 ----
                 case S2C_ChatBroadcast chat:
                     Hud?.AddChat(chat);
+                    ShowChatBubble(chat);
                     break;
                 case S2C_SystemNotice n:
                     if (n.Color != 0 && _loot != null) _loot.System(n.Text, MapUiArgb(n.Color));   // 원작 색 sysmsg 칸 (위 가운데, TownController.MapUi.cs)

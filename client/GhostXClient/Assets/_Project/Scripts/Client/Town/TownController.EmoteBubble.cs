@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using GhostX.Client.UI;
 using GhostX.Client.UI.Hud;
 using GhostX.Client.View;
+using GhostX.Shared.Net;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -50,6 +51,26 @@ namespace GhostX.Client.Town
             b.Until = Time.time + EmoteBubbleSeconds;
             b.Root.style.display = DisplayStyle.Flex;
             b.Root.style.visibility = Visibility.Hidden;   // 첫 배치 전 한 프레임 (크기를 알아야 자리를 잡음)
+        }
+
+        /// <summary>채팅 말풍선 한 번에 보이는 글자 수 (넘으면 … — 전체는 채팅창에)</summary>
+        const int ChatBubbleMaxChars = 60;
+
+        /// <summary>
+        /// 채팅 말풍선 (2026-11-30 사용자 요청 — 원작에도 있음: 채팅 0x482638 → 같은 말풍선 칸 0x72c930 · 같은 그림 · 3초).
+        /// 보낸 캐릭터가 이 화면에 보이면(나 포함) 이름표 · HP 막대 위에 말풍선. 전체 · 파티 · 크루 채팅만 — 귓속말은 말풍선 없음(채팅창만).
+        /// 감정 표현 말풍선과 같은 칸이라 새 글이 오면 바꿔 씀.
+        /// </summary>
+        void ShowChatBubble(S2C_ChatBroadcast c)
+        {
+            if (c == null || c.Channel == ChatChannel.Whisper || string.IsNullOrWhiteSpace(c.Text)) return;
+            CharacterView view = null;
+            if (S != null && c.SenderId == S.CharId) view = _meView;
+            else if (_others.TryGetValue(c.SenderId, out var r)) view = r.View;
+            if (view == null) return;   // 다른 맵 · 안 보이는 캐릭터 (채팅창에만)
+            var text = c.Text.Trim();
+            if (text.Length > ChatBubbleMaxChars) text = text.Substring(0, ChatBubbleMaxChars) + "…";
+            ShowEmoteBubble(view, text);
         }
 
         EmoteBubbleUi BuildEmoteBubble()
