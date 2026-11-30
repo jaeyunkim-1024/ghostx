@@ -23,6 +23,7 @@ import java.time.LocalDateTime
  *
  * 키 (임시 규칙 — 게임 서버 W14 와 맞출 것):
  *   drop.mult            전체 드롭 확률 배율 (0~100)
+ *   quest.drop.mult      퀘스트 진행 중에만 나오는 퀘스트 아이템(목표 드롭 수집) 확률 배율 (0~100, 2026-11-30)
  *   drop.{몬스터}.g{그룹}  해당 몬스터·그룹 드롭 확률 (0~1)
  *   respawn.mult         전체 리스폰 시간 배율 (0~100)
  *   respawn.{몬스터}      해당 몬스터 리스폰 초 (0 이상)
@@ -76,12 +77,16 @@ class OverrideController(
 	private fun validate(key: String, v: Double) {
 		if (!v.isFinite()) badRequest("값이 숫자가 아닙니다.")
 		// 콘텐츠 단계 (배포 계획: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지) — 게임 서버 RuntimeSettings.ContentPhase (QUEST 2026-11-29)
+		if (key == "quest.drop.mult") {   // 퀘스트 목표 드롭 수집 배율 — 게임 서버 RuntimeSettings.QuestDropMult (2026-11-30 사용자)
+			if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
+			return
+		}
 		if (key == "content.phase") {
 			if (v != 1.0 && v != 2.0) badRequest("콘텐츠 단계는 1(1차: 공통 + 한국판) 또는 2(2차: 중국판 전용까지)입니다.")
 			return
 		}
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
+			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
 		val (kind, target, group, bound) = m.destructured
 		when {

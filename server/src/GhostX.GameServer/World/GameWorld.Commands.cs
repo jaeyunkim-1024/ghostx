@@ -320,8 +320,8 @@ public sealed partial class GameWorld
             if (Settings.Apply(r.SettingKey, r.Value)) n++;
             else _log.LogWarning("모르는 운영값 키 무시: {Key}", r.SettingKey);
         }
-        _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개)",
-            n, Settings.DropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count);
+        _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 퀘스트 드롭×{QuestDrop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개)",
+            n, Settings.DropMult, Settings.QuestDropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count);
         OnCharStatsOverridesApplied();   // 캐릭터 스탯 계수 stat.* → 접속 중 캐릭터 능력치 다시 (GameWorld.Equip.cs)
     }
 

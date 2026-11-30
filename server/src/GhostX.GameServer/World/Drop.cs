@@ -63,7 +63,7 @@ public sealed class Drop
 
 /// <summary>
 /// 운영값 (관리자 대시보드 live_override → W14 가 읽어 넣음). 키 규칙은 관리자 트랙과 같음:
-/// drop.mult, drop.{몬스터}.g{그룹}, gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
+/// drop.mult, drop.{몬스터}.g{그룹}, quest.drop.mult(퀘스트 목표 드롭), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
 /// 로직 스레드에서만 읽고 쓴다.
 /// </summary>
 public sealed class RuntimeSettings
@@ -73,6 +73,8 @@ public sealed class RuntimeSettings
     public float ExpMult { get; set; } = 1f;
     public float RespawnMult { get; set; } = 1f;
     public float BpMult { get; set; } = 1f;
+    /// <summary>퀘스트 진행 중에만 나오는 퀘스트 아이템(목표 종류 2 드롭 수집, 원작 prob 만분율) 확률 배율 — quest.drop.mult (사용자 결정 2026-11-30, drop.mult 와 따로)</summary>
+    public float QuestDropMult { get; set; } = 1f;
     /// <summary>몬스터 id → 처치 BP 최소·최대 (CSV 대신 이 값, 그 위에 BpMult)</summary>
     public Dictionary<int, int> BpMin { get; } = new();
     public Dictionary<int, int> BpMax { get; } = new();
@@ -92,7 +94,7 @@ public sealed class RuntimeSettings
     {
         CharStat.Clear();
         ContentPhase = 1;
-        DropMult = GoldMult = ExpMult = RespawnMult = BpMult = 1f;
+        DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
         DropGroupChance.Clear();
         RespawnSeconds.Clear();
         BpMin.Clear();
@@ -110,6 +112,7 @@ public sealed class RuntimeSettings
             case "exp.mult": ExpMult = v; return true;
             case "respawn.mult": RespawnMult = v; return true;
             case "bp.mult": BpMult = v; return true;
+            case "quest.drop.mult": QuestDropMult = v; return true;
             case "content.phase":   // 1 또는 2 만 (QUEST)
                 if (value != 1 && value != 2) return false;
                 ContentPhase = (int)value; return true;
