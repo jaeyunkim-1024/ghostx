@@ -41,6 +41,10 @@ public sealed partial class GameWorld
         public bool Over => Cleared || Failed;
         /// <summary>방 사이를 옮기는 중 (MovePlayerTo 가 빼고 넣는 사이에 진행이 비었다고 보지 않게)</summary>
         public int Moving;
+        /// <summary>접속이 끊겨 유예 중인 사람 (charId → 끊긴 방 · 자리, GameWorld.MissionRejoin.cs)</summary>
+        public readonly Dictionary<long, MissionHold> Holds = new();
+        /// <summary>유예만 남고 사람이 없어 멈춘 진행의 마지막 틱 시각 (시각 미루기용, 멈추지 않았으면 null)</summary>
+        public DateTime? FrozenLast;
         public MissionStat StatOf(long charId) => Stats.TryGetValue(charId, out var s) ? s : Stats[charId] = new MissionStat();
         public int PlayerCount => Rooms.Values.Sum(r => r.Count);
     }
@@ -173,8 +177,8 @@ public sealed partial class GameWorld
         p.Party?.Send(p.Party.ToState());
     }
 
-    /// <summary>RemoveFromRoom: 빈 미션 방이라도 같은 진행의 다른 방에 사람이 있으면 남김 (돌아왔을 때 처치한 몬스터가 다시 나오지 않게)</summary>
-    bool MissionKeepsRoom(Room room) => MissionOf(room) is { } run && (run.Moving > 0 || run.PlayerCount > 0);
+    /// <summary>RemoveFromRoom: 빈 미션 방이라도 같은 진행의 다른 방에 사람이 있거나 끊긴 사람이 유예 중이면 남김 (돌아왔을 때 처치한 몬스터가 다시 나오지 않게)</summary>
+    bool MissionKeepsRoom(Room room) => MissionOf(room) is { } run && (run.Moving > 0 || run.PlayerCount > 0 || run.Holds.Count > 0);
 
     /// <summary>RemoveFromRoom 이 빈 인스턴스를 파괴한 뒤 부름 → 진행의 남은 빈 방도 정리하고 진행 끝</summary>
     void OnMissionRoomDestroyed(Room room)
@@ -189,6 +193,7 @@ public sealed partial class GameWorld
         }
         if (run.Rooms.Count == 0)
         {
+            DropMissionHolds(run);   // 남은 유예 지움 (GameWorld.MissionRejoin.cs)
             _missionBossKills.Remove(run.Id);   // 다중 보스 판정 기록 (GameWorld.MissionBoss.cs, C4)
             _log.LogInformation("미션 {Mission} 진행 {Run} 끝 · 클리어 {Cleared} · {Sec:F0}초", run.Def.Id, run.Id, run.Cleared, (DateTime.UtcNow - run.StartedAt).TotalSeconds);
         }
@@ -249,7 +254,12 @@ public sealed partial class GameWorld
         if (all.Count == 0 || !all.All(x => x.Dead)) return;
         run.Failed = true;
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 실패 — 파티 전원 사망 ({Count}명)", run.Def.Id, run.Def.Title, run.Id, all.Count);
-        foreach (var x in all) SendMissionFail(x, run);
+        var town = DefaultTown();
+        foreach (var x in all)
+        {
+            SendMissionFail(x, run);
+            SaveCharacterAt(x, town, "실패");   // 실패 뒤 끊기면 후송 마을에서 (원작 실패 = 후송, GameWorld.MissionRejoin.cs)
+        }
     }
 
     /// <summary>
@@ -273,6 +283,11 @@ public sealed partial class GameWorld
     void MissionOnLeave(Player p, Room room)
     {
         if (MissionOf(room) is not { } run || run.Over || run.Moving > 0) return;
+        if (run.Holds.ContainsKey(p.CharId))   // 접속 끊김 유예 중 = 아직 포기 아님 (GameWorld.MissionRejoin.cs)
+        {
+            CheckMissionAllDead(run);   // 남은 사람이 모두 쓰러져 있으면 그들은 실패
+            return;
+        }
         _log.LogInformation("미션 {Mission} 진행 {Run}: {Name} 포기 (클리어 전에 나감)", run.Def.Id, run.Id, p.Name);
         SendMissionFail(p, run);
         CheckMissionAllDead(run);   // 남은 사람이 모두 쓰러져 있으면 그들도 실패
@@ -304,7 +319,11 @@ public sealed partial class GameWorld
         var (kills, boss) = MissionTotals(run);
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 클리어 · {Sec}초 · {Count}명", run.Def.Id, run.Def.Title, run.Id, seconds, players.Count);
         // 사용자 결정 2026-11-30: 클리어 확정 ~ 미션 밖 맵 도착(C2S_MapReady)까지 몬스터 상호작용 · 이동 · 공격 · 스킬 잠금 (Player.MissionLeaving)
-        foreach (var p in players) p.MissionLeaving = true;
+        foreach (var p in players)
+        {
+            p.MissionLeaving = true;
+            SaveCharacterAt(p, MissionLeaveTarget(p), "클리어");   // 나가기 전에 끊겨도 다시 접속하면 나갈 맵에서 (GameWorld.MissionRejoin.cs)
+        }
         ScheduleMissionAutoLeave(run, players);
         foreach (var p in players)
         {

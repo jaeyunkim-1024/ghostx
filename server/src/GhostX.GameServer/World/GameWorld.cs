@@ -173,7 +173,8 @@ public sealed partial class GameWorld : IHostedService
         var now = DateTime.UtcNow;
         if (_tick % TickHz == 0) SafeTick(now);   // 퀘스트 대화 · 이벤트 장면 보호 상한 · 거리 (GameWorld.SafeState.cs)
         PauseTick(now);   // ESC 메뉴 멈춤: 나만 있는 인스턴스 방은 몬스터 AI 건너뜀 · 시각 미룸 (GameWorld.Pause.cs, QA 47)
-        foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r)) UpdateMonsters(r, now);
+        MissionHoldTick(now);   // 접속 끊김 유예만 남은 미션 진행 = 멈춤 · 시각 미룸 (GameWorld.MissionRejoin.cs)
+        foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r) && !MissionHoldFrozen(r)) UpdateMonsters(r, now);
         UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         UpdateArmPassives(now);   // 요괴병기 패시브 중독 · 초열 지속 피해 (GameWorld.ArmPassive.cs)
@@ -208,6 +209,12 @@ public sealed partial class GameWorld : IHostedService
             SaveCharacter(old);
             c.PosX = old.X; c.PosZ = old.Z; c.Dir = old.Dir; c.MapId = old.Room.MapId;
             c.Level = old.Level; c.Exp = old.Exp; c.Gold = old.Gold; c.Bp = old.Bp; c.Hp = old.Dead ? 0 : old.Hp; c.Mp = old.Mp;
+            if (MissionOf(old.Room) is { Over: true } over)   // 클리어 · 실패가 정해진 미션 방 = 나갈 맵으로 (클리어 = 귀환 맵, 실패 = 후송 마을 — GameWorld.MissionRejoin.cs)
+            {
+                var t = over.Cleared ? MissionLeaveTarget(old) : DefaultTown();
+                c.MapId = t.MapId; c.PosX = t.Map.SpawnX; c.PosZ = t.Map.SpawnZ; c.Dir = (short)t.Map.Dir;
+            }
+            MissionHoldOnDisconnect(old);   // 미션 방이면 유예 등록 → 아래 MissionJoinRoom 이 같은 진행 · 방으로 (포기 처리 안 함)
             _players.Remove(old.CharId);
             RemoveFromRoom(old);
         }
@@ -216,6 +223,8 @@ public sealed partial class GameWorld : IHostedService
         room = TutorialJoinRoom(c) ?? room;   // 새 캐릭터 = 튜토리얼 방 (저장 맵 11~14, GameWorld.Tutorial.cs — C1)
         room = QuestRouteJoinRoom(room);   // 출구 없는 퀘스트 맵(1008 창고)에서 끊겼으면 그 맵으로 오는 맵으로 (GameWorld.QuestRoute.cs — FIN-A)
         if (c.Hp <= 0 && room.Map.Kind == MapKind.Field) room = DefaultTown();   // 필드에서 쓰러진 채 끝났으면 후송과 같게 마을로 (C7)
+        var missionJoin = MissionJoinRoom(c);   // 미션 중 끊겼으면 유예 안 = 같은 진행 · 방, 지났으면 그 미션 시작 맵부터 (GameWorld.MissionRejoin.cs)
+        if (missionJoin != null) room = missionJoin.Room;
         if (room.MapId != c.MapId)
         {
             // 던전 안에서 끊겼거나 맵이 없어짐 → 마을 입장 위치로 (설계 §2-2: 던전 안에서 끊기면 마을로)
@@ -243,8 +252,9 @@ public sealed partial class GameWorld : IHostedService
 
         _players[p.CharId] = p;
         room.Add(p);
-        p.LastSaved = p.Snapshot(IsSharedMap(room.Map.Kind));   // 마을 · 필드 = 위치 저장 (C7)
+        p.LastSaved = p.Snapshot(SavesPosition(room));   // 마을 · 필드 · 끝나지 않은 미션 방 = 위치 저장 (C7 · GameWorld.MissionRejoin.cs)
         SendEnterMap(p);
+        if (missionJoin != null) MissionAfterJoin(p, missionJoin);   // S2C_MissionEnter (유예 복귀 First false · 새로 시작 First true)
         QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
         SceneOnJoin(p);        // 본 이벤트 장면 목록 → S2C_SceneSeenList (GameWorld.Scene.cs, QA-40)
 
@@ -280,6 +290,7 @@ public sealed partial class GameWorld : IHostedService
     void RemovePlayer(Player p, bool save)
     {
         if (save) SaveCharacter(p);
+        MissionHoldOnDisconnect(p);   // 미션 방에서 살아 있는 채 끊김 = 유예 (포기 아님, GameWorld.MissionRejoin.cs)
         OnSocialLeave(p);   // 거래 취소 · 초대 정리 · 친구·크루원에게 종료 (GameWorld.Social.cs)
         _players.Remove(p.CharId);
         RemoveFromRoom(p);

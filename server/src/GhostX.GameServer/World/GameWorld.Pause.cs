@@ -69,7 +69,8 @@ public sealed partial class GameWorld
 
     static DateTime Later(DateTime t, TimeSpan d) => t == DateTime.MinValue || t > DateTime.MaxValue - d ? t : t + d;
 
-    void ShiftRoomTimes(Room room, TimeSpan d)
+    /// <summary>방 시각 미루기. shiftRun = 그 방 미션 진행의 시작 · 콤보 시각도 (방 여럿을 함께 미룰 때는 false 로 하고 진행은 한 번만 — GameWorld.MissionRejoin.cs)</summary>
+    void ShiftRoomTimes(Room room, TimeSpan d, bool shiftRun = true)
     {
         foreach (var m in room.Monsters)
         {
@@ -91,7 +92,7 @@ public sealed partial class GameWorld
             dr.OwnUntil = Later(dr.OwnUntil, d);
             dr.ExpireAt = Later(dr.ExpireAt, d);
         }
-        var run = MissionOf(room);
+        var run = shiftRun ? MissionOf(room) : null;
         if (run != null)
         {
             run.StartedAt = Later(run.StartedAt, d);
