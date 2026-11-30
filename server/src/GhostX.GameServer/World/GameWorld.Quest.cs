@@ -224,7 +224,7 @@ public sealed partial class GameWorld
                     bool hit = o.Type switch
                     {
                         1 or 11 => QuestRules.MonsterMatches(q, o.Code, m.Def),
-                        2 => QuestRules.MonsterMatches(q, o.Code, m.Def) && m.Room.Rng.Next(10000) < o.Prob * (double)Settings.QuestDropMult,   // 만분율 (원작 prob, 굴림 = 서버) × 운영값 quest.drop.mult (2026-11-30 사용자 — 원작 값 위 배율, 10000 넘으면 항상)
+                        2 => QuestRules.MonsterMatches(q, o.Code, m.Def) && (o.Prob >= 10000 || m.Room.Rng.Next(10000) < o.Prob * (double)Settings.QuestDropMult),   // 만분율 (원작 prob, 굴림 = 서버) × 운영값 quest.drop.mult — 원작 100%(10000) 는 배율 안 곱함: 한 판에 한 번 나오는 보스 목표(101 루나의 기억 · 98 루나구출)가 0.75 에 걸려 못 깨던 것 (11-30 사용자)
                         6 => o.Code == m.Room.MapId,
                         _ => false,
                     };

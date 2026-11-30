@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GhostX.Client.Town;
 using GhostX.Shared.Data;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -17,6 +18,7 @@ namespace GhostX.Client.UI.Hud
     /// - 비행장 → 월드맵 (exe 0x490870). 요괴왕의 탑(0x5ef, 서버가 여는 곳)은 탑 콘텐츠 전까지 숨김
     /// - 미션 단추: 아래 MSN1~6 = 본편 "MISSION %d" (아래부터 위로), 위 MSN7~10 = 추가 던전(미궁, 제목 글, 위부터 아래로 — 영상 순서 최종훈련코스(Lv3) → 악마의 발톱(Lv10))
     ///   → 누르면 가운데 미션 정보 창(mission.xml, MapUiMissionInfo). 넘김 단추(±1, exe 0x774070)는 목록이 칸보다 많을 때만
+    /// - 잠긴 미션(사용자 결정 2026-11-30, 원작엔 없음): 막힘(어둡게) + 회색 글자, 올림 · 누름 = 원작 설명창 틀에 열림 조건(퀘스트 · 받는 곳 · 선행 · 레벨). 처음 쪽 = 첫 잠긴 미션이 보이는 곳
     /// - 닫기 BTN_BACK · ESC. 진행 중 미션 표시(MSNSTATE · CONTINUE) · 미션 그림(PIC) · 아지트(AGIT)는 숨김 (기능 없음)
     /// </summary>
     public sealed class CityMapWindow
@@ -40,6 +42,17 @@ namespace GhostX.Client.UI.Hud
         public Func<bool> CanFly;
         /// <summary>그 미션을 클리어했는지 (도장)</summary>
         public Func<int, bool> Cleared;
+        /// <summary>
+        /// 잠긴 미션 (사용자 결정 2026-11-30 — 원작은 열린 미션만 보이고 잠긴 표시 · 조건 문구가 없음 → 사용자 지정 개선):
+        /// 목록에 막힘(어둡게, SetDim — 시티맵 · 월드맵 막힘 단추와 같은 규칙)으로 보이고, 마우스를 올리거나 누르면 원작 설명창 틀(tooltip.xml, ItemTip)에 열림 조건
+        /// </summary>
+        public Func<MissionDef, bool> IsLocked;
+        /// <summary>잠긴 미션의 열림 조건 안내 (제목, 본문 — 리치 텍스트). TownController.MapUi.MissionLockGuide</summary>
+        public Func<MissionDef, (string Title, string Body)> LockGuide;
+
+        readonly ItemTip _tip;
+        readonly Dictionary<Label, Color> _txtColor = new Dictionary<Label, Color>();
+        static readonly Color LockedText = new Color(0.55f, 0.56f, 0.6f);
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
 
@@ -57,6 +70,7 @@ namespace GhostX.Client.UI.Hud
             _backdrop = MapUiKit.Backdrop(_layer);
             _seoul = Build("zone_seoul.xml", CityZones.Seoul);
             _tibet = Build("zone_tibet.xml", CityZones.Tibet);
+            _tip = new ItemTip(root);   // 원작 설명창 틀 — 보일 때 맨 앞으로 (BringToFront)
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
         }
 
@@ -78,6 +92,13 @@ namespace GhostX.Client.UI.Hud
                 int slot = i;
                 p.OnClick($"ID_ZONE_BTN_MSN{i}", () => PressMission(slot));
                 p.Get($"ID_ZONE_TXT_MSN{i}")?.style.Apply(st => st.unityTextAlign = TextAnchor.MiddleCenter);
+                if (p.Get($"ID_ZONE_TXT_MSN{i}") is Label tl) _txtColor[tl] = tl.style.color.value;   // 원작 xml 글자 색 (잠김 해제 때 되돌림)
+                var btn = p.Get($"ID_ZONE_BTN_MSN{i}");
+                if (btn != null)
+                {
+                    btn.RegisterCallback<PointerEnterEvent>(_ => ShowLockTip(slot));
+                    btn.RegisterCallback<PointerLeaveEvent>(_ => _tip?.Hide());
+                }
             }
             // 목록 넘김 (원작 ±1, exe 0x774070). 방향은 추정: 아래 목록 UP = 다음 번호(위로 쌓임), 위 목록 DOWN = 다음 항목(아래로 쌓임)
             p.OnClick("ID_ZONE_BTN_MSNBOTTOMUP", () => { _bottomPage++; RefreshMissions(); });
@@ -113,13 +134,42 @@ namespace GhostX.Client.UI.Hud
                 _cur.Show($"ID_ZONE_TXT_FIELD{f.Index}", open);
                 _cur.Show($"ID_ZONE_SPR_OVER{f.Index}", open);   // 영상: 열린 지역 수만큼 붉은 구역 (단추 ↔ 구역 짝은 번호가 같은 것으로 추정)
             }
-            _bottomPage = 0; _topPage = 0;
+            // 잠긴 미션도 목록에 있으므로 처음 쪽 = 첫 잠긴 미션(다음에 열 것)이 보이는 곳 (넘김 단추로 앞 · 뒤 이동)
+            _bottomPage = Mathf.Max(0, FirstLocked(_story) - BottomSlots + 1);
+            _topPage = Mathf.Max(0, FirstLocked(_extra) - TopSlots + 1);
             RefreshMissions();
             _cur.Root.style.display = DisplayStyle.Flex;
             _layer.BringToFront();
             _layer.style.display = DisplayStyle.Flex;
             Relayout();   // 여닫는 소리: 원작 시티맵 소리는 확인 못 함 → 넣지 않음
-            Debug.Log($"[GhostX] 시티맵 열림: {(_zone == CityZones.Tibet ? "티벳" : "서울")} · 지금 맵 {mapId} · 열린 지역 {shown}곳 · 미션 본편 {_story.Count}개 · 추가 던전 {_extra.Count}개");
+            Debug.Log($"[GhostX] 시티맵 열림: {(_zone == CityZones.Tibet ? "티벳" : "서울")} · 지금 맵 {mapId} · 열린 지역 {shown}곳 · 미션 본편 {_story.Count}개 · 추가 던전 {_extra.Count}개 (잠김 {CountLocked(_story) + CountLocked(_extra)}개 포함)");
+        }
+
+        bool Locked(MissionDef m) => m != null && IsLocked != null && IsLocked(m);
+
+        int FirstLocked(IList<MissionDef> list)
+        {
+            for (int i = 0; i < list.Count; i++) if (Locked(list[i])) return i;
+            return 0;
+        }
+
+        int CountLocked(IList<MissionDef> list)
+        {
+            int n = 0;
+            foreach (var m in list) if (Locked(m)) n++;
+            return n;
+        }
+
+        /// <summary>잠긴 미션 단추에 마우스를 올리거나 눌렀을 때 열림 조건 안내 (열린 미션이면 안 띄움)</summary>
+        void ShowLockTip(int slot)
+        {
+            var m = MissionAt(slot);
+            if (!Visible || _cur == null || !Locked(m)) { _tip?.Hide(); return; }
+            if (LockGuide == null) { Debug.LogError($"[GhostX] 시티맵: 잠긴 미션 {m.Id} 안내 함수(LockGuide)가 연결 안 됨 → 안내 못 띄움"); return; }
+            var btn = _cur.Get($"ID_ZONE_BTN_MSN{slot}");
+            if (btn == null) return;
+            var (title, body) = LockGuide(m);
+            _tip.ShowText(title, body, btn.worldBound);
         }
 
         /// <summary>열린 지역 단추: 지금 맵 · 조립된 마을 맵 · (다른 지역에 갈 수 있으면) 비행장. 요괴왕의 탑은 숨김</summary>
@@ -145,7 +195,12 @@ namespace GhostX.Client.UI.Hud
                 _cur.Show($"ID_ZONE_TXT_MSN{i + 1}", m != null);
                 _cur.SetText($"ID_ZONE_TXT_MSN{i + 1}", m == null ? "" : i < BottomSlots ? $"MISSION {m.Id}" : m.Title);
                 _cur.Show($"ID_ZONE_SPR_MSNSTAMP{i + 1}", m != null && Cleared != null && Cleared(m.Id));
+                bool locked = Locked(m);
+                _cur.SetDim($"ID_ZONE_BTN_MSN{i + 1}", locked);
+                if (_cur.Get($"ID_ZONE_TXT_MSN{i + 1}") is Label tl && _txtColor.TryGetValue(tl, out var c0))
+                    tl.style.color = locked ? LockedText : c0;
             }
+            _tip?.Hide();   // 넘김으로 칸 내용이 바뀜
             _cur.Show("ID_ZONE_BTN_MSNBOTTOMUP", _story.Count > BottomSlots);
             _cur.Show("ID_ZONE_BTN_MSNBOTTOMDOWN", _story.Count > BottomSlots);
             _cur.Show("ID_ZONE_BTN_MSNTOPUP", _extra.Count > TopSlots);
@@ -167,7 +222,9 @@ namespace GhostX.Client.UI.Hud
         void PressMission(int slot)
         {
             var m = MissionAt(slot);
-            if (m != null) OnMissionPick?.Invoke(m);
+            if (m == null) return;
+            if (Locked(m)) { ShowLockTip(slot); return; }   // 잠김: 미션 정보 창 대신 열림 조건 (서버도 OnMissionStart 에서 거절)
+            OnMissionPick?.Invoke(m);
         }
 
         void PressField(CityZones.Field f)
@@ -186,6 +243,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!Visible) return;
             _layer.style.display = DisplayStyle.None;
+            _tip?.Hide();
         }
 
         void Relayout()

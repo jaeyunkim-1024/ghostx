@@ -18,6 +18,46 @@ namespace GhostX.Shared.Rules
             charLevel >= m.Level && (m.LimitQuest <= 0 || (isDone != null && isDone(m.LimitQuest)));
 
         /// <summary>
+        /// 잠긴 미션 · 던전의 열림 조건 (2026-11-30 사용자 결정 — 미션 6 limit 11 「기다림의 미학 (히든퀘)」는 원작 그대로 두고 시티맵에서 알려 줌).
+        /// 원작 시티맵은 서버가 준 열린 미션만 보여 주고(23 문서 §3-2) 잠긴 미션 표시 · 조건 문구가 없음(zone_seoul.xml · mission.xml · 문자열 표 확인) → 사용자 지정 개선.
+        /// Locked 는 늘 !Open 과 같음 (서버 OnMissionStart 거절 규칙 그대로).
+        /// </summary>
+        public readonly struct MissionLock
+        {
+            /// <summary>모자란 미션 레벨 (충분하면 0)</summary>
+            public readonly int NeedLevel;
+            /// <summary>아직 안 끝낸 limit 퀘스트 (끝냈거나 없으면 0)</summary>
+            public readonly int LimitQuest;
+            /// <summary>limit 퀘스트의 선행 사슬(req_quest)에서 아직 안 끝낸 가장 앞 단계 = 지금 할 퀘스트 (limit 자신이면 0)</summary>
+            public readonly int FirstQuest;
+            /// <summary>사슬에서 안 끝낸 퀘스트 수 (limit 포함)</summary>
+            public readonly int QuestsLeft;
+            /// <summary>사슬을 따라가다 quests.csv 에 없는 번호를 만남 (0 = 없음) — 클라가 Error 로그</summary>
+            public readonly int MissingQuest;
+
+            public MissionLock(int needLevel, int limitQuest, int firstQuest, int questsLeft, int missingQuest)
+            { NeedLevel = needLevel; LimitQuest = limitQuest; FirstQuest = firstQuest; QuestsLeft = questsLeft; MissingQuest = missingQuest; }
+
+            public bool Locked => NeedLevel > 0 || LimitQuest > 0;
+        }
+
+        /// <summary>잠긴 이유: 레벨 부족 · limit 퀘스트 미완료(+ 선행 사슬에서 지금 할 가장 앞 단계)</summary>
+        public static MissionLock LockOf(GameData d, MissionDef m, int charLevel, Func<int, bool> isDone)
+        {
+            int needLv = charLevel >= m.Level ? 0 : m.Level;
+            if (m.LimitQuest <= 0 || (isDone != null && isDone(m.LimitQuest))) return new MissionLock(needLv, 0, 0, 0, 0);
+            int q = m.LimitQuest, first = 0, left = 0, missing = 0;
+            var seen = new System.Collections.Generic.HashSet<int>();
+            while (q > 0 && (isDone == null || !isDone(q)) && seen.Add(q))
+            {
+                if (!d.Quests.TryGetValue(q, out var def)) { missing = q; break; }
+                left++; first = q;
+                q = def.ReqQuest;
+            }
+            return new MissionLock(needLv, m.LimitQuest, first == m.LimitQuest ? 0 : first, left, missing);
+        }
+
+        /// <summary>
         /// 진행창 미션 안내 「미션! 강행돌파!」(s_00559) + 「- [blue]시티맵[/blue]에 입장하여 [blue]미션N[/blue]을 클리어한다.」(s_00557 · 1000 이상은 이름 s_00558)에 올릴 미션
         /// (원작 0x70bad0, 미션 밖에서만 — 22 문서 §7-1: 시작 퀘스트 레벨 범위 · 선행 완료, 아직 안 깬 미션).
         /// 리메이크: 들어갈 수 있는 것(Open — 서버 OnMissionStart 와 같은 규칙) + 아직 안 깸 = 클리어 퀘스트(ok_quest) 미완료 (원작 클리어 = okquest 완료, 22 §8).

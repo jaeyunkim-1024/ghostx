@@ -77,4 +77,60 @@ public class SafeStateAndMissionGuideTests
         var m2 = d.Missions[2];
         Assert.False(MissionRules.GuideListed(m2, 1, _ => false));
     }
+
+    /// <summary>
+    /// 2026-11-30 사용자 결정: 시티맵 잠긴 미션 열림 조건 안내 (MissionRules.LockOf). 미션 6 limit 11 「기다림의 미학 (히든퀘)」 ← 선행 14 ← 13 ← …
+    /// </summary>
+    [Fact]
+    public void Mission6_lock_follows_limit_quest_chain()
+    {
+        var d = Repo();
+        var m6 = d.Missions[6];
+        Assert.Equal(11, m6.LimitQuest);
+        Assert.Equal(14, d.Quests[11].ReqQuest);
+        Assert.True(d.Quests[11].AcceptPhone);
+
+        // 아무것도 안 함 · Lv1: 레벨 + limit 11 + 사슬 맨 앞 단계
+        var a = MissionRules.LockOf(d, m6, 1, _ => false);
+        Assert.True(a.Locked);
+        Assert.Equal(m6.Level, a.NeedLevel);
+        Assert.Equal(11, a.LimitQuest);
+        Assert.Equal(0, a.MissingQuest);
+        Assert.True(a.FirstQuest > 0 && d.Quests[a.FirstQuest].ReqQuest <= 0, "맨 앞 단계는 선행이 없는 퀘스트");
+
+        // 13 까지 끝냄(14 남음): 먼저 할 것 = 14, 남은 퀘스트 2개 (14 · 11)
+        var done = new HashSet<int>();
+        for (int q = d.Quests[14].ReqQuest; q > 0; q = d.Quests[q].ReqQuest) done.Add(q);
+        var b = MissionRules.LockOf(d, m6, m6.Level, done.Contains);
+        Assert.Equal(0, b.NeedLevel);
+        Assert.Equal(11, b.LimitQuest);
+        Assert.Equal(14, b.FirstQuest);
+        Assert.Equal(2, b.QuestsLeft);
+
+        // 14 도 끝냄: 11 만 (선행 줄 없음)
+        done.Add(14);
+        var c = MissionRules.LockOf(d, m6, m6.Level, done.Contains);
+        Assert.Equal(11, c.LimitQuest);
+        Assert.Equal(0, c.FirstQuest);
+        Assert.Equal(1, c.QuestsLeft);
+
+        // 11 끝냄 + 레벨 충분 = 열림
+        done.Add(11);
+        Assert.False(MissionRules.LockOf(d, m6, m6.Level, done.Contains).Locked);
+    }
+
+    [Fact]
+    public void Lock_matches_open_for_every_mission()
+    {
+        var d = Repo();
+        foreach (var m in d.Missions.Values)
+            foreach (int lv in new[] { 1, m.Level, 99 })
+                foreach (var all in new[] { false, true })
+                {
+                    Func<int, bool> isDone = _ => all;
+                    var lk = MissionRules.LockOf(d, m, lv, isDone);
+                    Assert.Equal(!MissionRules.Open(m, lv, isDone), lk.Locked);
+                    Assert.True(lk.MissingQuest == 0, $"미션 {m.Id} 열림 사슬에 quests.csv 에 없는 퀘스트 {lk.MissingQuest}");
+                }
+    }
 }

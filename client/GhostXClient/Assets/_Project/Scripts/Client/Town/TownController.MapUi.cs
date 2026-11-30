@@ -86,6 +86,8 @@ namespace GhostX.Client.Town
                 OnMove = MoveByCityMap,
                 OnAirport = () => _worldMap?.Open(_mapId),
                 OnMissionPick = m => _missionInfo?.Open(m, _missionRecords.TryGetValue(m.Id, out var r) ? r : null),
+                IsLocked = m => !GhostX.Shared.Rules.MissionRules.Open(m, S != null ? S.Level : 1, q => GhostX.Client.Quest.QuestLog.Of(S).IsDone(q)),
+                LockGuide = MissionLockGuide,
             };
             _missionInfo = new MapUiMissionInfo(root)
             {
@@ -120,16 +122,88 @@ namespace GhostX.Client.Town
             if (_cityMap == null) { Debug.LogError("[GhostX] 시티맵 창이 없음 (InitMapUi 안 됨) → 열지 못함"); return; }
             var d = ClientData.Data;
             int phase = GhostX.Client.Quest.QuestLog.Of(S).ContentPhase;   // 서버 운영값 content.phase (S2C_QuestList — QUEST, 기본 1)
-            // 2026-11-30: 선행 퀘스트 완료 + 레벨 조건이 맞는 것만 (MissionRules.Open — 서버 OnMissionStart 와 같은 규칙, 원작도 열린 것만 보임)
-            var log = GhostX.Client.Quest.QuestLog.Of(S);
-            int lv = S != null ? S.Level : 1;
-            var open = d.Missions.Values.Where(m => m.Phase <= phase && MissionEnterable(d, m) && GhostX.Shared.Rules.MissionRules.Open(m, lv, q => log.IsDone(q))).ToList();
+            // 2026-11-30 사용자 결정: 잠긴 미션(MissionRules.Open 아님 — limit 퀘스트 · 레벨)도 막힘으로 보이고 열림 조건 안내 (원작은 열린 것만 보임 → 사용자 지정 개선).
+            // 지금 콘텐츠 단계 밖(2차) · 조립 안 된 미션은 그대로 안 보임. [시작] 거절은 서버 OnMissionStart 가 그대로
+            var open = d.Missions.Values.Where(m => m.Phase <= phase && MissionEnterable(d, m)).ToList();
             var story = open.Where(m => !m.IsDungeon).OrderBy(m => m.Id).ToList();
             // 영상 순서: 최종훈련코스(Lv 3) 위, 악마의 발톱(Lv 10) 아래 → 권장 레벨 순 (추정 — 원작은 서버가 준 순서)
             var extra = open.Where(m => m.IsDungeon).OrderBy(m => m.Level).ThenBy(m => m.Id).ToList();
             _cityMap.SetMissions(story, extra);
             _cityMap.Open(_mapId);
             _pump.Send(new C2S_MissionRecordsReq());   // 도장 · 미션 창 기록 (서버 GameWorld.Mission → S2C_MissionRecords)
+        }
+
+        const string LockRed = "#FF6B6B", LockQuest = "#FADA59", LockPlace = "#6FC8FF";   // 진행창 안내와 같은 장소 색(#6FC8FF)
+
+        static string Esc(string s) => $"<noparse>{s}</noparse>";
+
+        /// <summary>
+        /// 잠긴 미션 · 던전 열림 조건 안내 (사용자 결정 2026-11-30, 원작 문구 없음 — 리메이크 문구). 이름은 전부 데이터에서:
+        /// 퀘스트 = quests.csv title (히든퀘도 원작 제목 그대로), NPC = npc_names.csv, 맵 = maps.csv · mission_maps.csv(미션 방은 「미션 N 〈미션〉 안 〈방〉」), 미션 = missions.csv title.
+        /// 못 찾으면 Error 로그 (QuestNames 도 Error). 전화로 받는 퀘스트(accept_phone)는 「맵에 들어가 delay초 기다리면 NPC 의 전화로 받음」
+        /// </summary>
+        (string Title, string Body) MissionLockGuide(MissionDef m)
+        {
+            var d = ClientData.Data;
+            var log = GhostX.Client.Quest.QuestLog.Of(S);
+            int lv = S != null ? S.Level : 1;
+            var lk = GhostX.Shared.Rules.MissionRules.LockOf(d, m, lv, q => log.IsDone(q));
+            if (string.IsNullOrEmpty(m.Title)) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 미션 {m.Id} 제목이 missions.csv 에 없음");
+            if (lk.MissingQuest > 0) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 미션 {m.Id} 의 열림 퀘스트 사슬에서 퀘스트 {lk.MissingQuest} 이(가) quests.csv 에 없음");
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"<color={LockRed}>아직 열리지 않았습니다. 열림 조건</color>");
+            if (lk.LimitQuest > 0)
+            {
+                sb.Append($"\n· 퀘스트 완료: <color={LockQuest}>「{Esc(QuestTitle(lk.LimitQuest))}」</color>");
+                sb.Append($"\n   {QuestSource(lk.LimitQuest, lv)}");
+                if (lk.FirstQuest > 0)
+                {
+                    int before = lk.QuestsLeft - 1;   // limit 앞에 남은 선행 퀘스트 수
+                    sb.Append($"\n· 먼저 할 선행 퀘스트{(before > 1 ? $" (남은 선행 {before}개 중 첫 단계)" : "")}: <color={LockQuest}>「{Esc(QuestTitle(lk.FirstQuest))}」</color>");
+                    sb.Append($"\n   {QuestSource(lk.FirstQuest, lv)}");
+                }
+            }
+            if (lk.NeedLevel > 0) sb.Append($"\n· <color={LockRed}>레벨 {lk.NeedLevel} 필요</color> (지금 Lv. {lv})");
+            if (!lk.Locked) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 미션 {m.Id} 은(는) 잠기지 않았는데 안내를 요청함 (IsLocked · LockOf 불일치)");
+            return (m.IsDungeon ? m.Title : $"MISSION {m.Id}  {m.Title}", sb.ToString());
+        }
+
+        static string QuestTitle(int id)
+        {
+            if (ClientData.Data.Quests.TryGetValue(id, out var q) && !string.IsNullOrEmpty(q.Title)) return q.Title;
+            Debug.LogError($"[GhostX] 시티맵 잠김 안내: 퀘스트 {id} 제목이 quests.csv 에 없음 → '퀘스트 {id}' 로 표시");
+            return $"퀘스트 {id}";
+        }
+
+        /// <summary>받는 곳: NPC = 「〈맵〉의 NPC 에게 받음」, 전화 = 「〈맵〉에 들어가 N초 기다리면 NPC 의 전화로 받음」 (+ 받을 수 있는 레벨이 모자라면 표시)</summary>
+        static string QuestSource(int id, int lv)
+        {
+            if (!ClientData.Data.Quests.TryGetValue(id, out var q)) return "";
+            string place = q.ActivateMap > 0 ? $"<color={LockPlace}>{Esc(PlaceName(q.ActivateMap))}</color>" : null;
+            if (place == null) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 퀘스트 {id} 의 받는 맵(activate_map)이 없음");
+            string npc = q.AcceptNpc > 0 ? $"<color={LockPlace}>{Esc(GhostX.Client.Quest.QuestNames.Npc(q.AcceptNpc))}</color>" : null;
+            string s;
+            if (q.AcceptPhone)
+                s = $"받는 곳: {place ?? "?"}{(q.Delay > 0 ? $"에 들어가 {q.Delay}초 기다리면" : "에 들어가면")} {(npc != null ? npc + "의 " : "")}전화로 받음";
+            else
+            {
+                if (npc == null) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 퀘스트 {id} 는 전화 퀘스트가 아닌데 받는 NPC(accept_npc)가 없음");
+                s = $"받는 곳: {place ?? "?"}의 {npc ?? "?"}에게 받음";
+            }
+            if (q.ReqLevel > lv) s += $" (Lv. {q.ReqLevel} 부터)";
+            return s;
+        }
+
+        /// <summary>맵 이름: 미션 방이면 「미션 N 〈미션 이름〉 안 〈방 이름〉」(미궁 1000+ 는 「〈던전 이름〉 안 〈방〉」), 아니면 「〈맵 이름〉」</summary>
+        static string PlaceName(int mapId)
+        {
+            var d = ClientData.Data;
+            var mi = d.MissionOfMap(mapId);
+            if (mi == null) return $"〈{GhostX.Client.Quest.QuestNames.Map(mapId)}〉";
+            var room = mi.MapOf(mapId)?.Name;
+            if (string.IsNullOrEmpty(room)) room = GhostX.Client.Quest.QuestNames.Map(mapId);   // 없으면 QuestNames 가 Error
+            if (string.IsNullOrEmpty(mi.Title)) Debug.LogError($"[GhostX] 시티맵 잠김 안내: 맵 {mapId} 의 미션 {mi.Id} 제목이 missions.csv 에 없음");
+            return mi.IsDungeon ? $"〈{mi.Title}〉 안 〈{room}〉" : $"미션 {mi.Id} 〈{mi.Title}〉 안 〈{room}〉";
         }
 
         /// <summary>서버 MissionEntryMap 과 같은 판정: 시작 맵이 조립됐거나, 미궁이면 안 맵 하나라도 조립됨</summary>
