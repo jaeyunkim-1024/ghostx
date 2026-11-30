@@ -41,7 +41,16 @@ namespace GhostX.Client.Town
                 return Vector2.zero;
             }
 
-            // Shift + 방향키 = 자동 달리기
+            // 2026-11-30 사용자 지정: 합체 중이면 Shift = 대쉬 키 (누르는 순간, 방향키 두 번과 같은 대쉬 — 원작에 없는 리메이크 단축키).
+            // 합체 중엔 Shift 를 자동 달리기에 쓰지 않음(겹치지 않게), 합체 안 했을 때는 원작 그대로 Shift + 방향키 = 자동 달리기
+            bool armedShift = View != null && View.Armed;
+            if (armedShift && kb.leftShiftKey.wasPressedThisFrame && ShiftDash(kb))
+            {
+                amount = 0f;
+                return Vector2.zero;
+            }
+
+            // Shift + 방향키 = 자동 달리기 (합체 안 했을 때)
             var raw = Vector2.zero;
             if (kb.upArrowKey.isPressed) raw.y += 1f;
             if (kb.downArrowKey.isPressed) raw.y -= 1f;
@@ -50,7 +59,7 @@ namespace GhostX.Client.Town
             bool any = kb.upArrowKey.isPressed || kb.downArrowKey.isPressed || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed;
             if (any)
             {
-                if (kb.leftShiftKey.isPressed)
+                if (kb.leftShiftKey.isPressed && !armedShift)
                 {
                     if (!_autoRunOn || _autoRun != raw) Debug.Log("[GhostX] 자동 달리기 켜짐 (Shift + 방향키 — 방향키만 누르면 꺼짐)");
                     _autoRun = raw; _autoRunOn = raw.sqrMagnitude > 0.01f;
@@ -81,6 +90,35 @@ namespace GhostX.Client.Town
             _autoRunOn = false;
             _vel = Vector3.zero;
             Debug.Log($"[GhostX] 대쉬 (방향키 두 번, 계열 {View.WeaponFamily})");
+            return true;
+        }
+
+        /// <summary>
+        /// 합체 중 Shift = 대쉬 (2026-11-30 사용자 지정). 방향 = 누르고 있는 방향키(8방향), 없으면 지금 보는 방향.
+        /// 조건 · 동작은 방향키 두 번 대쉬와 같음(CanDash · View.StartDash), 두 번 누르기 잠금(1초)도 같이 걸어 연달아 겹치지 않게
+        /// </summary>
+        bool ShiftDash(Keyboard kb)
+        {
+            if (!CanDash) return false;
+            var raw = Vector2.zero;
+            if (kb.upArrowKey.isPressed) raw.y += 1f;
+            if (kb.downArrowKey.isPressed) raw.y -= 1f;
+            if (kb.rightArrowKey.isPressed) raw.x += 1f;
+            if (kb.leftArrowKey.isPressed) raw.x -= 1f;
+            var before = transform.rotation;
+            if (raw.sqrMagnitude > 0.01f)
+            {
+                var fc = CameraTransform != null ? CameraTransform.GetComponent<FollowCamera>() : null;
+                var yaw = fc != null ? fc.InputYaw : CameraTransform != null ? CameraTransform.eulerAngles.y : FollowCamera.OriginalYaw;
+                var dir = Quaternion.Euler(0f, yaw, 0f) * new Vector3(raw.x, 0f, raw.y).normalized;
+                transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+            }
+            if (!View.StartDash(MoveSpeed)) { transform.rotation = before; return false; }
+            float lock_ = Time.unscaledTime + DashTapLockout;
+            for (int i = 0; i < _tapLast.Length; i++) _tapLast[i] = lock_;
+            _autoRunOn = false;
+            _vel = Vector3.zero;
+            Debug.Log($"[GhostX] 대쉬 (합체 중 Shift, 계열 {View.WeaponFamily})");
             return true;
         }
 

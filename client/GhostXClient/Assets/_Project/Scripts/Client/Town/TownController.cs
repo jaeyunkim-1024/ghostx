@@ -116,8 +116,8 @@ namespace GhostX.Client.Town
                 Hud.SetSelf(S);
                 Hud.SetParty(S, PartyHp);
                 Hud.AddNotice(InDungeon
-                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · Tab 요괴병기 소환·회수 · S 점프 · D 줍기 · 1~4 물약 · B 가방"
-                    : "방향키 이동 · S 점프 · Tab 요괴병기 소환·회수 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 시티맵 출구에서 D = 지역 선택 · 미션");
+                    ? "던전에 들어왔습니다. 몬스터 클릭 = 대상 선택 · A 공격 · Q·W 스킬 · Tab 요괴병기 소환·회수 · S 점프 · 합체 중 Shift(또는 방향키 두 번) 대쉬 · D 줍기 · 1~4 물약 · B 가방"
+                    : "방향키 이동 · S 점프 · Tab 요괴병기 소환·회수 · 합체 중 Shift 대쉬 · Enter 채팅(/p 파티) · 캐릭터 클릭 → 파티 초대 · B 가방 · ` 카메라 · 시티맵 출구에서 D = 지역 선택 · 미션");
             }
             InitCombat();
             InitItems();
