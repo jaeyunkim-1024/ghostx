@@ -64,6 +64,7 @@ namespace GhostX.Client.Town
             // 나
             var self = enter.Self;
             _selfGender = self.Gender;   // 진화 장면의 내 캐릭터 (TownController.WeaponExp.cs)
+            S.Gender = self.Gender;      // 아이템 설명창 성별 줄 (피드백 8)
             S.Level = self.Level > 0 ? self.Level : S.Level;
             S.FamilyId = self.FamilyId;
             _meView = CharacterView.Create($"Me {self.Name}", self, MalePrefab, FemalePrefab, ToonShader, _entityRoot);

@@ -281,7 +281,7 @@ namespace GhostX.Client.UI.Hud
 
         void ShowTip(ItemSlotInfo item, VisualElement anchor)
         {
-            var lines = GhostX.Client.Town.InventoryPanel.Describe(item);
+            var lines = GhostX.Client.Town.InventoryPanel.Describe(item, _s);
             var nl = lines.IndexOf('\n');
             _tip.ShowText(nl >= 0 ? lines.Substring(0, nl) : lines, (nl >= 0 ? lines.Substring(nl + 1) + "\n" : "") + "두 번 클릭·오른쪽 클릭 = 벗기", anchor.worldBound);
         }

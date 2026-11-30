@@ -131,7 +131,7 @@ public class GameDataTests
     [Fact]
     public void Format_error_points_to_file_and_line()
     {
-        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,미궁의 미글,11,130", "1001,미궁의 미글,11,백삼십")));   // 레벨 원작 11 (QA-43)
+        var ex = Assert.Throws<GameDataException>(() => LoadWith(t => t["monsters.csv"] = t["monsters.csv"].Replace("1001,미궁의 미글,11,1522", "1001,미궁의 미글,11,백삼십")));   // 레벨 원작 11 (QA-43) · hp = 밸런스 값 (피드백 9)
         Assert.Contains("monsters.csv:", ex.Message);
         Assert.Contains("hp", ex.Message);
     }

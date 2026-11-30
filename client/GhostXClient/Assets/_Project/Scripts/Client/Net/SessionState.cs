@@ -19,6 +19,8 @@ namespace GhostX.Client.Net
         public int FamilyId;
         public int WeaponItemId;
         public short Level = 1;
+        /// <summary>내 캐릭터 성별 (0 남 · 1 여, -1 = 맵 입장 전 모름) — 아이템 설명창 성별 줄 (피드백 8)</summary>
+        public int Gender = -1;
         public long Exp;
         public long Need;
         public int Hp, MaxHp, Mp, MaxMp;

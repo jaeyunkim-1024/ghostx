@@ -783,18 +783,41 @@ namespace GhostX.Client.Town
         void ShowTip(ItemSlotInfo item, VisualElement anchor, string extra = null)
         {
             if (item == null || item.ItemId == 0) { _tip.Hide(); return; }
-            var lines = Describe(item);
+            var lines = Describe(item, _s);
             var nl = lines.IndexOf('\n');
             string title = nl >= 0 ? lines.Substring(0, nl) : lines, body = nl >= 0 ? lines.Substring(nl + 1) : "";
             if (extra != null) body = body.Length > 0 ? body + "\n" + extra : extra;
             _tip.ShowText(title, body, anchor.worldBound);
         }
 
-        /// <summary>items.csv 효과 그대로 (무기는 요괴병기 계열). 첫 줄 = 이름</summary>
-        public static string Describe(ItemSlotInfo item)
+        /// <summary>설명창 빨간 줄 (원작 [red] — 성별 · 레벨이 안 맞음)</summary>
+        const string TipRed = "#FF5A5A";
+
+        /// <summary>
+        /// items.csv 효과 그대로 (무기는 요괴병기 계열). 첫 줄 = 이름.
+        /// 피드백 8 (2026-11-30): 원작 설명창 순서(중국판 exe 0x7232c0~) — 이름 → 성별(의상 남자/여자 s_00312/s_00311, 내 성별과 다르면 빨강 s_00742/s_00743 · 장비 공통 s_00741)
+        /// → 분류(머리 s_00744 · 상의 s_00328 · 하의 s_00329 · 장갑 s_00330 · 신발 s_00331 · 반지 s_00242 · 목걸이 s_00243 · 율패 s_00745 · 소마 s_00750)
+        /// → 레벨(레벨%d s_00755, 내 레벨이 모자라면 빨강 s_00754 — 원작은 분류 21 특수에선 안 씀). who = 내 캐릭터(없으면 빨강 판정 안 함).
+        /// 빨강은 리치 텍스트(설명창 ItemTip 본문) — 이름 줄은 리치 텍스트 아님
+        /// </summary>
+        public static string Describe(ItemSlotInfo item, SessionState who = null)
         {
             if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var d)) return $"아이템 {item.ItemId}";
             var lines = new List<string> { item.Count > 1 ? $"{d.Name}  ×{item.Count}" : d.Name };
+            if (d.Type == ItemType.Costume || d.Type == ItemType.Gear)
+            {
+                if (d.Type == ItemType.Costume && (d.Gender == 1 || d.Gender == 2))
+                {
+                    bool bad = who != null && who.Gender >= 0 && (d.Gender == 1 ? who.Gender != 0 : who.Gender != 1);
+                    string g = d.Gender == 1 ? "남자" : "여자";
+                    lines.Add(bad ? $"<color={TipRed}>{g}</color>" : g);
+                }
+                else lines.Add("공통");
+                string kind = d.Kind switch { 1 => "머리", 2 => "상의", 3 => "하의", 4 => "장갑", 5 => "신발", 6 => "반지", 7 => "목걸이", 9 => "율패", 19 => "소마", 20 => "소마", _ => null };
+                if (kind != null) lines.Add(kind);
+            }
+            if (d.Level > 0 && d.Kind != 21)
+                lines.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");
             switch (d.Type)
             {
                 case ItemType.Consumable: lines.Add("소비"); break;
@@ -898,7 +921,7 @@ namespace GhostX.Client.Town
             GhostX.Client.UI.UiKit.Ellipsis(_name);   // 이름 = 한 줄, 설명창 폭(MaxW)을 넘치면 … (시드 "비류(GX-101W)" 등)
             _name.style.maxWidth = MaxW - 21;          // 안쪽 여백 9 + 12
             _box.Add(_name);
-            _info = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+            _info = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };   // 설명 줄 빨강(원작 [red] — 성별 · 레벨, 피드백 8)
             _info.style.fontSize = 12; _info.style.color = Color.white; _info.style.whiteSpace = WhiteSpace.Normal;
             _box.Add(_info);
             // UIBIG: 글자 · 배율이 커져 아래 칸 설명창이 화면 밑으로 나가지 않게 위로 올림

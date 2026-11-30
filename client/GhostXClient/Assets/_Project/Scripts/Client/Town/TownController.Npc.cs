@@ -61,6 +61,7 @@ namespace GhostX.Client.Town
             InitNpcFunctions();   // 창고·치유·강화·소마·증폭옥·교환 (TownController.NpcFn.cs)
             _shop = new ShopPanel(Hud.UiRoot, () => (S != null ? S.Gold : 0, S != null ? S.Bp : 0))
             {
+                Viewer = () => S,   // 설명창 레벨 · 성별 빨강 (피드백 8)
                 OnBuy = (npc, code, item, count) =>
                 {
                     Debug.Log($"[GhostX] 상점 구입 요청: NPC {npc} 선택지 {code} 아이템 {item} ×{count}");

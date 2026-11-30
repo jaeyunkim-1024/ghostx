@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using GhostX.Client.Audio;
 using GhostX.Client.View;
 using GhostX.Shared.Data;
+using GhostX.Shared.Net;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -41,6 +42,10 @@ namespace GhostX.Client.UI.Hud
         List<ShopItemDef> _items = new List<ShopItemDef>();
         int _page, _sel = -1;
         Func<(long Gold, long Bp)> _wallet;
+        /// <summary>마우스 올림 설명창 (가방과 같은 원작 tooltip.xml — 피드백 8, 2026-11-30: 상점에서 레벨 제한 · 성별 등 설명이 없었음)</summary>
+        readonly GhostX.Client.Town.ItemTip _tip;
+        /// <summary>내 캐릭터 (설명창 레벨 · 성별 빨강 판정)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
 
         /// <summary>(npc, 선택지 code, 아이템, 개수) → 서버 C2S_ShopBuy</summary>
         public Action<int, int, int, int> OnBuy;
@@ -60,6 +65,7 @@ namespace GhostX.Client.UI.Hud
             root.Add(_layer);
 
             _p = new OriginalPanel(_layer, Xml, Hidden);
+            _tip = new GhostX.Client.Town.ItemTip(root);
             if (!_p.Loaded) { Debug.LogError("[GhostX] 원작 상점 창(shop.xml) 을 만들지 못함 → python -I tools/ui/import_hud_assets.py 로 반입 후 다시"); return; }
             // 원작 BACK 은 그림 없는 칸 → 어두운 반투명 판 (그래픽 개선, CubePanel 과 같은 톤)
             var back = _p.Get("ID_SHOP_SPR_BACK");
@@ -90,6 +96,8 @@ namespace GhostX.Client.UI.Hud
                 cell.Add(price);
                 int idx = i;
                 cell.RegisterCallback<PointerDownEvent>(e => { e.StopPropagation(); if (e.button == 0) Select(idx); });
+                cell.RegisterCallback<PointerEnterEvent>(_ => ShowTip(idx, cell));
+                cell.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
                 _p.Root.Add(cell);
                 _cells.Add(cell);
             }
@@ -162,6 +170,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!Visible) return;
             HideDivide();
+            _tip?.Hide();
             _layer.style.display = DisplayStyle.None;
         }
 
@@ -197,6 +206,17 @@ namespace GhostX.Client.UI.Hud
             _p.SetText("ID_SHOP_TXT_PAGE", $"{_page + 1}/{Pages}");
             var (gold, bp) = _wallet();
             _money.text = IsBp ? $"<color=#7CFF8A>BP   : {bp:N0}점</color>" : $"소지금: {GhostX.Client.Town.InventoryPanel.Won(gold)}";
+        }
+
+        /// <summary>상점 칸 설명창 = 가방과 같은 내용(InventoryPanel.Describe) + 값</summary>
+        void ShowTip(int cellIndex, VisualElement cell)
+        {
+            int k = _page * PerPage + cellIndex;
+            if (_tip == null || k >= _items.Count) { _tip?.Hide(); return; }
+            var it = _items[k];
+            var lines = GhostX.Client.Town.InventoryPanel.Describe(new ItemSlotInfo { ItemId = it.ItemId, Count = 1 }, Viewer?.Invoke());
+            var nl = lines.IndexOf('\n');
+            _tip.ShowText(nl >= 0 ? lines.Substring(0, nl) : lines, nl >= 0 ? lines.Substring(nl + 1) : "", cell.worldBound);
         }
 
         void Select(int cellIndex)
