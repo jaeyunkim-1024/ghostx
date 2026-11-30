@@ -1,0 +1,53 @@
+using GhostX.Shared.Data;
+using GhostX.Shared.Rules;
+
+namespace GhostX.Shared.Tests;
+
+/// <summary>2026-11-30 피드백 9 후속 · 12 — 시티맵 지역 열림(대표 레벨 − 5) · 요괴병기 스킬 데미지 배율</summary>
+public class Feedback1130Tests
+{
+    static string DataDir()
+    {
+        var env = Environment.GetEnvironmentVariable("Data__Dir");
+        if (!string.IsNullOrEmpty(env) && File.Exists(Path.Combine(env, "player.csv"))) return env;
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null)
+        {
+            var p = Path.Combine(d.FullName, "data");
+            if (File.Exists(Path.Combine(p, "player.csv"))) return p;
+            d = d.Parent;
+        }
+        throw new DirectoryNotFoundException("리포 data/ 폴더를 찾지 못함");
+    }
+
+    static CityZones.Field F(string name)
+    {
+        foreach (var f in CityZones.SeoulFields) if (f.Name == name) return f;
+        throw new InvalidOperationException(name);
+    }
+
+    [Fact]
+    public void City_regions_open_by_level()
+    {
+        var d = GameData.LoadFromDirectory(DataDir());
+        Assert.Equal(4, CityZones.RegionLevel(d, F("지하수로")));
+        Assert.Equal(12, CityZones.RegionLevel(d, F("강남역")));
+        Assert.True(CityZones.RegionOpen(d, F("쇼핑타운"), 1));
+        Assert.True(CityZones.RegionOpen(d, F("지하수로"), 1));
+        Assert.True(CityZones.RegionOpen(d, F("시민의 숲"), 1));
+        Assert.False(CityZones.RegionOpen(d, F("강남역"), 6));
+        Assert.True(CityZones.RegionOpen(d, F("강남역"), 7));     // 대표 12 − 5
+        Assert.False(CityZones.RegionOpen(d, F("마천루 거리"), 20));
+        Assert.True(CityZones.RegionOpen(d, F("수련의 방"), 1));    // 지역 맵 없음 = 늘 열림
+        Assert.True(CityZones.RegionOpen(d, F("비행장"), 1));       // 맵이 아닌 단추는 이 규칙 밖
+    }
+
+    [Fact]
+    public void Weapon_skills_get_damage_mul_but_basic_does_not()
+    {
+        var d = GameData.LoadFromDirectory(DataDir());
+        Assert.Equal(3.0, SkillAfterRules.DamageMul(d.Tuning, 110030009), 3);   // 탄검음 — tuning skill.dmg_pct 300
+        Assert.Equal(1.0, SkillAfterRules.DamageMul(d.Tuning, 3001), 3);        // 기본 공격
+        Assert.Equal(1.0, SkillAfterRules.DamageMul(d.Tuning, 3004), 3);        // 대쉬 공격
+    }
+}

@@ -55,7 +55,7 @@ namespace GhostX.Client.Town
             // 고르기 전에는 옆에 떠 있는 요괴병기가 없음 (원작: 통제구역에서 처음 데리고 나감 — es2)
             if (!TutChosen && _meView != null) _meView.SetWeapon(0, 0, WeaponCatalog);
             if (_mapId == TutorialRules.Control && !TutChosen) SpawnTutorialBots();
-            ApplyTutorialBackground();
+            ApplyMapBackground();
             Debug.Log($"[GhostX] 튜토리얼 맵 {_mapId} 시작 · 이벤트 {_tutScript.Count}줄 중 {_tutIdx + 1}번째부터 · 요괴병기 고름 {TutChosen}");
         }
 
@@ -90,16 +90,17 @@ namespace GhostX.Client.Town
         /// <summary>
         /// QA-T2 #16 참고: 통제구역 캡슐 벽 위 회색 = 리메이크 카메라 바탕(룩뎁 camera.background). 원작 맵 14 엔 천장 개체가 없고(한국판 47개체 = 캡슐 46 · 바닥 · 유리)
         /// 그 자리는 맵 xml 의 bgcolor(14 = #141410 거의 검정)로 칠해짐 — 중국판 exe 0x555554 "root/bgcolor/color" → 0x668ac0 렌더러 바탕색(+0x9c).
-        /// 튜토리얼 실내 맵(11~14 — 11 #030015 · 12 · 13 #211818 · 14 #141410)만 원작 바탕색으로 (다른 맵은 룩뎁 그대로 — 전체 적용은 결정 필요)
+        /// 2026-11-30 피드백 6 후속(지하수로1 「흰색 부분」 = 벽 위 · 벽 틈으로 보이던 룩뎁 회색 바탕, 원작 지하수로 bgcolor #03050A 거의 검정)
+        /// → **모든 맵** 원작 바탕색으로 (예전엔 튜토리얼 실내 맵 11~14 만). 맵 입장 때 TownController 가 부름
         /// </summary>
-        void ApplyTutorialBackground()
+        void ApplyMapBackground()
         {
             var area = MapWalkArea.Current;
             var cam = FollowCam != null ? FollowCam.Cam : Camera.main;
-            if (area == null || cam == null) { Debug.LogError($"[GhostX] 튜토리얼 맵 {_mapId}: 이동 판정 또는 카메라가 없어 원작 바탕색을 못 넣음"); return; }
+            if (area == null || cam == null) { Debug.LogError($"[GhostX] 맵 {_mapId}: 이동 판정 또는 카메라가 없어 원작 바탕색을 못 넣음"); return; }
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = area.BackgroundColor;
-            Debug.Log($"[GhostX] 튜토리얼 맵 {_mapId}: 카메라 바탕 = 원작 bgcolor #{ColorUtility.ToHtmlStringRGB(area.BackgroundColor)}");
+            Debug.Log($"[GhostX] 맵 {_mapId}: 카메라 바탕 = 원작 bgcolor #{ColorUtility.ToHtmlStringRGB(area.BackgroundColor)}");
         }
 
         void ClearTutorialBots()

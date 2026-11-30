@@ -790,6 +790,21 @@ namespace GhostX.Client.Town
             _tip.ShowText(title, body, anchor.worldBound);
         }
 
+        /// <summary>옵션 종류 1~14 이름 (원작 s_00214~s_00225 · HP/GP — 28 문서 §2)</summary>
+        static string OptName(int kind) => kind switch
+        {
+            1 => "힘", 2 => "기", 3 => "체", 4 => "속", 5 => "인", 6 => "모든능력치", 7 => "HP", 8 => "GP",
+            9 => "물리공격력", 10 => "요력공격력", 11 => "물리방어력", 12 => "요력방어력", 13 => "크리티컬", 14 => "방어율", _ => null,
+        };
+
+        static int[] AttrInts(string attr)
+        {
+            var parts = (attr ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var r = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) int.TryParse(parts[i], out r[i]);
+            return r;
+        }
+
         /// <summary>설명창 빨간 줄 (원작 [red] — 성별 · 레벨이 안 맞음)</summary>
         const string TipRed = "#FF5A5A";
 
@@ -818,6 +833,17 @@ namespace GhostX.Client.Town
             }
             if (d.Level > 0 && d.Kind != 21)
                 lines.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");
+            // 능력치 줄 (피드백 8 후속 2026-11-30 — 원작 설명창 0x724e30~0x7257cc): 기본 방어(반지 물리방어력 · 목걸이 요력방어력 · 소마 둘 다, attr)
+            // → 고정 옵션(items.csv opts, 종류 1~14 = 원작 s_00214~s_00225 이름). 노란 옵션(아이템마다)은 강화 창에서만 받아 와서 여기선 안 보임
+            if (d.Type == ItemType.Gear)
+            {
+                var a = AttrInts(d.OrigAttr);
+                if (d.Kind == 6 && a.Length >= 3 && a[2] > 0) lines.Add($"물리방어력 +{a[2]}");
+                else if (d.Kind == 7 && a.Length >= 3 && a[2] > 0) lines.Add($"요력방어력 +{a[2]}");
+                else if ((d.Kind == 19 || d.Kind == 20) && a.Length >= 4) { if (a[2] > 0) lines.Add($"물리방어력 +{a[2]}"); if (a[3] > 0) lines.Add($"요력방어력 +{a[3]}"); }
+            }
+            if (ClientData.Data.ItemFixOpts.TryGetValue(d.Id, out var fix))
+                foreach (var o in fix) { var n = OptName(o.Kind); if (n != null && o.Value != 0) lines.Add($"{n} +{o.Value}"); }
             switch (d.Type)
             {
                 case ItemType.Consumable: lines.Add("소비"); break;

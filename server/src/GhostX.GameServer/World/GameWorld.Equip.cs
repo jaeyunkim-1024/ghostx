@@ -296,6 +296,12 @@ public sealed partial class GameWorld
     /// <summary>스탯 · 칭호가 바뀐 뒤: 스탯 다시 → HP · GP 위 · 정보창</summary>
     void AfterCharStatsChange(Player p)
     {
+        // 머리 위 이름표 칭호 (피드백 5 후속 2026-11-30): 장착 칭호가 바뀌었으면 같은 방 모두(나 포함)에게
+        if (p.Equip.TitleId != p.ShownTitleId)
+        {
+            p.ShownTitleId = p.Equip.TitleId;
+            p.Room?.Broadcast(new S2C_EntityTitle { EntityId = p.CharId, TitleId = p.Equip.TitleId });
+        }
         RefreshEquipment(p);
         SendSelfStats(p);
         SendCharSheet(p);

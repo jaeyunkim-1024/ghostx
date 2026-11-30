@@ -106,6 +106,7 @@ namespace GhostX.Client.Town
                 Hud.OnDungeonLeave = () => _pump.Send(new C2S_DungeonLeave());
                 Hud.OnRevive = useItem => _pump.Send(new C2S_Revive { UseItem = useItem });   // 원작 0xc85: 부활 아이템 / 후송
                 Hud.AddTag(_meView, TagStyle.Self);
+                Hud.SetTagTitle(_meView, self.TitleId);   // 머리 위 이름표 칭호 (피드백 5 후속)
                 Hud.SetDungeonMode(InDungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(_mapId));   // 튜토리얼엔 던전 나가기 없음 (C1, 원작에 건너뛰기 없음)
                 var mapName = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : $"맵 {_mapId}";
                 Hud.SetInfo($"{self.Name} · {mapName}");
@@ -127,6 +128,7 @@ namespace GhostX.Client.Town
             InitMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 · 파티원 부활 (TownController.Mission.cs) — 가방 · 미션 정보 창 뒤
             InitPartyQ();      // 파티 찾기(파티매칭) · 휴대폰 퀘스트 [진행창]·[다시듣기] · 상세 창 (TownController.PartyQ.cs) — InitQuest 뒤
             InitOption();      // ESC 시스템 메뉴 · 설정 창 · 도움말 F1 (TownController.Option.cs) — 다른 창보다 위
+            ApplyMapBackground();   // 원작 맵 바탕색 (모든 맵 — 피드백 6 후속, TownController.Tutorial.cs)
             InitTutorial();    // 튜토리얼 X파크 11~14 (TownController.Tutorial.cs — C1)
             if (_tut) gameObject.AddComponent<TutorialHost>().Tick = UpdateTutorial;
             InitLadder();      // 원작 사다리 전 맵 (TownController.Ladder.cs — QA-26)
@@ -166,6 +168,10 @@ namespace GhostX.Client.Town
                 // ---- 필드 ----
                 case S2C_EntitySpawn s:
                     Spawn(s.Entity);
+                    break;
+                case S2C_EntityTitle et:   // 같은 방 캐릭터 칭호 바뀜 (피드백 5 후속, 0x010D)
+                    if (S != null && et.EntityId == S.CharId) Hud?.SetTagTitle(_meView, et.TitleId);
+                    else if (_others.TryGetValue(et.EntityId, out var tr)) Hud?.SetTagTitle(tr.View, et.TitleId);
                     break;
                 case S2C_EntityDespawn d:
                     Despawn(d.EntityId);
@@ -271,6 +277,7 @@ namespace GhostX.Client.Town
                 Hud.AddTag(view, StyleOf(r));
                 Hud.SetTagText(view, TagText(r));
                 Hud.SetTagHp(view, r.Hp, r.MaxHp);
+                if (e.Kind == EntityKind.Player) Hud.SetTagTitle(view, e.TitleId);   // 머리 위 이름표 칭호 (피드백 5 후속)
             }
         }
 

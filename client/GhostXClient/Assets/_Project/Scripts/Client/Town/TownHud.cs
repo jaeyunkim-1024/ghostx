@@ -720,6 +720,9 @@ namespace GhostX.Client.Town
             }
         }
 
+        /// <summary>몬스터 이름표를 보이는 내 캐릭터 둘레 수평 거리 (m) — 피드백 11 (2026-11-30). 일반 몬스터 인식 거리(aggro 10m, 957 중 604) — 캡처(지하수로1)에서 15m 도 이름표가 많아 10m</summary>
+        public const float MonsterPlateRange = 10f;
+
         void LateUpdate()
         {
             if (Cam == null || _root == null || _root.panel == null) return;
@@ -731,6 +734,13 @@ namespace GhostX.Client.Town
                 bool show = OptTagsShown && !v.IsDead && Vector3.Dot(Cam.transform.forward, world - Cam.transform.position) > 0f;   // OptTagsShown = 설정 「대상 정보바 표시」
                 // QA-51: 보임 여부는 끝에서 한 번만 바꿈 (예전엔 매 프레임 Flex 로 켰다가 화면 밖 · 벽 너머면 다시 None → 숨은 이름표마다 매 프레임 레이아웃 무효화)
                 if (!show) { TagShow(kv.Value, false); continue; }
+                // 피드백 11 (2026-11-30 사용자 요청): 몬스터 이름표(상태창)는 내 캐릭터 둘레 MonsterPlateRange m 안만 — 원작은 거리 조건 없음(0x6d3afb,
+                // 03 문서 §5-1)이지만 원작 이름표는 3D 판이라 멀면 작아졌고, 리메이크는 화면 고정 크기라 시야 안 모든 몬스터가 같은 크기로 보였음
+                if (kv.Value.IsMonster && _selfView != null)
+                {
+                    var d = v.transform.position - _selfView.transform.position; d.y = 0f;
+                    if (d.sqrMagnitude > MonsterPlateRange * MonsterPlateRange) { TagShow(kv.Value, false); continue; }
+                }
                 var p = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, Cam);
                 // 정수 픽셀로 반올림 — 소수 좌표면 글자가 픽셀 사이에 걸려 흐리게 보임 (이름표 깨짐 원인 중 하나)
                 float bw = kv.Value.Box.resolvedStyle.width;
@@ -923,6 +933,16 @@ namespace GhostX.Client.Town
         public static string PlayerTagText(string name, int level) =>
             level > 0 ? $"{Escape(name)} <color=#FFD84A>({level})</color>" : Escape(name);
         static string Escape(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace("<", "&lt;");
+
+        /// <summary>머리 위 이름표 칭호 줄 (피드백 5 후속) — titleId 0 이면 숨김, titles.csv 에 없으면 Error 후 숨김</summary>
+        public void SetTagTitle(CharacterView v, int titleId)
+        {
+            if (v == null || !_tags.TryGetValue(v, out var t)) return;
+            string name = null;
+            if (titleId != 0 && !(ClientData.Data != null && ClientData.Data.Titles.TryGetValue(titleId, out var def) && (name = def.Name) != null))
+                Debug.LogError($"[GhostX] 이름표 칭호 표시 실패: 칭호 {titleId} 가 titles.csv 에 없음");
+            t.Plate.SetTitle(name);
+        }
 
         public void SetTagText(CharacterView v, string text)
         {

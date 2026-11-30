@@ -94,6 +94,29 @@ namespace GhostX.Client.UI
             SetBarKind(false);
         }
 
+        Label _title;
+
+        /// <summary>
+        /// 이름 위 명예칭호 한 줄 (피드백 5 후속 2026-11-30 사용자 결정 「머리 위 이름표에 칭호」 — 원작 이름표엔 칭호 줄 없음, 리메이크 개선).
+        /// 빈 글이면 숨김. 이름과 같은 글꼴 · 외곽선, 조금 작게 · 금색
+        /// </summary>
+        public void SetTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title)) { if (_title != null) _title.style.display = DisplayStyle.None; return; }
+            if (_title == null)
+            {
+                _title = L("", Mathf.Max(11f, SizeFor(Selected) - 2f), new Color(1f, 0.84f, 0.29f));
+                _title.style.unityFontStyleAndWeight = FontStyle.Bold;
+                _title.style.unityTextOutlineColor = Outline;
+                _title.style.unityTextOutlineWidth = OutlinePx;
+                _title.style.unityTextAlign = TextAnchor.LowerCenter;
+                _title.style.marginBottom = 1;
+                Root.Insert(0, _title);
+            }
+            _title.text = title;
+            _title.style.display = DisplayStyle.Flex;
+        }
+
         public VisualElement BarFill => _barFill;
         public VisualElement Bar => _barRoot;
         readonly VisualElement _barImg;

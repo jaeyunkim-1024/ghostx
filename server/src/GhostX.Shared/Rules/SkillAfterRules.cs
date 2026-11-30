@@ -17,5 +17,15 @@ namespace GhostX.Shared.Rules
         /// <summary>castAt 에 시전한 스킬을 now 에 온 행동으로 끊을 수 있는가 (skill.after_ms 가 없으면(−1) 원작처럼 끊지 않음)</summary>
         public static bool CanCancel(TuningDef t, DateTime castAt, DateTime now) =>
             t.SkillAfterMs >= 0 && now >= castAt.AddMilliseconds(Math.Max(0, t.SkillAfterMs - SlackMs));
+
+        /// <summary>기본 공격 · 대쉬 공격 · MVP 공용 스킬 번호 (3001~3007) — 스킬 데미지 배율에서 뺌</summary>
+        public static bool IsBasicFamily(int skillId) => skillId >= 3001 && skillId <= 3007;
+
+        /// <summary>
+        /// 요괴병기 스킬 데미지 배율 (피드백 9 후속 2026-11-30): tuning skill.dmg_pct ÷ 100, 기본 공격 계열(3001~3007)은 1.
+        /// 원작 계수(damagemulti÷10)는 그대로 두고 서버 계산에서만 곱함 (클라 툴팁 예상치도 같은 함수)
+        /// </summary>
+        public static double DamageMul(TuningDef t, int skillId) =>
+            IsBasicFamily(skillId) || t.SkillDmgPct <= 0 ? 1.0 : t.SkillDmgPct / 100.0;
     }
 }

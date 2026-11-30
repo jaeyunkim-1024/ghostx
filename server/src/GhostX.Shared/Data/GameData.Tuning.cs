@@ -43,6 +43,8 @@ namespace GhostX.Shared.Data
         public int BasicHitAtPct { get; set; } = -1;
         /// <summary>skill.after_ms = 스킬(대쉬 공격 포함)을 쓴 뒤 다음 행동(기본 공격 · 스킬 · 이동 · 점프)까지 잠금 ms (QA-54 사용자 지정 500 — 원작은 동작 끝까지). −1 = 없음</summary>
         public int SkillAfterMs { get; set; } = -1;
+        /// <summary>skill.dmg_pct = 요괴병기 스킬 데미지 배율 % (기본 공격 · 대쉬 공격 3001~3007 제외) — 피드백 9 후속 2026-11-30 사용자 「스킬은 기본공격보다 많이」. −1 = 없음(검사 오류)</summary>
+        public int SkillDmgPct { get; set; } = -1;
     }
 
     /// <summary>미션 점수식 가중치 · 시간 기준 · 결과 EXP 비율 (data/tuning.csv mission.*)</summary>
@@ -162,7 +164,8 @@ namespace GhostX.Shared.Data
                     case "basic.arc_deg": t.BasicArcDeg = (int)v; break;
                     case "basic.max_targets": t.BasicMaxTargets = (int)v; break;
                     case "basic.hit_at_pct": t.BasicHitAtPct = (int)v; break;   // QA-55 타격 시점 (클라 연타 · 서버 대쉬 공격)
-                    case "skill.after_ms": t.SkillAfterMs = (int)v; break;   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
+                    case "skill.after_ms": t.SkillAfterMs = (int)v; break;
+                    case "skill.dmg_pct": t.SkillDmgPct = (int)v; break;   // 요괴병기 스킬 데미지 배율 (SkillAfterRules.DamageMul)   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
                     default:
                         if (parts.Length == 2 && parts[0] == "bpshop" && int.TryParse(parts[1], out var item)) { t.BpShop[item] = (int)v; break; }
                         d.LoadIssues.Add($"{r.Where}: 모르는 조정값 '{key}'");
@@ -219,6 +222,7 @@ namespace GhostX.Shared.Data
             if (t.BasicArcDeg < 1 || t.BasicArcDeg > 360) e.Add($"tuning.csv: basic.arc_deg 이 없거나 1~360 밖 (지금 {t.BasicArcDeg})");
             if (t.BasicMaxTargets < 0 || t.BasicMaxTargets > 100) e.Add($"tuning.csv: basic.max_targets 이 없거나 0~100 밖 (지금 {t.BasicMaxTargets})");
             if (t.BasicHitAtPct < 0 || t.BasicHitAtPct > 100) e.Add($"tuning.csv: basic.hit_at_pct 이 없거나 0~100 밖 (지금 {t.BasicHitAtPct})");
+            if (t.SkillDmgPct < 1 || t.SkillDmgPct > 10000) e.Add($"tuning.csv: skill.dmg_pct 이 없거나 1~10000 밖 (지금 {t.SkillDmgPct})");
             if (t.SkillAfterMs < 0 || t.SkillAfterMs > 20000) e.Add($"tuning.csv: skill.after_ms 이 없거나 0~20000 밖 (지금 {t.SkillAfterMs})");
             foreach (var kv in t.BpShop)
             {

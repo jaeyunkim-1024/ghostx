@@ -38,6 +38,15 @@ public sealed partial class GameWorld
             MapUiNotice(p, "아직 갈 수 없는 곳입니다.");
             return;
         }
+        // 피드백 12 (2026-11-30): 지역 대표 레벨 − 5 이상만 (클라 시티맵도 같은 규칙으로 단추를 숨김 — CityZones.RegionOpen)
+        var field = CityZones.FieldOfMap(mapId);
+        if (field != null && !CityZones.RegionOpen(_data, field, p.Level))
+        {
+            _log.LogInformation("시티맵 이동 거절(레벨 부족): {Name} (캐릭터 {Char}) Lv{Lv} → {To} {Field} (대표 레벨 {Req} − {Margin})",
+                p.Name, p.CharId, p.Level, mapId, field.Name, CityZones.RegionLevel(_data, field), CityZones.RegionOpenMargin);
+            MapUiNotice(p, "아직 갈 수 없는 곳입니다.");
+            return;
+        }
         var (x, z, dir) = ArrivalAtCityExit(target);
         _log.LogInformation("시티맵 이동: {Name} (캐릭터 {Char}) 맵 {From} → {To}", p.Name, p.CharId, p.Room.MapId, mapId);
         MovePlayerTo(p, target, x, z, dir);

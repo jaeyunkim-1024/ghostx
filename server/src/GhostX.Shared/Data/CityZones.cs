@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GhostX.Shared.Data
 {
@@ -27,34 +29,37 @@ namespace GhostX.Shared.Data
             public FieldKind Kind;
             /// <summary>Kind == Map 일 때 갈 맵</summary>
             public int MapId;
-            public Field(int index, string name, FieldKind kind, int mapId = 0) { Index = index; Name = name; Kind = kind; MapId = mapId; }
+            /// <summary>그 지역 필드 맵 번호 범위 [RegionFrom, RegionTo] — 지역 대표 레벨 계산용 (피드백 12, 맵 번호 묶음 = maps.csv 이름 기준, 추정). 0 = 지역 맵 없음(대표 레벨 1)</summary>
+            public int RegionFrom, RegionTo;
+            public Field(int index, string name, FieldKind kind, int mapId = 0, int regionFrom = 0, int regionTo = 0)
+            { Index = index; Name = name; Kind = kind; MapId = mapId; RegionFrom = regionFrom; RegionTo = regionTo; }
         }
 
         /// <summary>서울 필드 13개 (zone_seoul.xml FIELD1~13)</summary>
         public static readonly IReadOnlyList<Field> SeoulFields = new[]
         {
-            new Field(1, "쇼핑타운", FieldKind.Map, 120),
-            new Field(2, "지하수로", FieldKind.Map, 131),
-            new Field(3, "시민의 숲", FieldKind.Map, 141),
-            new Field(4, "강남역", FieldKind.Map, 101),
-            new Field(5, "고스트 코퍼레이션", FieldKind.Map, 151),
-            new Field(6, "알섬호수", FieldKind.Map, 160),
-            new Field(7, "한강", FieldKind.Map, 170),
-            new Field(8, "GX 크루져", FieldKind.Map, 175),
-            new Field(9, "극장", FieldKind.Map, 190),
-            new Field(10, "마천루 거리", FieldKind.Map, 144),
+            new Field(1, "쇼핑타운", FieldKind.Map, 120, 120, 129),
+            new Field(2, "지하수로", FieldKind.Map, 131, 131, 133),   // 지하수로 북 135~137(Lv40)은 따로 길 — 지역 레벨에서 뺌
+            new Field(3, "시민의 숲", FieldKind.Map, 141, 141, 143),
+            new Field(4, "강남역", FieldKind.Map, 101, 101, 108),
+            new Field(5, "고스트 코퍼레이션", FieldKind.Map, 151, 150, 159),
+            new Field(6, "알섬호수", FieldKind.Map, 160, 160, 163),
+            new Field(7, "한강", FieldKind.Map, 170, 170, 174),
+            new Field(8, "GX 크루져", FieldKind.Map, 175, 175, 179),
+            new Field(9, "극장", FieldKind.Map, 190, 190, 203),
+            new Field(10, "마천루 거리", FieldKind.Map, 144, 144, 149),
             new Field(11, "요괴왕의 탑", FieldKind.Tower),
             new Field(12, "비행장", FieldKind.Airport),
-            new Field(13, "수련의 방", FieldKind.Map, 181),
+            new Field(13, "수련의 방", FieldKind.Map, 181),   // 수련의 방 = 레벨별 방으로 들어가는 곳 → 늘 열림
         };
 
         /// <summary>티벳 필드 6개 (zone_tibet.xml FIELD1~6)</summary>
         public static readonly IReadOnlyList<Field> TibetFields = new[]
         {
-            new Field(1, "빼마사원", FieldKind.Map, 210),
-            new Field(2, "빼마거리", FieldKind.Map, 220),
-            new Field(3, "남겔고성", FieldKind.Map, 225),
-            new Field(4, "히말라야", FieldKind.Map, 232),
+            new Field(1, "빼마사원", FieldKind.Map, 210, 210, 219),
+            new Field(2, "빼마거리", FieldKind.Map, 220, 220, 224),
+            new Field(3, "남겔고성", FieldKind.Map, 225, 225, 231),
+            new Field(4, "히말라야", FieldKind.Map, 232, 232, 245),
             new Field(5, "요괴왕의 탑", FieldKind.Tower),
             new Field(6, "비행장", FieldKind.Airport),
         };
@@ -76,6 +81,44 @@ namespace GhostX.Shared.Data
         {
             foreach (var f in FieldsOf(zone)) if (f.Kind == FieldKind.Map && f.MapId == mapId) return true;
             return false;
+        }
+
+        /// <summary>지역 열림 = 캐릭터 레벨 ≥ 대표 레벨 − 이 값 (피드백 12, 2026-11-30 사용자 결정)</summary>
+        public const int RegionOpenMargin = 5;
+
+        static readonly Dictionary<GameData, Dictionary<int, int>> s_regionLevel = new Dictionary<GameData, Dictionary<int, int>>();
+
+        /// <summary>
+        /// 지역 대표 레벨 (피드백 12): 그 지역 필드 맵(RegionFrom~RegionTo) 배치 일반 몬스터 레벨의 가운데 값. 지역 맵 · 배치가 없으면 1.
+        /// 원작 시티맵 열림 조건은 서버 값이라 클라에 없음 → 사용자 결정 규칙(대표 레벨 − 5). 원작 영상(쇼핑타운 · 지하수로 · 시민의 숲 · 강남역 · 고스트 · 수련의 방만 열림)과 맞음
+        /// </summary>
+        public static int RegionLevel(GameData data, Field f)
+        {
+            if (f.RegionFrom <= 0) return 1;
+            lock (s_regionLevel)
+            {
+                if (!s_regionLevel.TryGetValue(data, out var cache)) s_regionLevel[data] = cache = new Dictionary<int, int>();
+                int key = f.RegionFrom * 1000 + f.RegionTo;
+                if (cache.TryGetValue(key, out var lv)) return lv;
+                var levels = data.Spawns
+                    .Where(s => s.MapId >= f.RegionFrom && s.MapId <= f.RegionTo && data.Monsters.TryGetValue(s.MonsterId, out var m) && !m.Boss)
+                    .Select(s => data.Monsters[s.MonsterId].Level).OrderBy(x => x).ToList();
+                lv = levels.Count == 0 ? 1 : levels[(levels.Count - 1) / 2];
+                cache[key] = lv;
+                return lv;
+            }
+        }
+
+        /// <summary>그 지역이 이 레벨 캐릭터에게 열려 있는지 (지도 단추가 보이는지 · 시티맵 이동 허용)</summary>
+        public static bool RegionOpen(GameData data, Field f, int charLevel) =>
+            f.Kind != FieldKind.Map || charLevel >= RegionLevel(data, f) - RegionOpenMargin;
+
+        /// <summary>맵 번호로 찾은 시티맵 필드 (없으면 null)</summary>
+        public static Field? FieldOfMap(int mapId)
+        {
+            foreach (var f in SeoulFields) if (f.Kind == FieldKind.Map && f.MapId == mapId) return f;
+            foreach (var f in TibetFields) if (f.Kind == FieldKind.Map && f.MapId == mapId) return f;
+            return null;
         }
 
         /// <summary>월드맵 지역 이름 (worldzone 단추 글자 Seoul · Pema · The Island of Ghost Lord 의 한국어)</summary>

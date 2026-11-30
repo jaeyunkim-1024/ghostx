@@ -112,8 +112,11 @@ public sealed class Player
     {
         EntityId = CharId, Kind = EntityKind.Player, Name = Name, Gender = Gender, AppearanceId = AppearanceId,
         Level = Level, FamilyId = FamilyId, WeaponItemId = WeaponItemId, X = X, Z = Z, Dir = Dir, State = State,
-        Hp = Hp, MaxHp = MaxHp, Dead = Dead, Armed = Armed,
+        Hp = Hp, MaxHp = MaxHp, Dead = Dead, Armed = Armed, TitleId = Equip?.TitleId ?? 0,   // 머리 위 이름표 칭호 (피드백 5 후속)
     };
+
+    /// <summary>같은 방에 마지막으로 알린 칭호 (바뀌면 S2C_EntityTitle — GameWorld.AfterCharStatsChange)</summary>
+    public int ShownTitleId;
 
     public EntityMove ToMove() => new() { EntityId = CharId, X = X, Z = Z, Dir = Dir, State = State };
 

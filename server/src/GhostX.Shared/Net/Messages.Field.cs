@@ -42,6 +42,8 @@ namespace GhostX.Shared.Net
         public bool Dead { get; set; }
         /// <summary>플레이어: 요괴병기를 손에 든 상태(소환). false = 요괴병기 본체가 옆에서 따라다님 (원작 Tab "Switch state")</summary>
         public bool Armed { get; set; }
+        /// <summary>장착 명예칭호 (플레이어만, 0 = 없음) — 머리 위 이름표 칭호 줄 (피드백 5 후속, 프로토콜 30)</summary>
+        public int TitleId { get; set; }
     }
 
     [MemoryPackable]

@@ -77,7 +77,9 @@ namespace GhostX.Client.Town
             var root = Hud.UiRoot;
             _cityMap = new CityMapWindow(root)
             {
-                CanGo = id => ClientData.Data.Maps.TryGetValue(id, out var m) && m.Kind != MapKind.Dungeon,   // 조립된 마을 · 필드 (C7)
+                // 조립된 마을 · 필드 (C7) + 지역 대표 레벨 − 5 이상 (피드백 12 — 서버 OnCityMapMove 와 같은 규칙 CityZones.RegionOpen)
+                CanGo = id => ClientData.Data.Maps.TryGetValue(id, out var m) && m.Kind != MapKind.Dungeon
+                              && (CityZones.FieldOfMap(id) is not { } f || CityZones.RegionOpen(ClientData.Data, f, S != null ? S.Level : 1)),
                 // 비행장: 지금 지역이 아닌 곳 중 도착 맵이 조립된 지역이 있을 때만 보임 (지금은 빼마 210 · 섬 700 미조립 → 숨김)
                 CanFly = () => { for (int r = 1; r <= 3; r++) if (r != CityZones.WorldOf(_mapId) && CanFlyTo(r)) return true; return false; },
                 Cleared = id => _missionRecords.TryGetValue(id, out var r) && r.Cleared,
