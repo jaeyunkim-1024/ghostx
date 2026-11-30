@@ -97,6 +97,7 @@ namespace GhostX.Client.Town
             CooldownHud();
             UpdateItems();
             UpdateWeaponExp();   // 요괴병기 경험치 구슬·레벨 (TownController.WeaponExp.cs)
+            UpdateSafeLocks();   // 진화 장면 · 튜토리얼 잠금 동안 서버 보호 알림 (TownController.QuestFx.cs, 사용자 지정 2026-11-30)
             UpdateMission();     // 미션 제목 · 결과 연출 · 결과 창 · 랭킹 (TownController.Mission.cs)
             UpdateSocial();      // 소셜 창 · 대상 메뉴 · O/I/H 키 (TownController.Social.cs)
             UpdatePassiveTree();   // 캐릭터 패시브 트리 U 키·창 (TownController.PassiveTree.cs)
@@ -113,6 +114,7 @@ namespace GhostX.Client.Town
             if (S.Dead || (Hud != null && Hud.IsTyping)) return;
             if (_evolveScene != null) return;   // 진화 장면 중 (TownController.WeaponExp.cs)
             if (MissionLeaving) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // 미션 클리어 뒤 자동 나가기 중 공격 · 스킬 · 대상 선택 잠금 (TownController.Mission, 사용자 결정 2026-11-30)
+            if (NpcTalkActive) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // NPC · 퀘스트 대화 중 공격 · 스킬 잠금 (서버도 거절 — GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
             if (GhostX.Client.QuestFx.Busy) { _attackBufferedAt = -10f; return; }   // 이벤트 장면 · 조사 성공 카메라 중 입력 잠금 (원작 0x4316e0(1), TownController.QuestFx.cs)
             // 합체·해제 동작 중: 공격·스킬·대상 클릭·예약된 A 모두 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d)
             if (_meView != null && _meView.IsTransforming) { _attackBufferedAt = -10f; return; }

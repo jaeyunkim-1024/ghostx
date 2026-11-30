@@ -74,6 +74,8 @@ namespace GhostX.Client.Quest
         GameObject _mePetHidden;
         public bool Done { get; private set; }
         public int SceneId => _s.Id;
+        /// <summary>남은 장면 시간 (scenetime − 지난 시간, 초) — 서버 장면 보호 알림용 (C2S_SafeState)</summary>
+        public float Remaining => Mathf.Max(0f, _s.SceneTime - _t);
 
         static ModelCatalog s_sceneModels;
         static bool s_modelsWarned;

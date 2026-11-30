@@ -64,9 +64,43 @@ namespace GhostX.Client.Quest
         static bool s_starting, s_ending;
         static int s_fadeGen;   // 맵을 떠나면(Detach) 올려서, 늦게 도는 전환 콜백이 옛 맵 문맥을 건드리지 않게
 
+        // ------------------------------------------------------------------ 서버 장면 보호 알림 (사용자 지정 2026-11-30 — 장면 동안 몬스터 상호작용 없음, C2S_SafeState)
+        /// <summary>장면 보호 시작/끝을 서버에 보냄 (on, 장면 번호 — 0 = 장면 없는 잠금, 남은 예상 초). TownController.QuestFx 가 연결</summary>
+        public static System.Action<bool, int, float> SendSafe;
+        static bool s_safeSent;
+        static int s_safeScene = -1;
+        static QuestFxData.Scene s_startingScene;
+
+        /// <summary>Busy 동안 서버가 알아야 할 (장면 번호, 남은 예상 초)</summary>
+        static (int scene, float seconds) SafeInfo()
+        {
+            if (s_scene != null && !s_scene.Done) return (s_scene.SceneId, s_scene.Remaining);
+            if (s_starting && s_startingScene != null) return (s_startingScene.Id, s_startingScene.SceneTime);
+            return (0, Mathf.Max(0f, s_lockUntil - Time.time, s_camEnd - Time.time));
+        }
+
+        /// <summary>Tick 끝 · Detach: Busy 가 바뀌거나 장면 번호가 바뀌면 서버에 알림</summary>
+        static void SyncSafe(bool busy)
+        {
+            if (busy)
+            {
+                var (scene, sec) = SafeInfo();
+                if (s_safeSent && scene == s_safeScene) return;
+                s_safeSent = true; s_safeScene = scene;
+                if (SendSafe != null) SendSafe(true, scene, sec);
+                else Debug.LogError($"[GhostX] 이벤트 장면 es{scene}: 서버 장면 보호 알림 길이 없음 (SendSafe 미연결) → 장면 중 몬스터에 맞을 수 있음");
+                return;
+            }
+            if (!s_safeSent) return;
+            s_safeSent = false;
+            if (SendSafe != null) SendSafe(false, s_safeScene, 0f);
+            s_safeScene = -1;
+        }
+
         static void StartSceneFaded(QuestFxData.Scene sc)
         {
             s_starting = true;
+            s_startingScene = sc;
             int gen = s_fadeGen;
             GhostX.Client.UI.ScreenFade.Transition(() =>
             {
@@ -343,6 +377,8 @@ namespace GhostX.Client.Quest
             s_mapScene = 0;   // 맵 입장 장면은 그 맵에서만 (QA-40)
             s_enterMap = 0;
             s_ctx = null;
+            s_startingScene = null;
+            SyncSafe(false);   // 맵을 떠남 = 장면 보호 끝 (서버도 방을 떠날 때 풂)
         }
 
         public static void Tick(float dt)
@@ -380,6 +416,7 @@ namespace GhostX.Client.Quest
                 var me = s_ctx.MeView != null ? s_ctx.MeView.transform.position : Vector3.zero;
                 s_arrow.Tick(dt, s_guideQuest, s_guideState, me, Busy || s_ctx.MeView == null);
             }
+            SyncSafe(Busy);   // 장면 · 장면 잠금 동안 서버 보호 (몬스터 상호작용 없음, 사용자 지정 2026-11-30)
         }
 
         /// <summary>FollowCamera.LateUpdate 첫머리 — 장면·조사 성공 카메라가 돌면 카메라 자리를 정하고 true (따라가는 카메라는 멈춤)</summary>

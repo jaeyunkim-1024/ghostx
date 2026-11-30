@@ -493,11 +493,28 @@ namespace GhostX.Client.Town
 
         /// <summary>
         /// 받을 수 있는 것 안내 (원작 0x70bad0, 미션 밖에서만). "퀘스트는 나의 힘"(s_00560) + fieldquest 퀘스트마다 맵의 NPC 에게 간다(s_00563) / 맵에서 전화를 기다린다(s_00562), 같은 (맵, NPC) 는 한 줄.
-        /// 미션 안내("미션! 강행돌파!" s_00559)는 미션 클리어 기록이 클라에 없어 아직 안 그림 (MISSION 작업 — 보고).
+        /// 그 앞에 미션 안내("미션! 강행돌파!" s_00559 + s_00557/00558) — 들어갈 수 있고 클리어 퀘스트(ok_quest)를 아직 안 끝낸 미션 (Shared MissionRules.GuideListed, 2026-11-30).
         /// </summary>
         void AddGuideLines(ScrollView his, QuestLog log)
         {
             var d = ClientData.Data;
+            // 미션 안내 (원작 0x70bad0 첫 묶음, 22 §7-1): 들어갈 수 있고 아직 안 깬 미션 → 시티맵에서 다시 들어가는 길
+            // (2026-11-30 「첫 퀘스트에서 죽으니까 메인퀘가 날라갔다」 — 미션 퀘스트는 남아 있지만 미션 밖 진행창은 원작대로 숨김, 이 안내가 없었음)
+            var missionLines = new List<string>();
+            var missions = new List<MissionDef>(d.Missions.Values);
+            missions.Sort((a, b) => a.Id.CompareTo(b.Id));
+            foreach (var m in missions)
+            {
+                if (m.Phase > log.ContentPhase || !MissionEnterable(d, m) || !MissionRules.GuideListed(m, S.Level, q => log.IsDone(q))) continue;
+                var raw = m.Id < 1000 ? $"- [blue]시티맵[/blue]에 입장하여 [blue]미션{m.Id}[/blue][object] 클리어한다."   // s_00557
+                                      : $"- [blue]시티맵[/blue]에 입장하여 [blue]{m.Title}[/blue][object] 클리어한다.";   // s_00558
+                missionLines.Add(NpcDialogPanel.ToRich(QuestRules.Format(raw, S.Name)));
+            }
+            if (missionLines.Count > 0)
+            {
+                AddProgressLine(his, "미션! 강행돌파!", new Color(0.29f, 0.8f, 0.04f));   // s_00559 (초록 머리말)
+                foreach (var l in missionLines) AddProgressLine(his, l, Color.white, rich: true);
+            }
             var seen = new HashSet<long>();
             var lines = new List<string>();
             var list = new List<QuestDef>(d.Quests.Values);
@@ -514,6 +531,7 @@ namespace GhostX.Client.Town
             }
             if (lines.Count == 0)
             {
+                if (missionLines.Count > 0) return;   // 미션 안내가 있으면 "더 이상 없음" 문구는 안 띄움 (원작: 둘 다 없을 때만 — 22 §7-1)
                 AddProgressLine(his, "더 이상 받을 수 있는 퀘스트가 없습니다.", Color.white);   // s_00564
                 AddProgressLine(his, "몬스터 사냥을 통해 레벨을 올리세요.", Color.white);        // s_00565
                 return;

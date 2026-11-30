@@ -57,6 +57,7 @@ public sealed partial class GameWorld
         if (!room.IsInstance || room.Cleared || _roomBossNoticed.Contains(room.InstanceId)) return;
         if (room.Monsters.Any(x => x.Def.Boss && x.AiPhase != Monster.Phase.Dead)) return;
         _roomBossNoticed.Add(room.InstanceId);
+        SceneGrantRoom(room, "방 보스 처치");   // 보스 처치 장면 보호 (GameWorld.SafeState.cs)
         room.Broadcast(new S2C_DungeonClear
         {
             MapId = room.MapId, InstanceId = room.InstanceId,

@@ -70,6 +70,8 @@ namespace GhostX.Client.Town
             _sessReplyUntil = -1f;
             _sessKinds.Clear();
             NpcSessionHideMarks(true);
+            // 대화 동안 몬스터 상호작용 없음 (사용자 지정 2026-11-30) — 서버가 NPC 거리 · 상한 180초로 판정 (GameWorld.SafeState.cs)
+            _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Talk, On = true, Id = n.Def.Id });
             Debug.Log($"[GhostX] NPC 대화 세션 시작: {n.Def.Name} (번호 {n.Def.Id}) — 이 NPC 에서 연 창이 모두 닫힐 때까지 얼굴 카메라 유지 · D 안내 · 머리 위 퀘스트 표시 숨김");
         }
 
@@ -114,6 +116,7 @@ namespace GhostX.Client.Town
             _sessReplyUntil = -1f;
             _sessKinds.Clear();
             Debug.Log($"[GhostX] NPC 대화 세션 끝: {(_sessNpc != null && _sessNpc.Def != null ? _sessNpc.Def.Name : "?")} — {reason}");
+            _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Talk, On = false, Id = _sessNpc != null && _sessNpc.Def != null ? _sessNpc.Def.Id : 0 });   // 대화 보호 끝
             _sessNpc = null;
             var cam = FollowCam != null ? FollowCam.NpcTalk : null;
             if (cam != null) cam.End(reason);   // 평소 카메라로 부드럽게 (NpcTalkCamera.ReturnTime)

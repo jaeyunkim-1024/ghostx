@@ -70,6 +70,25 @@ public sealed class Player
     /// 미션 클리어 뒤 자동 나가기 중 (클리어 확정 → 미션 밖 맵에서 C2S_MapReady 까지, 사용자 결정 2026-11-30): 몬스터가 노리지 않고 피해 0, 이동 · 공격 · 스킬 요청 무시
     /// </summary>
     public bool MissionLeaving { get; set; }
+
+    // ---- 퀘스트 대화 · 이벤트 장면 보호 (사용자 지정 2026-11-30, GameWorld.SafeState.cs · Shared SafeStateRules) ----
+    /// <summary>NPC 대화 보호 끝 시각 (MinValue = 없음)</summary>
+    public DateTime TalkSafeUntil { get; set; } = DateTime.MinValue;
+    /// <summary>대화 보호를 연 NPC 번호</summary>
+    public int TalkSafeNpc { get; set; }
+    /// <summary>이벤트 장면 보호 끝 시각 (MinValue = 없음)</summary>
+    public DateTime SceneSafeUntil { get; set; } = DateTime.MinValue;
+    public int SceneSafeId { get; set; }
+    /// <summary>서버 장면 계기 뒤 장면 시작을 인정하는 끝 시각 · 남은 장면 수</summary>
+    public DateTime SceneGrantUntil { get; set; } = DateTime.MinValue;
+    public int SceneGrantLeft { get; set; }
+    /// <summary>앞 장면이 끝난 뒤 이어지는 장면을 인정하는 끝 시각</summary>
+    public DateTime SceneChainUntil { get; set; } = DateTime.MinValue;
+
+    /// <summary>
+    /// 몬스터 상호작용 없음 = 미션 자동 나가기 중 · NPC 대화 보호 · 이벤트 장면 보호. 몬스터가 노리지 않고 피해 0, 공격 · 스킬 요청 거절
+    /// </summary>
+    public bool Safe(DateTime now) => MissionLeaving || now < TalkSafeUntil || now < SceneSafeUntil;
     /// <summary>이번 틱에 움직였는지 (MoveBatch 대상)</summary>
     public bool Dirty { get; set; }
     public DateTime LastMoveAt { get; set; } = DateTime.UtcNow;

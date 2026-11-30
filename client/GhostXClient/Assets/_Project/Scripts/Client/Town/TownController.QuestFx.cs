@@ -40,10 +40,34 @@ namespace GhostX.Client.Town
                 _me.InputBlocked = () => QuestFx.Busy || (prev != null && prev());
             }
             QuestFxRunner.SendSeen = id => _pump.Send(new GhostX.Shared.Net.C2S_SceneSeen { SceneId = id });   // 한 번만 트는 장면 본 기록 (QA-40)
+            // 장면 동안 몬스터 상호작용 없음 (사용자 지정 2026-11-30) — 서버가 장면 계기 · 상한으로 판정 (GameWorld.SafeState.cs)
+            QuestFxRunner.SendSafe = (on, scene, sec) =>
+            {
+                _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Scene, On = on, Id = scene, Seconds = sec });
+                Debug.Log(on ? $"[GhostX] 장면 보호 요청: es{scene} (남은 {sec:0.0}초) — 그동안 몬스터 상호작용 없음" : $"[GhostX] 장면 보호 끝 알림: es{scene}");
+            };
             QuestFxRunner.Attach(ctx);
             var host = GetComponent<QuestFxHost>();
             if (host == null) host = gameObject.AddComponent<QuestFxHost>();
             host.Ctx = ctx;
+        }
+
+        // ------------------------------------------------------------------ 조작 못 하는 연출 동안 서버 보호 (사용자 지정 2026-11-30 — 「요괴병기 진화 장면 보다가 죽었다」)
+        // 이벤트 장면 · 장면 잠금 = QuestFxRunner.SyncSafe(장면 번호), NPC 대화 = TownController.NpcSession. 여기는 그 밖의 연출 — 장면 번호 자리에 음수 종류:
+        //   −1 요괴병기 진화 장면(장면 8888, EvolveScene 21초 — 서버는 진화 성공 뒤에만 인정) · −2 튜토리얼 입력 잠금(원작 줄 「4 0」 — 서버는 튜토리얼 방에서만 인정)
+        public const int SafeEvolve = -1, SafeTutorial = -2;
+        int _safeLock;   // 지금 서버에 알린 연출 (0 = 없음)
+
+        void UpdateSafeLocks()
+        {
+            int want = _evolveScene != null ? SafeEvolve : _tutLock ? SafeTutorial : 0;
+            if (want == _safeLock) return;
+            if (_safeLock != 0) _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Scene, On = false, Id = _safeLock });
+            _safeLock = want;
+            if (want == 0) return;
+            float sec = want == SafeEvolve ? EvolveScene.SceneSeconds : GhostX.Shared.Rules.SafeStateRules.LockMinSeconds;
+            _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Scene, On = true, Id = want, Seconds = sec });
+            Debug.Log($"[GhostX] 연출 보호 요청: {(want == SafeEvolve ? "요괴병기 진화 장면" : "튜토리얼 입력 잠금")} ({sec:0}초) — 그동안 몬스터 상호작용 없음");
         }
 
         /// <summary>QA-40: 퀘스트 상태 0 = 안 받음 · 1 = 진행 중(진행 · 달성) · 2 = 완료. 기록을 아직 못 받았으면 -1</summary>

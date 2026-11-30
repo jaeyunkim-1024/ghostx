@@ -272,6 +272,7 @@ namespace GhostX.Shared.Net
             AddPause();    // 0x010C ESC 메뉴 멈춤 — 나만 있는 인스턴스 방 (Messages.Pause.cs, QA 47)
             AddTitleShow(); // 0x010D 머리 위 이름표 칭호 (Messages.TitleShow.cs, 피드백 5 후속)
             AddScene();    // 0x0608~0x0609 이벤트 장면 본 기록 (Messages.Scene.cs, QA-40)
+            AddSafeState(); // 0x010F 퀘스트 대화 · 이벤트 장면 보호 (Messages.SafeState.cs, 사용자 지정 2026-11-30)
         }
 
         static void Add<T>(ushort id)

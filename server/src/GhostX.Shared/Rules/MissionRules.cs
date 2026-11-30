@@ -17,6 +17,15 @@ namespace GhostX.Shared.Rules
         public static bool Open(GhostX.Shared.Data.MissionDef m, int charLevel, System.Func<int, bool> isDone) =>
             charLevel >= m.Level && (m.LimitQuest <= 0 || (isDone != null && isDone(m.LimitQuest)));
 
+        /// <summary>
+        /// 진행창 미션 안내 「미션! 강행돌파!」(s_00559) + 「- [blue]시티맵[/blue]에 입장하여 [blue]미션N[/blue]을 클리어한다.」(s_00557 · 1000 이상은 이름 s_00558)에 올릴 미션
+        /// (원작 0x70bad0, 미션 밖에서만 — 22 문서 §7-1: 시작 퀘스트 레벨 범위 · 선행 완료, 아직 안 깬 미션).
+        /// 리메이크: 들어갈 수 있는 것(Open — 서버 OnMissionStart 와 같은 규칙) + 아직 안 깸 = 클리어 퀘스트(ok_quest) 미완료 (원작 클리어 = okquest 완료, 22 §8).
+        /// 미션 실패 · 후송 뒤에도 미션 퀘스트는 남고(원작 「진행이 저장되어 이어서 함」 0x49a920) 진행창은 미션 밖에서 미션 퀘스트를 숨기므로(원작 0x70c491) 이 안내가 다시 들어가는 길 (2026-11-30 「첫 퀘스트에서 죽으니까 메인퀘가 날라갔다」).
+        /// </summary>
+        public static bool GuideListed(GhostX.Shared.Data.MissionDef m, int charLevel, System.Func<int, bool> isDone) =>
+            m.OkQuest > 0 && isDone != null && !isDone(m.OkQuest) && Open(m, charLevel, isDone);
+
         /// <summary>결과 종류 = 연출 missionscene 종류 (exe 0x7c171f: 0 Fail · 1 Complete · 2 Perfect)</summary>
         public const byte Fail = 0, Complete = 1, Perfect = 2;
 

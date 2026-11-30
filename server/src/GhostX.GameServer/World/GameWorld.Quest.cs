@@ -119,6 +119,7 @@ public sealed partial class GameWorld
     {
         if (r != QuestAcceptResult.Ok)
             _log.LogInformation("퀘스트 수락 거절({Why}): {Name} (캐릭터 {Char}) 퀘스트 {Quest}", AcceptWhy(r), p.Name, p.CharId, quest);
+        else SceneGrant(p, $"퀘스트 {quest} 수락");   // 수락 장면 보호 (GameWorld.SafeState.cs)
         p.Session.Send(new S2C_QuestAcceptResult { Result = (sbyte)r, QuestId = quest, Progress = e != null ? Info(e) : null });
     }
 
@@ -314,13 +315,16 @@ public sealed partial class GameWorld
         int ms = Math.Max(0, tp.TimeMs);
         book.Investigating = (q.Id, m.Code);
         Reply(QuestInvestigateResult.Ok, ms);
+        SafeInvestigateStart(p, ms);   // 조사 중(입력 잠금) 몬스터 상호작용 없음 — 서버가 직접 (GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
         var room = p.Room;
         Schedule(TimeSpan.FromMilliseconds(ms), () =>
         {
             book.Investigating = null;
             if (!_players.TryGetValue(p.CharId, out var cur) || cur != p) return;
+            SafeInvestigateEnd(p);
             if (p.Room != room || p.Dead || !NearPoint(p, tp)) { Reply(QuestInvestigateResult.Moved); return; }
             if (!book.Active.TryGetValue(q.Id, out var e2) || e2.State != QuestState.Progress || e2.Counts[o.Slot - 1] >= o.Count) { Reply(QuestInvestigateResult.NotQuest); return; }
+            SceneGrant(p, $"퀘스트 {q.Id} 조사 성공");   // 조사 성공 카메라 · 장면 보호 (GameWorld.SafeState.cs)
             Reply(QuestInvestigateResult.Ok, 0, done: true);
             AddQuestCount(p, q, e2, o);
         });
@@ -339,6 +343,7 @@ public sealed partial class GameWorld
     {
         if (r != QuestCompleteResult.Ok)
             _log.LogInformation("퀘스트 완료 거절({Why}): {Name} (캐릭터 {Char}) 퀘스트 {Quest}", CompleteWhy(r), p.Name, p.CharId, quest);
+        else SceneGrant(p, $"퀘스트 {quest} 완료");   // 완료 장면 보호 (GameWorld.SafeState.cs)
         p.Session.Send(ok ?? new S2C_QuestCompleteResult { Result = (sbyte)r, QuestId = quest });
     }
 

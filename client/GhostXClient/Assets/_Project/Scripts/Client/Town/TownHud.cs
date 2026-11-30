@@ -433,6 +433,15 @@ namespace GhostX.Client.Town
             if (_input == null) return;
             _input.focusable = true;
             _input.Focus();
+            // 포커스가 같은 프레임에 안 붙는 경우(다른 창 요소가 포커스를 쥐고 있던 직후 등) 다음 프레임에 한 번 더 (2026-11-30 사용자 「Enter 로 채팅창 포커스」)
+            _input.schedule.Execute(() => { if (_input.focusable && !ChatInputFocused()) _input.Focus(); });
+        }
+
+        /// <summary>지금 실제 UI 포커스가 채팅 입력칸(안쪽 글자 칸 포함)에 있는지</summary>
+        bool ChatInputFocused()
+        {
+            var f = _input?.focusController?.focusedElement as VisualElement;
+            return f != null && (f == _input || _input.Contains(f));
         }
 
         /// <summary>입력 중이 아닐 때 키보드 탐색(방향키·Tab·Enter 제출)이 UI 포커스를 옮기지 않게 막음 — 게임 키는 게임만 받음</summary>
@@ -689,8 +698,10 @@ namespace GhostX.Client.Town
             _death?.Tick(Time.deltaTime);
             if (_input == null) return;
             var kb = Keyboard.current;
-            // Enter: 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
-            if (kb != null && !IsTyping && kb.enterKey.wasPressedThisFrame && Time.frameCount > _chatClosedFrame + 1
+            // 입력 중 표시만 남고 실제 포커스는 빠진 경우(창이 닫히며 FocusOut 없이 포커스가 사라짐 등) → 입력 중 해제. 이게 남으면 Enter 로 채팅창이 안 열림 (2026-11-30 사용자)
+            if (_typing && !ChatInputFocused()) { _typing = false; _input.focusable = false; }
+            // Enter(숫자패드 Enter 포함): 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
+            if (kb != null && !IsTyping && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && Time.frameCount > _chatClosedFrame + 1
                 && !(EnterTaken != null && EnterTaken()) && Time.frameCount > GhostX.Client.UI.Hud.NpcDialogPanel.KeyEnterFrame + 1)   // QA-25 대화창이 Enter 를 먹음
             {
                 if (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) SetChatMode(true);   // QA-25 Ctrl+Enter = 채팅 전용 모드로 입력 시작

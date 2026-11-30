@@ -171,6 +171,7 @@ public sealed partial class GameWorld : IHostedService
         foreach (var r in _instances.Values) UpdateAutoPickup(r, DateTime.UtcNow);   // 원작 근접 자동 줍기 (상자는 던전 인스턴스만)
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
+        if (_tick % TickHz == 0) SafeTick(now);   // 퀘스트 대화 · 이벤트 장면 보호 상한 · 거리 (GameWorld.SafeState.cs)
         PauseTick(now);   // ESC 메뉴 멈춤: 나만 있는 인스턴스 방은 몬스터 AI 건너뜀 · 시각 미룸 (GameWorld.Pause.cs, QA 47)
         foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r)) UpdateMonsters(r, now);
         UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
@@ -293,6 +294,7 @@ public sealed partial class GameWorld : IHostedService
     {
         var room = p.Room;
         if (!room.Remove(p)) return;
+        SafeOnLeaveRoom(p);   // 대화 · 장면 보호 풂 (GameWorld.SafeState.cs)
         MissionOnLeave(p, room);   // 클리어 · 실패 전에 미션을 떠나면 포기 = 실패 결과 (GameWorld.Mission.cs, 방 이동은 제외)
         if (p.Ready) room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
         if (room.IsInstance && room.Count == 0)
@@ -381,6 +383,7 @@ public sealed partial class GameWorld : IHostedService
                     p.MissionLeaving = false;
                     _log.LogInformation("미션 자동 나가기 끝: {Name} 맵 {Map} 도착 — 몬스터 · 입력 잠금 풂", p.Name, p.Room.MapId);
                 }
+                SceneGrant(p, $"맵 {p.Room.MapId} 도착");   // 맵 입장 · 첫 입장 · 무대 맵 장면 (GameWorld.SafeState.cs)
                 p.Room.Broadcast(new S2C_EntitySpawn { Entity = p.ToInfo() }, except: p);
                 SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
                 break;
@@ -394,6 +397,7 @@ public sealed partial class GameWorld : IHostedService
                 break;
             case C2S_Emote em: OnEmote(p, em); break;   // 감정 표현 F5~F8 (GameWorld.Emote.cs, QA-25)
             case C2S_GamePause gp: OnGamePause(p, gp.On); break;   // ESC 메뉴 멈춤 (GameWorld.Pause.cs, QA 47)
+            case C2S_SafeState sst: OnSafeState(p, sst); break;   // 퀘스트 대화 · 이벤트 장면 보호 (GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
             case C2S_PartyInvite pi: OnPartyInvite(p, pi.TargetId); break;
             case C2S_PartyAnswer pa: OnPartyAnswer(p, pa.InviterId, pa.Accept); break;
             case C2S_PartyLeave:
@@ -617,6 +621,7 @@ public sealed partial class GameWorld : IHostedService
     {
         if (!room.IsInstance || room.Cleared) return;
         room.Cleared = true;
+        SceneGrantRoom(room, "미션 · 던전 클리어");   // 보스 처치 · 클리어 장면 보호 (GameWorld.SafeState.cs)
         if (!RoomBossNoticed(room))   // 미션 방 보스 처치 알림을 이미 보냈으면 다시 안 보냄 (GameWorld.Scene.cs, QA-40)
             room.Broadcast(new S2C_DungeonClear
             {

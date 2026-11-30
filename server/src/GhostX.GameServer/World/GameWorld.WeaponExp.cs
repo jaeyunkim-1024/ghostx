@@ -92,6 +92,9 @@ public sealed partial class GameWorld
         var armSkills = SkillTreeRules.CarryOver(_data, to, w.ArmSkills, out var droppedSkills) ?? Array.Empty<int>();
         string? armSkillsEnc = SkillTreeRules.Encode(armSkills);
         p.InvBusy = true;
+        // 진화가 판정된 순간부터 서버가 바로 보호 (사용자 지정 2026-11-30 「진화할 때 맞아 죽음」 — 클라 알림을 기다리지 않음):
+        // DB 처리 + 진화 장면 21초 + 여유. 실패 답장이면 바로 풂, 장면이 끝나면 클라 알림(−1 끝)으로 풂
+        SafeServerStart(p, SafeStateRules.EvolveSceneId, SafeStateRules.EvolveSceneSeconds + SafeStateRules.SceneSlackSeconds);
         RunDb(p, "요괴병기 진화", async (c, tx) =>
         {
             int n = await c.ExecuteAsync("UPDATE character_item SET item_id = @to, arm_level = @armLv, arm_exp = @armExp, arm_skills = @armSkillsEnc WHERE item_uid = @uid AND char_id = @charId AND item_id = @from",
@@ -104,7 +107,7 @@ public sealed partial class GameWorld
         (ok, _) =>
         {
             p.InvBusy = false;
-            if (!ok) { EvolveResultTo(p, EvolveResult.DbError, uid, from); return; }
+            if (!ok) { SafeServerEnd(p, SafeStateRules.EvolveSceneId, "진화 실패(DB)"); EvolveResultTo(p, EvolveResult.DbError, uid, from); return; }
             if (!p.Items.TryGetValue(uid, out var item)) { _log.LogError("진화: DB 는 바뀌었는데 메모리에 아이템 {Uid} 없음", uid); return; }
             item.ItemId = to; item.ArmLevel = armLv; item.ArmExp = armExp; item.ArmSkills = armSkills;
             _log.LogInformation("요괴병기 진화: {Name} {From} → {To} (Lv{Lv})", p.Name, from, to, armLv);
@@ -113,6 +116,7 @@ public sealed partial class GameWorld
             var delta = new S2C_InventoryDelta { Reason = InventoryReason.Equip };
             delta.Changed.Add(item.ToInfo());
             AfterEquipmentChange(p, delta);   // 스탯·계열·외형(EquipChanged) 다시
+            SceneGrant(p, "요괴병기 진화 성공");   // 진화 장면(21초) 보호 인정 (GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
             EvolveResultTo(p, EvolveResult.Ok, uid, from, to);
         });
     }
