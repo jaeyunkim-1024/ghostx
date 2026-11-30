@@ -39,7 +39,8 @@ public sealed partial class GameWorld
                 if (!m.On) { EndTalkSafe(p, "대화창 닫힘"); return; }
                 if (now < p.TalkSafeUntil && p.TalkSafeNpc == m.Id) return;   // 이미 그 NPC 로 보호 중 — 늘리지 않음 (상한 유지)
                 if (p.Dead || !p.Ready) { _log.LogWarning("대화 보호 거절: {Name} 쓰러짐 · 맵 준비 전 (NPC {Npc})", p.Name, m.Id); return; }
-                if (!_data.Npcs.TryGetValue(m.Id, out var npc)) { _log.LogWarning("대화 보호 거절: {Name} 없는 NPC {Npc}", p.Name, m.Id); return; }
+                var npc = _data.AnyNpc(m.Id);   // 마을 NPC + 미션 맵 NPC(mission_npcs.csv — 11-30 사용자 캡처: 전투교장 제노바 10010 대화 중 피격, 예전엔 마을 NPC 만 봐서 「없는 NPC」로 거절)
+                if (npc == null) { _log.LogWarning("대화 보호 거절: {Name} 없는 NPC {Npc}", p.Name, m.Id); return; }
                 if (!NearNpc(p, npc))
                 {
                     _log.LogWarning("대화 보호 거절(NPC 와 멂): {Name} 맵 {Map} ({X:0.0}, {Z:0.0}) → NPC {Npc} {NpcName} 맵 {NpcMap} ({NX:0.0}, {NZ:0.0})",
@@ -155,7 +156,7 @@ public sealed partial class GameWorld
             if (p.TalkSafeUntil != DateTime.MinValue)
             {
                 if (now >= p.TalkSafeUntil) { _log.LogWarning("대화 보호 끝: {Name} NPC {Npc} — 상한 {Sec}초가 지남 (창은 열려 있어도 몬스터 상호작용 다시 생김)", p.Name, p.TalkSafeNpc, SafeStateRules.TalkMaxSeconds); p.TalkSafeUntil = DateTime.MinValue; p.TalkSafeNpc = 0; }
-                else if (!_data.Npcs.TryGetValue(p.TalkSafeNpc, out var npc) || !NearNpc(p, npc)) EndTalkSafe(p, "NPC 에게서 멀어짐");
+                else if (_data.AnyNpc(p.TalkSafeNpc) is not { } npc || !NearNpc(p, npc)) EndTalkSafe(p, "NPC 에게서 멀어짐");
             }
             if (p.SceneSafeUntil != DateTime.MinValue && now >= p.SceneSafeUntil)
             {
