@@ -366,6 +366,7 @@ namespace GhostX.Client.Town
             _banner.style.unityTextOutlineWidth = 1.5f;
             _banner.style.display = DisplayStyle.None;
             _root.Add(_banner);
+            ReplayChatHistory();   // 맵 · 방을 옮겨 HUD 가 새로 만들어져도 채팅 기록 유지 (2026-11-30 사용자)
         }
 
         VisualElement Layer()
@@ -1356,6 +1357,12 @@ namespace GhostX.Client.Town
         {
             EnsureBuilt();
             if (s == null) return;
+            if (s_chatOwner != s.CharId)
+            {
+                // 다른 캐릭터로 접속 → 이전 캐릭터 채팅 기록 · 한 번 안내 비움
+                if (s_chatOwner != 0) { s_chatHistory.Clear(); s_onceNotices.Clear(); _log?.contentContainer.Clear(); }
+                s_chatOwner = s.CharId;
+            }
             _orig?.SetSelf(s);
             if (_selfView != null) { SetTagText(_selfView, PlayerTagText(s.Name, s.Level)); SetTagHp(_selfView, s.Hp, s.MaxHp); }
             if (_selfName == null) return;   // 원작 HUD 를 쓰는 중
@@ -1521,6 +1528,33 @@ namespace GhostX.Client.Town
         void AddLine(string text, Color color, bool rich = false, int view = 0)
         {
             EnsureBuilt();
+            s_chatHistory.Add((text, color, rich, view));
+            while (s_chatHistory.Count > MaxLines) s_chatHistory.RemoveAt(0);
+            AddLineUi(text, color, rich, view);
+        }
+
+        // ---- 채팅 기록 유지 (2026-11-30 사용자 「방 · 맵 옮길 때마다 채팅창이 초기화됨 — 사라지지 않게」)
+        //   맵마다 씬 · TownHud 가 새로 만들어져 기록 ScrollView 도 새것 → 줄을 정적 목록에 두고 새 HUD 가 만들어질 때 다시 그림.
+        //   다른 캐릭터로 들어오면(SetSelf 캐릭터가 바뀜) 비움. 보기 탭 · 채널도 이어감.
+        static readonly List<(string text, Color color, bool rich, int view)> s_chatHistory = new List<(string, Color, bool, int)>();
+        static long s_chatOwner;
+        static readonly HashSet<string> s_onceNotices = new HashSet<string>();
+
+        /// <summary>캐릭터 접속 동안 한 번만 보이는 안내 줄 (맵마다 나오던 조작 안내가 기록 유지로 쌓이지 않게)</summary>
+        public void AddNoticeOnce(string key, string text)
+        {
+            if (!s_onceNotices.Add(key)) return;
+            AddNotice(text);
+        }
+
+        void ReplayChatHistory()
+        {
+            if (_log == null) return;
+            foreach (var h in s_chatHistory) AddLineUi(h.text, h.color, h.rich, h.view);
+        }
+
+        void AddLineUi(string text, Color color, bool rich, int view)
+        {
             if (_log == null) return;
             var l = new Label(text) { enableRichText = rich };
             l.style.whiteSpace = WhiteSpace.Normal;
