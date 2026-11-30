@@ -60,6 +60,7 @@ namespace GhostX.Client.Town
                 case S2C_CharSheet cs:
                     if (S != null) S.Sheet = cs;
                     _charInfo?.Refresh(S);
+                    if (S != null) Hud?.SetSelf(S);   // 상태바 칭호 줄 (피드백 5)
                     return true;
 
                 case S2C_TitleList tl:

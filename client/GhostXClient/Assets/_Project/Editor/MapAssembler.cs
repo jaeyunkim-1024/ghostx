@@ -473,6 +473,7 @@ namespace GhostX.EditorTools
             }
             // QA-26: 원작 tpglist 판정 개체 → 이동 판정 자료 (z-fighting 분리 전 원작 자리 — export_map_walk.tpg_judge 와 같은 값)
             TpgJudge(map, walk, objGo);
+            HideBlankSlopeJudges(map, objGo);
             // z-fighting 금지 (사용자 원칙, data/maps/README.md): 같은 평면에 겹친 면을 삼각형 단위로 찾아 분리하고, 남으면 Error 로 알림.
             // 이전 SeparateCoplanar(회전 없는 개체끼리·상자 범위만)는 등 맞댄 천장(map_120 s_chunjang_02/03)·회전 개체·같은 개체 안 겹침을 못 봤음
             var zdir = $"{MapRoot}/ZFix/map_{map.MapId}";
@@ -553,6 +554,137 @@ namespace GhostX.EditorTools
             walk.TpgJudged = true;
             if (walk.Ladders.Count + walk.Stands.Count + walk.Slopes.Count > 0)
                 Debug.Log($"[GhostX] map_{map.MapId}: 원작 판정 개체 — 사다리 {walk.Ladders.Count} · 숨은 판정 상자 {walk.Stands.Count} · 경사로 {walk.Slopes.Count} (tpglist, QA-26)");
+        }
+
+        /// <summary>
+        /// 피드백 6 (2026-11-30 지하수로2 「흰색으로 렌더링되는 맵 오브젝트」): 원작 tpglist 종류 3 경사로 판정 개체 중 그림이 순백 자리표시
+        /// (sch_slope_01 — 원작 png 16×32 전부 255)인 것은 그리지 않음. 원작은 이 판을 보이는 계단 · 벽 모델(132 w_wall_17 · 175 y_shipdari_01)에
+        /// 겹쳐 두고 판정에만 씀 — 같은 모델을 다른 맵(1002 · 107 등)에선 투명도 0 으로 숨김. Unity 툰 셰이더에선 새하얗게 튀어나와 보여서 렌더러만 끔
+        /// (그래픽 개선 — 원작 exe 0x552740 모델 그리기는 종류 3 을 따로 거르지 않음). 판정(TpgJudge 경사로) · 바닥 콜라이더 · z-fighting 검사는 그대로.
+        /// </summary>
+        static void HideBlankSlopeJudges(MapXml map, Dictionary<int, GameObject> objGo)
+        {
+            int hidden = 0, kept = 0;
+            foreach (var (index, kind) in map.Tpg)
+            {
+                if (kind != 3 || !objGo.TryGetValue(index, out var go) || go == null || !go.activeSelf) continue;
+                foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    bool blank = mr.sharedMaterials.Length > 0;
+                    foreach (var m in mr.sharedMaterials)
+                        if (m == null || !IsBlankWhite(m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null)) { blank = false; break; }
+                    if (!blank) continue;
+                    // 보이는 계단 · 벽 면이 경사로 윗면을 덮을 때만 끔 (경사로 윗면 5×5 점 중 40% 이상이 다른 보이는 개체 면과 25cm 안).
+                    // 덮는 면이 없으면(216 석굴 통로 · 160216 · 170216 — 그 판이 유일한 경사면) 원작처럼 그대로 그림
+                    float cover = SlopeCover(mr, go, objGo);
+                    if (cover < 0.4f)
+                    {
+                        kept++;
+                        Debug.LogWarning($"[GhostX] map_{map.MapId}: 순백 경사로 판정 개체 {index + 1} {go.name} 를 덮는 보이는 면 {cover:P0} — 유일한 경사면이라 원작처럼 그림 (흰 판이 보임, 피드백 6)");
+                        continue;
+                    }
+                    mr.enabled = false;
+                    hidden++;
+                }
+            }
+            if (hidden + kept > 0) Debug.Log($"[GhostX] map_{map.MapId}: 순백 자리표시 경사로 판정 개체 {hidden}개 안 그림 · {kept}개 그대로 (판정은 그대로 — 피드백 6)");
+        }
+
+        /// <summary>경사로 윗면 5×5 점 중 다른 보이는(켜진 · 불투명 모델) 개체 면이 윗면 높이 ± 0.25m 에 있는 비율</summary>
+        static float SlopeCover(MeshRenderer slope, GameObject slopeGo, Dictionary<int, GameObject> objGo)
+        {
+            var mf = slope.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) return 0f;
+            var own = WorldTris(mf);
+            var b = slope.bounds;
+            var others = new List<(Bounds b, Vector3[] t)>();
+            foreach (var kv in objGo)
+            {
+                var go = kv.Value;
+                if (go == null || go == slopeGo || !go.activeSelf) continue;
+                foreach (var f in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = f.GetComponent<MeshRenderer>();
+                    if (r == null || !r.enabled || f.sharedMesh == null) continue;
+                    if (r.bounds.max.x < b.min.x || r.bounds.min.x > b.max.x || r.bounds.max.z < b.min.z || r.bounds.min.z > b.max.z) continue;
+                    if (go.transform.parent != null && (go.transform.parent.name == "Sprites" || go.transform.parent.name == "Hidden")) continue;   // 판 그림 · 꺼질 개체(투명도 0)는 덮는 면으로 안 침
+                    others.Add((r.bounds, WorldTris(f)));
+                }
+            }
+            int tot = 0, cov = 0;
+            for (int i = 1; i <= 5; i++)
+                for (int j = 1; j <= 5; j++)
+                {
+                    float x = Mathf.Lerp(b.min.x, b.max.x, i / 6f), z = Mathf.Lerp(b.min.z, b.max.z, j / 6f);
+                    if (!TopAt(own, x, z, out float top)) continue;
+                    tot++;
+                    foreach (var (ob, t) in others)
+                    {
+                        if (x < ob.min.x || x > ob.max.x || z < ob.min.z || z > ob.max.z) continue;
+                        if (AnyHeightNear(t, x, z, top, 0.25f)) { cov++; break; }
+                    }
+                }
+            return tot == 0 ? 0f : cov / (float)tot;
+        }
+
+        static Vector3[] WorldTris(MeshFilter f)
+        {
+            var m = f.sharedMesh; var v = m.vertices; var idx = m.triangles; var w = f.transform.localToWorldMatrix;
+            var o = new Vector3[idx.Length];
+            for (int i = 0; i < idx.Length; i++) o[i] = w.MultiplyPoint3x4(v[idx[i]]);
+            return o;
+        }
+
+        /// <summary>수직선 (x, z) 이 지나는 삼각형 높이 — 가장 높은 것</summary>
+        static bool TopAt(Vector3[] t, float x, float z, out float top)
+        {
+            top = float.NegativeInfinity;
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                if (HeightOnTri(t[i], t[i + 1], t[i + 2], x, z, out float y) && y > top) top = y;
+            return !float.IsNegativeInfinity(top);
+        }
+
+        static bool AnyHeightNear(Vector3[] t, float x, float z, float y0, float tol)
+        {
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                if (HeightOnTri(t[i], t[i + 1], t[i + 2], x, z, out float y) && Mathf.Abs(y - y0) < tol) return true;
+            return false;
+        }
+
+        static bool HeightOnTri(Vector3 a, Vector3 b, Vector3 c, float x, float z, out float y)
+        {
+            y = 0f;
+            float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(d) < 1e-9f) return false;
+            float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+            float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+            float w = 1f - u - v;
+            if (u < -1e-5f || v < -1e-5f || w < -1e-5f) return false;
+            y = u * a.y + v * b.y + w * c.y;
+            return true;
+        }
+
+        static readonly Dictionary<string, bool> s_blankWhite = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>그림 파일이 전부 흰색(RGB ≥ 250)인지 — 원작 자리표시 그림 (읽지 못하면 Error 후 false = 그대로 그림)</summary>
+        static bool IsBlankWhite(Texture tex)
+        {
+            if (tex == null) return false;
+            var path = AssetDatabase.GetAssetPath(tex);
+            if (string.IsNullOrEmpty(path)) return false;
+            if (s_blankWhite.TryGetValue(path, out var v)) return v;
+            v = false;
+            var full = LookdevSampleImporter.ToFull(path);
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (File.Exists(full) && t.LoadImage(File.ReadAllBytes(full)))
+            {
+                v = true;
+                foreach (var p in t.GetPixels32()) if (p.r < 250 || p.g < 250 || p.b < 250) { v = false; break; }
+            }
+            else Debug.LogError($"[GhostX] 경사로 판정 개체 그림을 읽지 못함: {full}");
+            Object.DestroyImmediate(t);
+            s_blankWhite[path] = v;
+            return v;
         }
 
         /// <summary>원작 개체 하나 만들기 (판 스프라이트 = 사각 판 + 원작/업스케일 그림, 모델 = glb + 툰 + 업스케일). 파일이 없으면 null</summary>

@@ -52,9 +52,23 @@ namespace GhostX.Client.Town
         public void Teleport(float x, float z, float dir, MoveState state)
         {
             _snaps.Clear();
-            transform.SetPositionAndRotation(new Vector3(x, GroundHeight.Sample(x, z, 0f), z), CharacterView.DirToRotation(dir));
+            float g0 = GroundHeight.Sample(x, z, 0f);
+            transform.SetPositionAndRotation(new Vector3(x, GroundAt(x, z, g0, g0 + GroundHeight.StepUp), z), CharacterView.DirToRotation(dir));
             _hasLast = false; _faceUntil = -1f; _speedEst = 0f; _groundValid = false;
             Push(x, z, dir, state);
+        }
+
+        /// <summary>
+        /// 몬스터 · 남의 캐릭터 높이 = 바닥 콜라이더 g, 단 원작 숨은 바닥(tpglist 경사로 · 숨은 판정 상자 · keepout 윗면 — Shared WalkArea.HiddenFloor)이
+        /// 0.3m 넘게 높으면 그 높이 (내 캐릭터 LocalPlayer.GroundFor 와 같은 규칙). 피드백 6 (2026-11-30 지하수로2): 계단(w_wall_17 + 경사로 판정 sch_slope_01)
+        /// 자리의 바닥 콜라이더는 칸 바닥 0 이라 몬스터가 계단 속에 묻혀 보였음
+        /// </summary>
+        static float GroundAt(float x, float z, float g, float feetY)
+        {
+            var area = MapWalkArea.Current;
+            if (area == null) return g;
+            float kf = area.HiddenFloor(x, z, feetY);
+            return !float.IsNegativeInfinity(kf) && kf > g + GhostX.Shared.Data.WalkArea.KeepoutTopMargin ? kf : g;
         }
 
         public void Push(float x, float z, float dir, MoveState state)
@@ -109,7 +123,7 @@ namespace GhostX.Client.Town
             if (_groundValid && pos.x == _groundX && pos.z == _groundZ) pos.y = _groundY;
             else
             {
-                pos.y = GroundHeight.Sample(pos.x, pos.z, transform.position.y);
+                pos.y = GroundAt(pos.x, pos.z, GroundHeight.Sample(pos.x, pos.z, transform.position.y), transform.position.y);
                 _groundX = pos.x; _groundZ = pos.z; _groundY = pos.y; _groundValid = true;
             }
             // MOVE360: 받은 방향(또는 Face 대상)으로 회전 속도만큼만 돎

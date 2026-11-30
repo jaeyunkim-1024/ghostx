@@ -312,11 +312,44 @@ namespace GhostX.Client.UI.Hud
         /// <summary>대기 요괴병기 초상 클릭 → 그 칸(1·2)과 교체 요청</summary>
         public Action<byte> OnSwapWeapon;
 
+        Label _title;
+
+        /// <summary>
+        /// 장착 명예칭호 한 줄 (피드백 5, 2026-11-30 사용자 결정 「상태바에 칭호 보이게」 — 원작 userbar.xml 에는 칭호 칸이 없음 = 리메이크 개선).
+        /// 자리: LV 줄(4,20~36) 바로 아래 (4,36) · 160px 넘으면 말줄임(…) — MP 막대(167~) 앞에서 끊김. 칭호 없으면 숨김.
+        /// 값 = 캐릭터 정보 창 TXT_NICK 과 같은 S2C_CharSheet.TitleId (titles.csv 이름)
+        /// </summary>
+        void SetTitleLine(SessionState s)
+        {
+            var sh = s.Sheet;
+            string name = sh != null && sh.TitleId != 0 && ClientData.Data.Titles.TryGetValue(sh.TitleId, out var t) ? t.Name : null;
+            if (sh != null && sh.TitleId != 0 && name == null)
+                Debug.LogError($"[GhostX] 상태바 칭호 표시 실패: 칭호 {sh.TitleId} 가 titles.csv 에 없음");
+            if (_title == null)
+            {
+                var lv = Userbar.Get("ID_USERBAR_TXT_USERLEVEL");
+                if (lv?.parent == null) return;
+                _title = UiKit.Ellipsis(new Label { name = "userbar-title", pickingMode = PickingMode.Ignore, enableRichText = false });
+                _title.style.position = Position.Absolute;
+                _title.style.left = 4; _title.style.top = 36; _title.style.width = 160; _title.style.height = 16;
+                _title.style.fontSize = 12;
+                _title.style.color = new Color(1f, 0.84f, 0.29f);   // 금색 — 이름(흰색) · LV(하늘색)와 구분
+                _title.style.unityTextAlign = TextAnchor.MiddleLeft;
+                _title.style.unityTextOutlineColor = Color.black; _title.style.unityTextOutlineWidth = 1f;
+                _title.style.paddingLeft = 0; _title.style.paddingRight = 0; _title.style.paddingTop = 0; _title.style.paddingBottom = 0;
+                _title.style.marginLeft = 0; _title.style.marginRight = 0; _title.style.marginTop = 0; _title.style.marginBottom = 0;
+                lv.parent.Add(_title);
+            }
+            _title.text = name ?? "";
+            _title.style.display = name != null ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         public void SetSelf(SessionState s)
         {
             if (!Loaded || s == null) return;
             Userbar.SetText("ID_USERBAR_TXT_NAME", s.Name);
             Userbar.SetText("ID_USERBAR_TXT_USERLEVEL", $"LV {s.Level}");
+            SetTitleLine(s);
             Userbar.SetBar("ID_USERBAR_PRO_HP", s.MaxHp > 0 ? s.Hp / (float)s.MaxHp : 0f);
             Userbar.SetText("ID_USERBAR_TXT_HP", $"{Mathf.Max(0, s.Hp)} / {s.MaxHp}");
             Userbar.SetBar("ID_USERBAR_PRO_MP", s.MaxMp > 0 ? s.Mp / (float)s.MaxMp : 0f);

@@ -23,12 +23,14 @@
 그 다음: python -I tools/data/gen_drops.py (드롭표가 items.csv 를 참조) → dotnet run --project server/src/GhostX.DataTool -- validate
 손으로 고치지 말 것 — 이 스크립트를 고친 뒤 다시 생성.
 """
-import csv, os, re, sys
+import csv, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))       # 03.Dev/ghostx
 WS = os.path.dirname(os.path.dirname(ROOT))
 DATA = os.path.join(ROOT, "data")
 MASTER = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master")
+# 원작 도감 (BP상점 품목 = items[].src t "bp" — gen_npcs.py 가 npc_shops.csv BP 줄을 만드는 같은 출처)
+DOGAM = os.path.join(WS, "02.Content", "99.Etc", "01.GhostX_Encyclopedia", "data.js")
 
 COLS = ["id", "name", "type", "family", "stack", "hp", "mp", "atk", "def", "crit", "cooldown",
         "kind", "price", "level", "gender", "set", "origin", "orig_id", "phase", "png", "attr",
@@ -388,6 +390,18 @@ def main():
             if fx:
                 gen[int(iid)]["grade"], gen[int(iid)]["opts"] = fx
 
+    # 피드백 7 (2026-11-30 사용자 결정): BP상점 품목은 착용 레벨 제한 없음 — 그 아이템 자체 level = 0 (원 상점 · 드롭으로 얻어도 같음).
+    # 대상 = 도감 src t "bp"(mod 없는 줄) 인 아이템 중 원작 레벨이 있는 것 (의상 30 · 장비 10 = 40, 2026-11-30). attr 원문(첫 값 = 원작 레벨)은 그대로 둠
+    js = open(DOGAM, encoding="utf-8").read()
+    dogam = json.loads(js[js.index("{"):js.rindex("}") + 1])
+    bp_items = {int(it["id"]) for it in dogam["items"] for src in it.get("src", []) if src.get("t") == "bp" and not src.get("mod")}
+    bp_free = 0
+    for iid in sorted(bp_items):
+        if iid in gen and gen[iid]["level"]:
+            gen[iid]["level"] = 0
+            bp_free += 1
+    print(f"BP상점 품목 착용 레벨 제한 없앰: {bp_free}개 (피드백 7)")
+
     if errors:
         print("오류 — 생성 안 함:\n  " + "\n  ".join(errors))
         sys.exit(1)
@@ -407,7 +421,7 @@ def main():
         f.write("#   costume(원작 의상) / gear(원작 반지·목걸이·장신구·소마) / etc(리메이크에 기능이 아직 없는 원작 아이템)\n")
         f.write("# 효과 열은 해당 없으면 0. crit 은 비율(0.03 = 3%). cooldown 은 소비 아이템 재사용 대기(초)\n")
         f.write("# family = 무기 계열(families.csv, 무기만. 그 외 0). 무기 = 원작 요괴병기 (번호·이름 그대로, 첫 자리 = 계열).\n")
-        f.write("# kind = 원작 종류 (도감 item_kinds 1~53, 중국판 전용 분류는 번호 앞 세 자리) · price = 원작 판매가 · level = 원작 착용·사용 레벨 · gender = 의상 성별(1 남 · 2 여)\n")
+        f.write("# kind = 원작 종류 (도감 item_kinds 1~53, 중국판 전용 분류는 번호 앞 세 자리) · price = 원작 판매가 · level = 원작 착용·사용 레벨(BP상점 품목은 0 — 피드백 7, 2026-11-30 사용자 결정) · gender = 의상 성별(1 남 · 2 여)\n")
         f.write("# set = 원작 세트 번호 (master set.csv) · origin·orig_id = 원작 출처 판·번호 (KR/CN, 리메이크 전용 RM · 리메이크 id → 출처 → 원작 id) ·\n")
         f.write("#   phase = 1 (1차: 공통·한국판·리메이크 전용) / 2 (2차: 중국판 전용) · png = 원작 아이콘 \"열 행\" (icon_item 시트, 46px, 행 11마다 다음 시트, 출처 판 시트)\n")
         f.write("# attr = 원작 attr 원문 (종류별 뜻 24 문서 §2-3). 원작 의상·장비 능력치는 리메이크 장비 체계가 생길 때 이 원문으로 옮김 (지금 hp~crit 은 0)\n")

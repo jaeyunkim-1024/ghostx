@@ -69,7 +69,7 @@ namespace GhostX.Client.Town
                 var mesh = mf.sharedMesh;
                 if (mesh == null) continue;
                 var mr = mf.GetComponent<MeshRenderer>();
-                if (mr == null || !Opaque(mr)) continue;   // 투명 판(창문·간판·그림자 데칼 스프라이트)은 가리지 않음
+                if (mr == null || !mr.enabled || !Opaque(mr)) continue;   // 꺼진 렌더러(순백 경사로 판정 판 — 피드백 6) · 투명 판(창문·간판·그림자 데칼 스프라이트)은 가리지 않음
                 if (mf.transform.Find(ColliderName) != null) continue;
                 bool both = TwoSidedMat(mr);
                 var own = mf.GetComponent<MeshCollider>();
