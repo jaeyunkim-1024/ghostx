@@ -155,6 +155,7 @@ public sealed partial class GameWorld
 
     void OnQuestAccept(Player p, C2S_QuestAccept m)
     {
+        EndPhoneSafe(p, "퀘스트 수락 요청 (전화 창 끝)");
         var book = p.Quests;
         if (!book.Loaded || book.Busy || p.Dead) { QuestAcceptReply(p, QuestAcceptResult.Busy, m.QuestId); return; }
         if (!_data.Quests.TryGetValue(m.QuestId, out var q)) { QuestAcceptReply(p, QuestAcceptResult.NoQuest, m.QuestId); return; }
@@ -623,6 +624,7 @@ public sealed partial class GameWorld
             book.Offered.Add(q.Id);
             SaveQuestOffered(p, q.Id);
             p.Session.Send(new S2C_QuestPhoneCall { QuestId = q.Id });
+            BeginPhoneSafe(p, q.Id);   // 전화 창 동안 몬스터 상호작용 없음 (GameWorld.SafeState.cs)
             _log.LogInformation("휴대폰 퀘스트 전화: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
         }
     }

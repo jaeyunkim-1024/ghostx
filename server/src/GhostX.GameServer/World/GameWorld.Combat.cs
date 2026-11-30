@@ -83,6 +83,7 @@ public sealed partial class GameWorld
     /// <summary>설계 §3-5 (C): 쿨타임·MP·사거리·대상 생존 검사 → CombatFormula (난수는 서버만)</summary>
     void OnUseSkill(Player p, C2S_UseSkill u)
     {
+        EndPhoneSafe(p, "공격 · 스킬 요청 (전화 창을 닫고 싸움)");
         if (!p.Ready || p.Safe(DateTime.UtcNow)) { Fail(p, u, SkillFailReason.NotReady); return; }   // 미션 자동 나가기 · 퀘스트 대화 · 이벤트 장면 중 공격 · 스킬 무시 (사용자 결정 2026-11-30, GameWorld.SafeState.cs)
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
         // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만

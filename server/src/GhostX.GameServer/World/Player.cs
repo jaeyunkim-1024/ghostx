@@ -88,7 +88,10 @@ public sealed class Player
     /// <summary>
     /// 몬스터 상호작용 없음 = 미션 자동 나가기 중 · NPC 대화 보호 · 이벤트 장면 보호. 몬스터가 노리지 않고 피해 0, 공격 · 스킬 요청 거절
     /// </summary>
-    public bool Safe(DateTime now) => MissionLeaving || now < TalkSafeUntil || now < SceneSafeUntil;
+    public bool Safe(DateTime now) => MissionLeaving || now < TalkSafeUntil || now < SceneSafeUntil || now < PhoneSafeUntil;
+    /// <summary>휴대폰 퀘스트 전화 창 보호 끝 시각 (서버가 전화를 건 순간부터 — 2026-11-30 사용자 「맵에서 전화 올 때도 상호작용 없어야」)</summary>
+    public DateTime PhoneSafeUntil { get; set; } = DateTime.MinValue;
+    public int PhoneSafeQuest { get; set; }
     /// <summary>이번 틱에 움직였는지 (MoveBatch 대상)</summary>
     public bool Dirty { get; set; }
     public DateTime LastMoveAt { get; set; } = DateTime.UtcNow;

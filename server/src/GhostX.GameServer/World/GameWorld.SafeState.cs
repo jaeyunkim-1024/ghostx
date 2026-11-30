@@ -121,6 +121,29 @@ public sealed partial class GameWorld
         _log.LogInformation("장면 보호 끝: {Name} {What} — {Reason}", p.Name, SafeWhat(id), reason);
     }
 
+    /// <summary>
+    /// 휴대폰 퀘스트 전화 보호 (2026-11-30 사용자 캡처 — 지하수로에서 「무엇이 다른 거지」 전화 창이 뜬 채 몬스터에게 맞음).
+    /// 전화는 서버가 거는 것(S2C_QuestPhoneCall)이라 클라 알림 없이 서버가 바로 켬. 원작은 전화 창 동안 보호 없음 → 사용자 지정 개선.
+    /// 풀림: 그 퀘스트 수락 · 내 공격/스킬 요청(창을 닫고 싸우는 것으로 봄) · 맵 이동 · 끊김 · 상한 PhoneSafeSeconds.
+    /// </summary>
+    const double PhoneSafeSeconds = 30;
+
+    void BeginPhoneSafe(Player p, int questId)
+    {
+        p.PhoneSafeUntil = DateTime.UtcNow.AddSeconds(PhoneSafeSeconds);
+        p.PhoneSafeQuest = questId;
+        _safePlayers.Add(p);
+        _log.LogInformation("전화 보호 시작: {Name} 퀘스트 {Quest} — 최대 {Sec}초 몬스터 상호작용 없음", p.Name, questId, PhoneSafeSeconds);
+    }
+
+    void EndPhoneSafe(Player p, string reason)
+    {
+        if (p.PhoneSafeUntil == DateTime.MinValue) return;
+        p.PhoneSafeUntil = DateTime.MinValue;
+        _log.LogInformation("전화 보호 끝: {Name} 퀘스트 {Quest} — {Reason}", p.Name, p.PhoneSafeQuest, reason);
+        p.PhoneSafeQuest = 0;
+    }
+
     void EndTalkSafe(Player p, string reason)
     {
         if (p.TalkSafeUntil == DateTime.MinValue) return;
@@ -142,6 +165,7 @@ public sealed partial class GameWorld
     {
         if (!_safePlayers.Remove(p)) return;
         EndTalkSafe(p, "맵 이동 · 접속 끊김");
+        EndPhoneSafe(p, "맵 이동 · 접속 끊김");
         if (p.SceneSafeUntil != DateTime.MinValue) { p.SceneSafeUntil = DateTime.MinValue; _log.LogInformation("장면 보호 끝: {Name} 장면 {Scene} — 맵 이동 · 접속 끊김", p.Name, p.SceneSafeId); }
         p.SceneChainUntil = DateTime.MinValue;
     }
@@ -163,7 +187,8 @@ public sealed partial class GameWorld
                 _log.LogWarning("장면 보호 끝: {Name} 장면 {Scene} — 상한이 지남 (장면 끝 알림 없음)", p.Name, p.SceneSafeId);
                 p.SceneSafeUntil = DateTime.MinValue;
             }
-            if (p.TalkSafeUntil == DateTime.MinValue && p.SceneSafeUntil == DateTime.MinValue) _safePlayers.Remove(p);
+            if (p.PhoneSafeUntil != DateTime.MinValue && now >= p.PhoneSafeUntil) EndPhoneSafe(p, $"상한 {PhoneSafeSeconds}초가 지남");
+            if (p.TalkSafeUntil == DateTime.MinValue && p.SceneSafeUntil == DateTime.MinValue && p.PhoneSafeUntil == DateTime.MinValue) _safePlayers.Remove(p);
         }
     }
 }
