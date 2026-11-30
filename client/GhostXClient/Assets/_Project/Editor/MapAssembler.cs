@@ -574,10 +574,10 @@ namespace GhostX.EditorTools
                     foreach (var m in mr.sharedMaterials)
                         if (m == null || !IsBlankWhite(m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null)) { blank = false; break; }
                     if (!blank) continue;
-                    // 보이는 계단 · 벽 면이 경사로 윗면을 덮을 때만 끔 (경사로 윗면 5×5 점 중 40% 이상이 다른 보이는 개체 면과 25cm 안).
+                    // 보이는 계단 · 벽 면이 경사로 윗면을 조금이라도 덮으면 끔 (경사로 윗면 5×5 점 중 하나라도 다른 보이는 개체 면과 25cm 안 — 132 계단 하나는 20% 라 40% 기준이면 흰 판이 남았음).
                     // 덮는 면이 없으면(216 석굴 통로 · 160216 · 170216 — 그 판이 유일한 경사면) 원작처럼 그대로 그림
                     float cover = SlopeCover(mr, go, objGo);
-                    if (cover < 0.4f)
+                    if (cover <= 0f)
                     {
                         kept++;
                         Debug.LogWarning($"[GhostX] map_{map.MapId}: 순백 경사로 판정 개체 {index + 1} {go.name} 를 덮는 보이는 면 {cover:P0} — 유일한 경사면이라 원작처럼 그림 (흰 판이 보임, 피드백 6)");
