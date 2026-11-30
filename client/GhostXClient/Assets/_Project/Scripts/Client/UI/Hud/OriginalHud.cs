@@ -170,7 +170,8 @@ namespace GhostX.Client.UI.Hud
             ChatShowMode(ChatViewAll);
             Chat.OnClick("ID_CHAT_BTN_OPTION", () => OnChatChannelToggle?.Invoke());
             var log = ChatLog;
-            if (log != null) { log.style.fontSize = 12; log.pickingMode = PickingMode.Position; }
+            if (log != null) { log.style.fontSize = ChatFontPx; log.pickingMode = PickingMode.Position; }
+            if (ChatInput != null) ChatInput.style.fontSize = ChatFontPx;   // 2026-11-30 사용자: 채팅 글씨가 너무 작음
 
             // ---- 퀵슬롯 칸
             // 원작 xml 의 SLOT 그림은 아이콘 시트 전체(icon_item_01 0 0 512 512) — 실행 중 아이템 칸으로 바꿔 끼우는 자리표시.
@@ -209,6 +210,10 @@ namespace GhostX.Client.UI.Hud
             Relayout();
         }
 
+        /// <summary>왼쪽 아래 채팅창 배율 · 글자 크기 (2026-11-30 사용자 「채팅 UI 너무 작아서 불편, 글씨도 작음」 — 원작 chat.xml 크기 × 1.35, 글자 12 → 14)</summary>
+        const float ChatScale = 1.35f;
+        const int ChatFontPx = 14;
+
         void Relayout()
         {
             float w = _root.layout.width, h = _root.layout.height;
@@ -216,7 +221,8 @@ namespace GhostX.Client.UI.Hud
             // 원작은 화면 해상도와 무관하게 픽셀 고정. 사용자에게 받은 영상(1080p)과 같은 크기가 되게 높이 1080 기준 (추정)
             _s = Mathf.Clamp(h / 1080f, 0.6f, 2f);
             Quest.OverridePt(_minimapOn ? QuestPtWithMinimap : (Vector2?)null);
-            foreach (var p in new[] { Minimap, Quest, Menu, Quick, Chat, Skill, Userbar, Guide }) p.Layout(w, h, _s);
+            foreach (var p in new[] { Minimap, Quest, Menu, Quick, Skill, Userbar, Guide }) p.Layout(w, h, _s);
+            Chat.Layout(w, h, _s * ChatScale);   // 채팅창만 크게 (원작 자리 기준점 = 왼쪽 아래에서 커짐)
         }
 
         void SetQuestVisible(bool on)

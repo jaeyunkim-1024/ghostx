@@ -13,7 +13,7 @@ namespace GhostX.Client.Town
     /// - 원작: S2C 감정(0xbd7)을 받은 클라 모두(보낸 사람 포함) 0x420fe0 → 0x420ba0(문구) → 0x482260 → 말풍선 관리자 0x72c930(캐릭터마다 한 개, 같은 칸에 새 글이면 바꿔 씀)
     ///   → 0x7f28d0: 보이는 시간 3.0초 ([+0x1820] = 3.0f, 글이 바뀔 때마다 다시). 채팅 말풍선(0x482638)과 같은 칸 · 같은 그림.
     /// - 그림: 원작 interface/bubble.png (128²) — 0x72c0c0: 9칸 몸통 16×16 (0,0)~(48,48) + 아래 꼬리 (18,48) 18×12 · (36,48) 18×12. 검은 판 + 흰 테두리.
-    ///   그래픽 개선: 반입 때 ×2 업스케일(import_hud_assets.py), 9칸 늘리기(UI Toolkit slice)로 선명하게, 글꼴 도현체 · 흰 글자 (판이 검정이라 — 원작 글자색 인자 0xff000000 의 뜻은 미확인).
+    ///   그래픽 개선: 2026-11-30 사용자 지정 — 원작 검은 판 그림 대신 흰 둥근 상자 · 진회색 테두리 · 검은 글자 = 이름표 글자 + 2px(23px, 도현체 — 예전: bubble.png 9칸 · 흰 글자 16px).
     /// - 자리: 원작은 머리 뼈(Bip01 Head) + 0.3 위. 리메이크는 그 자리에 이름표가 있어(요괴병기 말풍선을 옆으로 뺀 이유 — 사용자 2026-11-28) 이름표 바로 위에 둠.
     ///   이름표가 꺼져 있으면(설정) 머리 위.
     /// </summary>
@@ -21,10 +21,13 @@ namespace GhostX.Client.Town
     {
         /// <summary>원작 말풍선 보이는 시간 (0x7f294a mov [edi+0x1820], 3.0f)</summary>
         const float EmoteBubbleSeconds = 3f;
-        /// <summary>몸통 모서리 그림 칸 (원작 px) · 화면에서 그릴 모서리 크기 (UI px)</summary>
-        const int BubbleCell = 16;
-        const float BubbleCornerPx = 10f;
         const float BubbleGapPx = 2f;
+        /// <summary>말풍선 모양 (2026-11-30 사용자: 흰 바탕 · 검은 글씨 · 더 크게)</summary>
+        static readonly Color BubbleFill = new Color(1f, 1f, 1f, 0.96f), BubbleBorder = new Color(0.18f, 0.2f, 0.24f, 1f), BubbleText = new Color(0.05f, 0.05f, 0.07f, 1f);
+        const float BubbleBorderPx = 2f;
+        /// <summary>말풍선 글자 = 이름표(닉네임 · 레벨) 글자보다 조금 크게 (사용자 2026-11-30) — 이름표 21px → 23px, 글꼴은 게임 기본 도현체(이름표와 같음)</summary>
+        static float BubbleFontPx => GhostX.Client.UI.NamePlate.TextSize + 2f;
+        const float BubbleMaxWidth = 300f;    // 예전 200
 
         sealed class EmoteBubbleUi
         {
@@ -35,7 +38,6 @@ namespace GhostX.Client.Town
 
         readonly Dictionary<CharacterView, EmoteBubbleUi> _emoteBubbles = new Dictionary<CharacterView, EmoteBubbleUi>();
         VisualElement _bubbleLayer;
-        bool _bubbleArtWarned;
 
         /// <summary>그 캐릭터 머리 위 말풍선에 글 (같은 캐릭터에 또 오면 바꿔 쓰고 시간을 다시 — 원작 0x72c982 같은 주인 찾기 → 0x7f28d0)</summary>
         void ShowEmoteBubble(CharacterView v, string text)
@@ -83,13 +85,8 @@ namespace GhostX.Client.Town
                 Hud.UiRoot.Add(_bubbleLayer);
                 _bubbleLayer.SendToBack();   // 창 · HUD 보다 뒤 (이름표처럼 3D 화면 바로 위)
             }
-            var body = HudArt.Crop("bubble", 0, 0, BubbleCell * 3, BubbleCell * 3);
-            var tail = HudArt.Crop("bubble", 18, 48, 36, 60);
-            if (body == null || tail == null)
-            {
-                if (!_bubbleArtWarned) { _bubbleArtWarned = true; Debug.LogError("[GhostX] 감정 말풍선 원작 그림(bubble.png)이 없음 → python -I tools/ui/import_hud_assets.py — 말풍선 없이 채팅 줄만"); }
-                return null;
-            }
+            // 2026-11-30 사용자 「말풍선 가시성 없음 — 검은 바탕 흰 글씨 말고 흰 바탕 검은 글씨, 글자 · 말풍선 더 크게」:
+            // 원작 bubble.png(검은 판)는 색을 뒤집을 수 없어 쓰지 않고, 흰 둥근 상자 + 진회색 테두리 + 45° 돌린 네모 꼬리로 그림 (그래픽 개선 — 자리 · 시간은 원작 그대로)
             var b = new EmoteBubbleUi();
             b.Root = new VisualElement { pickingMode = PickingMode.Ignore };
             b.Root.style.position = Position.Absolute;
@@ -97,36 +94,37 @@ namespace GhostX.Client.Town
             b.Root.style.display = DisplayStyle.None;
 
             b.Box = new VisualElement { pickingMode = PickingMode.Ignore };
-            b.Box.style.backgroundImage = new StyleBackground(body);
-            // 9칸 늘리기: 모서리 = 원작 16px 칸 (업스케일 배율만큼 그림 px), 화면에서는 BubbleCornerPx
-            float sx = body.rect.width / (BubbleCell * 3f);
-            int slice = Mathf.RoundToInt(BubbleCell * sx);
-            b.Box.style.unitySliceLeft = slice; b.Box.style.unitySliceRight = slice;
-            b.Box.style.unitySliceTop = slice; b.Box.style.unitySliceBottom = slice;
-            b.Box.style.unitySliceScale = BubbleCornerPx / Mathf.Max(1f, slice);
-            b.Box.style.paddingLeft = 9; b.Box.style.paddingRight = 9;
-            b.Box.style.paddingTop = 4; b.Box.style.paddingBottom = 5;
-            b.Box.style.minWidth = BubbleCornerPx * 2.5f; b.Box.style.minHeight = BubbleCornerPx * 2.2f;
-            b.Box.style.justifyContent = Justify.Center;
+            var bs = b.Box.style;
+            bs.backgroundColor = BubbleFill;
+            bs.borderTopWidth = bs.borderBottomWidth = bs.borderLeftWidth = bs.borderRightWidth = BubbleBorderPx;
+            bs.borderTopColor = bs.borderBottomColor = bs.borderLeftColor = bs.borderRightColor = BubbleBorder;
+            bs.borderTopLeftRadius = bs.borderTopRightRadius = bs.borderBottomLeftRadius = bs.borderBottomRightRadius = 10;
+            bs.paddingLeft = 12; bs.paddingRight = 12; bs.paddingTop = 6; bs.paddingBottom = 7;
+            bs.minWidth = 40; bs.minHeight = 30;
+            bs.justifyContent = Justify.Center;
 
             b.Text = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
             var fa = UiKit.KoreanFontAsset();
             if (fa != null) b.Text.style.unityFontDefinition = FontDefinition.FromSDFFont(fa);
-            b.Text.style.fontSize = 16;
-            b.Text.style.color = Color.white;
+            b.Text.style.fontSize = BubbleFontPx;
+            b.Text.style.color = BubbleText;
             b.Text.style.unityTextAlign = TextAnchor.MiddleCenter;
             b.Text.style.whiteSpace = WhiteSpace.Normal;
-            b.Text.style.maxWidth = 200;
+            b.Text.style.maxWidth = BubbleMaxWidth;
             b.Text.style.marginLeft = 0; b.Text.style.marginRight = 0; b.Text.style.marginTop = 0; b.Text.style.marginBottom = 0;
             b.Text.style.paddingLeft = 0; b.Text.style.paddingRight = 0; b.Text.style.paddingTop = 0; b.Text.style.paddingBottom = 0;
             b.Box.Add(b.Text);
             b.Root.Add(b.Box);
 
-            // 꼬리 (원작 18×12 칸 — 몸통 아래 테두리와 1px 겹쳐 이어 보이게)
+            // 꼬리: 45° 돌린 흰 네모의 아래 · 오른쪽 테두리만 → 아래를 가리키는 뾰족한 끝 (상자 아래 테두리와 겹쳐 이어 보이게)
             b.Tail = new VisualElement { pickingMode = PickingMode.Ignore };
-            b.Tail.style.backgroundImage = new StyleBackground(tail);
-            b.Tail.style.width = 18 * BubbleCornerPx / BubbleCell; b.Tail.style.height = 12 * BubbleCornerPx / BubbleCell;
-            b.Tail.style.marginTop = -1;
+            var ts = b.Tail.style;
+            ts.width = 14; ts.height = 14;
+            ts.backgroundColor = BubbleFill;
+            ts.borderBottomWidth = ts.borderRightWidth = BubbleBorderPx;
+            ts.borderBottomColor = ts.borderRightColor = BubbleBorder;
+            ts.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            ts.marginTop = -9;
             b.Root.Add(b.Tail);
             _bubbleLayer.Add(b.Root);
             return b;
