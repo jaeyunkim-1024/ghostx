@@ -97,23 +97,14 @@ def mission_row(m, phase, origin, ko):
         return v
 
     key = int(g('key'))
-    limit = int(g('limit'))
-    if key in LIMIT_FIX and limit == LIMIT_FIX[key][0]:
-        limit = LIMIT_FIX[key][1]
     pc = g('perfectclear').split()
     if len(pc) != 3:
         fail(f'미션 {key}: perfectclear "{g("perfectclear")}" 는 "점수 초 노데쓰" 3칸이어야 함')
     png = ' '.join(g('png').split())
     cnt = ' '.join(g('rewardCnt').split())
-    return [key, nl(text(g('title'))), phase, origin, int(g('map')), int(g('level')), limit,
+    return [key, nl(text(g('title'))), phase, origin, int(g('map')), int(g('level')), int(g('limit')),
             int(g('startquest')), int(g('okquest')), int(g('okmap')), int(pc[0]), int(pc[1]), int(pc[2]), png,
             items_field(m, 'item_', 3), items_field(m, 'rewardItem_', 3), cnt, nl(text(g('rewardtitle'))), nl(text(g('dlg')))]
-
-
-# 원작 limit 오타 바로잡기 (2026-11-30 사용자 「미션 5 끝나니 미션 6 없이 미션 7」):
-#   미션 6 원작 limit 11(한국판 · 중국판 list_mission 둘 다) = 히든퀘 「기다림의 미학」(미션 1 지역) — 다른 미션은 전부 limit = start_quest − 1
-#   (5: 90→91 · 7: 133→134) 이고 미션 6 start 112 의 앞 퀘스트는 111 「루나의 호출」(Lv15 휴대폰, link 112) → 11 은 111 의 오타로 보고 111 로 (원작 표와 다름, 근거 = 규칙)
-LIMIT_FIX = {6: (11, 111)}
 
 
 def mob_counts():
