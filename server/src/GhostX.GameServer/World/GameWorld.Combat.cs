@@ -350,7 +350,9 @@ public sealed partial class GameWorld
         m.PatternPending = false;
         var baseRespawn = m.Spawn?.Respawn ?? m.Def.Respawn;           // spawns.csv respawn(배치별 원작 mobregentime) → 없으면 monsters.csv (C7 2026-11-29)
         var respawn = Settings.RespawnFor(m.Def.Id, baseRespawn);     // 운영값 respawn.{몬스터} / respawn.mult
-        m.RespawnAt = baseRespawn > 0 && respawn > 0 ? now.AddSeconds(respawn) : DateTime.MaxValue;
+        // 리젠: CSV 0(원작 한 번만) 배치도 운영값 respawn.{몬스터} 가 있으면 그 초로 리젠 (2026-11-30 사용자 「젠률도 어드민에서」) · 운영값 0 = 리젠 안 함
+        bool overridden = Settings.RespawnSeconds.ContainsKey(m.Def.Id);
+        m.RespawnAt = (baseRespawn > 0 || overridden) && respawn > 0 ? now.AddSeconds(respawn) : DateTime.MaxValue;
         m.Room.Broadcast(new S2C_EntityDie { EntityId = m.EntityId, KillerId = killer.CharId });
         if (IsTutorialRoom(m.Room)) return;   // 튜토리얼 몬스터 = 원작 클라 몬스터 → 경험치 · BP · 드롭 · 퀘스트 없음 (GameWorld.Tutorial.cs — C1)
 

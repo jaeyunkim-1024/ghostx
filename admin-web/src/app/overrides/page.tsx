@@ -14,7 +14,7 @@ const KINDS = [
   { k: "drop.mon", label: "몬스터 · 그룹 드롭 확률", range: "0~1", mon: true },
   { k: "quest.drop.mult", label: "퀘스트 아이템 드롭 배율 (퀘스트 진행 중에만 나오는 것)", range: "0~100", mon: false },
   { k: "respawn.mult", label: "전체 리스폰 시간 배율", range: "0~100", mon: false },
-  { k: "respawn.mon", label: "몬스터 리스폰 초", range: "0 이상", mon: true },
+  { k: "respawn.mon", label: "몬스터 리스폰 초 (원작 리젠 없음 배치도 이 초로 리젠 · 0 = 리젠 안 함)", range: "0 이상", mon: true },
   { k: "exp.mult", label: "경험치 배율", range: "0~100", mon: false },
   { k: "gold.mult", label: "돈(원) 배율", range: "0~100", mon: false },
   { k: "bp.mult", label: "처치 BP 배율", range: "0~100", mon: false },
