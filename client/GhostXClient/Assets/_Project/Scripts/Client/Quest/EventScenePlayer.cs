@@ -681,12 +681,80 @@ namespace GhostX.Client.Quest
         {
             if (Done || _s.CamT.Count == 0) return false;
             OriginalPathCamera.Sample(_t, _s.CamT, _s.CamP, _s.CamR, ref _camSeg, out var p, out var r);
-            cam.SetPositionAndRotation(p, OriginalPathCamera.GameRotation(r));
+            var rot = OriginalPathCamera.GameRotation(r);
             var c = cam.GetComponent<Camera>();
             // 장면 화각 = 원작 화각(룩뎁 시점 화각이 아니라) — 장면이 끝나면 FollowCamera 가 매 프레임 자기 화각을 다시 넣음
             if (c != null) c.fieldOfView = SceneFovY(c.aspect);
+            if (c != null) PictureCamera(c, ref p, ref rot);
+            cam.SetPositionAndRotation(p, rot);
             FitPictures(cam, c);
             return true;
+        }
+
+        // ------------------------------------------------------------------ 그림 줌아웃 (2026-11-30 사용자 피드백 — 4번째: "원본 사진 전체가 안 보인다")
+        // 원작 경로를 그대로 따르면 끝 화면이 그림 높이 31~112%(원작 4:3) → 아래(나비 · 불길)가 잘리고 위는 그림 밖이 보임.
+        // 사용자 결정: 시작 = 원작 첫 화면(탑 꼭대기 확대) → 그림 정면에서 서서히 줌아웃 → 끝 PictureHold 초 전부터 원본 그림 전체(위아래 끝까지, 화면에 꽉 차게 담기).
+        // 와이드 화면의 좌우 남는 곳 = 검정 (흐린 뒷판은 흰색으로 보인 캡처가 있어 안 씀). 그림을 보는 구간(원작 경로가 판을 정면으로 보는 시각) 밖은 원작 경로 그대로.
+        const float PictureHold = 2f;
+        float _picA = -1f, _picB = -1f, _picH0, _picU0, _picV0, _picAspectKey = -1f;
+        ScenePicture _picZoom;
+
+        void PictureCamera(Camera c, ref Vector3 p, ref Quaternion rot)
+        {
+            if (_pics.Count == 0) return;
+            if (Mathf.Abs(c.aspect - _picAspectKey) > 1e-3f) PlanPictureZoom(c);
+            var pic = _picZoom;
+            if (pic == null || pic.T == null || _t < _picA || _t > _picB) return;
+            float picAspect = pic.Ax.magnitude / pic.Ay.magnitude;
+            float ty = Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            // 끝 = 그림 전체가 화면 안 (세로 1 또는 가로가 넘치면 가로 기준)
+            float hEnd = Mathf.Max(1f, picAspect / c.aspect);
+            float span = Mathf.Max(0.01f, _picB - _picA - PictureHold);
+            float f = Mathf.Clamp01((_t - _picA) / span);
+            f = f * f * (3f - 2f * f);
+            float h = Mathf.Lerp(_picH0, hEnd, f);
+            float u = Mathf.Lerp(_picU0, 0.5f, f), v = Mathf.Lerp(_picV0, 0.5f, f);
+            // 그림 밖이 보이지 않게 (보이는 범위가 그림보다 작은 축은 가운데를 안쪽으로)
+            float w = h * c.aspect / picAspect;
+            v = h <= 1f ? Mathf.Clamp(v, h * 0.5f, 1f - h * 0.5f) : 0.5f;
+            u = w <= 1f ? Mathf.Clamp(u, w * 0.5f, 1f - w * 0.5f) : 0.5f;
+            float d = h * pic.Ay.magnitude / (2f * ty);
+            var target = pic.O + pic.Ax * u + pic.Ay * v;
+            var n = pic.N * pic.Side;   // 카메라 쪽
+            p = target + n * d;
+            rot = Quaternion.LookRotation(-n, pic.Ay.normalized);
+        }
+
+        /// <summary>원작 경로가 그림 판을 정면으로 보는 구간 [_picA, _picB] 와 그 시작 화면(세로 범위 · 가운데) — 화면 비율이 바뀌면 다시</summary>
+        void PlanPictureZoom(Camera c)
+        {
+            _picAspectKey = c.aspect;
+            _picZoom = null; _picA = _picB = -1f;
+            int seg = 0;
+            foreach (var pic in _pics)
+            {
+                if (pic.T == null) continue;
+                float a = -1f, b = -1f;
+                for (float tm = 0f; tm <= _s.SceneTime; tm += 0.05f)
+                {
+                    OriginalPathCamera.Sample(tm, _s.CamT, _s.CamP, _s.CamR, ref seg, out var p, out var r);
+                    var rot = OriginalPathCamera.GameRotation(r);
+                    if (FrameUv(pic, p, rot, c.fieldOfView, c.aspect, out float cu, out float cv, out _, out _, out float vmin, out float vmax))
+                    {
+                        if (a < 0f)
+                        {
+                            a = tm; _picH0 = vmax - vmin; _picU0 = cu; _picV0 = cv;
+                            if (pic.Side == 0f) pic.Side = Mathf.Sign(Vector3.Dot(p - pic.O, pic.N));
+                        }
+                        b = tm;
+                    }
+                    else if (a >= 0f) break;   // 첫 구간만 (es1 = 0~15초)
+                }
+                if (a < 0f) continue;
+                _picZoom = pic; _picA = a; _picB = b;
+                Debug.Log($"[GhostX] 이벤트 장면 es{_s.Id}: 그림 {pic.T.name} 줌아웃 {a:0.00}~{b:0.00}초 — 시작 세로 범위 {_picH0:0.00} → 끝 {PictureHold:0.#}초 동안 그림 전체 (화면 비율 {c.aspect:0.00})");
+                return;
+            }
         }
 
         // ------------------------------------------------------------------ 장면 그림 판 (QA-T #9 → QA-T2 #10 → QA-36 2026-11-29 다시)
@@ -702,7 +770,8 @@ namespace GhostX.Client.Quest
         //   그림 = 업스케일 ×2 (02.Content 03.업스케일/한국판/Map/t_intro_01.png 2048×1752 → Art/Maps/Upscale). 시뮬레이터 검증 = HANDOFF「QA-36」절.
         //   뒷판 텍스처 = 흐린 그림(가로 32px 까지 절반씩 줄였다가 128px 로 늘림 — GPU 이중 선형) + 판 밖은 가장자리 늘림(clamp) + 판 밖 거리에 따라 어둡게
         //   (판 바로 바깥 ×0.90 → 판 크기 0.5 만큼 떨어지면 ×0.35) — 판 경계에서 그림이 이어져 보이고 멀수록 어두워짐.
-        const float BackdropGap = 1f;                                              // 뒷판 = 판 1m 뒤
+        const bool UseBackdrop = false;                                            // 흐린 뒷판 (2026-11-30 끔 — PlaceBackdrop)
+        const float BackdropGap = 1f;                                           // 뒷판 = 판 1m 뒤
         const float BackdropEdge = 0.90f, BackdropFar = 0.35f, BackdropFade = 0.50f;
         const int BackdropBlurPx = 32, BackdropBlurTexPx = 128, BackdropTexPx = 256;
 
@@ -769,6 +838,8 @@ namespace GhostX.Client.Quest
         /// <summary>뒷판 (같은 그림을 흐리고 어둡게 · 판 1m 뒤 · 판 가운데 기준 ×KB) 만들기 · 놓기. 장면 루트 아래라 장면이 끝나면 함께 지워짐</summary>
         void PlaceBackdrop(ScenePicture pic, Camera c)
         {
+            // 2026-11-30 사용자 피드백: 판 밖이 흰색으로 보임 + 끝 화면은 이제 그림 전체(PictureCamera) → 흐린 뒷판 안 씀, 판 밖 = 카메라 바탕 검정 (SetPictureOnly)
+            if (UseBackdrop == false) return;
             if (pic.BackFailed || pic.Side == 0f) return;
             if (pic.Back == null)
             {
