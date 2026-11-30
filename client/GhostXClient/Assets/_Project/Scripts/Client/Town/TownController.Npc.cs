@@ -164,9 +164,9 @@ namespace GhostX.Client.Town
         void OpenShop(NpcDef npc, NpcDialogDef d)
         {
             _dlg.Close();
-            _inv?.SetVisible(false);
             foreach (var w in NpcFnWindows) w.Close();   // NPC 기능 창은 하나만
             _shop.Open(npc, d);
+            _inv?.SetVisible(true);   // 피드백 14: 가방도 같이 — 가방 칸 오른쪽 클릭 = 팔기 (NPC 기능 창과 같은 방식)
         }
 
         static string ShopText(ShopResultCode c)
@@ -193,6 +193,7 @@ namespace GhostX.Client.Town
             ShopResultCode.Busy => "다른 가방 작업 중",
             ShopResultCode.Dead => "쓰러진 상태",
             ShopResultCode.DbError => "DB 오류",
+            ShopResultCode.CantSell => "팔 수 없는 아이템",
             _ => "알 수 없는 사유",
         };
 
@@ -201,6 +202,16 @@ namespace GhostX.Client.Town
             if (HandleNpcFn(msg)) { NpcSessionReplied(); return true; }   // NPC 기능 결과 (창고·치유·소마·강화·증폭옥·교환 — TownController.NpcFn.cs) · 대화 세션 답장 기다림 끝
             if (!(msg is S2C_ShopResult r)) return false;
             if (S != null) { S.Gold = r.Gold; S.Bp = r.Bp; }
+            if (r.Sell)
+            {
+                // 피드백 14 팔기 결과: 성공 = 원작 s_02065 "아이템을 팔았습니다." (0x5a7e80), 실패 = 원작 s_00439 "아이템 판매에 실패하였습니다." · 팔 수 없음(리메이크 문구)
+                if (r.Code == ShopResultCode.Ok) { Debug.Log($"[GhostX] 상점 팔기 성공: 아이템 {r.ItemId} ×{r.Count}"); GhostX.Client.Audio.GxAudio.Play("ui_shop_01"); }
+                else Debug.LogWarning($"[GhostX] 상점 팔기 거절 ({ShopCodeText(r.Code)}): 아이템 {r.ItemId} ×{r.Count}");
+                CubeSystemMessage(r.Code == ShopResultCode.Ok ? "아이템을 팔았습니다." : r.Code == ShopResultCode.CantSell ? "팔 수 없는 아이템입니다." : "아이템 판매에 실패하였습니다.", Color.white);
+                _inv?.Refresh(S);
+                _shop?.Refresh();
+                return true;
+            }
             if (r.Code == ShopResultCode.Ok)
             {
                 Debug.Log($"[GhostX] 상점 구입 성공: 아이템 {r.ItemId} ×{r.Count}");
@@ -213,5 +224,28 @@ namespace GhostX.Client.Town
             _shop?.Refresh();
             return true;
         }
-    }
+    
+        ConfirmBox _sellConfirm;
+
+        /// <summary>
+        /// 상점에 팔기 (피드백 14, 2026-11-30 사용자 요청): 상점 창이 열려 있을 때 가방 칸 오른쪽 클릭 → 확인 → C2S_ShopSell (묶음째 — 일부만 팔려면 Ctrl + 끌기로 나눈 뒤).
+        /// 판매가 = ShopRules.SellPrice (원작 상점가 ÷ 2). 값 0 · 요괴병기 = 원작 문구 없음 → "팔 수 없는 아이템입니다."(리메이크)
+        /// </summary>
+        void AskShopSell(ItemSlotInfo item)
+        {
+            if (item == null || _shop == null || _shop.Npc == null) return;
+            if (_sellConfirm == null) _sellConfirm = new ConfirmBox(Hud.UiRoot);
+            var def = ClientData.Data.Items.TryGetValue(item.ItemId, out var d) ? d : null;
+            long unit = def != null ? GhostX.Shared.Rules.ShopRules.SellPrice(def) : 0;
+            if (unit <= 0) { _sellConfirm.Ask("팔 수 없는 아이템입니다.", null, okOnly: true); return; }
+            long total = unit * item.Count;
+            var name = def.Name + (item.Count > 1 ? $" {item.Count}개" : "");
+            int npc = _shop.Npc.Id, code = _shop.Code; long uid = item.ItemUid; int count = item.Count;
+            _sellConfirm.Ask($"{name}을(를)\n{InventoryPanel.Won(total)}에 파시겠습니까?", () =>
+            {
+                Debug.Log($"[GhostX] 상점 팔기 요청: NPC {npc} 선택지 {code} 아이템 {uid} ×{count} = {total}원");
+                _pump.Send(new C2S_ShopSell { NpcId = npc, Code = code, ItemUid = uid, Count = count });
+            });
+        }
+}
 }

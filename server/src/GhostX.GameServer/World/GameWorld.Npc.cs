@@ -103,4 +103,62 @@ public sealed partial class GameWorld
             _log.LogInformation("상점 구입: 캐릭터 {Char} NPC {Npc} 아이템 {Item} ×{Count} = {Cost} {Unit}", charId, npcId, b.ItemId, b.Count, cost, bp ? "BP" : "원");
         });
     }
+
+    const int ShopSellLogReason = 50;   // item_log reason 50 = 상점에 팔기 (피드백 14 — 5 상점 구입 · 7 큐브 · 11~14 요괴병기 메뉴와 구분)
+
+    /// <summary>
+    /// 상점에 팔기 (피드백 14, 2026-11-30). 그 NPC 의 보이는 [상점]/[BP상점] 선택지 곁에서 가방 칸(container 0) 아이템을 팖.
+    /// 판매가 = ShopRules.SellPrice(원작 상점가 ÷ 2, 사용자 결정) × 개수, 받는 돈 = 원. 값 0 · 요괴병기는 못 팖. 다 팔면 그 칸의 노란 옵션 · 결합 소마 기록도 지움
+    /// </summary>
+    void OnShopSell(Player p, C2S_ShopSell m)
+    {
+        var echo = new C2S_ShopBuy { NpcId = m.NpcId, Code = m.Code, ItemId = 0, Count = m.Count };
+        void R(ShopResultCode code, int itemId = 0) => p.Session.Send(new S2C_ShopResult { Code = code, NpcId = m.NpcId, ItemId = itemId, Count = m.Count, Gold = p.Gold, Bp = p.Bp, Sell = true });
+        if (p.Dead) { R(ShopResultCode.Dead); return; }
+        if (p.InvBusy) { R(ShopResultCode.Busy); return; }
+        if (!_data.Npcs.TryGetValue(m.NpcId, out var npc)) { R(ShopResultCode.NotSold); return; }
+        if (!NearNpc(p, npc)) { R(ShopResultCode.TooFar); return; }
+        var dlg = npc.Dialogs.FirstOrDefault(d => d.Code == m.Code);
+        if (dlg == null || (dlg.Kind != "shop" && dlg.Kind != "bpshop") || !dlg.VisibleAt(p.Level)) { R(ShopResultCode.NotSold); return; }
+        if (!p.Items.TryGetValue(m.ItemUid, out var it) || it.Container != 0) { R(ShopResultCode.NotSold); return; }
+        if (!_data.Items.TryGetValue(it.ItemId, out var def)) { R(ShopResultCode.CantSell, it.ItemId); return; }
+        long unit = ShopRules.SellPrice(def);
+        if (unit <= 0) { R(ShopResultCode.CantSell, it.ItemId); return; }
+        if (m.Count < 1 || m.Count > it.Count) { R(ShopResultCode.BadCount, it.ItemId); return; }
+        int n = m.Count, left = it.Count - n, itemId = it.ItemId;
+        long gain = unit * n;
+        var charId = p.CharId; long uid = it.Uid, npcId = npc.Id;
+        p.InvBusy = true;
+        RunDb(p, "shop_sell", async (c, tx) =>
+        {
+            if (left <= 0)
+            {
+                await c.ExecuteAsync("DELETE FROM character_item_option WHERE item_uid = @uid AND char_id = @charId", new { uid, charId }, tx);
+                await c.ExecuteAsync("DELETE FROM character_item_soma WHERE item_uid = @uid AND char_id = @charId", new { uid, charId }, tx);
+                await c.ExecuteAsync("DELETE FROM character_item WHERE item_uid = @uid AND char_id = @charId", new { uid, charId }, tx);
+            }
+            else await c.ExecuteAsync("UPDATE character_item SET count = @left WHERE item_uid = @uid AND char_id = @charId", new { left, uid, charId }, tx);
+            await c.ExecuteAsync("UPDATE `character` SET gold = gold + @gain WHERE char_id = @charId", new { gain, charId }, tx);
+            await InsertLog(c, tx, charId, uid, itemId, -n, ShopSellLogReason, npcId);
+            return null;
+        },
+        (ok, _) =>
+        {
+            p.InvBusy = false;
+            if (!ok)
+            {
+                _log.LogError("상점 팔기 DB 실패: 캐릭터 {Char} NPC {Npc} 아이템 {Item} ×{Count}", charId, npcId, itemId, n);
+                R(ShopResultCode.DbError, itemId);
+                return;
+            }
+            p.Gold += gain;
+            var delta = new S2C_InventoryDelta { Reason = InventoryReason.Sell };
+            if (left <= 0) { p.Items.Remove(uid); p.Equip.ItemOptions.Remove(uid); p.Equip.Somas.Remove(uid); delta.Removed.Add(uid); }
+            else { it.Count = left; delta.Changed.Add(it.ToInfo()); }
+            p.Session.Send(delta);
+            p.Session.Send(new S2C_GoldDelta { Delta = gain, Gold = p.Gold });
+            R(ShopResultCode.Ok, itemId);
+            _log.LogInformation("상점 팔기: 캐릭터 {Char} NPC {Npc} 아이템 {Item} ×{Count} = {Gain} 원", charId, npcId, itemId, n, gain);
+        });
+    }
 }

@@ -50,6 +50,13 @@ namespace GhostX.Client.UI.Hud
         readonly List<int> _order = new List<int>();
         int _sortCol, _scroll, _sel, _hover;
         bool _desc;
+        // 피드백 13 (2026-11-30 사용자 요청 — 원작 도감엔 없음, 리메이크 개선): 이름 검색(부분 일치) · 전체/등록/미등록 보기
+        TextField _search;
+        readonly Button[] _filterBtn = new Button[3];
+        int _filter;          // 0 전체 · 1 등록만 · 2 미등록만
+        string _query = "";
+        /// <summary>검색칸에 글자 입력 중 (게임 키 잠금 — TownHud.TypingSources)</summary>
+        public bool Typing => _search != null && _search.focusController?.focusedElement == _search;
         static Dictionary<int, string[]> s_routes;
 
         /// <summary>서버로 보내기 (도감 등록 목록 요청)</summary>
@@ -73,6 +80,7 @@ namespace GhostX.Client.UI.Hud
             _rows.style.overflow = Overflow.Hidden;
             _rows.RegisterCallback<WheelEvent>(e => { _scroll = Mathf.Clamp(_scroll + (e.delta.y > 0 ? 1 : -1), 0, Math.Max(0, _order.Count - Rows)); DrawList(); e.StopPropagation(); });
             _list.Root.Add(_rows);
+            BuildFilter();
 
             _list.OnClick("ID_PETVIEW_BTN_NUM", () => Sort(0));
             _list.OnClick("ID_PETVIEW_BTN_TYPE", () => Sort(1));
@@ -91,6 +99,61 @@ namespace GhostX.Client.UI.Hud
             if (lp != null) _listStage.Bind(lp); else Debug.LogError("[GhostX] 도감 창 3D 칸(ID_PETVIEW_SPR_PIC) 없음");
             if (dp != null) _detailStage.Bind(dp); else Debug.LogError("[GhostX] 도감 상세 창 3D 칸(ID_PETVIEWDETAIL_SPR_PIC) 없음");
             _listStage.Active = false; _detailStage.Active = false;
+        }
+
+        /// <summary>검색칸 + 보기 단추 3개 — 원작 창 빈 띠(목록 머리줄 331 위, y 295~325)에 (원작 그림 없음 → 도현체 · 어두운 판)</summary>
+        void BuildFilter()
+        {
+            var bar = new VisualElement { pickingMode = PickingMode.Position };
+            bar.style.position = Position.Absolute;
+            bar.style.left = 50; bar.style.top = 296; bar.style.width = 390; bar.style.height = 28;
+            bar.style.flexDirection = FlexDirection.Row; bar.style.alignItems = Align.Center;
+            _search = new TextField { maxLength = 16 };
+            _search.style.width = 190; _search.style.height = 26; _search.style.marginLeft = 0; _search.style.marginRight = 6;
+            _search.style.fontSize = 14;
+            var input = _search.Q("unity-text-input");
+            if (input != null) { input.style.backgroundColor = new Color(0.05f, 0.07f, 0.1f, 0.9f); input.style.color = Color.white; }
+            var hint = new Label("이름 검색") { pickingMode = PickingMode.Ignore };
+            hint.style.position = Position.Absolute; hint.style.left = 8; hint.style.top = 4; hint.style.fontSize = 13; hint.style.color = Grey;
+            _search.Add(hint);
+            _search.RegisterValueChangedCallback(e =>
+            {
+                _query = (e.newValue ?? "").Trim();
+                hint.style.display = string.IsNullOrEmpty(e.newValue) ? DisplayStyle.Flex : DisplayStyle.None;
+                _scroll = 0; Refresh();
+            });
+            _search.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { _search.Blur(); e.StopPropagation(); } });
+            bar.Add(_search);
+            string[] names = { "전체", "등록", "미등록" };
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i;
+                var b = new Button(() => { GxAudio.Play("ui_btn_01"); _filter = k; _scroll = 0; DrawFilter(); Refresh(); }) { text = names[i] };
+                b.style.width = 60; b.style.height = 26; b.style.marginLeft = 0; b.style.marginRight = 4; b.style.fontSize = 13;
+                b.style.paddingLeft = 0; b.style.paddingRight = 0;
+                _filterBtn[i] = b;
+                bar.Add(b);
+            }
+            _list.Root.Add(bar);
+            DrawFilter();
+        }
+
+        void DrawFilter()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var b = _filterBtn[i]; if (b == null) continue;
+                bool on = i == _filter;
+                b.style.backgroundColor = on ? new Color(0.1f, 0.45f, 0.5f, 0.95f) : new Color(0.08f, 0.1f, 0.13f, 0.9f);
+                b.style.color = on ? Color.white : Grey;
+            }
+        }
+
+        bool PassFilter(int w, ICollection<int> dogam)
+        {
+            if (_filter == 1 && !dogam.Contains(w)) return false;
+            if (_filter == 2 && dogam.Contains(w)) return false;
+            return _query.Length == 0 || ClientData.WeaponName(w).IndexOf(_query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public void Layout(float w, float h, float s)
@@ -181,7 +244,9 @@ namespace GhostX.Client.UI.Hud
             else if (_sortCol == 2) key = w => Lv(w);
             else if (_sortCol == 3) key = w => ClientData.WeaponName(w);
             else key = w => w;
-            var rows = _desc ? _all.OrderByDescending(key).ThenBy(w => w) : _all.OrderBy(key).ThenBy(w => w);
+            var dg = _dogam();
+            var shown = _all.Where(w => PassFilter(w, dg));   // 피드백 13 검색 · 보기 (PETCNT 는 전체 기준 그대로)
+            var rows = _desc ? shown.OrderByDescending(key).ThenBy(w => w) : shown.OrderBy(key).ThenBy(w => w);
             _order.Clear(); _order.AddRange(rows);
             _scroll = Mathf.Clamp(_scroll, 0, Math.Max(0, _order.Count - Rows));
             if (_sel == 0 && _order.Count > 0) _sel = _order[0];

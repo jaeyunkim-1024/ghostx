@@ -200,7 +200,7 @@ public sealed partial class GameWorld
     {
         if (p.InvBusy) { MarketResult(p, MarketOp.Pop, MarketCode.Busy); return; }
         long charId = p.CharId;
-        var bag = p.Bag.ToList();
+        var bag = BagNoMergeView(p);   // 옵션 있는 칸은 안 겹침 (피드백 14)
         p.InvBusy = true;
         RunDb(p, "market_pop", async (c, tx) =>
         {
@@ -242,7 +242,7 @@ public sealed partial class GameWorld
         // 돈은 메모리에서 먼저 (값이 바뀌었거나 실패면 되돌림)
         p.Gold -= total;
         long gold = p.Gold, charId = p.CharId, listingId = m.ListingId, price = m.Price; int count = m.Count;
-        var bag = p.Bag.ToList();
+        var bag = BagNoMergeView(p);   // 옵션 있는 칸은 안 겹침 (피드백 14)
         p.InvBusy = true;
         RunDb(p, "market_buy", async (c, tx) =>
         {

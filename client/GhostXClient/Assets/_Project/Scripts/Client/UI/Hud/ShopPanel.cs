@@ -53,6 +53,8 @@ namespace GhostX.Client.UI.Hud
         public Action<NpcDef, int> OnEmpty;
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
         public NpcDef Npc => _npc;
+        /// <summary>상점 창을 연 선택지 번호 (팔기 C2S_ShopSell.Code — 피드백 14)</summary>
+        public int Code => _code;
 
         public ShopPanel(VisualElement root, Func<(long Gold, long Bp)> wallet)
         {

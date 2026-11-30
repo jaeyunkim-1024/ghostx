@@ -107,7 +107,8 @@ namespace GhostX.Shared.Data
                     if (i.Origin == "CN" && i.Phase != 2 && i.Type != ItemType.Weapon) e.Add($"{w}: 중국판 출신인데 phase {i.Phase} (2차 = 중국판 전용)");
                 }
                 if (i.Kind < 0 || i.Price < 0 || i.Level < 0 || i.Gender < 0 || i.Gender > 2 || i.SetId < 0) e.Add($"{w}: kind·price·level·set ≥ 0, gender 0~2");
-                if ((i.Type == ItemType.Costume || i.Type == ItemType.Gear) && i.Stack != 1) e.Add($"{w}: 원작 의상·장비는 stack 1");
+                // 소마의 진 · 인(분류 19 · 20)은 겹침 허용 (피드백 14, 2026-11-30 사용자 결정 — 강화 · 옵션 칸은 서버가 안 겹침)
+                if ((i.Type == ItemType.Costume || i.Type == ItemType.Gear) && i.Kind != 19 && i.Kind != 20 && i.Stack != 1) e.Add($"{w}: 원작 의상·장비는 stack 1 (소마 제외)");
                 if ((i.Type == ItemType.Costume || i.Type == ItemType.Gear || i.Type == ItemType.Etc) && (i.Hp != 0 || i.Mp != 0 || i.Atk != 0 || i.Def != 0 || i.Crit != 0))
                     e.Add($"{w}: {i.Type} 는 리메이크 효과 열이 0 이어야 함 (원작 능력치는 attr 원문 — 장비 체계가 생길 때 옮김)");
             }

@@ -31,6 +31,7 @@ DATA = os.path.join(ROOT, "data")
 MASTER = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master")
 # 원작 도감 (BP상점 품목 = items[].src t "bp" — gen_npcs.py 가 npc_shops.csv BP 줄을 만드는 같은 출처)
 DOGAM = os.path.join(WS, "02.Content", "99.Etc", "01.GhostX_Encyclopedia", "data.js")
+SOMA_STACK = 99   # 피드백 14 — 소마의 진 · 인 겹침 개수
 
 COLS = ["id", "name", "type", "family", "stack", "hp", "mp", "atk", "def", "crit", "cooldown",
         "kind", "price", "level", "gender", "set", "origin", "orig_id", "phase", "png", "attr",
@@ -389,6 +390,12 @@ def main():
             fx = fix_cn.get((m.get("orig_cn_id") or "").strip() or iid) if o == "CN" else fix_kr.get(iid)
             if fx:
                 gen[int(iid)]["grade"], gen[int(iid)]["opts"] = fx
+
+    # 피드백 14 (2026-11-30 사용자 결정): 소마의 진 · 인(분류 19 · 20)은 같은 칸에 개수로 겹침 — 원작 list_item 소마 행에 max 가 없어 1 이었음(QA 56 은 유지로 결정했었음).
+    # 강화 · 옵션이 붙은 칸은 서버가 겹치지 않음(GameWorld.Items NoMerge). 개수 상한 99 (리메이크)
+    for iid, row in gen.items():
+        if row["kind"] in (19, 20) and row["stack"] <= 1:
+            row["stack"] = SOMA_STACK
 
     # 피드백 7 (2026-11-30 사용자 결정): BP상점 품목은 착용 레벨 제한 없음 — 그 아이템 자체 level = 0 (원 상점 · 드롭으로 얻어도 같음).
     # 대상 = 도감 src t "bp"(mod 없는 줄) 인 아이템 중 원작 레벨이 있는 것 (의상 30 · 장비 10 = 40, 2026-11-30). attr 원문(첫 값 = 원작 레벨)은 그대로 둠

@@ -42,7 +42,19 @@ public sealed partial class GameWorld
     }
 
     static List<BagPlanner.Slot> BagSlots(Player p) =>
-        p.Bag.Select(i => new BagPlanner.Slot { ItemUid = i.Uid, ItemId = i.ItemId, SlotIndex = i.Slot, Count = i.Count }).ToList();
+        p.Bag.Select(i => new BagPlanner.Slot { ItemUid = i.Uid, ItemId = i.ItemId, SlotIndex = i.Slot, Count = NoMerge(p, i) ? int.MaxValue : i.Count }).ToList();
+
+    /// <summary>
+    /// 이 칸에는 같은 아이템을 겹쳐 넣지 않음 — 강화 · 충전 · 노란 옵션(character_item_option)이 있는 칸 (피드백 14, 2026-11-30 사용자 결정:
+    /// 소마 · 시드는 겹치되 강화 안 한 것끼리만 — 옵션은 item_uid 마다라 합치면 섞임)
+    /// </summary>
+    static bool NoMerge(Player p, InvItem i) => i.Enhance != 0 || i.Soul != 0 || p.Equip.ItemOptions.ContainsKey(i.Uid);
+
+    /// <summary>받기 계획(PlanReceive)용 가방 사본 — 옵션 있는 칸은 Enhance 를 1 로 둔 사본이라 겹치지 않음 (원본은 안 바뀜)</summary>
+    static List<InvItem> BagNoMergeView(Player p) =>
+        p.Bag.Select(i => p.Equip.ItemOptions.ContainsKey(i.Uid) && i.Enhance == 0
+            ? new InvItem { Uid = i.Uid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = 1, Soul = i.Soul }
+            : i).ToList();
 
     static Task InsertLog(MySqlConnection c, MySqlTransaction tx, long charId, long uid, int itemId, int delta, int reason, long? reference) =>
         c.ExecuteAsync(

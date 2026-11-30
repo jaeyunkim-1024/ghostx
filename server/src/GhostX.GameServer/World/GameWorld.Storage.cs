@@ -135,12 +135,12 @@ public sealed partial class GameWorld
             if (m.ToSlot >= cap) { StorageResult(p, op, NpcFnCode.BadRequest, slots); return; }
             var at = dest.FirstOrDefault(i => i.Slot == m.ToSlot);
             if (at == null) slot = m.ToSlot;
-            else if (at.ItemId == it.ItemId && at.Count + it.Count <= stack) merge = at;
+            else if (at.ItemId == it.ItemId && at.Count + it.Count <= stack && !NoMerge(p, at) && !NoMerge(p, it)) merge = at;   // 강화 · 옵션 칸끼리는 안 합침 (피드백 14)
             else { StorageResult(p, op, S2C_StorageResult.NoRoom, slots); return; }   // 원작 "옮길 공간이 부족합니다." s_01407
         }
         else
         {
-            merge = stack > 1 ? dest.Where(i => i.ItemId == it.ItemId && i.Count + it.Count <= stack).OrderBy(i => i.Slot).FirstOrDefault() : null;
+            merge = stack > 1 && !NoMerge(p, it) ? dest.Where(i => i.ItemId == it.ItemId && i.Count + it.Count <= stack && !NoMerge(p, i)).OrderBy(i => i.Slot).FirstOrDefault() : null;
             if (merge == null)
             {
                 var used = dest.Select(i => (int)i.Slot).ToHashSet();

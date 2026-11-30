@@ -356,6 +356,8 @@ public sealed partial class GameWorld
         if (m.Line > 2) { R(S2C_EnchantResult.BadLine); return; }   // 원작 −29 s_02083
         // 장비 칸 = 가방 칸 (원작 요청에 가방 칸 번호), 반지·목걸이·소마 (원작 0x761ec8), 고유 아이템 불가 (s_00248·s_00249)
         if (!p.Items.TryGetValue(m.ItemUid, out var target) || target.Container != 0 || !NpcFnRules.EnchantTarget(target.ItemId) || NpcFnRules.IsNamed(target.ItemId)) { R(S2C_EnchantResult.BadType); return; }
+        // 피드백 14: 소마가 겹쳐 있으면(2개 이상) 옵션이 묶음 전체에 붙으므로 1개로 나눈 뒤 강화 (가방에서 끌어 나누기)
+        if (target.Count > 1) { ItemResult(p, ItemResultCode.BadRequest, "겹친 아이템은 가방에서 Ctrl + 끌기로 1개를 나눈 뒤 강화해 주세요."); R(S2C_EnchantResult.BadType); return; }
         // 리매 1개 (s_00264 "리매를 올려야 합니다." · s_00260 "하나의 리매만 올려야합니다.")
         if (!p.Items.TryGetValue(m.RimaeUid, out var rimae) || rimae.Container != 0 || rimae.ItemId != NpcFnRules.Rimae || rimae.Count != 1) { R(S2C_EnchantResult.BadType); return; }
         int level = _data.Items.TryGetValue(target.ItemId, out var tdef) ? tdef.Level : 0;

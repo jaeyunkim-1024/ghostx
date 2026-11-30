@@ -113,6 +113,7 @@ namespace GhostX.Client.Town
                 // 창고가 열려 있을 때 가방 칸 오른쪽 클릭 → 창고로 (원작 이벤트 2, 묶음째)
                 _inv.OnBagRightClick = item =>
                 {
+                    if (_shop != null && _shop.Visible) { AskShopSell(item); return true; }   // 상점이 열려 있으면 오른쪽 클릭 = 팔기 (피드백 14)
                     if (_storage == null || !_storage.Visible) return false;
                     SendStorageMove(item.ItemUid, true);
                     return true;

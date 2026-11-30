@@ -23,6 +23,7 @@ namespace GhostX.Client.Town
             {
                 Send = m => _pump.Send(m),
             };
+            Hud.TypingSources.Add(() => _dogamPanel != null && _dogamPanel.Visible && _dogamPanel.Typing);   // 도감 검색칸 입력 중 게임 키 잠금 (피드백 13)
             return true;
         }
 

@@ -43,6 +43,17 @@ public class Feedback1130Tests
     }
 
     [Fact]
+    public void Sell_price_is_half_and_soma_seed_stack()
+    {
+        var d = GameData.LoadFromDirectory(DataDir());
+        var food = d.Items[100010008];   // 해물 라면 — 원작 상점가 1200
+        Assert.Equal(food.Price / 2, ShopRules.SellPrice(food));
+        Assert.Equal(0, ShopRules.SellPrice(d.Items[10001]));   // 요괴병기는 못 팖
+        Assert.True(d.Items[190000001].Stack > 1);               // 소마의 진 Lv1 — 피드백 14 겹침
+        Assert.True(d.Items[160000001].Stack > 1);               // GX-seed 비류
+    }
+
+    [Fact]
     public void Weapon_skills_get_damage_mul_but_basic_does_not()
     {
         var d = GameData.LoadFromDirectory(DataDir());

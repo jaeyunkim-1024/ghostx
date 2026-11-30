@@ -113,6 +113,7 @@ namespace GhostX.Shared.Net
         // 0x07xx NPC (원작 상점 shop.xml — 프로토콜 16)
         public const ushort ShopBuy = 0x0701;
         public const ushort ShopResult = 0x0702;
+        public const ushort ShopSell = 0x0703;   // 상점에 팔기 (피드백 14)
         // 0x0710~0x073F NPC 기능 교환·소마·증폭옥·강화·치유·창고 (Messages.NpcFn.cs · Messages.Storage.cs — 25-NPC_기능.md)
         public const ushort NpcExchange = 0x0710;
         public const ushort NpcExchangeResult = 0x0711;
@@ -236,6 +237,7 @@ namespace GhostX.Shared.Net
 
             Add<C2S_ShopBuy>(ShopBuy);
             Add<S2C_ShopResult>(ShopResult);
+            Add<C2S_ShopSell>(ShopSell);
             Add<C2S_NpcExchange>(NpcExchange);
             Add<S2C_NpcExchangeResult>(NpcExchangeResult);
             Add<C2S_SomaQuery>(SomaQuery);

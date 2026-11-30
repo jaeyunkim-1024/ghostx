@@ -426,6 +426,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_CubeMake cm: OnCubeMake(p, cm.CubeUid); break;
             case C2S_SoulConvert sc: OnSoulConvert(p, sc.SoulUid); break;
             case C2S_ShopBuy sb: OnShopBuy(p, sb); break;   // NPC 상점 (GameWorld.Npc.cs)
+            case C2S_ShopSell ss: OnShopSell(p, ss); break;  // 상점에 팔기 (GameWorld.Npc.cs — 피드백 14)
             case C2S_EvolveWeapon: OnEvolveWeapon(p); break;   // 요괴병기 진화 (GameWorld.WeaponExp.cs)
             // 요괴병기 메뉴 생성·합성·관리·창고·도감 (GameWorld.ArmMenu.cs)
             case C2S_ArmMenuOpen amo: OnArmMenuOpen(p, amo); break;

@@ -139,7 +139,7 @@ public sealed partial class GameWorld
         if (_trades.ContainsKey(p.CharId)) { MailResult(p, MailOp.Take, MailCode.InTrade, mailId); return; }   // s_02016 (−100)
         if (p.InvBusy) { MailResult(p, MailOp.Take, MailCode.Busy, mailId); return; }
         var charId = p.CharId;
-        var bag = p.Bag.ToList();   // 잠금(InvBusy) 동안 안 바뀜
+        var bag = BagNoMergeView(p);   // 잠금(InvBusy) 동안 안 바뀜 · 옵션 있는 칸은 안 겹침 (피드백 14)
         p.InvBusy = true;
         RunDb(p, "mail_take", async (c, tx) =>
         {

@@ -29,6 +29,9 @@ ID_REMAP = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "master", "i
 KO_ARMS = os.path.join(WS, "02.Content", "02.중국판_컨텐츠", "ko_final", "arms.csv")   # 중국판 설명 문자열 번호 → 한국어
 
 
+# 피드백 14 (2026-11-30 사용자 결정): 요괴병기 시드는 같은 칸에 개수로 겹침 — 원작 list_item 시드 행에 max 가 없어 1 이었음. 개수 상한은 원작 음식 묶음(20)이 아니라 99 (리메이크)
+SEED_STACK = 99
+
 def read_csv(path):
     with open(path, encoding="utf-8-sig") as f:
         return list(csv.DictReader(l for l in f if not l.startswith("#")))
@@ -131,6 +134,8 @@ def main():
         if rid in souls:
             continue
         stack = int(m["max"]) if (m.get("max") or "").strip() else 1
+        if typ == "seed" and stack <= 1:
+            stack = SEED_STACK   # 피드백 14 (2026-11-30 사용자): 시드는 겹침 (원작 max 없음 = 1)
         src_ko = (m.get("ko_source") or "").strip()
         o = "KR" if src_ko in ("한국판", "") else "CN"
         oid = (m.get("orig_cn_id") or "").strip() or orig

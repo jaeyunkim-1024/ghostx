@@ -63,7 +63,7 @@ public sealed partial class GameWorld
         }
 
         // 같은 아이템 묶음: 합치기 (넘치는 만큼은 제자리)
-        if (at.ItemId == it.ItemId && stack > 1 && at.Count < stack)
+        if (at.ItemId == it.ItemId && stack > 1 && at.Count < stack && !NoMerge(p, at) && !NoMerge(p, it))   // 강화 · 옵션 칸끼리는 안 합침 (피드백 14)
         {
             int add = Math.Min(n, stack - at.Count);
             int left = it.Count - add, total = at.Count + add; long atUid = at.Uid;
