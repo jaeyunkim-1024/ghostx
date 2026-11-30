@@ -342,6 +342,7 @@ namespace GhostX.EditorTools
             ctrl.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
             ctrl.MobCatalog = MobModelImporter.Load();
             ctrl.WeaponCatalog = WeaponModelImporter.Load();
+            if (!CostumeModelImporter.UpToDate()) CostumeModelImporter.Import(silent: true);   // 씬 만들기가 반입보다 먼저 돌아도 연결이 비지 않게
             ctrl.CostumeCatalog = CostumeModelImporter.Load();   // 의상 부위 모델 (2026-11-30) — 없으면 의상을 입어도 기본 부위 (Error 로그)
             ctrl.NpcCatalog = NpcModelImporter.Load();   // 원작 NPC (제노바 등, npcs.csv) — 없으면 NPC 자리에 Error 로그
             ctrl.FollowCam = follow;
