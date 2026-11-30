@@ -12,7 +12,7 @@
 몬스터 Lv L 한 마리:
   새 hp  = 지금 hp  × [HITS × ATK × 100/(100+그 레벨 일반 def 가운데 값)] / (그 레벨 일반 hp 가운데 값)
   새 atk = 지금 atk × [HIT_PCT × HP × (100+DEF)/100] / (그 레벨 일반 atk 가운데 값)
-  → 같은 레벨 몬스터끼리의 차이(미글 · 앨리오 · 드라크 등) · 보스 배율은 그대로, 레벨 평균만 목표에 맞춤. def · exp · 골드 · BP · 속도는 안 건드림.
+  → 같은 레벨 일반 몬스터끼리의 차이는 레벨 목표 ±15%(SPREAD) 안으로 자름(사용자: 레벨대 기준 범위 — 레벨이 비슷하면 처치 횟수도 비슷), 보스는 같은 레벨 일반과 같은 배율(보스 배율 유지). def · exp · 골드 · BP · 속도는 안 건드림.
   일반 몬스터가 없는 레벨은 가장 가까운 레벨의 배율. 다시 돌려도 같은 값(가운데 값이 이미 목표면 배율 1).
 순서: gen_monsters.py(전체 재생성 시) → 이 스크립트 → gen_drops.py → DataTool validate. 손으로 monsters.csv 를 고치지 말 것.
 쓰는 법 (리포 루트 03.Dev/ghostx):  python -I tools/data/balance_monsters.py [--dry]
@@ -24,6 +24,7 @@ DATA = os.path.join(ROOT, "data")
 HITS = 6          # 같은 레벨 일반 몬스터를 기본 공격 몇 대에 (사용자 결정 2026-11-30)
 HIT_PCT = 0.05    # 몬스터 한 대 = 캐릭터 HP 의 몇 배 (사용자 결정 2026-11-30)
 STR_SHARE = 0.5   # 스탯 포인트 중 힘 비율 (추정)
+SPREAD = 0.15     # 같은 레벨 일반 몬스터끼리 hp · atk 차이 한도 (레벨 목표 ±15% — 사용자 2026-11-30 "레벨대 기준 범위")
 NL = chr(10)
 MARK = "# 밸런스 (피드백 9, 2026-11-30): hp · atk = tools/data/balance_monsters.py"
 
@@ -64,7 +65,7 @@ def main():
     for m in data:
         if m["boss"] == "0":
             by_lv.setdefault(int(m["level"]), []).append(m)
-    k = {}
+    k, tgt, med = {}, {}, {}
     for L, ms in by_lv.items():
         mdef = statistics.median(float(m["def"]) for m in ms)
         hp_now = statistics.median(float(m["hp"]) for m in ms)
@@ -72,14 +73,26 @@ def main():
         hp_t = HITS * char_atk(L) * 100.0 / (100.0 + mdef)
         atk_t = HIT_PCT * char_hp(L) * (100.0 + char_def(L)) / 100.0
         k[L] = (hp_t / hp_now, atk_t / atk_now)
+        tgt[L] = (hp_t, atk_t); med[L] = (hp_now, atk_now)
     levels = sorted(k)
     changed = 0
     for m in data:
         L = int(m["level"])
-        kh, ka = k[L] if L in k else k[min(levels, key=lambda x: abs(x - L))]
-        if abs(kh - 1) < 0.02: kh = 1.0   # 이미 목표 (다시 돌릴 때 반올림 ±1 흔들림 방지)
-        if abs(ka - 1) < 0.02: ka = 1.0
-        hp, atk = max(1, round(float(m["hp"]) * kh)), max(1, round(float(m["atk"]) * ka))
+        if m["boss"] == "0":
+            # 일반: 레벨 목표 × (그 레벨 가운데 값 대비 비율, ±SPREAD 로 자름) — 같은 레벨인데 처치 횟수가 크게 다르지 않게
+            # (사용자 2026-11-30: 레벨대 기준 범위 — 예전 손 값 미글 · 앨리오 · 드라크 Lv11 이 4.3~8.5대로 벌어졌던 것)
+            def one(cur, i):
+                r = max(1 - SPREAD, min(1 + SPREAD, float(cur) / med[L][i]))
+                return max(1, round(tgt[L][i] * r))
+            hp, atk = one(m["hp"], 0), one(m["atk"], 1)
+            if abs(hp - float(m["hp"])) <= max(1, 0.02 * hp): hp = int(float(m["hp"]))   # 이미 목표 (반올림 흔들림 방지)
+            if abs(atk - float(m["atk"])) <= max(1, 0.02 * atk): atk = int(float(m["atk"]))
+        else:
+            # 보스: 같은 레벨 일반과 같은 배율 (보스 배율 유지)
+            kh, ka = k[L] if L in k else k[min(levels, key=lambda x: abs(x - L))]
+            if abs(kh - 1) < 0.02: kh = 1.0
+            if abs(ka - 1) < 0.02: ka = 1.0
+            hp, atk = max(1, round(float(m["hp"]) * kh)), max(1, round(float(m["atk"]) * ka))
         if str(hp) != m["hp"] or str(atk) != m["atk"]:
             changed += 1
         m["hp"], m["atk"] = str(hp), str(atk)
