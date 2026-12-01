@@ -40,6 +40,18 @@ namespace GhostX.Client.Net
             return e.Grade == 0 && e.Lines.Count == 0 ? null : e;
         }
 
+        /// <summary>
+        /// 퀘스트 보상 칸 고정 속성 (한국판 list_quest_item.gml fixattr → quest_rewards.csv fixattr, Shared QuestRewardDef.ParseFix — 서버 지급과 같은 값).
+        /// 피드백 18: 퀘스트 565 · 615 선택 보상 3칸은 같은 아이템이고 이 등급 · 노란 옵션만 다름. 없으면 null (아이템 표 값만 보임)
+        /// </summary>
+        public static Entry FromQuestReward(GhostX.Shared.Data.QuestRewardDef rw)
+        {
+            if (rw == null || !rw.HasFix) return null;
+            var e = new Entry { Grade = (byte)Math.Max(0, Math.Min(255, rw.FixGrade)) };
+            foreach (var l in rw.FixLines) e.Lines.Add(l);
+            return e;
+        }
+
         /// <summary>서버에 묻기 (TownController.InitNpcFunctions 가 연결 — C2S_ItemOptionQuery { Tip = true })</summary>
         public static Action<long> Send;
 

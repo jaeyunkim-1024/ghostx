@@ -67,7 +67,7 @@ namespace GhostX.Client.Town
             var root = Hud.UiRoot;
             _missionTitle = new MissionTitleFx(root);
             _missionScene = new MissionSceneFx(root);
-            _missionResult = new MissionResultPanel(root) { OnOk = OpenRanking2 };
+            _missionResult = new MissionResultPanel(root) { OnOk = OpenRanking2, Viewer = () => S };   // Viewer = 보상 칸 설명창 (피드백 18 후속)
             _missionRanking = new MissionRankingPanel(root, second: false) { OnClose = ReturnToMissionInfo };
             _missionRanking2 = new MissionRankingPanel(root, second: true)
             {

@@ -135,7 +135,8 @@ namespace GhostX.Client.UI.Hud
             if (Visible && _sel != 0) ClientData.Data.Quests.TryGetValue(_sel, out q);
             var rw = q?.Rewards.Find(x => x.Slot == slot);
             if (rw == null || _tip == null) { _tip?.Hide(); return; }
-            _tip.ShowItem(new ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound);
+            _tip.ShowItem(new ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound,
+                null, GhostX.Client.Net.ItemExtraCache.FromQuestReward(rw));   // 원작 보상 고정 속성 (list_quest_item, 40 문서 §7)
         }
 
         /// <summary>기록이 바뀌면 다시 그림 (매 프레임 Tick 이 Version 으로 확인), 시간은 매 프레임</summary>

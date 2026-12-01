@@ -40,6 +40,29 @@ namespace GhostX.Client.Town
         readonly List<Transform> _arrows = new List<Transform>();
         MapWalkArea _shownFor;
         int _shownMapId = -1;
+        int _shownGateVersion = -1;
+        int _shownGateMask;
+
+        /// <summary>이 맵 route 중 닫힌 문(RouteGateRules 표)의 열림 비트 (route 순서) — 바뀌면 표지 다시</summary>
+        static int GateMask(int mapId)
+        {
+            int mask = 0, bit = 0;
+            foreach (var r in Routes())
+            {
+                if (r.Map != mapId || !GhostX.Shared.Rules.RouteGateRules.IsQuestGate(r.Map, r.ToMap)) continue;
+                if (GateOpen != null && GateOpen(r.Map, r.ToMap)) mask |= 1 << (bit & 31);
+                bit++;
+            }
+            return mask;
+        }
+
+        /// <summary>
+        /// 원작 닫힌 문(route flag 0) 열림 판정 (출발 맵, 도착 맵) — TownController.InitExits 가 내 퀘스트 기록으로 넣음 (Shared RouteGateRules, 피드백 #27).
+        /// 원작 중국판 hmzy.exe: flag 0 route 는 표지(map_mark · 이름)를 만들지 않고, 서버 패킷 0x585110 이 열면(상태 1) 0x6d1280 이 표지를 켬 → 04 문서 §7
+        /// </summary>
+        public static System.Func<int, int, bool> GateOpen;
+        /// <summary>퀘스트 기록 판 번호 (바뀌면 표지 다시 — 퀘스트 수락 · 달성으로 문이 열리고 닫힘)</summary>
+        public static System.Func<int> GateVersion;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -53,6 +76,13 @@ namespace GhostX.Client.Town
         {
             var area = MapWalkArea.Current;
             if (area != _shownFor || (area != null && area.MapId != _shownMapId)) Rebuild(area);
+            else if (area != null && GateVersion != null && GateVersion() != _shownGateVersion)
+            {
+                // 퀘스트 기록이 바뀜 → 이 맵 닫힌 문의 열림이 바뀐 때만 다시 (처치 수 갱신마다 표지를 새로 만들지 않게)
+                int mask = GateMask(area.MapId);
+                _shownGateVersion = GateVersion();
+                if (mask != _shownGateMask) Rebuild(area);
+            }
 
             // 화살표 떨어지기 (원작 파티클 하나가 0.7초 살고 0.7초마다 새로 나옴 → 같은 동작 반복)
             float t = Time.time % DropLife;
@@ -77,12 +107,17 @@ namespace GhostX.Client.Town
             Clear();
             _shownFor = area;
             _shownMapId = area != null ? area.MapId : -1;
+            _shownGateVersion = GateVersion != null ? GateVersion() : 0;
+            _shownGateMask = area != null ? GateMask(area.MapId) : 0;
             if (area == null || area.Rects == null || area.Rects.Count == 0) return;   // 원작 판정 자료가 없는 맵(임시 던전 등)은 표지 없음
 
             var seen = new HashSet<int>();
+            int closed = 0;
             foreach (var r in Routes())
             {
                 if (r.Map != area.MapId || !seen.Add(r.Event)) continue;   // 같은 출구에 route 가 둘 (121 코어칩저장고) → 하나만
+                // 피드백 #27: 원작 닫힌 문(133 → 157 등 RouteGateRules 표)은 열렸을 때만 표지. 판정 함수가 아직 없으면(마을 화면 전) 닫힌 것으로
+                if (GhostX.Shared.Rules.RouteGateRules.IsQuestGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
                 var root = new GameObject($"Portal {r.Event} → {r.ToMap} {r.Name}").transform;
                 root.SetParent(area.transform, true);
                 // route y(1.2) 는 월드 높이가 아니라 바닥 기준 높이 — 쇼핑타운 바닥은 y −4.3 이라 그대로 쓰면 5.5m 위 화면 밖에 뜸
@@ -109,7 +144,7 @@ namespace GhostX.Client.Town
                 _markers.Add(root);
                 _arrows.Add(arrow.transform);
             }
-            if (_markers.Count > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route)");
+            if (_markers.Count > 0 || closed > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route){(closed > 0 ? $" · 닫힌 문 {closed}개 표지 숨김 (원작 flag 0, 열 퀘스트 진행 중 아님)" : "")}");
         }
 
         /// <summary>

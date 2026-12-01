@@ -18,21 +18,22 @@ public sealed partial class GameWorld
     /// <summary>출구 없는 퀘스트 맵에서 목표 달성 뒤 돌려보내기까지. **원작 숫자 없음 — C2 퀘스트 흐름 이동과 같은 3초(추정)**</summary>
     static readonly TimeSpan QuestRouteBackDelay = TimeSpan.FromSeconds(3);
 
-    /// <summary>진행 중(달성 전) 퀘스트 중 이 맵이 목표 맵인 것이 있는지: 처치 · 드롭(1 · 2 · 11) 목표 몬스터가 이 맵 spawns 에 있음 / 지정 맵(6) = 이 맵</summary>
+    /// <summary>
+    /// 진행 중(달성 전) 퀘스트 중 이 맵이 목표 맵인 것이 있는지: 처치 · 드롭(1 · 2 · 11) 목표 몬스터가 이 맵 spawns 에 있음 / 지정 맵(6) = 이 맵 /
+    /// 조사(4) 지점이 이 맵 (피드백 #27 — 판정은 Shared RouteGateRules.QuestTargetsMap, 클라 닫힌 문 판정과 공용)
+    /// </summary>
     bool QuestNeedsMap(Player p, int mapId)
     {
         foreach (var e in p.Quests.Active.Values)
-        {
-            if (e.State != QuestState.Progress || !_data.Quests.TryGetValue(e.QuestId, out var q)) continue;
-            foreach (var o in q.Objectives)
-            {
-                if (o.Type == 6 && o.Code == mapId) return true;
-                if (o.Type != 1 && o.Type != 2 && o.Type != 11) continue;
-                foreach (var s in _data.Spawns)
-                    if (s.MapId == mapId && _data.Monsters.TryGetValue(s.MonsterId, out var md) && QuestRules.MonsterMatches(q, o.Code, md)) return true;
-            }
-        }
+            if (e.State == QuestState.Progress && _data.Quests.TryGetValue(e.QuestId, out var q) && RouteGateRules.QuestTargetsMap(_data, q, mapId)) return true;
         return false;
+    }
+
+    /// <summary>진행 중(달성 전) 퀘스트 번호들 — 원작 닫힌 문 여는 판정(RouteGateRules.Open)에 넘김</summary>
+    IEnumerable<int> ProgressQuests(Player p)
+    {
+        foreach (var e in p.Quests.Active.Values)
+            if (e.State == QuestState.Progress) yield return e.QuestId;
     }
 
     /// <summary>출구가 실제로 보낼 맵: route alt 가 있으면 진행 중 퀘스트 목표가 있는 조립된 판, 없으면 원작 첫 route (WalkArea.Destination)</summary>

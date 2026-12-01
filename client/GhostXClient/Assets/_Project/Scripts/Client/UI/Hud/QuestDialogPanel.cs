@@ -193,7 +193,8 @@ namespace GhostX.Client.UI.Hud
         {
             var rw = _q != null && Visible ? _q.Rewards.Find(x => x.Slot == slot) : null;
             if (rw == null || _tip == null) { _tip?.Hide(); return; }
-            _tip.ShowItem(new GhostX.Shared.Net.ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound);
+            _tip.ShowItem(new GhostX.Shared.Net.ItemSlotInfo { ItemId = rw.ItemId, Count = Math.Max(1, rw.Count) }, Viewer?.Invoke(), cell.worldBound,
+                null, GhostX.Client.Net.ItemExtraCache.FromQuestReward(rw));   // 원작 보상 고정 속성(list_quest_item — 565 · 615 선택 보상 칸마다 다른 옵션, 40 문서 §7)
         }
 
         int PageCount => Math.Max(1, _pages.Count + (_rewardPage ? 1 : 0));

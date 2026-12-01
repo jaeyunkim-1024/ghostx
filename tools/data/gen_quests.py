@@ -33,6 +33,8 @@ KO_FINAL = os.path.join(WS, '02.Content', '02.중국판_컨텐츠', 'ko_final', 
 KR_Q = os.path.join(WS, '02.Content', '00.Blender', '00.원본모델', 'raw', 'Quest')
 CN_Q = os.path.join(WS, '02.Content', '00.Blender', '02.중국판원본모델', 'raw', 'Quest')
 CN_TRIG = os.path.join(WS, '02.Content', '00.Blender', '02.중국판원본모델', 'raw', 'interface', 'list_maptriggerlist.xml')
+# 퀘스트 보상 고정 속성 (한국판 클라만 있음 — 중국판 클라 · exe 엔 이 파일 · fixattr 문자열 없음). 0xE2 XOR, euc-kr. 피드백 18 (40 문서 §7)
+KR_QITEM = os.path.join(WS, '02.Content', '00.Blender', '00.원본모델', 'raw', 'interface', 'list_quest_item.gml')
 DATA = os.path.join(DEV, 'data')
 
 DLG_KINDS = [  # (xml 경로, csv kind) — 대화 종류 번호는 원작 클라 0x7054d1 ~ (100 quest · 200 accept · 300 refuse · 400 accept_sys · 500 fail · 600 finish · 700 finish_sys)
@@ -142,6 +144,28 @@ def load_remap():
             continue   # 리메이크 신규 생성 행 (중국판 원래 번호 없음)
         m.setdefault(r['table'], {})[int(r['cn_id'])] = int(r['new_id'])
     return m
+
+
+def load_quest_item_fix():
+    """한국판 list_quest_item.gml → {(원작 퀘스트 번호, 보상 칸 Index): (아이템 번호, fixattr 8칸 문자열)}.
+    fixattr 8칸 = 등급 · 줄 수 · (종류 값) × 3 (40 문서 §7 — list_item fixattr(등급 + 쌍) · list_mission rewardItem 과 다른 고정 꼴)"""
+    raw = bytes(b ^ 0xE2 for b in open(KR_QITEM, 'rb').read()).decode('cp949')
+    raw = re.sub(r'<\?xml[^>]*\?>', '', raw)
+    out = {}
+    for qn in ET.fromstring(raw).findall('Quest'):
+        qid = int(qn.get('id').strip())
+        for it in qn.findall('item'):
+            fa = it.get('fixattr').split()
+            if len(fa) != 8 or not all(x.lstrip('-').isdigit() for x in fa):
+                err(f'list_quest_item 퀘스트 {qid}: fixattr "{it.get("fixattr")}" 가 8칸 숫자가 아님')
+                continue
+            if int(fa[1]) > 3:
+                err(f'list_quest_item 퀘스트 {qid}: 줄 수 {fa[1]} > 3')
+            key = (qid, int(it.get('Index')))
+            if key in out:
+                err(f'list_quest_item 퀘스트 {qid} 칸 {key[1]} 중복')
+            out[key] = (int(it.get('id')), ' '.join(fa))
+    return out
 
 
 def load_ko_final():
@@ -421,6 +445,23 @@ def main():
                 trig.append(dict(quest=q.id, code=o['code'], map=0, has_pos=0, x=0, y=0, z=0, time=0))
                 no_pos.append(f"{q.id}({q.origin}) {q.title} code {o['code']}")
 
+    # 보상 고정 속성 (한국판 list_quest_item.gml — 한국판 퀘스트의 원작 번호 · 보상 칸 Index 로 붙임, 아이템 번호가 rwd code 와 같아야 함)
+    qfix = load_quest_item_fix()
+    for q in quests:
+        for rw in q.rewards:
+            rw['fixattr'] = ''
+            if q.origin != 'KR':
+                continue
+            hit = qfix.pop((q.orig_id, rw['slot']), None)
+            if hit is None:
+                continue
+            if hit[0] != rw['orig_item']:
+                err(f'list_quest_item 퀘스트 {q.orig_id} 칸 {rw["slot"]}: 아이템 {hit[0]} ≠ 보상 code {rw["orig_item"]}')
+                continue
+            rw['fixattr'] = hit[1]
+    for (qn, idx), (iid, _) in sorted(qfix.items()):
+        err(f'list_quest_item 퀘스트 {qn} 칸 {idx} (아이템 {iid}): 맞는 한국판 퀘스트 보상 칸 없음')
+
     # 없는 보상 아이템 (E 작업자 대기)
     missing = {}
     for q in quests:
@@ -494,8 +535,10 @@ def main():
         f'퀘스트 보상 아이템 칸 (원작 reward/rwd_1~3, 빈 칸 뺌). {src}',
         'item = 리메이크 아이템 번호 (중국판은 id_remap 뒤) · orig_item = 원작 번호 · addtype·addvalue = 원작 추가 속성 (뜻 일부만 추정 — 아직 안 씀, 22 §2-6)',
         'items.csv 에 아직 없는 번호도 그대로 둠 (아이템 변환기 대기 — 서버가 그 퀘스트 완료 때 Error 로그 + 완료 거절, 생성기가 목록 출력)',
-    ], ['quest', 'slot', 'item', 'orig_item', 'count', 'addtype', 'addvalue'],
-        [[q.id, rw['slot'], rw['item'], rw['orig_item'], rw['count'], rw['addtype'], rw['addvalue']] for q in sorted(quests, key=lambda x: x.id) for rw in q.rewards])
+        'fixattr = 한국판 interface/list_quest_item.gml 보상 고정 속성 8칸 "등급 줄수 종류 값 종류 값 종류 값" (빈 값 = 없음). 종류 1~14 = 노란 옵션(지급 때 등급과 함께 칸에 저장 · 보상 칸 설명창),',
+        '  종류 0 = 옵션 아님(큐브 충전값 — addvalue 와 같음). 40-아이템_설명창_능력치.md §7 (피드백 18)',
+    ], ['quest', 'slot', 'item', 'orig_item', 'count', 'addtype', 'addvalue', 'fixattr'],
+        [[q.id, rw['slot'], rw['item'], rw['orig_item'], rw['count'], rw['addtype'], rw['addvalue'], rw['fixattr']] for q in sorted(quests, key=lambda x: x.id) for rw in q.rewards])
     write('quest_dialogs.csv', [
         f'퀘스트 대사 쪽 (원작 dlg* 블록). {src}',
         'kind: quest 수락 전 설명 · accept 수락 후 · refuse 거절 · accept_sys 수락 직후 채팅 시스템 문장 · fail 시간 초과 · finish 완료 NPC · finish_sys 완료 직후 채팅 시스템 문장',

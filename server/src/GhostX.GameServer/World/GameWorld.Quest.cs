@@ -418,6 +418,7 @@ public sealed partial class GameWorld
         var bag = BagSlots(p);
         long tempUid = -1;
         var ops = new List<BagPlanner.Op>();
+        var fixOf = new Dictionary<long, QuestRewardDef>();   // 새 칸 임시 번호 → 원작 고정 속성 있는 보상 (list_quest_item, 피드백 18)
         foreach (var r in rewards)
         {
             var plan = BagPlanner.PlanAdd(bag, _data.Items[r.ItemId], r.Count);
@@ -428,8 +429,13 @@ public sealed partial class GameWorld
                 {
                     op.ItemUid = tempUid--;
                     bag.Add(new BagPlanner.Slot { ItemUid = op.ItemUid, ItemId = op.ItemId, SlotIndex = op.SlotIndex, Count = op.NewCount });
+                    if (r.HasFix) fixOf[op.ItemUid] = r;
                 }
-                else bag.First(s => s.ItemUid == op.ItemUid).Count = op.NewCount;
+                else
+                {
+                    bag.First(s => s.ItemUid == op.ItemUid).Count = op.NewCount;
+                    if (r.HasFix) _log.LogError("퀘스트 {Quest} 보상 칸 {Slot} 아이템 {Item} 은 고정 속성이 있는데 기존 칸에 겹쳐짐 — 옵션 저장 못 함 (데이터 검사 확인)", q.Id, r.Slot, r.ItemId);
+                }
             }
             ops.AddRange(plan);
         }
@@ -448,15 +454,27 @@ public sealed partial class GameWorld
         {
             var realUid = new Dictionary<long, long>();
             var changed = new Dictionary<long, ItemSlotInfo>();
+            var optioned = new List<long>();
             foreach (var op in ops)
             {
                 long uid = op.ItemUid;
                 if (uid < 0 && !realUid.ContainsKey(uid))
                 {
+                    long temp = uid;
                     realUid[uid] = await c.ExecuteScalarAsync<long>(
                         "INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@charId, @itemId, 0, @slot, @count); SELECT LAST_INSERT_ID();",
                         new { charId, itemId = op.ItemId, slot = op.SlotIndex, count = op.NewCount }, tx);
                     uid = realUid[uid];
+                    if (fixOf.TryGetValue(temp, out var fr))
+                    {
+                        // 원작 보상 고정 속성 = 칸 등급 · 노란 옵션 (character_item_option — 미션 퍼펙트 보상 GrantMissionRewards 와 같은 표)
+                        (int T, int V) L(int k) => k < fr.FixLines.Count ? fr.FixLines[k] : (0, 0);
+                        await c.ExecuteAsync(
+                            "INSERT INTO character_item_option (item_uid, char_id, grade, opt1_type, opt1_value, opt2_type, opt2_value, opt3_type, opt3_value) " +
+                            "VALUES (@uid, @charId, @g, @t1, @v1, @t2, @v2, @t3, @v3)",
+                            new { uid, charId, g = fr.FixGrade, t1 = L(0).T, v1 = L(0).V, t2 = L(1).T, v2 = L(1).V, t3 = L(2).T, v3 = L(2).V }, tx);
+                        optioned.Add(uid);
+                    }
                 }
                 else
                 {
@@ -469,7 +487,7 @@ public sealed partial class GameWorld
             if (money != 0) await c.ExecuteAsync("UPDATE `character` SET gold = @gold WHERE char_id = @charId", new { gold, charId }, tx);
             await c.ExecuteAsync("DELETE FROM character_quest WHERE char_id = @charId AND quest_id = @qid", new { charId, qid }, tx);
             await c.ExecuteAsync("INSERT INTO character_quest_done (char_id, bits) VALUES (@charId, @bits) ON DUPLICATE KEY UPDATE bits = VALUES(bits)", new { charId, bits }, tx);
-            return changed.Values.ToList();
+            return (changed.Values.ToList(), optioned);
         },
         (ok, res) =>
         {
@@ -485,9 +503,10 @@ public sealed partial class GameWorld
                 QuestCompleteReply(p, QuestCompleteResult.DbError, qid);
                 return;
             }
-            var changed = (List<ItemSlotInfo>)res!;
+            var (changed, optioned) = ((List<ItemSlotInfo>, List<long>))res!;
             foreach (var it in changed) p.Items[it.ItemUid] = InvItem.From(it);
             if (changed.Count > 0) p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Quest, Changed = changed });
+            if (optioned.Count > 0) OnItemOptionsChanged(p, optioned.ToArray());   // 노란 옵션 캐시 (GameWorld.Equip.cs — 미션 퍼펙트 보상과 같음)
             if (money != 0) { p.Session.Send(new S2C_GoldDelta { Delta = money, Gold = p.Gold }); AfterGoldChange(p, money); }
             if (q.Exp > 0) AddExp(p, q.Exp);
             QuestCompleteReply(p, QuestCompleteResult.Ok, qid, new S2C_QuestCompleteResult

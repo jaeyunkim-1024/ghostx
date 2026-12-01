@@ -358,6 +358,15 @@ public sealed partial class GameWorld : IHostedService
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
+        // 피드백 #27: 원작 닫힌 문(route flag 0, 133 → 157 주차장 B3)은 그 맵 목표 퀘스트 진행 중일 때만 열림 — 원작 클라는 닫힌 문에서 안내 · 이동 패킷이 없음(Shared RouteGateRules).
+        // 우리 클라도 안내를 안 띄워 보통은 오지 않음 → 와도 막음
+        if (!RouteGateRules.Open(_data, p.Room.MapId, to, ProgressQuests(p)))
+        {
+            _log.LogInformation("닫힌 문 출구 거절: {Name} (캐릭터 {Char}) Lv{Lv} 맵 {From} 출구 {Code} → {To} (그 맵 목표 퀘스트 진행 중 아님 — 원작 route flag 0)",
+                p.Name, p.CharId, p.Level, p.Room.MapId, code, to);
+            Notice("아직 갈 수 없는 곳입니다.");
+            return;
+        }
         if (!QuestOpensExitlessMap(p, to) && SharedMapTraps(to))   // 출구 없는 마을 · 필드(240 회관 내부 등)로는 안 보냄 — 갇힘 방지 (C2). 그 맵 목표 퀘스트 진행 중이면 들어감(1008 창고, FIN-A)
         {
             Notice("아직 갈 수 없는 곳입니다.");

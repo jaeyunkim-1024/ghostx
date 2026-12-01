@@ -842,7 +842,7 @@ namespace GhostX.Client.Town
             if (!ClientData.Data.Items.TryGetValue(item.ItemId, out var d)) return $"아이템 {item.ItemId}";
             bool gearLike = d.Type == ItemType.Costume || d.Type == ItemType.Gear;
             bool cloth = d.Type == ItemType.Costume && d.Kind >= 1 && d.Kind <= 5;
-            // 칸마다 값 (가방 · 장비 칸 = 서버에 물은 값 · 미션 보상 칸 = 원작 표 "번호 등급 종류 값…"(given) — 상점 · 퀘스트 보상 칸은 아이템 표 값만)
+            // 칸마다 값 (가방 · 장비 칸 = 서버에 물은 값 · 미션 보상 칸 = 원작 표 "번호 등급 종류 값…"(given) · 퀘스트 보상 칸 = list_quest_item 고정 속성(given, 있으면) — 상점 · 그 밖 보상 칸은 아이템 표 값만)
             var ex = !gearLike ? null : given ?? (item.ItemUid != 0 && who != null ? who.Extras.Get(item.ItemUid) : null);
             bool exKnown = item.ItemUid == 0 || ex != null;   // 아직 묻는 중이면 소마 줄을 비워 둠 (답이 오면 ItemTip 이 다시 그림)
             int somaId = cloth && ex != null ? ex.SomaItemId : 0;

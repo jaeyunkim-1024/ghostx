@@ -162,6 +162,26 @@ public class QuestRulesTests
     }
 
     [Fact]
+    public void Quest_reward_fixattr_comes_from_original_list_quest_item()
+    {
+        // 피드백 18: 한국판 list_quest_item.gml fixattr 8칸 = 등급 · 줄 수 · (종류 값) × 3 (40 문서 §7)
+        var d = s_data.Value;
+        var q565 = d.Quests[565].Rewards;   // 마옥 봉인구 선택 보상 3칸 — 같은 아이템, 옵션만 다름
+        Assert.All(q565, r => Assert.Equal(70010039, r.ItemId));
+        Assert.Equal(3, q565[0].FixGrade);
+        Assert.Equal(new[] { (9, 30), (7, 540) }, q565[0].FixLines);
+        Assert.Equal(new[] { (10, 30), (8, 5) }, q565[1].FixLines);
+        Assert.Equal(new[] { (14, 80), (13, 37) }, q565[2].FixLines);
+        Assert.Equal(new[] { (13, 50), (7, 540) }, d.Quests[615].Rewards[2].FixLines);
+        // 큐브 "0 1 0 1719 …" = 종류 0(충전값 = addvalue) → 칸 옵션 아님
+        var cube = d.Quests[145].Rewards[0];
+        Assert.False(cube.HasFix);
+        Assert.Equal(1719, cube.AddValue);
+        // 고정 속성 없는 보상
+        Assert.False(d.Quests[34].Rewards[0].HasFix);
+    }
+
+    [Fact]
     public void Mission_map_npcs_come_from_original_placement_with_their_own_dialogs()
     {
         var d = s_data.Value;

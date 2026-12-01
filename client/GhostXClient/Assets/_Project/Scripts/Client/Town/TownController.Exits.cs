@@ -1,5 +1,8 @@
+using System.Collections.Generic;
+using GhostX.Client.Quest;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using UnityEngine;
 
 namespace GhostX.Client.Town
@@ -25,6 +28,10 @@ namespace GhostX.Client.Town
 
         void InitExits()
         {
+            // 피드백 #27: 원작 닫힌 문(route flag 0) 표지는 진행 중 퀘스트로 열렸을 때만 (PortalMarkers — Shared RouteGateRules, 04 문서 §7)
+            var session = S;
+            PortalMarkers.GateOpen = (from, to) => RouteGateRules.Open(ClientData.Data, from, to, ProgressQuests(QuestLog.Of(session)));
+            PortalMarkers.GateVersion = () => QuestLog.Of(session).Version;
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -98,7 +105,16 @@ namespace GhostX.Client.Town
             if (code >= 4000) return true;
             int route = PortalMarkers.RouteTo(_mapId, code);
             int dest = route > 0 ? route : WalkArea.ExitTarget(code);
-            return ClientData.Data.Maps.TryGetValue(dest, out var m) && m.Kind != MapKind.Dungeon;   // 마을 · 필드 (C7 필드 맵)
+            if (!ClientData.Data.Maps.TryGetValue(dest, out var m) || m.Kind == MapKind.Dungeon) return false;   // 마을 · 필드 (C7 필드 맵)
+            // 피드백 #27: 원작 닫힌 문(route flag 0)은 열린 때만 안내 · D (원작 0x6ced10 — 열림 바이트 0 이면 안내 없음). 133 → 157 = 그 맵 목표 퀘스트 진행 중 (Shared RouteGateRules)
+            return RouteGateRules.Open(ClientData.Data, _mapId, dest, ProgressQuests(QuestLog.Of(S)));
+        }
+
+        /// <summary>진행 중(달성 전) 퀘스트 번호들 — 서버 GameWorld.ProgressQuests 와 같음</summary>
+        static IEnumerable<int> ProgressQuests(QuestLog log)
+        {
+            foreach (var kv in log.Active)
+                if (kv.Value.State == QuestState.Progress) yield return kv.Key;
         }
 
         /// <summary>

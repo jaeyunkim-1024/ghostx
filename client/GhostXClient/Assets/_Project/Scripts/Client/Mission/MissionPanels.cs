@@ -28,6 +28,11 @@ namespace GhostX.Client.Mission
         S2C_MissionResult _r;
         float _t = -1f;
         long[] _targets = Array.Empty<long>();
+        /// <summary>보상 칸 설명창 (피드백 18 후속 — 미션 정보 창 MapUiMissionInfo 와 같은 방식) · 칸별 원작 표 "번호 등급 종류 값…" (보이는 칸만, 아니면 null)</summary>
+        readonly ItemTip _tip;
+        readonly string[] _rewardRaw = new string[3];
+        /// <summary>내 캐릭터 (설명창 성별 · 레벨 빨강 · 세트 낀 수)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
 
         public Action<S2C_MissionResult> OnOk;
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
@@ -50,7 +55,28 @@ namespace GhostX.Client.Mission
             MissionUiKit.Place(_expRow, 741 - 41 * 12, 313, 741, 365);
             _p.Root.Add(_expRow);
             _p.OnClick(P + "BTN_OK", Ok);
+            // PERFECT CLEAR 보상 칸 마우스 올림 = 아이템 설명창 (가방과 같은 InventoryPanel.Describe, 등급 · 노란 옵션 = 원작 list_mission rewardItem 표 값 — 서버 지급과 같은 해석)
+            _tip = new ItemTip(root);   // 창보다 뒤에 만들어 위에 뜸 (보일 때 BringToFront)
+            for (int i = 0; i < 3; i++)
+            {
+                var cell = _p.Get($"{P}SPR_RWITEM{i + 1}");
+                if (cell == null) { Debug.LogError($"[GhostX] mission_result.xml 에 {P}SPR_RWITEM{i + 1} 가 없음 — 그 칸 설명창 없음"); continue; }
+                int slot = i;
+                cell.pickingMode = PickingMode.Position;
+                cell.RegisterCallback<PointerEnterEvent>(_ => ShowRewardTip(slot, cell));
+                cell.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
+            }
             root.RegisterCallback<GeometryChangedEvent>(_ => MissionUiKit.Layout(_p, _root));
+        }
+
+        void ShowRewardTip(int slot, VisualElement cell)
+        {
+            var raw = _rewardRaw[slot];
+            if (!Visible || string.IsNullOrEmpty(raw)) { _tip.Hide(); return; }
+            var t = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length == 0 || !int.TryParse(t[0], out var itemId) || !ClientData.Data.Items.ContainsKey(itemId)) { _tip.Hide(); return; }
+            int cnt = _r != null && ClientData.Data.Missions.TryGetValue(_r.MissionId, out var m) ? Math.Max(1, m.RewardCount(slot)) : 1;
+            _tip.ShowItem(new ItemSlotInfo { ItemId = itemId, Count = cnt }, Viewer?.Invoke(), cell.worldBound, null, GhostX.Client.Net.ItemExtraCache.FromOriginal(raw));
         }
 
         public void Open(S2C_MissionResult r, MissionDef m)
@@ -67,6 +93,7 @@ namespace GhostX.Client.Mission
                 if (itemId > 0 && icon == null) Debug.LogError($"[GhostX] 미션 {r.MissionId} 보상 {itemId} 아이콘 없음 → 빈 칸");
                 _p.SetSprite($"{P}SPR_RWITEM{i + 1}", icon);
                 _p.Show($"{P}SPR_RWITEM{i + 1}", icon != null);
+                _rewardRaw[i] = icon != null ? m.Rewards[i] : null;   // 설명창 (ShowRewardTip)
                 int cnt = itemId > 0 ? m.RewardCount(i) : 0;
                 _p.SetText($"{P}SPR_RWCNT{i + 1}", cnt > 1 ? cnt.ToString() : "");   // 원작: 1보다 클 때만
             }
@@ -124,6 +151,7 @@ namespace GhostX.Client.Mission
         {
             if (!Visible) return;
             _layer.style.display = DisplayStyle.None;
+            _tip?.Hide();
             _t = -1f;
             var r = _r; _r = null;
             if (r != null) OnOk?.Invoke(r);

@@ -94,6 +94,34 @@ namespace GhostX.Shared.Data
         public int Count;
         public int AddType;
         public int AddValue;
+        /// <summary>
+        /// 원작 보상 고정 속성 (한국판 interface/list_quest_item.gml fixattr 8칸 "등급 줄수 종류 값 종류 값 종류 값", 빈 값 = 없음) — 피드백 18, 40 문서 §7.
+        /// 지급 때 칸 등급 · 노란 옵션으로 저장(character_item_option)하고, 보상 칸 설명창도 이 값을 그림. 퀘스트 565 · 615 선택 보상 3칸이 이 값으로만 다름
+        /// </summary>
+        public string FixAttr = "";
+        /// <summary>FixAttr 등급 (0 = 없음)</summary>
+        public int FixGrade;
+        /// <summary>FixAttr 노란 옵션 줄 (종류 1 이상만 — 종류 0 은 큐브 충전값으로 addvalue 와 같아 옵션 아님), 최대 3줄</summary>
+        public readonly List<(int Type, int Value)> FixLines = new List<(int Type, int Value)>();
+        /// <summary>칸에 저장할 등급 · 옵션이 있음</summary>
+        public bool HasFix => FixGrade > 0 || FixLines.Count > 0;
+
+        /// <summary>FixAttr 8칸 해석. 꼴이 틀리면 오류 문장 (null = 정상)</summary>
+        public string? ParseFix()
+        {
+            FixGrade = 0; FixLines.Clear();
+            var t = (FixAttr ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length == 0) return null;
+            var n = new int[t.Length];
+            for (int i = 0; i < t.Length; i++)
+                if (!int.TryParse(t[i], out n[i])) return $"fixattr \"{FixAttr}\" 에 숫자 아닌 칸";
+            if (n.Length != 8) return $"fixattr \"{FixAttr}\" 가 8칸이 아님";
+            if (n[1] < 0 || n[1] > 3) return $"fixattr \"{FixAttr}\" 줄 수 {n[1]} (0~3)";
+            FixGrade = n[0];
+            for (int k = 0; k < n[1]; k++)
+                if (n[2 + k * 2] > 0) FixLines.Add((n[2 + k * 2], n[3 + k * 2]));
+            return null;
+        }
     }
 
     public sealed class QuestPageDef
@@ -227,8 +255,10 @@ namespace GhostX.Shared.Data
                 var w = new QuestRewardDef
                 {
                     Slot = r.Int("slot"), ItemId = r.Int("item"), OrigItem = r.Int("orig_item"), Count = r.Int("count"),
-                    AddType = r.Int("addtype"), AddValue = r.Int("addvalue"),
+                    AddType = r.Int("addtype"), AddValue = r.Int("addvalue"), FixAttr = r.Str("fixattr"),
                 };
+                var fixErr = w.ParseFix();   // 원작 list_quest_item 고정 속성 (피드백 18)
+                if (fixErr != null) d.LoadIssues.Add($"{r.Where}: 퀘스트 {qid} 보상 칸 {w.Slot} {fixErr}");
                 if (q.Rewards.Any(x => x.Slot == w.Slot)) { d.LoadIssues.Add($"{r.Where}: 퀘스트 {qid} 보상 칸 {w.Slot} 중복"); continue; }
                 q.Rewards.Add(w);
             }
@@ -293,6 +323,12 @@ namespace GhostX.Shared.Data
                 {
                     if (r.Count < 1) e.Add($"quest_rewards.csv 퀘스트 {q.Id} 칸 {r.Slot}: 개수 {r.Count}");
                     if (r.Slot < 1 || r.Slot > 3) e.Add($"quest_rewards.csv 퀘스트 {q.Id}: 칸 {r.Slot} (1~3)");
+                    // 고정 속성 옵션 = 원작 노란 옵션 표 1~14 (EquipOpt) — 그 밖 종류는 설명창 · 능력치가 모름
+                    foreach (var (t, _) in r.FixLines)
+                        if (t > (int)GhostX.Shared.Rules.EquipOpt.DefRate) e.Add($"quest_rewards.csv 퀘스트 {q.Id} 칸 {r.Slot}: fixattr 옵션 종류 {t} (1~14)");
+                    if (r.HasFix && r.Count != 1) e.Add($"quest_rewards.csv 퀘스트 {q.Id} 칸 {r.Slot}: fixattr 있는 보상은 1개여야 함 (칸마다 옵션 저장)");
+                    if (r.HasFix && r.FixGrade > 0 && d.Items.TryGetValue(r.ItemId, out var fi) && fi.Stack > 1)
+                        e.Add($"quest_rewards.csv 퀘스트 {q.Id} 칸 {r.Slot}: fixattr 있는 아이템 {r.ItemId} 이 겹쳐 쌓임 (옵션이 섞임)");
                 }
                 if (q.SelCount < 0 || (q.SelCount > 0 && q.SelCount > q.Rewards.Count)) e.Add($"{w}: sel_count {q.SelCount} > 보상 아이템 {q.Rewards.Count}");
                 foreach (var k in q.Dialogs.Keys)
