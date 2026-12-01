@@ -784,6 +784,17 @@ namespace GhostX.Client.View
 
         void EndAirHold() { _airHold = false; }
 
+        /// <summary>
+        /// 궤적 이펙트 배율 중심 높이 (사용자 결정 12-01 trailFxScale — HitFx.ScaleTrail): 지금 골반(Bip01)이 모델 기준점(발바닥 = 루트, 점프 높이 뺌) 위로 몇 m 인지.
+        /// 궤적 메시는 루트 기준이라 점프 높이는 빼고 잼. 동작마다 골반 높이가 달라(JATK 0.08~1.18) 0.3~1.3m 로 묶음. 골반 뼈가 없으면 −1 (부르는 쪽이 Error)
+        /// </summary>
+        public float TrailPivotHeight()
+        {
+            if (_pelvis == null) { var m = transform.Find("Model"); if (m != null) _pelvis = FindDeep(m, "Bip01"); }
+            if (_pelvis == null) return -1f;
+            return Mathf.Clamp(_pelvis.position.y - ModelRestY, 0.3f, 1.3f);
+        }
+
         void LateUpdate()
         {
             GroundFeetLate();

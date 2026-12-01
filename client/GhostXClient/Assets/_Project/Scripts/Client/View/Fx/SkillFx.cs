@@ -41,7 +41,9 @@ namespace GhostX.Client.View.Fx
             }
             // 사용자 결정(12-01, 피드백 #34 "스킬 이펙트도 좀 더 크게"): 원작 크기 × 스킬 이펙트 배율 (룩뎁 프로필 effects.skillFxScale, 기본 1.3).
             // 요괴병기 스킬은 모두 여기(TownController.PlaySkillVisual — 나 · 남, 5계열 × 남녀, 동작 없는 특수 연출 포함)를 지남.
-            // 몬스터 공격 이펙트(HitFx.MonsterAttack) · 기본 공격 휘두름(HitFx.Swing)은 SkillFx.Play 를 직접 불러 원작 크기 그대로
+            // 스킬 휘두름 궤적(ask_*_sl 안의 궤적 메시)도 이 배율로 같이 커짐 (입자 크기만 — 위치 · 퍼짐 그대로, 12-01 결정 유지).
+            // 몬스터 공격 이펙트(HitFx.MonsterAttack)는 SkillFx.Play 를 직접 불러 원작 크기 그대로. 기본 공격 휘두름 · 대쉬 궤적(atk_*_sl)은
+            // SkillFx.Play 뒤 HitFx.ScaleTrail 로 trailFxScale (사용자 결정 12-01 "기본 공격 및 스킬 궤적 = 좀 키워")
             // 플레이어 쪽만 (skills.csv user=monster 스킬이 나중에 fx 를 가져도 몬스터 이펙트는 원작 크기)
             var cv = caster.GetComponent<CharacterView>();
             if (cv == null || cv.Kind == GhostX.Shared.Net.EntityKind.Player) ofx.SizeScale = OriginalFx.SkillSizeScale;

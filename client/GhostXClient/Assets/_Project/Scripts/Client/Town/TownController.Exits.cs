@@ -30,8 +30,8 @@ namespace GhostX.Client.Town
         {
             // 피드백 #27: 원작 닫힌 문(route flag 0) 표지는 진행 중 퀘스트로 열렸을 때만 (PortalMarkers — Shared RouteGateRules, 04 문서 §7)
             var session = S;
-            PortalMarkers.GateOpen = (from, to) => RouteGateRules.Open(ClientData.Data, from, to, ProgressQuests(QuestLog.Of(session)));
-            PortalMarkers.GateVersion = () => QuestLog.Of(session).Version;
+            PortalMarkers.GateOpen = (from, to) => GateOpen(session, from, to);
+            PortalMarkers.GateVersion = () => QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0);   // 레벨이 올라 받을 휴대폰 퀘스트가 생겨도 다시 (RouteGateRules ②)
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -106,8 +106,19 @@ namespace GhostX.Client.Town
             int route = PortalMarkers.RouteTo(_mapId, code);
             int dest = route > 0 ? route : WalkArea.ExitTarget(code);
             if (!ClientData.Data.Maps.TryGetValue(dest, out var m) || m.Kind == MapKind.Dungeon) return false;   // 마을 · 필드 (C7 필드 맵)
-            // 피드백 #27: 원작 닫힌 문(route flag 0)은 열린 때만 안내 · D (원작 0x6ced10 — 열림 바이트 0 이면 안내 없음). 133 → 157 = 그 맵 목표 퀘스트 진행 중 (Shared RouteGateRules)
-            return RouteGateRules.Open(ClientData.Data, _mapId, dest, ProgressQuests(QuestLog.Of(S)));
+            // 피드백 #27: 원작 닫힌 문(route flag 0)은 열린 때만 안내 · D (원작 0x6ced10 — 같은 event route 중 열린 것이 있으면 안내). 여는 조건 = Shared RouteGateRules
+            // 같은 출구에 route 가 둘(121 event 1 → 119 · 1001)이면 둘 중 하나라도 열리면 안내 — 서버가 진행 중 퀘스트 목표 판으로 보냄 (GameWorld.QuestRouteDestination)
+            var routes = PortalMarkers.RoutesTo(_mapId, code);
+            if (routes.Count == 0) return GateOpen(S, _mapId, dest);
+            foreach (var to in routes) if (GateOpen(S, _mapId, to)) return true;
+            return false;
+        }
+
+        /// <summary>원작 닫힌 문 열림 (서버 GameWorld.OnUseExit 와 같은 Shared RouteGateRules — 진행 중 퀘스트 · 받을 휴대폰 퀘스트)</summary>
+        static bool GateOpen(GhostX.Client.Net.SessionState s, int from, int to)
+        {
+            var log = QuestLog.Of(s);
+            return RouteGateRules.Open(ClientData.Data, from, to, ProgressQuests(log), log, s != null ? s.Level : 0, log.Offered, log.ContentPhase);
         }
 
         /// <summary>진행 중(달성 전) 퀘스트 번호들 — 서버 GameWorld.ProgressQuests 와 같음</summary>

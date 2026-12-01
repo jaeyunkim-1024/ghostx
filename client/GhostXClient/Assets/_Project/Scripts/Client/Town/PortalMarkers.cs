@@ -115,9 +115,11 @@ namespace GhostX.Client.Town
             int closed = 0;
             foreach (var r in Routes())
             {
-                if (r.Map != area.MapId || !seen.Add(r.Event)) continue;   // 같은 출구에 route 가 둘 (121 코어칩저장고) → 하나만
-                // 피드백 #27: 원작 닫힌 문(133 → 157 등 RouteGateRules 표)은 열렸을 때만 표지. 판정 함수가 아직 없으면(마을 화면 전) 닫힌 것으로
+                if (r.Map != area.MapId || seen.Contains(r.Event)) continue;   // 같은 출구에 route 가 둘 (121 코어칩저장고) → 열린 것 하나만
+                // 피드백 #27: 원작 닫힌 문(133 → 157 등 RouteGateRules 표)은 열렸을 때만 표지. 판정 함수가 아직 없으면(마을 화면 전) 닫힌 것으로.
+                // 원작 0x6d1280 도 route 마다 켬/끔 → 같은 event 의 닫힌 route 는 건너뛰고 다음 route(121 → 119 닫힘 · 1001 열림)를 봄
                 if (GhostX.Shared.Rules.RouteGateRules.IsQuestGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
+                seen.Add(r.Event);
                 var root = new GameObject($"Portal {r.Event} → {r.ToMap} {r.Name}").transform;
                 root.SetParent(area.transform, true);
                 // route y(1.2) 는 월드 높이가 아니라 바닥 기준 높이 — 쇼핑타운 바닥은 y −4.3 이라 그대로 쓰면 5.5m 위 화면 밖에 뜸
@@ -155,6 +157,14 @@ namespace GhostX.Client.Town
         {
             foreach (var r in Routes()) if (r.Map == mapId && r.Event == code % 1000) return r.ToMap;
             return -1;
+        }
+
+        /// <summary>그 출구(event = 코드 % 1000)의 원작 route 목적지 전부 (121 event 1 → 1001 · 119). 없으면 빈 목록</summary>
+        public static List<int> RoutesTo(int mapId, int code)
+        {
+            var list = new List<int>();
+            foreach (var r in Routes()) if (r.Map == mapId && r.Event == code % 1000 && !list.Contains(r.ToMap)) list.Add(r.ToMap);
+            return list;
         }
 
         /// <summary>

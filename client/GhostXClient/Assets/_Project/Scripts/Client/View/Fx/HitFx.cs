@@ -38,8 +38,32 @@ namespace GhostX.Client.View.Fx
                 if (s_missing.Add(name)) Debug.LogError($"[GhostX] 기본 공격 휘두름 이펙트 {name} 없음 (반입 안 됨) → 메뉴 GhostX/Client/원작 타격 이펙트 반입");
                 return;
             }
-            SkillFx.Play(name, v.transform);
+            ScaleTrail(SkillFx.Play(name, v.transform), v);
         }
+
+        /// <summary>
+        /// 궤적 배율 (사용자 결정 12-01 "기본 공격 및 스킬 궤적 = 좀 키워", 룩뎁 프로필 effects.trailFxScale 기본 1.3 · 원작 재현 1).
+        /// 기본 공격 휘두름(Swing — 땅 · 점프 타, 5계열 × 남녀, 나 · 남)과 대쉬 공격 궤적 atk_1_21_sl(CharacterView.StartDashAttack)이 부름.
+        /// 플레이어만 (몬스터 공격 이펙트 m_atk_* 는 원작 크기). 캐릭터 중심(루트 x·z, 골반 높이) 기준으로 바깥으로 비례해 커짐 — OriginalFx.ScaleAroundCaster.
+        /// 그림 크기만 바꿈: 타격 판정 · 데미지 · 타격 시각은 서버 · 원작 sap 그대로
+        /// </summary>
+        public static void ScaleTrail(OriginalFx fx, CharacterView v)
+        {
+            if (fx == null || v == null || v.Kind != GhostX.Shared.Net.EntityKind.Player) return;
+            float k = OriginalFx.TrailSizeScale;
+            if (Mathf.Approximately(k, 1f)) return;
+            float h = v.TrailPivotHeight();
+            if (h < 0f)
+            {
+                h = TrailPivotFallback;
+                if (s_missing.Add("trailpivot|" + v.DisplayName))
+                    Debug.LogError($"[GhostX] 궤적 배율 중심: {v.DisplayName} 모델에서 골반 뼈(Bip01)를 못 찾음 → 원작 세검 대기 골반 높이 {TrailPivotFallback}m 를 중심으로 키움 (모델 반입 확인)");
+            }
+            fx.ScaleAroundCaster(k, h);
+        }
+
+        /// <summary>골반 뼈를 못 찾을 때 중심 높이 = 원작 세검 대기 자세 골반(Bip01) 높이 0.80m (CharacterView 공중 공격 주석 — glb 확인)</summary>
+        const float TrailPivotFallback = 0.8f;
 
         /// <summary>한국판 raw/effect 에 있는 기본 공격 휘두름 이펙트 (HitFxImporter 가 반입하는 목록과 같음)</summary>
         static readonly HashSet<string> s_swingFiles = new HashSet<string>

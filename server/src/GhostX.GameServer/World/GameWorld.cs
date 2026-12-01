@@ -358,11 +358,11 @@ public sealed partial class GameWorld : IHostedService
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
-        // 피드백 #27: 원작 닫힌 문(route flag 0, 133 → 157 주차장 B3)은 그 맵 목표 퀘스트 진행 중일 때만 열림 — 원작 클라는 닫힌 문에서 안내 · 이동 패킷이 없음(Shared RouteGateRules).
-        // 우리 클라도 안내를 안 띄워 보통은 오지 않음 → 와도 막음
-        if (!RouteGateRules.Open(_data, p.Room.MapId, to, ProgressQuests(p)))
+        // 피드백 #27 (12-01 사용자 결정: flag 0 출구 전체): 원작 닫힌 문(route flag 0 — 133 → 157 주차장 B3 · 145 → 148 · 181 → 수련의 방 등)은 문 너머 구역이 목표인 퀘스트 진행 중
+        // · 그 구역에서 받을 휴대폰 퀘스트가 있을 때만 열림 — 원작 클라는 닫힌 문에서 안내 · 이동 패킷이 없음(Shared RouteGateRules). 우리 클라도 안내를 안 띄워 보통은 오지 않음 → 와도 막음
+        if (!RouteGateRules.Open(_data, p.Room.MapId, to, ProgressQuests(p), p.Quests, p.Level, p.Quests.Offered, Settings.ContentPhase))
         {
-            _log.LogInformation("닫힌 문 출구 거절: {Name} (캐릭터 {Char}) Lv{Lv} 맵 {From} 출구 {Code} → {To} (그 맵 목표 퀘스트 진행 중 아님 — 원작 route flag 0)",
+            _log.LogInformation("닫힌 문 출구 거절: {Name} (캐릭터 {Char}) Lv{Lv} 맵 {From} 출구 {Code} → {To} (문 너머 구역 목표 퀘스트 진행 중 아님 · 받을 휴대폰 퀘스트 없음 — 원작 route flag 0)",
                 p.Name, p.CharId, p.Level, p.Room.MapId, code, to);
             Notice("아직 갈 수 없는 곳입니다.");
             return;

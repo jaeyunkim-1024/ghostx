@@ -51,7 +51,8 @@ namespace GhostX.Client.View
                 // 땅 공격 상태 0xe: 방향키로 방향만 바꿈 (스킬 잠금 아님), 내딛기 = 달리기 속도 (원작 0x4289a2)
                 _skillCasting = false;
                 _lungeSpeed = runSpeed;
-                if (Kind == GhostX.Shared.Net.EntityKind.Player) Fx.SkillFx.Play("atk_1_21_sl", transform);   // 원작 0x428a3c → 0x41e620
+                // 원작 0x428a3c → 0x41e620. 궤적 배율(사용자 결정 12-01 trailFxScale)은 기본 공격 휘두름과 같게 캐릭터 중심 기준
+                if (Kind == GhostX.Shared.Net.EntityKind.Player) Fx.HitFx.ScaleTrail(Fx.SkillFx.Play("atk_1_21_sl", transform), this);
                 GhostX.Client.Audio.GxAudio.Play("atk_1_8", 1f, transform.position);                            // 원작 0x428a77 → 0x41e470 (음량 1.0)
             }
             else if (skillId == DashAttackRules.Seize) GhostX.Client.Audio.GxAudio.Play("atk_5_8", 1f, transform.position);   // 원작 0x43274c

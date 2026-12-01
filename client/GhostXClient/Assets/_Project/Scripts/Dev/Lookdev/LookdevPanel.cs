@@ -114,6 +114,7 @@ namespace GhostX.Lookdev
             BuildPost(scroll);
             BuildQuality(scroll);
             BuildCamera(scroll);
+            BuildEffects(scroll);
             BuildOverrides(scroll);
 
             _statusLabel = new Label("H = 패널 숨기기 · 드래그 = 회전 · 가운데 드래그 = 이동 · 휠 = 거리 · G = 게임 시점 · 1~4 = 고정 시점");
@@ -347,6 +348,15 @@ namespace GhostX.Lookdev
             Slide(f, "피치", 0f, 89f, () => Edit.camera.pitch, v => { Edit.camera.pitch = v; rig?.GoGameView(); });
             Slide(f, "요", -180f, 180f, () => Edit.camera.yaw, v => { Edit.camera.yaw = v; rig?.GoGameView(); });
             Slide(f, "주시 높이", 0f, 3f, () => Edit.camera.targetHeight, v => { Edit.camera.targetHeight = v; rig?.GoGameView(); });
+        }
+
+        /// <summary>이펙트 크기 배율 (render_profile.json "effects", 사용자 결정 12-01 — 1 = 원작 크기). 게임에서 다음에 나오는 이펙트부터 적용</summary>
+        private void BuildEffects(VisualElement parent)
+        {
+            var f = Group(parent, "이펙트 크기 (1 = 원작)", false);
+            Slide(f, "타격 이펙트", 0.5f, 3f, () => Edit.effects.hitFxScale, v => Edit.effects.hitFxScale = v);
+            Slide(f, "요괴병기 스킬 이펙트", 0.5f, 3f, () => Edit.effects.skillFxScale, v => Edit.effects.skillFxScale = v);
+            Slide(f, "기본 공격 · 대쉬 궤적", 0.5f, 3f, () => Edit.effects.trailFxScale, v => Edit.effects.trailFxScale = v);
         }
 
         private void BuildOverrides(VisualElement parent)

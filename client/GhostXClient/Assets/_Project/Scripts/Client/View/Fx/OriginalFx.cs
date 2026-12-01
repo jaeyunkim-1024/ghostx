@@ -287,6 +287,29 @@ namespace GhostX.Client.View.Fx
         public static float HitSizeScale => ProfileEffects().hitFxScale;
         /// <summary>룩뎁 프로필의 요괴병기 스킬 이펙트 배율 (render_profile.json effects.skillFxScale, 사용자 결정 12-01 피드백 #34)</summary>
         public static float SkillSizeScale => ProfileEffects().skillFxScale;
+        /// <summary>룩뎁 프로필의 기본 공격 · 대쉬 공격 궤적 배율 (render_profile.json effects.trailFxScale, 사용자 결정 12-01 "기본 공격 및 스킬 궤적 = 좀 키워")</summary>
+        public static float TrailSizeScale => ProfileEffects().trailFxScale;
+
+        /// <summary>
+        /// 위치 배율 (1 = 원작). ScaleAroundCaster 로만 정함 — 방출 위치(키 오프셋 + position + 무작위 범위) · 속도 · 가속도를
+        /// 이펙트 원점 위 _spreadPivotUp 높이의 점을 중심으로 이 배율만큼 곱함
+        /// </summary>
+        float _spread = 1f, _spreadPivotUp;
+
+        /// <summary>
+        /// 캐릭터 중심 기준으로 이펙트 전체를 k 배 (궤적 — 사용자 결정 12-01 trailFxScale).
+        /// 원작 휘두름 궤적(atk_*_sl)은 캐릭터 루트 기준으로 모델링된 메시(dress atk_&lt;계열&gt;_&lt;n&gt;, 빌보드 아님)라 크기(SizeScale)만 키우면
+        /// 입자 기준점(발 근처) 쪽으로 커져 궤적이 위로 밀려 올라감 → 중심점 c = 원점 + (0, pivotUp, 0) 에 대해 위치도 같이 곱함:
+        /// 입자 자리 = c + k·(원작 자리 − c), 메시 크기 × k  ⇒ 메시 꼭짓점 전부 = c + k·(원작 꼭짓점 − c) (모양 그대로, 바깥으로 비례).
+        /// 속도 · 가속도도 × k (총알처럼 날아가는 입자 atk_3_11_1 도 같은 비율의 길을 감). 방향(Facing) · 시각 · 판정 · 데미지는 그대로.
+        /// Play 직후 같은 프레임에 불러야 함 (첫 입자는 다음 Update 에 나옴)
+        /// </summary>
+        public void ScaleAroundCaster(float k, float pivotUp)
+        {
+            SizeScale = k;
+            _spread = k;
+            _spreadPivotUp = pivotUp;
+        }
 
         static GhostX.Rendering.EffectSizeSettings ProfileEffects()
         {
@@ -388,11 +411,18 @@ namespace GhostX.Client.View.Fx
             var vel = e.VelocityDir;
             if (e.VelocityScalarRange > 0f && vel.sqrMagnitude > 1e-6f) vel = vel.normalized * (vel.magnitude + UnityEngine.Random.Range(0f, e.VelocityScalarRange));
             // emit local: 키 오프셋·방출 위치·무작위 범위·속도·가속도·회전을 이펙트 방향(Facing)으로 돌려 놓음 → 그 뒤는 월드(proc global)
+            var rel = Facing * (r.Key.Offset + e.Position + rnd);
+            if (_spread != 1f)
+            {
+                // ScaleAroundCaster (궤적 배율, 사용자 결정 12-01): 캐릭터 중심(원점 위 _spreadPivotUp) 기준으로 자리 · 속도 · 가속도 × _spread
+                var c = Vector3.up * _spreadPivotUp;
+                rel = c + (rel - c) * _spread;
+            }
             var p = new P
             {
                 T = go.transform, R = mr, Life = UnityEngine.Random.Range(e.PLifeMin, e.PLifeMax),
                 Base = UnityEngine.Random.Range(e.ScaleMin, e.ScaleMax), Spin = e.SpinYPerSec,
-                Pos = origin + Facing * (r.Key.Offset + e.Position + rnd), Vel = Facing * vel, Acc = Facing * e.Accel,
+                Pos = origin + rel, Vel = Facing * vel * _spread, Acc = Facing * e.Accel * _spread,
                 Rot = Facing * Quaternion.Euler(dir),
             };
             if (p.Life <= 0f) p.Life = 0.01f;

@@ -130,6 +130,13 @@ namespace GhostX.Rendering
         [Range(0.5f, 3f)] public float hitFxScale = 1.3f;
         [Tooltip("요괴병기 스킬 이펙트 배율 (skills.csv fx, 5계열 × 남녀 전부 · 나·남 모두). 1 = 원작 크기")]
         [Range(0.5f, 3f)] public float skillFxScale = 1.3f;
+        /// <summary>
+        /// 사용자 결정(12-01 "기본 공격 및 스킬 궤적 = 좀 키워"): 기본 공격 휘두름 궤적 atk_&lt;계열&gt;_&lt;타&gt;_sl(점프 타 포함) · 대쉬 공격 궤적 atk_1_21_sl.
+        /// 궤적은 캐릭터를 감싸는 메시라 입자 크기만 키우면 발밑 기준으로 위로 밀려 올라감 → 캐릭터 중심(루트 x·z, 골반 Bip01 높이) 기준으로
+        /// 위치 · 크기 · 속도를 같이 곱해 바깥으로 비례해 커짐 (OriginalFx.ScaleAroundCaster). 요괴병기 스킬 궤적(ask_*_sl)은 skillFxScale 쪽.
+        /// </summary>
+        [Tooltip("기본 공격 휘두름 · 대쉬 공격 궤적 배율 (atk_*_sl, 5계열 × 남녀 · 나·남 모두, 캐릭터 중심 기준으로 커짐). 1 = 원작 크기")]
+        [Range(0.5f, 3f)] public float trailFxScale = 1.3f;
     }
 
     [Serializable]
@@ -192,6 +199,7 @@ namespace GhostX.Rendering
             d.quality.textureSet = TextureSetChoice.Original;
             d.effects.hitFxScale = 1f;          // 원작 재현 = 원작 이펙트 크기 그대로
             d.effects.skillFxScale = 1f;
+            d.effects.trailFxScale = 1f;
             return d;
         }
 
@@ -250,6 +258,7 @@ namespace GhostX.Rendering
             effects ??= new EffectSizeSettings();
             effects.hitFxScale = Mathf.Clamp(effects.hitFxScale, 0.5f, 3f);
             effects.skillFxScale = Mathf.Clamp(effects.skillFxScale, 0.5f, 3f);
+            effects.trailFxScale = Mathf.Clamp(effects.trailFxScale, 0.5f, 3f);
             overrides ??= new List<TargetOverride>();
             foreach (RenderTargetCategory c in Enum.GetValues(typeof(RenderTargetCategory)))
                 if (GetOverride(c) == null) overrides.Add(new TargetOverride(c));
