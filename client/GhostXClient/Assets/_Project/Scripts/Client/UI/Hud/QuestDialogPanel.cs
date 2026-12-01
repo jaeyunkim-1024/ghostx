@@ -123,6 +123,7 @@ namespace GhostX.Client.UI.Hud
             // → 이 두 아이콘을 칸에 끼움 (자료 확인, 끼우는 코드는 한국판 exe 보호로 미확인 — 추정). 근거 22-퀘스트_시스템.md §7-3 · 23-원작_UI_창.md
             _p.SetSprite("ID_DLG_SPR_REWARD_EXP", InventoryPanel.ItemIcon(RewardExpIcon));
             _p.SetSprite("ID_DLG_SPR_REWARD_MONEY", InventoryPanel.ItemIcon(RewardMoneyIcon));
+            AlignRewardCells();
             _p.SetText("ID_DLG_TXT_REWARD_EXP", "경험치 보상");
             _p.SetText("ID_DLG_TXT_REWARD_MONEY", "돈 보상");
             _p.SetText("ID_DLG_TXT_REWARD_ITEM", "아이템 보상");
@@ -245,6 +246,51 @@ namespace GhostX.Client.UI.Hud
                 return null;
             }
             return HudArt.Crop(HudArt.Key(pg.Pic), x, y, x + w, y + h);
+        }
+
+        /// <summary>
+        /// 피드백 #46 (12-01 「퀘스트 보상에서 칸과 아이콘의 위치가 맞지 않아」): 한국판 dlg.xml 보상 칸 좌표가 칸 테두리(BACK, cash_01 62×58)와 아이콘(50×50)끼리 어긋남.
+        ///   돈: 테두리 BACK4 190~252 (가운데 221) 인데 아이콘 MONEY 180~230 (가운데 205) · 글 「돈 보상」 132~232 (가운데 182) · 값 138~238 (가운데 188) → 아이콘이 테두리 왼쪽으로 16px 삐져나옴 (스크린샷 그대로).
+        ///   그 밖: 경험치 아이콘 가로 +1 · 아이템 칸 1·2 아이콘 세로 +1 · 칸 2 가로 +1 (원작 xml 그대로면 1px 치우침).
+        /// → 원작 테두리 그림(BACK) 자리는 그대로 두고 아이콘을 테두리 한가운데로, 돈 글 · 값은 돈 테두리 가운데 기준으로(경험치 칸과 같은 규칙 — 글 · 값 가운데 = 테두리 가운데 63).
+        ///   개수 글(CNT, 오른쪽 맞춤)은 원작처럼 아이콘 오른쪽 아래: 오른쪽 끝 = 아이콘 오른쪽 + 2 (원작 CNT1 349 = 아이콘 347 + 2), 아래 끝 = 아이콘 아래 + 5 (원작 145 = 140 + 5).
+        /// 근거 · 비교 그림: 22-퀘스트_시스템.md §7-3 (#46)
+        /// </summary>
+        void AlignRewardCells()
+        {
+            CenterIn("ID_DLG_SPR_REWARD1", "ID_DLG_SPR_REWARD_BACK0", "ID_DLG_TXT_REWARD_CNT1");
+            CenterIn("ID_DLG_SPR_REWARD2", "ID_DLG_SPR_REWARD_BACK1", "ID_DLG_TXT_REWARD_CNT2");
+            CenterIn("ID_DLG_SPR_REWARD3", "ID_DLG_SPR_REWARD_BACK2", "ID_DLG_TXT_REWARD_CNT3");
+            CenterIn("ID_DLG_SPR_REWARD_EXP", "ID_DLG_SPR_REWARD_BACK3", null);
+            CenterIn("ID_DLG_SPR_REWARD_MONEY", "ID_DLG_SPR_REWARD_BACK4", null);
+            var back = _p.Get("ID_DLG_SPR_REWARD_BACK4");
+            if (back == null) return;
+            float cx = Px(back.style.left) + Px(back.style.width) * 0.5f;
+            foreach (var id in new[] { "ID_DLG_TXT_REWARD_MONEY", "ID_DLG_TXT_REWARD_MONEY_VALUE" })
+            {
+                var l = _p.Get(id);
+                if (l == null) { Debug.LogError($"[GhostX] dlg.xml 에 {id} 가 없음 — 돈 보상 글 자리를 못 맞춤"); continue; }
+                float w = Px(l.style.width);
+                l.style.left = cx - w * 0.5f;   // 가운데 맞춤 글(원작 align 1) — 칸 폭은 그대로
+            }
+        }
+
+        static float Px(StyleLength s) => s.value.value;
+
+        void CenterIn(string iconId, string backId, string cntId)
+        {
+            var icon = _p.Get(iconId); var back = _p.Get(backId);
+            if (icon == null || back == null) { Debug.LogError($"[GhostX] dlg.xml 보상 칸 {iconId} / {backId} 가 없음 — 아이콘 자리를 못 맞춤"); return; }
+            float iw = Px(icon.style.width), ih = Px(icon.style.height);
+            float left = Mathf.Round(Px(back.style.left) + (Px(back.style.width) - iw) * 0.5f);
+            float top = Mathf.Round(Px(back.style.top) + (Px(back.style.height) - ih) * 0.5f);
+            icon.style.left = left; icon.style.top = top;
+            var cnt = cntId != null ? _p.Get(cntId) : null;
+            if (cnt != null)
+            {
+                cnt.style.left = left + iw + 2f - Px(cnt.style.width);
+                cnt.style.top = top + ih + 5f - Px(cnt.style.height);
+            }
         }
 
         void ShowReward()

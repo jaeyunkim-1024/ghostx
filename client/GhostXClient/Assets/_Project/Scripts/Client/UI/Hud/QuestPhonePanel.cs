@@ -82,6 +82,14 @@ namespace GhostX.Client.UI.Hud
                 var cell = _p.Get($"ID_PHONEQUEST_SPR_ITEM{i + 1}");
                 if (cell == null) continue;
                 _p.SetSprite($"ID_PHONEQUEST_SPR_ITEM{i + 1}", null);
+                // 피드백 #46: 원작 xml 아이콘 칸(45×45)이 칸 바탕 BG1~3(58×53) 가운데보다 1~2px 왼쪽 위 → 바탕 가운데로 (대화창 보상 칸과 같은 규칙)
+                var bg = _p.Get($"ID_PHONEQUEST_SPR_BG{i + 1}");
+                if (bg != null)
+                {
+                    cell.style.left = Mathf.Round(bg.style.left.value.value + (bg.style.width.value.value - cell.style.width.value.value) * 0.5f);
+                    cell.style.top = Mathf.Round(bg.style.top.value.value + (bg.style.height.value.value - cell.style.height.value.value) * 0.5f);
+                }
+                else Debug.LogError($"[GhostX] phone_quest.xml 에 ID_PHONEQUEST_SPR_BG{i + 1} 가 없음 — 보상 아이콘 자리를 못 맞춤");
                 var icon = new VisualElement { pickingMode = PickingMode.Ignore };
                 icon.style.position = Position.Absolute; icon.style.left = 0; icon.style.top = 0; icon.style.right = 0; icon.style.bottom = 0;
                 icon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
