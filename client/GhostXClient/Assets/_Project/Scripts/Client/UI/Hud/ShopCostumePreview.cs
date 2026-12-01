@@ -20,12 +20,18 @@ namespace GhostX.Client.UI.Hud
     public sealed class ShopCostumePreview
     {
         /// <summary>창 크기 (원작 px — 상점 창과 같은 배율을 곱함)</summary>
-        public const float W = 220f, H = 330f;
+        /// 후속(12-01 사용자 「캐릭터가 너무 작다」): 창 높이 = 상점 창 바탕 높이(510, BACK −8~502)와 같게 → 3D 칸 200×410
+        public const float W = 220f, H = 510f;
         const float Gap = 8f;
-        const float ViewW = 200f, ViewH = 236f;
-        /// <summary>무대 카메라가 보는 세로 크기(m) — 캐릭터(약 1.7m)가 칸 안에 들어가게</summary>
+        const float ViewW = 200f, ViewH = 410f;
+        /// <summary>무대 카메라 처음 세로 크기(m) — 캐릭터를 재기 전 (재면 Refit 이 캐릭터에 맞춰 줄임)</summary>
         const float ViewMeters = 2.1f;
-        const float FootY = 0.12f;
+        const float FootY = 0f;
+        /// <summary>
+        /// 캐릭터 맞춤 여백 (12-01 후속): 칸 높이 = 몸 최고점(모자 · 머리 장식 포함, 지금 동작 자세 — 지금까지 본 최댓값) × (1 + TopPad) + 발 아래 BottomPad.
+        /// 정사영 그대로 — 인게임 카메라는 캐릭터에서 멀리 떨어져 원근 왜곡이 거의 없어 정사영이 크기감 · 비율이 가장 가까움 (가까이 둔 넓은 시야각 원근은 머리가 커 보임)
+        /// </summary>
+        const float TopPad = 0.05f, BottomPad = 0.04f, SidePad = 0.08f;
 
         readonly VisualElement _root, _win, _view;
         readonly Label _name, _state;
@@ -86,7 +92,7 @@ namespace GhostX.Client.UI.Hud
             var stageImg = new VisualElement { name = "try-on-3d", pickingMode = PickingMode.Ignore };
             stageImg.style.position = Position.Absolute; stageImg.style.left = 0; stageImg.style.top = 0; stageImg.style.right = 0; stageImg.style.bottom = 0;
             _view.Add(stageImg);
-            var hint = MakeLabel("마우스로 끌어 돌려 보기", 0, ViewH - 20, ViewW - 2, 11f, new Color(0.62f, 0.68f, 0.75f));
+            var hint = MakeLabel("마우스로 끌어 돌려 보기", 0, 4,ViewW - 2, 11f, new Color(0.62f, 0.68f, 0.75f));
             hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             _view.Add(hint);
             _view.RegisterCallback<PointerDownEvent>(e =>
@@ -107,10 +113,10 @@ namespace GhostX.Client.UI.Hud
             _view.RegisterCallback<PointerUpEvent>(e => { _drag = false; if (_view.HasPointerCapture(e.pointerId)) _view.ReleasePointer(e.pointerId); });
             _view.RegisterCallback<PointerCaptureOutEvent>(_ => _drag = false);
 
-            _name = MakeLabel("", 12, 282, W - 24, 14f, Color.white);
+            _name = MakeLabel("", 12, H - 50, W - 24, 14f, Color.white);   // 3D 칸(40~450) 아래
             UiKit.Ellipsis(_name);
             _win.Add(_name);
-            _state = MakeLabel("", 12, 304, W - 24, 13f, Ok);
+            _state = MakeLabel("", 12, H - 28, W - 24, 13f, Ok);
             _win.Add(_state);
             _stageImg = stageImg;
         }
@@ -156,6 +162,8 @@ namespace GhostX.Client.UI.Hud
             bool genderOk = def.Gender == 0 || def.Gender == gender + 1;
             if (genderOk) wear.Add(def.Id);
             _char.SetCostumes(wear, _costumes);
+            _fitTop = 0f; _fitHalf = 0f;   // 옷이 바뀌면(모자를 벗는 등) 다시 잼
+            Refit();
 
             _itemId = def.Id;
             _name.text = def.Name;
@@ -201,6 +209,41 @@ namespace GhostX.Client.UI.Hud
             _win.style.left = x;
             _win.style.top = Mathf.Max(4f, tl.y);
             _win.style.scale = new Scale(new Vector3(scale, scale, 1f));
+            Refit();   // 매 프레임 (상점 Tick) — 동작 중 몸 최고점이 커지면 따라 넓힘
+        }
+
+        float _fitTop, _fitHalf;
+
+        /// <summary>
+        /// 캐릭터가 3D 칸 높이를 거의 채우게 카메라를 맞춤 (12-01 후속 — 「너무 작다, 인게임 크기처럼」).
+        /// 잰 값 = 보이는 렌더러(의상 · 모자 · 머리 장식 포함) 경계의 최고점과 좌우 폭, 지금까지 본 최댓값(대기 동작으로 흔들려도 화면이 출렁이지 않게 커지기만) ·
+        /// 몸 최고점은 CharacterView.BodyTop 보다 작게 잡지 않음. 칸 비율보다 넓으면(돌린 자세 등) 폭 기준으로 넓히고 세로 가운데.
+        /// 남/여 · 키 차이 · 모자는 캐릭터마다 다시 재므로 잘리지 않음 (CharacterView 는 고치지 않음 — 이 창 안에서만)
+        /// </summary>
+        void Refit()
+        {
+            if (_char == null || _stage == null || _stage.Cam == null) return;
+            var root = _char.transform.position;
+            float top = 0f, half = 0f;
+            bool any = false;
+            foreach (var r in _char.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled) continue;
+                var b = r.bounds;
+                top = Mathf.Max(top, b.max.y - root.y);
+                half = Mathf.Max(half, Mathf.Max(Mathf.Abs(b.min.x - root.x), Mathf.Abs(b.max.x - root.x)));
+                any = true;
+            }
+            if (!any) return;
+            top = Mathf.Max(top, _char.BodyTop);
+            if (top <= _fitTop + 0.002f && half <= _fitHalf + 0.002f) return;
+            _fitTop = Mathf.Max(_fitTop, top);
+            _fitHalf = Mathf.Max(_fitHalf, half);
+            float viewTop = _fitTop * (1f + TopPad), viewBottom = -BottomPad;
+            float needH = Mathf.Max(viewTop - viewBottom, 2f * _fitHalf * (1f + SidePad) / Mathf.Max(0.1f, _stage.Cam.aspect));
+            _stage.Cam.orthographicSize = needH * 0.5f;
+            var p = _stage.Cam.transform.localPosition;
+            _stage.Cam.transform.localPosition = new Vector3(0f, (viewTop + viewBottom) * 0.5f, p.z);
         }
 
         void EnsureStage()

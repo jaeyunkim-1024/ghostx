@@ -157,6 +157,7 @@ namespace GhostX.EditorTools
             stage.MalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MalePath);
             stage.FemalePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemalePath);
             stage.WeaponCatalog = WeaponModelImporter.Load();   // 옆에 떠 있는 합체 전 요괴병기(xp)
+            stage.CostumeCatalog = CostumeModelImporter.Load();   // 캐릭터마다 입은 의상 (2026-12-01) — 없으면 의상 입은 캐릭터마다 Error 로그 + 기본 옷
 
             var ui = new GameObject("Boot UI (시작화면·캐릭터 선택)");
             var doc = ui.AddComponent<UIDocument>();

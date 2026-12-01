@@ -32,6 +32,11 @@ namespace GhostX.Client.UI
         public GameObject MalePrefab, FemalePrefab;
         /// <summary>요괴병기 본체(xp) 모델 — 합체 전 요괴병기를 옆에 띄움 (CharacterView.SetWeapon)</summary>
         public ModelCatalog WeaponCatalog;
+        /// <summary>
+        /// 의상 부위 모델 — 캐릭터마다 입은 의상을 그대로 입힘 (CharacterView.SetCostumes, 인게임과 같은 방식. 2026-12-01).
+        /// 원작 캐릭터 목록 패킷이 캐릭터마다 장비 11칸을 보내 같은 부위 모델 함수로 입힘 (중국판 hmzy.exe 0x581a87 → 0x412540 · 0x4129d0, 38-의상_외형.md)
+        /// </summary>
+        public ModelCatalog CostumeCatalog;
 
         /// <summary>원작 자리 3곳 (게임 좌표). 확인: 중국판 exe 0x581b5c~0x581bc2</summary>
         public static readonly Vector3[] SlotPositions =
@@ -126,12 +131,21 @@ namespace GhostX.Client.UI
         /// 캐릭터 하나를 자리에 앉힘 (CA_IDLE_n). 옆에 합체 전 요괴병기를 띄움.
         /// 루트 앞(+z)을 카메라 쪽으로 둠 → 선 자세(POSE)가 카메라를 봄.
         /// </summary>
-        public void SeatCharacter(int slot, string name, byte gender, int weaponItemId)
+        public void SeatCharacter(int slot, string name, byte gender, int weaponItemId, IReadOnlyList<int> costumes = null)
         {
             if (!HasMap || slot < 0 || slot >= SlotPositions.Length) return;
             Remove(slot);
             var info = new EntityInfo { Name = name, Gender = gender, Kind = EntityKind.Player };
             var view = CharacterView.Create($"Lobby {slot} {name}", info, MalePrefab, FemalePrefab, ToonShader, transform);
+            // 입은 의상 (머리 · 상의 · 하의 · 장갑 · 신발) — 인게임과 같은 CharacterView.SetCostumes. 빈 칸 = 기본 부위
+            bool anyCostume = false;
+            if (costumes != null) foreach (var id in costumes) if (id > 0) { anyCostume = true; break; }
+            if (anyCostume)
+            {
+                if (CostumeCatalog == null)
+                    Debug.LogError($"[GhostX] 로비: 의상 카탈로그가 연결되지 않아 {name} 의 입은 의상을 못 입힘 → 기본 옷으로 보임 (메뉴 GhostX/Client/씬 만들기 다시 실행)");
+                else view.SetCostumes(costumes, CostumeCatalog);
+            }
             var pos = SlotPositions[slot];
             var toCam = LobbyCamPos - pos; toCam.y = 0f;
             var rot = toCam.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toCam.normalized, Vector3.up) : Quaternion.identity;

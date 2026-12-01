@@ -3,6 +3,7 @@ using GhostX.Server.Core.Auth;
 using GhostX.Server.Core.Db;
 using GhostX.Shared.Api;
 using GhostX.Shared.Data;
+using GhostX.Shared.Rules;
 using MySqlConnector;
 using static GhostX.Api.ApiSupport;
 
@@ -47,19 +48,49 @@ public static class CharacterEndpoints
         WHERE c.account_id = @acc AND c.deleted_at IS NULL
         """;
 
-    static CharacterSummary ToSummary(Row r, GameData data) => new()
+    static CharacterSummary ToSummary(Row r, GameData data, IReadOnlyDictionary<long, int[]>? costumes = null) => new()
     {
         Id = r.Id, Slot = r.Slot, Name = r.Name, Gender = r.Gender, AppearanceId = r.AppearanceId,
         Level = r.Level, MapId = r.MapId, WeaponItemId = r.WeaponItemId ?? 0,
         FamilyId = r.WeaponItemId is int w && data.Items.TryGetValue(w, out var it) ? it.Family : 0,
+        Costumes = costumes != null && costumes.TryGetValue(r.Id, out var cs) ? cs.ToList() : EquipRules.CostumeSlots.Select(_ => 0).ToList(),
     };
+
+    sealed class CostumeRow
+    {
+        public long CharId { get; set; }
+        public int Slot { get; set; }
+        public int ItemId { get; set; }
+    }
+
+    /// <summary>
+    /// 캐릭터마다 입은 의상 (장비 container 1 · EquipRules.CostumeSlots 칸, 빈 칸 0) — 게임 서버 Player.CostumeIds() 와 같은 규칙 (2026-12-01).
+    /// 원작 캐릭터 목록 패킷도 캐릭터마다 장비 11칸을 실어 로비 캐릭터에 같은 부위 모델을 입힘 (중국판 hmzy.exe 0x581a87 → 0x43f880 → 0x412540 · 0x4129d0)
+    /// </summary>
+    static async Task<Dictionary<long, int[]>> LoadCostumes(MySqlConnection c, IReadOnlyCollection<long> ids)
+    {
+        var map = new Dictionary<long, int[]>();
+        if (ids.Count == 0) return map;
+        var slots = EquipRules.CostumeSlots;
+        foreach (var id in ids) map[id] = new int[slots.Length];
+        var rows = await c.QueryAsync<CostumeRow>(
+            "SELECT char_id AS CharId, slot AS Slot, item_id AS ItemId FROM character_item WHERE char_id IN @ids AND container = 1 AND slot IN @slots",
+            new { ids, slots });
+        foreach (var r in rows)
+        {
+            int k = Array.IndexOf(slots, r.Slot);
+            if (k >= 0 && map.TryGetValue(r.CharId, out var arr)) arr[k] = r.ItemId;
+        }
+        return map;
+    }
 
     static async Task<IResult> List(HttpContext http, GxDb db, GameData data, CancellationToken ct)
     {
         var acc = GxTokens.AccountId(http.User);
         await using var c = await db.OpenAsync(ct);
-        var rows = await c.QueryAsync<Row>(SelectSql + " ORDER BY c.slot", new { acc });
-        return Results.Ok(new CharacterListResponse { MaxSlots = MaxSlots, Characters = rows.Select(r => ToSummary(r, data)).ToList() });
+        var rows = (await c.QueryAsync<Row>(SelectSql + " ORDER BY c.slot", new { acc })).ToList();
+        var costumes = await LoadCostumes(c, rows.Select(r => r.Id).ToList());
+        return Results.Ok(new CharacterListResponse { MaxSlots = MaxSlots, Characters = rows.Select(r => ToSummary(r, data, costumes)).ToList() });
     }
 
     static async Task<IResult> Create(CreateCharacterRequest req, HttpContext http, GxDb db, GameData data, CancellationToken ct)

@@ -95,6 +95,26 @@ public class ApiFlowTests : IClassFixture<ApiFactory>
         Assert.Empty((await b.GetFromJsonAsync<CharacterListResponse>("/characters"))!.Characters);
     }
 
+    /// <summary>
+    /// 캐릭터 선택 로비 = 입은 의상 그대로 (2026-12-01 피드백). 목록 Costumes = EquipRules.CostumeSlots 순서(머리 · 상의 · 하의 · 장갑 · 신발), 빈 칸 0.
+    /// 원작 캐릭터 목록도 캐릭터마다 장비 칸을 보냄 (중국판 hmzy.exe 0x581a87). 가방(container 0)에 있는 옷 · 다른 캐릭터 옷은 안 섞임
+    /// </summary>
+    [DbFact]
+    public async Task Character_list_has_worn_costumes()
+    {
+        var http = await _f.RegisteredClientAsync();
+        var male = (await (await http.PostAsJsonAsync("/characters", new CreateCharacterRequest { Slot = 0, Name = "의상남" + Random.Shared.Next(1000, 9999), Gender = 0 })).Content.ReadFromJsonAsync<CharacterSummary>())!;
+        var female = (await (await http.PostAsJsonAsync("/characters", new CreateCharacterRequest { Slot = 1, Name = "의상여" + Random.Shared.Next(1000, 9999), Gender = 1 })).Content.ReadFromJsonAsync<CharacterSummary>())!;
+        Assert.Equal(new[] { 0, 0, 0, 0, 0 }, male.Costumes);   // 생성 직후 = 의상 없음 (기본 옷)
+
+        _f.Sql("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@id, 10012004, 1, 11, 1), (@id, 20013001, 1, 12, 1), (@id, 20013002, 0, 40, 1)", new { id = male.Id });
+        _f.Sql("INSERT INTO character_item (char_id, item_id, container, slot, count) VALUES (@id, 10022004, 1, 11, 1)", new { id = female.Id });
+
+        var list = (await http.GetFromJsonAsync<CharacterListResponse>("/characters"))!.Characters;
+        Assert.Equal(new[] { 10012004, 20013001, 0, 0, 0 }, list.Single(c => c.Id == male.Id).Costumes);
+        Assert.Equal(new[] { 10022004, 0, 0, 0, 0 }, list.Single(c => c.Id == female.Id).Costumes);
+    }
+
     [DbFact]
     public async Task Online_character_cannot_be_deleted()
     {

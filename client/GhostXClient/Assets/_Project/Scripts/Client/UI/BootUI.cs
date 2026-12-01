@@ -508,7 +508,7 @@ namespace GhostX.Client.UI
             {
                 var c = _chars.FirstOrDefault(x => x.Slot == i);
                 _names[i].text = "";
-                if (c != null) stage?.SeatCharacter(i, c.Name, (byte)c.Gender, c.WeaponItemId);
+                if (c != null) stage?.SeatCharacter(i, c.Name, (byte)c.Gender, c.WeaponItemId, c.Costumes);   // 입은 의상까지 (2026-12-01, 원작 캐릭터 목록 = 장비 칸 포함)
             }
             if (_message.text == "불러오는 중…") SetMessage("", UiKit.Dim);
             if (_chars.Count == 0) { SetMessage("캐릭터가 없습니다. '캐릭터생성' 을 눌러 주세요.", UiKit.Notice); _sel = -1; return; }

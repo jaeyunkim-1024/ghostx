@@ -83,6 +83,11 @@ namespace GhostX.Shared.Api
         public int FamilyId { get; set; }
         public int WeaponItemId { get; set; }
         public int MapId { get; set; }
+        /// <summary>
+        /// 입은 의상 아이템 번호 (EquipRules.CostumeSlots 순서 = 머리 · 상의 · 하의 · 장갑 · 신발, 빈 칸 0) — 캐릭터 선택 로비 겉모습 (2026-12-01).
+        /// 인게임 EntityInfo.Costumes 와 같은 규칙. 원작 캐릭터 목록도 장비 11칸을 캐릭터마다 보내 같은 부위 모델을 입힘 (중국판 hmzy.exe 0x581a87 · 0x412540)
+        /// </summary>
+        public List<int> Costumes { get; set; } = new List<int>();
     }
 
     public sealed class CharacterListResponse
