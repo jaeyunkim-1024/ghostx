@@ -124,5 +124,5 @@ __pycache__/
 /build/
 
 # 전시 페이지 그림 재료 (WEB 3-1): tools/site/render_banners.py 가 원작 동영상 · HUD 그림 · 도감 렌더에서 만듦 (원작 에셋, 리포 제외)
-# 찍힌 결과 docs/showcase/img/ · icons/ 는 README 에 보이려면 커밋해야 함 — 사용자 결정 대기
+# 찍힌 결과 docs/showcase/img/ · icons/ 는 커밋 (사용자 결정 12-01: 런처 도감 그림 커밋)
 tools/site/banner_src/_art/
