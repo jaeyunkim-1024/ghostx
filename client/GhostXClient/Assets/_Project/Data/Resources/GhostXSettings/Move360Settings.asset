@@ -21,7 +21,7 @@ MonoBehaviour:
   AirMatchGround: 1
   AirFallToGroundRatio: 1
   ReverseKeep: 0.3
-  JumpHeightScale: 0.77
+  JumpHeightScale: 0.9
   RunStartBlend: 0.15
   RunStopBlend: 0.2
   RunAnimMinPlayback: 0.55

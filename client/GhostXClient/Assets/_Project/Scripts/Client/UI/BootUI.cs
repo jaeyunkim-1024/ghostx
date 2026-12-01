@@ -252,7 +252,8 @@ namespace GhostX.Client.UI
         {
             ClearStage();
             ShowVideoLayer();
-            if (!PlayVideo("intro", false, ShowTitle)) ShowTitle();
+            // 원작 0x44e2b0(동영상 닫기): 닫은 동영상이 intro 면 bgm_1 0.7 을 처음부터 다시 틂 (끝까지 봄 · 건너뜀 모두) — 사용자 결정 12-01 원작대로
+            if (!PlayVideo("intro", false, () => { GhostX.Client.Audio.GxAudio.PlayBgm("bgm_1", 0.7f); ShowTitle(); })) ShowTitle();
         }
 
         /// <summary>

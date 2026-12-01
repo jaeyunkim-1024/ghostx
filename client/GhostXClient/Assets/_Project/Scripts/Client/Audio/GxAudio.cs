@@ -133,11 +133,11 @@ namespace GhostX.Client.Audio
 
         /// <summary>
         /// 효과음. at 이 없으면 2D(원작 0x548d70), 있으면 원작 3D 0x548dc0 규칙 (중국판 exe 확인, 10-사운드.md §9):
-        ///  - 이벤트 장면 중(0x43ec70 = 장면 +0xd74 있음)이면 거리 없이 2D 음량 1.0 (0x548df8 — 원작은 옵션 볼륨도 안 곱하지만 리메이크는 효과음 막대를 곱함)
+        ///  - 이벤트 장면 중(0x43ec70 = 장면 +0xd74 있음)이면 거리 없이 2D 음량 1.0, 효과음 옵션도 안 곱함 (0x548df8 → 0x54da80 — 0x5490f0 를 안 거침, 사용자 결정 12-01: 원작대로)
         ///  - 아니면 듣는 자리 = 내 캐릭터([0x88f380]) — 없으면 안 냄(0x548e13). 거리 d 가 maxDist 넘으면 안 냄,
         ///    d &gt; 5 ×0.4 · &gt; 4 ×0.6 · &gt; 3 ×0.8 · &gt; 2 ×0.9 (0x548e55~0x548ec8). 내 캐릭터 소리는 d = 0 이라 원작 2D(0x41e470 종류 1)와 같음
         ///  - 끝으로 음량 × 효과음 옵션, 1 넘으면 1 (0x5490f0)
-        /// 원작은 d &gt; 1 이면 소리를 왼쪽/오른쪽 한쪽 끝으로 몰아 냄(pan 0 · 1, 0x548ecb~0x548efb) — 리메이크 미적용(가운데), 사용자 결정 사항으로 보고.
+        /// 좌우 위치(pan): 원작은 d &gt; 1 이면 한쪽 끝으로 몰아 냄(0x548ecb~0x548efb) — **사용자 결정(12-01): pan 원작 미적용, 가운데** ("이건 중요해").
         /// required=false 면 원작에 없는 소리를 조용히 건너뜀(원작도 무음)
         /// </summary>
         public static void Play(string name, float vol = 1f, Vector3? at = null, bool required = true, float maxDist = DefaultMaxDist)
@@ -146,9 +146,10 @@ namespace GhostX.Client.Audio
             var clip = Clip(name, required);
             if (clip == null) return;
             float v = vol;
+            bool sceneFlat = false;
             if (at.HasValue)
             {
-                if (SceneMode) v = 1f;
+                if (SceneMode) { v = 1f; sceneFlat = true; }
                 else
                 {
                     var me = s_i.Listener();
@@ -158,7 +159,7 @@ namespace GhostX.Client.Audio
                     v *= DistGain(d);
                 }
             }
-            v = Mathf.Min(1f, v * SfxVolume);
+            if (!sceneFlat) v = Mathf.Min(1f, v * SfxVolume);
             if (v <= 0.001f) return;
             s_i.Source().PlayOneShot(clip, Gain(v));
         }
@@ -203,6 +204,9 @@ namespace GhostX.Client.Audio
 
         static Dictionary<int, (BgmRule rule, string name, float vol, string loop)> s_mapBgm;
         static readonly HashSet<int> s_bgmLogged = new HashSet<int>();
+        /// <summary>곡 위에 겹치는 반복 효과음 (map_bgm.txt " loop 이름 음량" — 230321~230324 · 230327 의 bgm_11 0.5)</summary>
+        static readonly Dictionary<int, (string name, float vol)> s_mapLoop = new Dictionary<int, (string, float)>();
+        AudioSource _mapLoop;
 
         /// <summary>
         /// 맵 → BGM (#20 2026-12-01: 원작 맵 불러오기 0x553290 안 0x5555ae~0x5569a8 를 tools/ui/extract_exe_sounds.py 가 맵마다 따라가 만든 표
@@ -214,8 +218,6 @@ namespace GhostX.Client.Audio
             LoadMapBgm();
             if (s_mapBgm != null && s_mapBgm.TryGetValue(mapId, out var e))
             {
-                if (e.loop != null && s_bgmLogged.Add(-mapId))
-                    Debug.LogWarning($"[GhostX] 맵 {mapId}: 원작은 곡 위에 {e.loop} 를 반복 효과음으로 한 번 더 겹침(0x5567d6 · 0x556807) — 원작에서 끄는 곳을 못 찾아 리메이크 미적용 (10-사운드.md §3)");
                 return (e.rule, e.name, e.vol);
             }
             if (s_bgmLogged.Add(mapId))
@@ -242,7 +244,11 @@ namespace GhostX.Client.Audio
                 else if (p[1] == "stop") e = (BgmRule.Stop, null, 0f, null);
                 else if (p.Length >= 3 && float.TryParse(p[2], System.Globalization.NumberStyles.Float, inv, out var v)) { e = (BgmRule.Play, p[1], v, null); at = 3; }
                 else { Debug.LogError($"[GhostX] 맵 BGM 표 줄을 못 읽음: {l}"); continue; }
-                if (p.Length > at + 1 && p[at] == "loop") e.Item4 = p[at + 1];
+                if (p.Length > at + 2 && p[at] == "loop")
+                {
+                    if (float.TryParse(p[at + 2], System.Globalization.NumberStyles.Float, inv, out var lv)) { e.Item4 = p[at + 1]; s_mapLoop[id] = (p[at + 1], lv); }
+                    else Debug.LogError($"[GhostX] 맵 BGM 표 반복음 음량을 못 읽음: {l}");
+                }
                 s_mapBgm[id] = e;
             }
         }
@@ -267,6 +273,25 @@ namespace GhostX.Client.Audio
         MapWalkArea _bgmArea;
 
         /// <summary>
+        /// 맵 반복음 (확인 2026-12-01): 원작 0x553290 은 맨 앞(0x5532c2)에서 앞 맵 정리 0x5530c0 을 부르고, 그게 0x553272 에서 소리 관리자 0x548740 으로
+        /// 그때그때 읽은 소리 묶음(+0x10 — soundlist.xml 에 없는 소리, bgm_11 포함)을 비움 → 샘플이 내려지며(AIL_quick_unload) 반복도 멈춤.
+        /// 그다음 새 맵 곡 고르기에서 230321~230324 · 230327 이면 0x548d70("bgm_11", 반복 1, 0.5) 로 다시 겹침. 음량은 이름이 bgm_ 이라 배경음 옵션을 곱함(0x5490f0),
+        /// 트는 순간 한 번 정함(배경음 설정 0x549160 은 곡 스트림만 바꿈)
+        /// </summary>
+        void ApplyMapLoop(int mapId)
+        {
+            if (_mapLoop != null && _mapLoop.isPlaying) _mapLoop.Stop();
+            if (!s_mapLoop.TryGetValue(mapId, out var lp)) return;
+            var clip = Clip(lp.name, true);
+            if (clip == null) return;
+            if (_mapLoop == null) _mapLoop = NewSource("맵 반복음", true);
+            _mapLoop.clip = clip;
+            _mapLoop.volume = Gain(Mathf.Min(1f, lp.vol * BgmVolume));
+            _mapLoop.Play();
+            Debug.Log($"[GhostX] 맵 {mapId}: 곡 위에 {lp.name} 반복음 ×{lp.vol} (원작 0x5567d6 · 0x556807)");
+        }
+
+        /// <summary>
         /// 원작은 맵을 불러올 때(0x553290)만 BGM 을 바꿈 — 이벤트 장면 · 보스 처치 · 결과창은 곡을 안 건드림 (장면 끝 0x557720 은 es5(튜토리얼)만 곡 끔 — TownController.Tutorial).
         /// #20 (2026-12-01) 원인: 예전엔 매 프레임 "지금 맵(MapWalkArea.Current) → 곡"을 다시 골라, 장면 무대 맵(Stage_&lt;맵&gt;)이 붙거나 맵 루트가 잠깐 꺼지면(Current 없음 · 표에 없는 맵)
         /// 곡을 끄고(0.6초 줄여 무음) 장면이 끝나면 처음부터 다시 틀었음. 또 표에 없는 맵(4자리 보스 맵 등 대부분)은 늘 무음이었음.
@@ -281,6 +306,7 @@ namespace GhostX.Client.Audio
                 {
                     _bgmArea = area;
                     var (rule, name, vol) = BgmFor(area.MapId);
+                    ApplyMapLoop(area.MapId);
                     // 맵 1(로비): 원작 0x555caa 는 0x4d1410 결과에 따라 곡을 안 바꾸는 갈래가 있음(조건 뜻 미확인) → 시작화면 곡이 이미 bgm_1 이면 끊지 않음 (예전 동작 유지)
                     if (rule == BgmRule.Play) PlayBgm(name, vol, restart: area.MapId != 1);
                     else if (rule == BgmRule.Stop) PlayBgm(null, 0f);
@@ -289,6 +315,7 @@ namespace GhostX.Client.Audio
             }
             else if (SceneManager.GetActiveScene().name == "Boot")
             {
+                if (_bgmArea != null) ApplyMapLoop(0);   // 맵을 떠남 → 반복음 정리 (0x5530c0)
                 _bgmArea = null;
                 PlayBgm("bgm_1", 0.7f, restart: false);   // 시작화면 (exe 0x44e334) · 로비 map_1 과 같은 곡
             }

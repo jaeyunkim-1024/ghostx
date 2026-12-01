@@ -214,15 +214,15 @@ namespace GhostX.Client.View.Fx
             if (Random.value < 0.5f) cls += 10;   // exe: rand() 홀수면 +10 (m_atkd_11~14)
             Emit($"m_atkd_{cls}", mine, at);
             // 모델별로 하나 더 (exe 0x52bc3c~0x52bd3d)
-            if (model == 0x4b) Emit("m_atkd_3", false, at);
+            if (model == 0x4b) Emit("m_atkd_3", false, at, 1.1f);          // 원작 3D 음량 1.1 (옵션 곱한 뒤 1 로 자름 — GxAudio)
             else if (model == 0x53 || model == 0x76 || model == 0x77) Emit("m_atkd_83_1", mine, at);
-            else if (model == 0x75) Emit("m_atkd_33", false, at);
+            else if (model == 0x75) Emit("m_atkd_33", false, at, 1.1f);    // 원작 3D 음량 1.1
         }
 
-        static void Emit(string name, bool twoD, Vector3 at)
+        static void Emit(string name, bool twoD, Vector3 at, float vol3d = 0.5f)
         {
             if (twoD) GxAudio.Play(name, 1f);
-            else GxAudio.Play(name, 0.5f, at);   // 남이 친 3D 피격음 = 원작 음량 0.5 (피드백 #23 12-01, 10-사운드.md §9)
+            else GxAudio.Play(name, vol3d, at);   // 남이 친 3D 피격음 = 원작 음량 0.5, 모델별 추가음 일부 1.1 (피드백 #23 12-01, 10-사운드.md §9)
         }
 
         /// <summary>exe 표 0x530cf3 (모델 번호 1~241 → 1~4, 표에 없으면 1). 확인: 중국판 hmzy.exe</summary>
