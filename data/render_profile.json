@@ -94,6 +94,10 @@
         "yaw": 180.0,
         "targetHeight": 1.0
     },
+    "effects": {
+        "hitFxScale": 1.3,
+        "skillFxScale": 1.3
+    },
     "overrides": [
         {
             "category": 0,

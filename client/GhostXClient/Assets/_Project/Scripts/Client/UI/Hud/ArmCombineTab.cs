@@ -24,6 +24,10 @@ namespace GhostX.Client.UI.Hud
             "ID_PETCOMBINE_SPR_NAMEBLACK", "ID_PETCOMBINE_SPR_BLACK", "ID_PETCOMBINE_SPR_WHITE", "ID_PETCOMBINE_SPR_EMPTY", "ID_PETCOMBINE_SPR_MSOVER",
             "ID_PETCOMBINE_SPR_SPARK1", "ID_PETCOMBINE_SPR_SPARK2", "ID_PETCOMBINE_SPR_LOADING", "ID_PETCOMBINE_BTN_TRANSFORMATION",
             "ID_PETCOMBINE_SPR_EQUIPSEL1", "ID_PETCOMBINE_SPR_EQUIPSEL2", "ID_PETCOMBINE_SPR_EQUIPSEL3",
+            // 재료 칸 · 데리고 다니는 칸 자물쇠 그림(yogeBtn 330,71) — 원작은 창을 만들 때 · 칸을 비울 때 숨기고 다시 켜지 않음
+            // (중국판 exe 0x794021~0x794032 TAKEBACK · 0x794114~0x794122 SOURCEBACK · 0x793aec 칸 비움, 피드백 N1)
+            "ID_PETCOMBINE_SPR_TAKEBACK1", "ID_PETCOMBINE_SPR_TAKEBACK2", "ID_PETCOMBINE_SPR_TAKEBACK3",
+            "ID_PETCOMBINE_SPR_SOURCEBACK1", "ID_PETCOMBINE_SPR_SOURCEBACK2",
         };
         static readonly int[] CarrySlot = { BagPlanner.EquipWeapon, BagPlanner.WeaponWait1, BagPlanner.WeaponWait2 };
         const byte Bank = ArmMenuRules.BankContainer;
@@ -86,9 +90,12 @@ namespace GhostX.Client.UI.Hud
                 bool onPage = _page == 0 ? k < 5 : k >= 5;
                 var it = At(Bank, k);
                 bool used = it != null && _src.Contains(it.ItemUid);
-                foreach (var id in new[] { $"ID_PETCOMBINE_SPR_BANKBACK{k + 1}", $"ID_PETCOMBINE_SPR_EPTBANK{k + 1}" }) P.Show(id, onPage);
+                P.Show($"ID_PETCOMBINE_SPR_EPTBANK{k + 1}", onPage);
                 Card($"ID_PETCOMBINE_SPR_BANKSLOT{k + 1}", $"ID_PETCOMBINE_TXT_BANKLV{k + 1}", $"ID_PETCOMBINE_TXT_BANKNAME{k + 1}", onPage && !used ? it : null);
-                P.Show($"ID_PETCOMBINE_SPR_LOCKBANK{k + 1}", onPage && k >= open);
+                // 잠긴 칸 = 어둡게(LOCKBANK) + 자물쇠(BANKBACK, yogeBtn 330,71). 열린 칸 · 요괴병기가 든 칸엔 둘 다 없음 (관리 창과 같은 규칙, 피드백 N1)
+                bool locked = onPage && k >= open && it == null;
+                P.Show($"ID_PETCOMBINE_SPR_BANKBACK{k + 1}", locked);
+                P.Show($"ID_PETCOMBINE_SPR_LOCKBANK{k + 1}", locked);
             }
             // 1쪽 = 카드 5장 (TRYOCHA06~08 + PAGESLOT1·2), 2쪽 = 3장
             P.Show("ID_PETCOMBINE_SPR_PAGESLOT1", _page == 0);

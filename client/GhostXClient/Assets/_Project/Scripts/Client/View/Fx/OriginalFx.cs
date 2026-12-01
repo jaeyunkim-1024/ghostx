@@ -276,6 +276,26 @@ namespace GhostX.Client.View.Fx
         /// 근거: 원작 영상 xcsyicgiPtw 3:10.800~3:10.900 별 섬광이 몬스터 몸 위에 그대로 보임 (몸 안 y+1m 에서 나오는 판이 가려지지 않음)
         /// </summary>
         public bool OnTop;
+        /// <summary>
+        /// 입자 크기 배율 (1 = 원작 pps·ppi 크기). 사용자 결정(12-01, 피드백 #34): 타격 · 스킬 이펙트를 원작보다 조금 크게 —
+        /// 원작 exe 이펙트 생성(0x41e620 · 0x52b950)에는 크기 인자가 없어 원작은 늘 1. 입자 크기만 곱하고 방출 위치 · 퍼짐 · 속도는 원작 그대로
+        /// (이펙트 중심 · 판정 범위가 바뀌지 않게). 값은 룩뎁 프로필 render_profile.json "effects" (HitSizeScale · SkillSizeScale)
+        /// </summary>
+        public float SizeScale = 1f;
+
+        /// <summary>룩뎁 프로필의 타격(히트) 이펙트 배율 (render_profile.json effects.hitFxScale, 사용자 결정 12-01 피드백 #34)</summary>
+        public static float HitSizeScale => ProfileEffects().hitFxScale;
+        /// <summary>룩뎁 프로필의 요괴병기 스킬 이펙트 배율 (render_profile.json effects.skillFxScale, 사용자 결정 12-01 피드백 #34)</summary>
+        public static float SkillSizeScale => ProfileEffects().skillFxScale;
+
+        static GhostX.Rendering.EffectSizeSettings ProfileEffects()
+        {
+            var d = GhostX.Rendering.RenderProfileApplier.Instance != null ? GhostX.Rendering.RenderProfileApplier.Instance.Current : null;
+            if (d != null && d.effects != null) return d.effects;
+            // 렌더 프로필 적용기가 없는 장면(룩뎁 밖 도구 장면 등) — 적용기 자체의 기본(원작풍+ 기준값)과 같은 값을 씀
+            return s_defaultEffects ??= new GhostX.Rendering.EffectSizeSettings();
+        }
+        static GhostX.Rendering.EffectSizeSettings s_defaultEffects;
         /// <summary>지금까지 만든 입자 수 (진단용 — 첫 타격 재생 확인 로그)</summary>
         public int SpawnCount;
         /// <summary>GX_FxAdditiveGamma 를 쓰는지 (못 찾으면 URP Unlit 가산으로 대체)</summary>
@@ -317,7 +337,7 @@ namespace GhostX.Client.View.Fx
                     if (p.R.isVisible) VisibleFrames++;   // 지난 프레임에 어느 카메라에든 그려졌는지 (진단)
                     p.Vel += p.Acc * dt;
                     p.Pos += p.Vel * dt;
-                    var s = e.Scale.Eval(u) * p.Base;
+                    var s = e.Scale.Eval(u) * p.Base * SizeScale;   // SizeScale: 사용자 결정 12-01 피드백 #34 (기본 1 = 원작)
                     p.T.position = p.Pos;
                     if (e.Billboard && cam != null) p.T.rotation = Quaternion.LookRotation(p.T.position - cam.transform.position, cam.transform.up);
                     else p.T.rotation = Quaternion.Euler(0f, p.Spin * p.Age, 0f) * p.Rot;

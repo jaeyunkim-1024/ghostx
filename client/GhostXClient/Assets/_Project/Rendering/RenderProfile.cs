@@ -117,6 +117,21 @@ namespace GhostX.Rendering
         [Range(0f, 3f)] public float targetHeight = 1f;
     }
 
+    /// <summary>
+    /// 이펙트 크기 배율 — 사용자 결정(12-01, 피드백 #34 "딜 들어가는 이펙트 조금 키워서 볼 수 있게" · 사용자 메모 "타격 이펙트 + 스킬 이펙트도 좀 더 크게").
+    /// 원작은 이펙트를 pps·ppi 크기 그대로 그림(중국판 hmzy.exe 이펙트 생성 0x41e620 · 0x52b950 에 크기 인자 없음 — 13 문서 §8) → 리메이크도 원작 크기였음.
+    /// 이 값은 원작보다 키우는 그래픽 개선(룩뎁 영역). 입자 하나하나의 크기만 곱하고 위치 · 퍼짐 · 판정 범위 · 데미지는 그대로.
+    /// 1 = 원작 크기. 플레이어 쪽 이펙트에만 적용(몬스터 공격 이펙트 · 캐릭터 피격 critical 은 원작 크기).
+    /// </summary>
+    [Serializable]
+    public class EffectSizeSettings
+    {
+        [Tooltip("타격(히트) 이펙트 배율: 몬스터가 맞을 때 나오는 atkd_5_4 별 섬광 · 내 치명타 critical. 1 = 원작 크기")]
+        [Range(0.5f, 3f)] public float hitFxScale = 1.3f;
+        [Tooltip("요괴병기 스킬 이펙트 배율 (skills.csv fx, 5계열 × 남녀 전부 · 나·남 모두). 1 = 원작 크기")]
+        [Range(0.5f, 3f)] public float skillFxScale = 1.3f;
+    }
+
     [Serializable]
     public class TargetOverride
     {
@@ -146,6 +161,8 @@ namespace GhostX.Rendering
         public PostSettings post = new PostSettings();
         public QualitySettingsData quality = new QualitySettingsData();
         public CameraSettings camera = new CameraSettings();
+        /// <summary>이펙트 크기 배율 (사용자 결정 12-01, 피드백 #34). JSON 에 없으면 기본값 1.3</summary>
+        public EffectSizeSettings effects = new EffectSizeSettings();
         public List<TargetOverride> overrides = new List<TargetOverride>();
 
         /// <summary>렌더 기준 §6-1 = "원작풍+" (기본값).</summary>
@@ -173,6 +190,8 @@ namespace GhostX.Rendering
             d.quality.msaa = 1;
             d.quality.postAA = PostAAChoice.None;
             d.quality.textureSet = TextureSetChoice.Original;
+            d.effects.hitFxScale = 1f;          // 원작 재현 = 원작 이펙트 크기 그대로
+            d.effects.skillFxScale = 1f;
             return d;
         }
 
@@ -228,6 +247,9 @@ namespace GhostX.Rendering
             post ??= new PostSettings();
             quality ??= new QualitySettingsData();
             camera ??= new CameraSettings();
+            effects ??= new EffectSizeSettings();
+            effects.hitFxScale = Mathf.Clamp(effects.hitFxScale, 0.5f, 3f);
+            effects.skillFxScale = Mathf.Clamp(effects.skillFxScale, 0.5f, 3f);
             overrides ??= new List<TargetOverride>();
             foreach (RenderTargetCategory c in Enum.GetValues(typeof(RenderTargetCategory)))
                 if (GetOverride(c) == null) overrides.Add(new TargetOverride(c));

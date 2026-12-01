@@ -71,8 +71,14 @@ namespace GhostX.Client.View.Fx
         public static void CritBurst(Transform mon, int model)
         {
             if (mon == null || model == 0x73) return;
-            if (OriginalFx.Play(HitCritical, mon, new Vector3(0f, 1.5f, 0f)) == null && s_missing.Add(HitCritical))
-                Debug.LogError($"[GhostX] 몬스터 히트 이펙트 {HitCritical} 재생 실패 (반입 안 됨) → 메뉴 GhostX/Client/원작 타격 이펙트 반입");
+            var fx = OriginalFx.Play(HitCritical, mon, new Vector3(0f, 1.5f, 0f));
+            if (fx == null)
+            {
+                if (s_missing.Add(HitCritical)) Debug.LogError($"[GhostX] 몬스터 히트 이펙트 {HitCritical} 재생 실패 (반입 안 됨) → 메뉴 GhostX/Client/원작 타격 이펙트 반입");
+                return;
+            }
+            fx.OnTop = true;   // MonsterHit 의 치명 섬광과 같게 (몸에 가리지 않게)
+            fx.SizeScale = OriginalFx.HitSizeScale;   // 사용자 결정(12-01, 피드백 #34): 타격 이펙트 조금 크게 (룩뎁 프로필 effects.hitFxScale)
         }
 
         /// <summary>
@@ -97,6 +103,9 @@ namespace GhostX.Client.View.Fx
                     // 2026-11-26 원인 수정: 이 이펙트는 몸 가운데(y+1m)에서 터지는 판이라 깊이 검사를 하면 몬스터 몸에 거의 다 가려져
                     // 화면에 안 보였음. 원작 영상 xcsyicgiPtw 3:10.800~3:10.900 은 별 섬광이 몸 위에 그대로 보임 → 깊이 무시
                     fx.OnTop = true;
+                    // 사용자 결정(12-01, 피드백 #34 "딜 들어가는 이펙트 조금 키워서"): 원작 크기 × 타격 이펙트 배율 (룩뎁 프로필 effects.hitFxScale, 기본 1.3).
+                    // 기본 공격 · 스킬 · 대쉬 공격 타격 모두 이 함수(또는 CritBurst)를 지나므로 5계열 × 남녀 전부 같음. 위치(y+1m · +1.5m)는 원작 그대로
+                    fx.SizeScale = OriginalFx.HitSizeScale;
                     if (!s_firstLogged) { s_firstLogged = true; fx.gameObject.AddComponent<FirstHitLog>(); }
                 }
             }

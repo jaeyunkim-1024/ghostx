@@ -15,7 +15,7 @@ namespace GhostX.Client.UI.Hud
     /// <summary>
     /// 요괴병기 연성 창 (원작 petMake.xml, ID_PARTITION_PETMAKE 8600, 1024×768 전체 화면). 근거 01.Rebuild/03.원작_동작_분석/14-큐브_요혼.md
     /// 동작·문구·소리·시간 = 원작 (중국판 exe 0x78f000~0x791aa1), 그림 = 원작 xml 배치 + 도현체(루트 상속), 창 안 인벤토리 칸은 요혼 목록으로 바꿈.
-    /// - 후보 5칸(RDYPIC·GX코드·이름) = 큐브 arms. 빈 칸(0)은 빈 틀(EMPTYPIC)만.
+    /// - 후보 5칸(RDYPIC·GX코드·이름) = 큐브 arms. 빈 칸(0)은 비워 둠 (EMPTYPIC 은 자물쇠 그림 — 원작이 숨김, 피드백 N1).
     /// - 요혼 관(TUBE) 세로 막대: PRO_SOUL = 현재 충전, PRO_SOULVIEW = 고른 요혼을 넣으면 될 양(미리보기), 글 "%d / %d" (exe 0x7908b9).
     ///   가득이면 FULLEFFECT1·2. 충전 연출: 막대가 차오르고 다 차면 ui_eft_14 (exe 0x7909f3).
     /// - [충전]: 요혼을 안 골랐으면 메시지 상자 s_00510, 1개 양 > 남은 양이면 s_00509 (exe 0x790130·0x7904e5), 아니면 서버로.
@@ -48,6 +48,8 @@ namespace GhostX.Client.UI.Hud
             "ID_PETMAKE_SPR_NAMEBLACK", "ID_PETMAKE_SPR_BLACK", "ID_PETMAKE_SPR_WHITE", "ID_PETMAKE_SPR_EMPTY", "ID_PETMAKE_SPR_TIP",
             "ID_PETMAKE_SPR_INVENBG1", "ID_PETMAKE_SPR_INVENBG2", "ID_PETMAKE_SPR_INVENBG3", "ID_PETMAKE_SPR_INVENBG4", "ID_PETMAKE_SPR_INVENBG5",
             "ID_PETMAKE_SPR_MSCLK", "ID_PETMAKE_SPR_MSOVER", "ID_PETMAKE_SPR_LOCKINVEN1", "ID_PETMAKE_SPR_LOCKINVEN2",
+            // 후보 칸 자물쇠 그림 EMPTYPIC(yogeBtn 330,70) — 원작은 창을 열 때 숨기고 다시 켜지 않음 (중국판 exe 0x790612~0x790618, 피드백 N1)
+            "ID_PETMAKE_SPR_EMPTYPIC1", "ID_PETMAKE_SPR_EMPTYPIC2", "ID_PETMAKE_SPR_EMPTYPIC3", "ID_PETMAKE_SPR_EMPTYPIC4", "ID_PETMAKE_SPR_EMPTYPIC5",
             "ID_PETMAKE_BTN_TRANSFORMATION", "ID_PETMAKE_SPR_SKILLWND",
             "ID_PETMAKE_TXT_RSLTLV", "ID_PETMAKE_TXT_RSLTDEF", "ID_PETMAKE_TXT_RSLTMAGICDEF", "ID_PETMAKE_TXT_RSLTMAGICATK",
             "ID_PETMAKE_TXT_RDYLV1", "ID_PETMAKE_TXT_RDYLV2", "ID_PETMAKE_TXT_RDYLV3", "ID_PETMAKE_TXT_RDYLV4", "ID_PETMAKE_TXT_RDYLV5",

@@ -39,6 +39,12 @@ namespace GhostX.Client.View.Fx
                 if (s_failed.Add(fx ?? "")) Debug.LogError($"[GhostX] 스킬 이펙트 재생 실패: {skillName} ({fx}) → 이 스킬은 이펙트 없이 나감. 메뉴 GhostX/Client/원작 스킬 이펙트 반입 · 스킬 이펙트 전수 검사");
                 return;
             }
+            // 사용자 결정(12-01, 피드백 #34 "스킬 이펙트도 좀 더 크게"): 원작 크기 × 스킬 이펙트 배율 (룩뎁 프로필 effects.skillFxScale, 기본 1.3).
+            // 요괴병기 스킬은 모두 여기(TownController.PlaySkillVisual — 나 · 남, 5계열 × 남녀, 동작 없는 특수 연출 포함)를 지남.
+            // 몬스터 공격 이펙트(HitFx.MonsterAttack) · 기본 공격 휘두름(HitFx.Swing)은 SkillFx.Play 를 직접 불러 원작 크기 그대로
+            // 플레이어 쪽만 (skills.csv user=monster 스킬이 나중에 fx 를 가져도 몬스터 이펙트는 원작 크기)
+            var cv = caster.GetComponent<CharacterView>();
+            if (cv == null || cv.Kind == GhostX.Shared.Net.EntityKind.Player) ofx.SizeScale = OriginalFx.SkillSizeScale;
             if (s_firstLogged) return;
             s_firstLogged = true;
             ofx.gameObject.AddComponent<FirstSkillLog>().Name = $"{skillName} ({fx})";

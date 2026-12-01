@@ -10,7 +10,7 @@ namespace GhostX.Client.UI.Hud
 {
     /// <summary>
     /// 요괴병기 메뉴 관리 탭 (원작 petbank.xml ID_PARTITION_PETBANK 8500). 근거 01.Rebuild/03.원작_동작_분석/18-요괴병기_메뉴.md
-    /// - 왼쪽 위 3칸 = 데리고 다니는 요괴병기 (EQUIPED1~3 = 장비 칸 0 활성 · 3 · 4 대기), 오른쪽 8칸 = 요괴병기 창고 (BANK1~8, 열린 칸 밖은 LOCKBANK 자물쇠)
+    /// - 왼쪽 위 3칸 = 데리고 다니는 요괴병기 (EQUIPED1~3 = 장비 칸 0 활성 · 3 · 4 대기), 오른쪽 8칸 = 요괴병기 창고 (BANK1~8, 열린 칸 밖만 LOCKBANK 어둡게 + BANKSLOT 자물쇠 — 데리고 다니는 칸 자물쇠 TAKESLOT 은 늘 숨김)
     /// - 칸을 끌어 다른 칸에 놓으면 옮기기/맞바꾸기 (원작 결과 0x58fdb0·0x590100·0x5902f0, 성공 소리 ui_eft_10). 두 번 클릭 = 창고 ↔ 빈 데리고 다니는 칸 (추정)
     /// - 고른 요괴병기: 3D(PETPIC, UI 3D 무대) · 코드 · 이름 · 레벨 · 타입 · 공격력 · 방어율 · 스킬 8칸
     /// - [환원] = 창고의 요괴병기를 요계로 돌려보내고 요혼 보상 (s_00474 확인 → rebatemsg.xml "요혼 보상"), [이름변경] = pet_name.xml, [나가기]
@@ -22,6 +22,8 @@ namespace GhostX.Client.UI.Hud
         {
             "ID_PETBANK_SPR_EMPTY", "ID_PETBANK_SPR_MSOVER", "ID_PETBANK_SPR_MSCLK", "ID_PETBANK_SPR_CANBE", "ID_PETBANK_BTN_TRANSFORMATION",
             "ID_PETBANK_SPR_EQUIPSEL1", "ID_PETBANK_SPR_EQUIPSEL2", "ID_PETBANK_SPR_EQUIPSEL3",
+            // 데리고 다니는 칸 자물쇠 그림(yogeBtn 331,71) — 원작은 창을 만들 때 숨기고 다시 켜지 않음 (중국판 exe 0x78ad6d~0x78ad87, 피드백 N1)
+            "ID_PETBANK_SPR_TAKESLOT1", "ID_PETBANK_SPR_TAKESLOT2", "ID_PETBANK_SPR_TAKESLOT3",
         };
         static readonly int[] CarrySlot = { BagPlanner.EquipWeapon, BagPlanner.WeaponWait1, BagPlanner.WeaponWait2 };
         const byte Bank = ArmMenuRules.BankContainer;
@@ -141,7 +143,11 @@ namespace GhostX.Client.UI.Hud
             {
                 var it = At(Bank, k);
                 Slot($"ID_PETBANK_SPR_BANKPIC{k + 1}", $"ID_PETBANK_TXT_BANKLV{k + 1}", $"ID_PETBANK_TXT_BANKNAME{k + 1}", it);
-                P.Show($"ID_PETBANK_SPR_LOCKBANK{k + 1}", k >= open);   // 잠긴 칸 (처음 2칸, 제노바 [요괴병기창고] 로 5칸까지 · 6~8 = 원작 캐시 아이템)
+                // 잠긴 칸 = 어둡게(LOCKBANK) + 자물쇠(BANKSLOT, yogeBtn 331,71). 열린 칸 · 요괴병기가 든 칸엔 둘 다 없음 (원작 열린 칸 수 비교 — 중국판 exe 0x78c826~0x78c8ca, 피드백 N1)
+                // 처음 2칸, 제노바 [요괴병기창고] 로 5칸까지 · 6~8 = 원작 캐시 아이템
+                bool locked = k >= open && it == null;
+                P.Show($"ID_PETBANK_SPR_LOCKBANK{k + 1}", locked);
+                P.Show($"ID_PETBANK_SPR_BANKSLOT{k + 1}", locked);
                 _bankSel[k].style.display = _sel.HasValue && _sel.Value.C == Bank && _sel.Value.S == k && it != null ? DisplayStyle.Flex : DisplayStyle.None;
             }
             ShowDetail(Selected);
