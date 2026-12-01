@@ -90,13 +90,13 @@ namespace GhostX.Client.Town
         /// <summary>서버 바닥 상자 없어짐 — mine = 내가 주움</summary>
         public void DropDespawn(long dropId, bool mine) => _boxes?.Despawn(dropId, mine);
 
-        /// <summary>획득 안내 글자색 (원작 요괴병기 말풍선 초록) — 콤보 밑 글자 줄 (TownHud.AddCombatInfo)</summary>
+        /// <summary>획득 안내 글자색 (원작 요괴병기 말풍선 초록) — 화면 가운데 일시 알림 (TownHud.Toast, 피드백 #45 2026-12-01)</summary>
         public static Color GainColor => SayColor;
 
         /// <summary>
         /// 상자를 주워 가방에 들어감 (서버 InventoryDelta(Pickup)) — 여기선 효과음만.
         /// 획득 안내는 사용자 지정(2026-11-28)으로 한 곳만: 원작 시스템 메시지 s_01982 "○○ 아이템을 획득하였습니다." 를
-        /// 위 가운데가 아니라 콤보 밑 초록 글자 줄로 — TownController 가 TownHud.AddCombatInfo 로 띄움.
+        /// 초록 글자 한 줄로 — TownController 가 TownHud.Toast 로 띄움 (피드백 #45 2026-12-01: 콤보 밑 → 관리자 알림 모양 화면 가운데, 작은 글자 · 1.5초).
         /// (원작의 위 가운데 줄 + 요괴병기 말풍선 "○○ 획득!!" 두 곳에 같은 뜻이 겹쳐 뜨던 것을 하나로. 일괄 줍기 때 말풍선이 겹쳐 안 읽히던 문제도)
         /// </summary>
         public void ItemGained() => GhostX.Client.Audio.GxAudio.Play("ui_item_01");

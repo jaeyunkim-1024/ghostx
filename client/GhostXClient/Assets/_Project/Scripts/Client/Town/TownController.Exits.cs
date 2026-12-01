@@ -10,7 +10,7 @@ namespace GhostX.Client.Town
     /// <summary>
     /// 맵 출구 (원작 그대로 — 영상 krgsaUzze2w 0:44 기지 E02 → 쇼핑타운, 0:57 쇼핑타운 → 보석상점).
     /// - 출구 사각형(원작 rangelist 코드) 안에 서면 캐릭터 머리 옆에 "[D] 들어간다"(2000+맵 문) / "[D] 나간다"(1000+맵 걸어 나감)
-    /// - D 를 누르면 확인 창 없이 바로 그 맵으로 (서버 C2S_UseExit → S2C_EnterMap). 도착하면 위 가운데에 맵 이름 상자 + "○○(으)로 이동하였습니다."
+    /// - D 를 누르면 확인 창 없이 바로 그 맵으로 (서버 C2S_UseExit → S2C_EnterMap). 도착하면 위 가운데에 맵 이름 상자 + "○○(으)로 이동하였습니다." (피드백 #45: 채팅 X, 관리자 알림 모양 2.5초)
     /// - 시티맵 출구(4000)는 원작 지역 선택 화면 (CityMapWindow — TownController.MapUi.cs)
     /// - 갈 맵이 아직 없는 출구(창고 1008, 로비 2001, 기지 안 방들)는 안내를 띄우지 않음 (차이)
     /// 근거: 01.Rebuild/03.원작_동작_분석/04-포털_맵_표지.md
@@ -37,15 +37,32 @@ namespace GhostX.Client.Town
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
             Hud.ShowMapName(name);
-            if (s_lastMapId != 0 && s_lastMapId != _mapId) Hud.AddNotice($"{name}{Euro(name)} 이동하였습니다.");
+            // 피드백 #45 (사용자 지정 2026-12-01): 채팅창에 남기지 않고 관리자 알림과 같은 화면 가운데 글자로 2.5초 (TownHud.Toast)
+            if (s_lastMapId != 0 && s_lastMapId != _mapId)
+                Hud.Toast($"{name}{Euro(name)} 이동하였습니다.", MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);
             s_lastMapId = _mapId;
         }
 
-        /// <summary>받침 있으면 "으로", 없거나 ㄹ 받침이면 "로"</summary>
+        /// <summary>맵 이동 알림 글자색 = 관리자 알림 노랑 (TownController.Admin NoticeColor)</summary>
+        static Color MapMoveToastColor => NoticeColor;
+
+        /// <summary>
+        /// 받침 있으면 "으로", 없거나 ㄹ 받침이면 "로".
+        /// 끝이 숫자면 읽는 소리로 (피드백 #45: 지하수로2 → 「이」 → 「로」): 0 영 · 3 삼 · 6 육 = "으로", 1 일 · 7 칠 · 8 팔(ㄹ) · 2 · 4 · 5 · 9 = "로"
+        /// (10 십 · 100 백 · 1000 천도 끝자리 0 → "으로"). 끝의 괄호 덧말 「(Lv32)」 은 떼고 그 앞 글자로. 그 밖 글자는 "(으)로".
+        /// </summary>
         static string Euro(string s)
         {
             if (string.IsNullOrEmpty(s)) return "로";
+            s = s.TrimEnd();
+            if (s.EndsWith(")"))
+            {
+                int open = s.LastIndexOf('(');
+                if (open > 0) s = s.Substring(0, open).TrimEnd();
+            }
+            if (s.Length == 0) return "(으)로";
             char c = s[s.Length - 1];
+            if (c >= '0' && c <= '9') return "036".IndexOf(c) >= 0 ? "으로" : "로";
             if (c < 0xAC00 || c > 0xD7A3) return "(으)로";
             int jong = (c - 0xAC00) % 28;
             return jong == 0 || jong == 8 ? "로" : "으로";

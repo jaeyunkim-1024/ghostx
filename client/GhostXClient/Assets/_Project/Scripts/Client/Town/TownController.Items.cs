@@ -228,11 +228,13 @@ namespace GhostX.Client.Town
                     if (gained <= 0 || !ClientData.Data.Items.TryGetValue(c.ItemId, out var def)) continue;
                     if (admin) Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개");
                     // 상자 자동 줍기 성공: 원작 s_01982 "○○ 아이템을 획득하였습니다." (원작은 개수를 쓰지 않음) + ui_item_01.
-                    // 사용자 지정(2026-11-28): 위 가운데 · 요괴병기 말풍선 대신 이 한 줄만 콤보 밑에 초록 글자로
+                    // 사용자 지정(2026-11-28): 위 가운데 · 요괴병기 말풍선 대신 이 한 줄만 (초록 글자).
+                    // 피드백 #45 (사용자 지정 2026-12-01): 콤보 밑 줄 → 관리자 알림과 같은 화면 가운데 글자, 맵 이동보다 작게 · 1.5초 (TownHud.Toast).
+                    // 채팅창엔 남기지 않음. 돈(원) · BP 자동 획득은 여기 안 옴(따로 처리 — 사냥마다 반복 알림 금지 규칙 그대로)
                     else if (_loot != null)
                     {
                         _loot.ItemGained();
-                        Hud?.AddCombatInfo($"{def.Name} 아이템을 획득하였습니다.", LootFx.GainColor);
+                        Hud?.Toast($"{def.Name} 아이템을 획득하였습니다.", LootFx.GainColor, TownHud.ToastPickupSeconds, TownHud.ToastPickupFont);
                     }
                     else Debug.LogError("[GhostX] 획득 표시(LootFx)가 없습니다 — HUD 가 만들어지지 않아 아이템 획득을 화면에 못 띄움");
                 }

@@ -725,6 +725,7 @@ namespace GhostX.Client.Town
                 _banner.style.opacity = Mathf.Clamp01(_bannerLeft / 0.6f);
                 if (_bannerLeft <= 0f) _banner.style.display = DisplayStyle.None;
             }
+            TickToasts();   // 피드백 #45 맵 이동 · 줍기 일시 알림
             if (_inviteLeft > 0f)
             {
                 _inviteLeft -= Time.deltaTime;
@@ -1349,6 +1350,76 @@ namespace GhostX.Client.Town
             _banner.style.opacity = 1f;
             _banner.style.display = DisplayStyle.Flex;
             _bannerLeft = seconds;
+        }
+
+        // ---- 일시 알림 (피드백 #45, 사용자 지정 2026-12-01): 맵 이동 「○○(으)로 이동하였습니다.」 · 드롭 줍기 「○○ 아이템을 획득하였습니다.」
+        //   관리자 알림(S2C_ServerNotice → Banner)과 같은 표시 방식 — 화면 가운데 위 28% · 굵게 · 검은 외곽선 1.5 · 가운데 정렬.
+        //   채팅창에는 남기지 않음. 관리자 배너 자체(_banner)는 그대로 두고 따로 쌓음: 배너가 떠 있으면 그 바로 아래부터.
+        //   여러 개가 연달아 오면 아래로 쌓이고(최대 ToastMax 줄, 넘치면 가장 오래된 줄부터 지움) 각 줄이 제 시간에 흐려지며 사라짐.
+        public const float ToastMapSeconds = 2.5f, ToastPickupSeconds = 1.5f;
+        /// <summary>맵 이동 = 관리자 배너와 같은 34, 줍기 = 더 작게 24</summary>
+        public const int ToastMapFont = 34, ToastPickupFont = 24;
+        const int ToastMax = 5;
+        const float ToastFadeIn = 0.15f, ToastFadeOut = 0.5f;
+        /// <summary>로딩 뒤 첫 프레임처럼 한 프레임이 길어도 알림이 바로 사라지지 않게 한 프레임에 줄이는 시간 상한</summary>
+        const float ToastMaxStep = 0.1f;
+        VisualElement _toastCol;
+        readonly List<(Label l, float total, float age)> _toasts = new List<(Label, float, float)>();
+
+        /// <summary>관리자 알림과 같은 모양의 일시 알림 한 줄. seconds 뒤 사라짐(끝 0.5초 흐려짐), fontSize = 글자 크기</summary>
+        public void Toast(string text, Color color, float seconds, int fontSize)
+        {
+            EnsureBuilt();
+            if (string.IsNullOrEmpty(text)) return;
+            if (_toastCol == null)
+            {
+                _toastCol = new VisualElement { pickingMode = PickingMode.Ignore, name = "Toasts" };
+                _toastCol.style.position = Position.Absolute;
+                _toastCol.style.left = 0; _toastCol.style.right = 0;
+                _toastCol.style.flexDirection = FlexDirection.Column;
+                _toastCol.style.alignItems = Align.Center;
+                _root.Add(_toastCol);
+            }
+            var l = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = false };
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.fontSize = fontSize;
+            l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.color = color;
+            l.style.unityTextOutlineColor = Color.black;
+            l.style.unityTextOutlineWidth = 1.5f;
+            l.style.marginTop = 0; l.style.marginBottom = 2; l.style.marginLeft = 0; l.style.marginRight = 0;
+            l.style.paddingTop = 0; l.style.paddingBottom = 0;
+            l.style.opacity = 0f;
+            _toastCol.Add(l);
+            _toasts.Add((l, Mathf.Max(seconds, ToastFadeIn + 0.05f), 0f));
+            while (_toasts.Count > ToastMax) { _toasts[0].l.RemoveFromHierarchy(); _toasts.RemoveAt(0); }
+            PlaceToasts();
+        }
+
+        void PlaceToasts()
+        {
+            if (_toastCol == null) return;
+            // 관리자 · 레벨 업 배너가 떠 있으면 겹치지 않게 그 아래, 아니면 배너와 같은 자리(위 28%)
+            if (_banner != null && _banner.style.display.value == DisplayStyle.Flex && !float.IsNaN(_banner.layout.yMax) && _banner.layout.height > 0f)
+                _toastCol.style.top = _banner.layout.yMax + 4f;
+            else
+                _toastCol.style.top = Length.Percent(28);
+        }
+
+        void TickToasts()
+        {
+            if (_toastCol == null || _toasts.Count == 0) return;
+            PlaceToasts();
+            float dt = Mathf.Min(Time.unscaledDeltaTime, ToastMaxStep);
+            for (int i = _toasts.Count - 1; i >= 0; i--)
+            {
+                var (l, total, age) = _toasts[i];
+                age += dt;
+                if (age >= total) { l.RemoveFromHierarchy(); _toasts.RemoveAt(i); continue; }
+                float left = total - age;
+                l.style.opacity = Mathf.Min(Mathf.Clamp01(age / ToastFadeIn), Mathf.Clamp01(left / ToastFadeOut));
+                _toasts[i] = (l, total, age);
+            }
         }
 
         // ------------------------------------------------------------------ 내 정보·대상
