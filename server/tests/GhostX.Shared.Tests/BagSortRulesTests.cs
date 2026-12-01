@@ -1,0 +1,97 @@
+using GhostX.Shared.Data;
+using GhostX.Shared.Rules;
+
+namespace GhostX.Shared.Tests;
+
+/// <summary>가방 정렬 (게시판 #54 · GitHub #15, 사용자 지정 사양 — 31-가방_창.md §9)</summary>
+public class BagSortRulesTests
+{
+    static readonly Lazy<GameData> s_data = new(() =>
+    {
+        var d = TestRepo.Root();
+        if (d == null) throw new DirectoryNotFoundException("리포 data/ 폴더를 찾지 못함");
+        return GameData.LoadAndValidate(n => { var p = Path.Combine(d.FullName, "data", n); return File.Exists(p) ? File.ReadAllText(p) : null; });
+    });
+    static GameData D => s_data.Value;
+
+    static long s_uid;
+    static BagSortRules.Entry E(int itemId, int slot, int count = 1, int armLevel = 0) =>
+        new() { Uid = ++s_uid, ItemId = itemId, Slot = slot, Count = count, ArmLevel = armLevel };
+
+    [Fact]
+    public void Kind_sort_follows_spec_groups_and_rules()
+    {
+        // 일부러 뒤섞은 가방 (칸 번호 띄엄띄엄 — 정렬하면 0번부터 빈틈 없이)
+        var bag = new List<BagSortRules.Entry>
+        {
+            E(210000001, 0, 5),      // 리매 — 기타
+            E(130000001, 3, 40),     // 순도 1% 요혼 — 기타
+            E(170011087, 7, 2),      // 바쿠이의 티타늄바퀴 — 몬스터 드랍(재료 17) 2개
+            E(220000001, 8, 30),     // 붉은 천연석 — 몬스터 드랍(천연석 22) 30개
+            E(60110102, 9),          // 광기의 눈동자 반지 — 의상(반지, 장비 칸 맨 끝)
+            E(20023001, 12),         // 옐로우 탑 — 의상(상의) 레벨 12
+            E(10012001, 13),         // 와이즈 뽀족머리 — 의상(모자) 레벨 13
+            E(100020003, 20, 3),     // 이온 소다수 — 회복(GP)
+            E(100010003, 21, 3),     // 햄버거 — 회복(HP)
+            E(100010001, 22, 9),     // 삼각김밥 — 회복(HP)
+            E(160000007, 30),        // 로렐라이 시드 — 요괴병기 레벨 8
+            E(160000001, 31),        // 비류 시드 — 요괴병기 레벨 1
+            E(10001, 40, 1, 20),     // 요괴병기 로렐라이 Lv 20 — 시드 뒤
+            E(150000001, 50, 1),     // 부활의 생령 — 회복 아님 → 기타
+            E(190120004, 60),        // 훈련 소마 진 — 옷에 결합(장착 아님) → 기타
+        };
+        var sorted = BagSortRules.Sorted(D, BagSortMode.Kind, bag).Select(x => x.ItemId).ToList();
+        Assert.Equal(new[]
+        {
+            100010001, 100010003,    // 회복: HP 먼저(삼각김밥 · 햄버거 이름순) → GP
+            100020003,
+            160000001, 160000007,    // 시드: 요괴병기 레벨 1 → 8
+            10001,                   // 요괴병기 아이템
+            10012001, 20023001, 60110102,   // 의상: 모자 → 상의 → 반지 (장비 칸 순서)
+            220000001, 170011087,    // 몬스터 드랍: 개수 30 → 2
+            210000001, 150000001, 130000001, 190120004,   // 기타: 가나다(리매 · 부활의 생령 · 순도 1% 요혼 · 훈련 소마 진)
+        }.ToList(), sorted);
+        Assert.Equal(BagSortGroup.Recovery, BagSortRules.GroupOf(D.Items[100020003]));
+        Assert.Equal(BagSortGroup.Etc, BagSortRules.GroupOf(D.Items[150000001]));
+        Assert.Equal(BagSortGroup.Etc, BagSortRules.GroupOf(null));
+
+        // 계획 = 자리가 바뀌는 칸만, 새 칸은 0번부터
+        var plan = BagSortRules.Plan(D, BagSortMode.Kind, bag).ToDictionary(p => p.Uid, p => p.Slot);
+        var after = bag.Select(b => new BagSortRules.Entry { Uid = b.Uid, ItemId = b.ItemId, Slot = plan.TryGetValue(b.Uid, out var s) ? s : b.Slot, Count = b.Count, ArmLevel = b.ArmLevel }).ToList();
+        Assert.Equal(Enumerable.Range(0, bag.Count), after.Select(a => a.Slot).OrderBy(x => x));
+        Assert.Equal(sorted, after.OrderBy(a => a.Slot).Select(a => a.ItemId).ToList());
+        // 한 번 더 정렬하면 바뀌는 칸 없음
+        Assert.Empty(BagSortRules.Plan(D, BagSortMode.Kind, after));
+    }
+
+    [Fact]
+    public void Wear_same_kind_by_level_then_etc_same_name_by_count()
+    {
+        // 신발 3개: 레벨 1 · 17 · 33 순
+        var shoes = new[] { E(50016001, 0), E(50016003, 1), E(50016002, 2) };
+        Assert.Equal(new[] { 50016002, 50016003, 50016001 }, BagSortRules.Sorted(D, BagSortMode.Kind, shoes).Select(x => x.ItemId));
+        // 기타 같은 이름(같은 아이템 여러 칸) = 개수 내림차순
+        var etc = new[] { E(210000001, 0, 3), E(210000001, 1, 50), E(210000001, 2, 10) };
+        Assert.Equal(new[] { 50, 10, 3 }, BagSortRules.Sorted(D, BagSortMode.Kind, etc).Select(x => x.Count));
+    }
+
+    [Fact]
+    public void Count_sort_is_per_slot_descending_then_kind_order()
+    {
+        var bag = new[] { E(210000001, 0, 5), E(100010001, 1, 5), E(220000001, 2, 99), E(100010001, 3, 40), E(10001, 4, 1) };
+        var sorted = BagSortRules.Sorted(D, BagSortMode.Count, bag).Select(x => (x.ItemId, x.Count)).ToList();
+        // 칸별 개수(합치지 않음) 99 → 40 → 5(같은 개수는 종류별: 회복 → 기타) → 1
+        Assert.Equal(new[] { (220000001, 99), (100010001, 40), (100010001, 5), (210000001, 5), (10001, 1) }, sorted);
+        Assert.False(BagSortRules.IsValidMode(0));
+        Assert.False(BagSortRules.IsValidMode(3));
+    }
+
+    [Fact]
+    public void Names_compare_numbers_by_size()
+    {
+        Assert.True(BagSortRules.NaturalCompare("소마의 진 Lv 4", "소마의 진 Lv 12") < 0);
+        Assert.True(BagSortRules.NaturalCompare("가방", "나무") < 0);
+        Assert.True(BagSortRules.NaturalCompare("Lv 007", "Lv 7") == 0);
+        Assert.True(BagSortRules.NaturalCompare("리매", "리매 상자") < 0);
+    }
+}

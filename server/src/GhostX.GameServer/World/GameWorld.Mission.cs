@@ -195,6 +195,7 @@ public sealed partial class GameWorld
         {
             DropMissionHolds(run);   // 남은 유예 지움 (GameWorld.MissionRejoin.cs)
             _missionBossKills.Remove(run.Id);   // 다중 보스 판정 기록 (GameWorld.MissionBoss.cs, C4)
+            _missionReplay.Remove(run.Id);   // 다시 돌기 상태 (GameWorld.MissionReplay.cs, 이슈 #2)
             _log.LogInformation("미션 {Mission} 진행 {Run} 끝 · 클리어 {Cleared} · {Sec:F0}초", run.Def.Id, run.Id, run.Cleared, (DateTime.UtcNow - run.StartedAt).TotalSeconds);
         }
     }
@@ -231,6 +232,7 @@ public sealed partial class GameWorld
         var s = run.StatOf(killer.CharId);
         s.Kills++;
         if (m.Def.Boss) s.BossKills++;
+        MissionReplayOnKill(run, m);   // 이슈 #2: 클리어한 미션 다시 돌기 처치 계기 (GameWorld.MissionReplay.cs)
     }
 
     /// <summary>파티 합 처치 수 (사용자 결정 M3 2026-11-28: 처치 수 = 파티 합)</summary>

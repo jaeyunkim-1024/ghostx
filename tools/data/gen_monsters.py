@@ -26,6 +26,8 @@
     레벨이 올라도 거의 안 늘어남(Lv59 일반 hp 94). 지금 monsters.csv = 그 전 생성값 + exp × 15 만 바꾼 것. hp 식을 스탯 포인트 기준으로 고치기 전엔 다시 돌리지 말 것 (결정 필요).
   - **밸런스 (피드백 9, 2026-11-30)**: hp · atk 는 이 스크립트 값 위에 tools/data/balance_monsters.py 가 레벨별로 다시 맞춤
     (같은 레벨 일반 몬스터 = 기준 캐릭터 기본 공격 6대 · 한 대 = 캐릭터 HP 5%). 이 스크립트를 돌렸으면 반드시 balance_monsters.py 도 돌릴 것.
+  - **#12 (2026-12-02 사용자 확정)**: hp 목표 = 고른 배분 캐릭터(패시브 없음) 기본 공격 2타 + 요괴병기 스킬 0.5회 (기본 공격 basic.dmg_pct · 스킬 요력 몫 반영,
+    balance_monsters.py 머리 주석). 이 스크립트로 전체 재생성했으면 balance_monsters.py --with-atk (atk 도 피드백 9 목표로), 평소엔 hp 만.
 쓰는 법: python -I tools/data/gen_monsters.py --models-only  (2026-11-29 C7: 모델 파일 없는 몬스터의 model·note 만 기본 몬스터 모델로 — 능력치 그대로)
         python -I tools/data/gen_monsters.py --exp-k-only 15  (2026-11-30 피드백 19: tuning.csv exp.k 를 바꾼 뒤 exp 열만 예전 k 15 → 새 k — 다른 열 그대로, gen_exp.py 다음에)
         python -I tools/data/gen_monsters.py  (전체 재생성 — 위 주의 때문에 지금은 쓰지 말 것) → 그 다음 python -I tools/data/gen_drops.py → DataTool validate

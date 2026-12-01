@@ -22,8 +22,46 @@ public sealed partial class GameWorld
         switch (msg)
         {
             case C2S_BagMove m: OnBagMove(p, m); return true;
+            case C2S_BagSort s: OnBagSort(p, s); return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// 가방 정렬 (게시판 #54 · GitHub #15). 원작 중국판 [정리] 0x241f 처럼 가방 전체를 한 번에 재배치 — 규칙은 Shared BagSortRules(종류별 · 수량).
+    /// DB = 한 트랜잭션 두 문장: 옮길 칸을 겹치지 않는 임시 음수 칸(−새 칸 −1)으로 → 부호를 되돌려 새 칸으로 (UNIQUE(char_id, container, slot) 충돌 없음).
+    /// 옮긴 줄 수가 다르면(그 사이 칸이 바뀜) 예외 → 되돌림. 성공 뒤에만 메모리 · 클라(S2C_InventoryDelta Sort, 바뀐 칸만)
+    /// </summary>
+    void OnBagSort(Player p, C2S_BagSort m)
+    {
+        if (!BagSortRules.IsValidMode(m.Mode)) { ItemResult(p, ItemResultCode.BadRequest, "잘못된 정렬 방식입니다."); return; }
+        if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
+        var mode = (BagSortMode)m.Mode;
+        var bag = p.Bag.ToList();
+        var plan = BagSortRules.Plan(_data, mode, bag.Select(i => new BagSortRules.Entry { Uid = i.Uid, ItemId = i.ItemId, Slot = i.Slot, Count = i.Count, ArmLevel = i.ArmLevel }));
+        if (plan.Count == 0) return;   // 이미 정렬됨 — 아무 일 없음
+        var charId = p.CharId;
+        var uids = plan.Select(x => x.Uid).ToList();
+        // CASE 안 값은 서버가 만든 정수(uid · 칸)뿐 — 사용자 글자 없음
+        var toTemp = "UPDATE character_item SET slot = CASE item_uid "
+            + string.Concat(plan.Select(x => $"WHEN {x.Uid} THEN {-(x.Slot + 1)} "))
+            + "END WHERE char_id = @charId AND container = 0 AND item_uid IN @uids";
+        string modeName = mode == BagSortMode.Kind ? "종류별" : "수량순";
+        RunBagMove(p, "bag_sort", async (c, tx) =>
+        {
+            int a = await c.ExecuteAsync(toTemp, new { charId, uids }, tx);
+            int b = await c.ExecuteAsync("UPDATE character_item SET slot = -slot - 1 WHERE char_id = @charId AND container = 0 AND item_uid IN @uids", new { charId, uids }, tx);
+            if (a != uids.Count || b != uids.Count)
+                throw new InvalidOperationException($"가방 정렬 칸 수 불일치 (계획 {uids.Count} · 임시 {a} · 새 칸 {b})");
+        },
+        () =>
+        {
+            var changed = new List<ItemSlotInfo>();
+            foreach (var (uid, slot) in plan)
+                if (p.Items.TryGetValue(uid, out var it)) { it.Slot = (short)slot; changed.Add(it.ToInfo()); }
+            _log.LogInformation("가방 정렬 ({Mode}): 캐릭터 {Char} 칸 {N}개 옮김", modeName, charId, changed.Count);
+            return (changed, new List<long>());
+        }, InventoryReason.Sort);
     }
 
     void OnBagMove(Player p, C2S_BagMove m)
@@ -102,7 +140,8 @@ public sealed partial class GameWorld
     }
 
     /// <summary>DB 트랜잭션 → 성공하면 메모리 반영(apply) 후 S2C_InventoryDelta(Move), 실패하면 Error 로그 + 안내</summary>
-    void RunBagMove(Player p, string job, Func<MySqlConnector.MySqlConnection, MySqlConnector.MySqlTransaction, Task> work, Func<(List<ItemSlotInfo> Changed, List<long> Removed)> apply)
+    void RunBagMove(Player p, string job, Func<MySqlConnector.MySqlConnection, MySqlConnector.MySqlTransaction, Task> work, Func<(List<ItemSlotInfo> Changed, List<long> Removed)> apply,
+        InventoryReason reason = InventoryReason.Move)
     {
         var charId = p.CharId;
         p.InvBusy = true;
@@ -110,9 +149,9 @@ public sealed partial class GameWorld
             (ok, _) =>
             {
                 p.InvBusy = false;
-                if (!ok) { _log.LogError("가방 칸 옮기기 DB 실패 ({Job}): 캐릭터 {Char}", job, charId); ItemResult(p, ItemResultCode.DbError, "아이템을 옮기지 못했습니다."); return; }
+                if (!ok) { _log.LogError("가방 칸 옮기기 DB 실패 ({Job}): 캐릭터 {Char}", job, charId); ItemResult(p, ItemResultCode.DbError, reason == InventoryReason.Sort ? "가방을 정렬하지 못했습니다." : "아이템을 옮기지 못했습니다."); return; }
                 var (changed, removed) = apply();
-                p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Move, Changed = changed, Removed = removed });
+                p.Session.Send(new S2C_InventoryDelta { Reason = reason, Changed = changed, Removed = removed });
             });
     }
 }

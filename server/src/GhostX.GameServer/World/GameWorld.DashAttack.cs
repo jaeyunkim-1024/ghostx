@@ -191,7 +191,7 @@ public sealed partial class GameWorld
     void ThrowHit(Player p, Monster m, DateTime now)
     {
         var sk = DashSkillDef(DashAttackRules.Throw);
-        var hit = CombatFormula.Roll(ArmAtk(p, now), sk.Coef, sk.Flat, m.Def.Def, p.Level, m.Def.Level, ArmCrit(p, now), p.Stats.CritMul, _rng);
+        var hit = PlayerRoll(p, sk, m, now, p.Dir);   // #12 기본 공격 계열 배율 basic.dmg_pct (GameWorld.DamageBalance.cs)
         m.Hp = Math.Max(0, m.Hp - hit.Damage);
         m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
         var dh = new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp };

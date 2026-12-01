@@ -167,6 +167,13 @@ namespace GhostX.Client.UI.Hud
                     Debug.Log($"[GhostX] 요괴병기 메뉴 정보: 창고 {BankSlots}칸 · 도감 {Dogam.Count}종");
                     if (Visible) _cur?.Refresh();
                     return true;
+                case S2C_ArmDogamAdded added:
+                    // 얻은 요괴병기 도감 자동 등록 (진화 · 합성 · 연성 · 드롭 · 보상 · 상점 등 — 사용자 지정 2026-12-02 이슈 #9, 원작 근거 없음).
+                    // 메뉴를 다시 열지 않아도 생성 목록 · J 도감에 바로 (알림 문구는 띄우지 않음)
+                    foreach (var w in added.Weapons) Dogam.Add(w);
+                    Debug.Log($"[GhostX] 요괴병기 도감 자동 등록: {string.Join(", ", added.Weapons.ConvertAll(w => ClientData.WeaponName(w)))}");
+                    if (Visible) _cur?.Refresh();
+                    return true;
                 case S2C_ArmCombinePreview pv:
                     _combine.OnPreview(pv);
                     return true;

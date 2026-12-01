@@ -87,12 +87,13 @@ public class EquipRulesTests
         Assert.Equal(5, EquipRules.PointsLeft(c, 1, fresh));
         Assert.Equal(10, EquipRules.PointsLeft(c, 2, fresh));          // 레벨업 +5
         Assert.Equal(5 + 5 * 58, EquipRules.PointsLeft(c, 59, fresh)); // 기존 Lv59 캐릭터 = 미사용 295
-        // 스탯을 찍기 전 공격력 = 기본 10 (atk_per_lv 0), 힘 24 를 찍으면 10 + 3 × 24 = 82 (예전 Lv25 자동 성장과 같음)
+        // 스탯을 찍기 전 공격력 = 기본 10 (atk_per_lv 0), 힘 24 를 찍으면 10 + 4 × 24 = 106 (#12 12-02 str_atk 3 → 4) · 그중 힘 몫 96
         Assert.Equal(10f, StatCalc.Compute(D, 25, Array.Empty<int>(), 1, new CharStatInput { Stats = fresh }).Atk, 3);
         short[] st = { 34, 10, 10, 10, 10 };
         Assert.Equal(5 + 5 * 24 - 24, EquipRules.PointsLeft(c, 25, st));
         var s = StatCalc.Compute(D, 25, Array.Empty<int>(), 1, new CharStatInput { Stats = st });
-        Assert.Equal(82f, s.Atk, 3);
+        Assert.Equal(10f + 24 * c.StrAtk, s.Atk, 3);
+        Assert.Equal(24 * c.StrAtk, s.StrAtk, 3);
         Assert.Equal(new[] { 34, 10, 10, 10, 10 }, s.Stat);
         Assert.Equal(0f, s.DefRate);
         // 초기화 = 다섯 스탯 10 → 총 포인트 그대로 돌아옴
@@ -139,15 +140,17 @@ public class EquipRulesTests
     {
         // 사용자 결정 S1: char_stats.csv 값 전부를 운영값 stat.{열} 로 — 열 이름 = Spec 키, csv 값은 모두 범위 안 (검증기)
         var c = D.CharStats.Clone();
-        Assert.Equal(16, CharStatsDef.Spec.Length);   // + PTREE passive_reset_first · passive_reset_every_levels (2026-11-29)
-        Assert.True(c.TrySet("str_atk", 4));
-        Assert.Equal(4f, c.StrAtk);
+        Assert.Equal(19, CharStatsDef.Spec.Length);   // + PTREE passive_reset_first · passive_reset_every_levels (2026-11-29) + #12 str_skill_pct · dex_critmul · crit_mul_max (12-02)
+        Assert.True(c.TrySet("str_atk", 5));
+        Assert.Equal(5f, c.StrAtk);
+        Assert.True(c.TrySet("crit_mul_max", 2.5));
+        Assert.False(c.TrySet("crit_mul_max", 0.5));      // 하한 1
         Assert.True(c.TrySet("reset_every_levels", 5));
         Assert.Equal(3, EquipRules.ResetsGranted(c, 10));   // 1 + ⌊10 ÷ 5⌋
         Assert.False(c.TrySet("def_rate_max", 0.99));      // 상한 0.95
         Assert.False(c.TrySet("points_per_level", 2.5));   // 정수 키
         Assert.False(c.TrySet("nope", 1));
-        Assert.Equal(3f, D.CharStats.StrAtk);              // 원본은 그대로 (Clone)
+        Assert.Equal(4f, D.CharStats.StrAtk);              // 원본은 그대로 (Clone) — #12 사용자 확정 4
         foreach (var s in CharStatsDef.Spec) Assert.False(double.IsNaN(D.CharStats.Get(s.Key)), s.Key);
     }
 

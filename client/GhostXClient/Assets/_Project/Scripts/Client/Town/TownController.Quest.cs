@@ -547,11 +547,20 @@ namespace GhostX.Client.Town
             {
                 if (!q.GuideListed || q.Daily || !log.InPhase(q)) continue;
                 if (QuestRules.CanAccept(d, q, S.Level, log) != QuestAcceptResult.Ok) continue;
-                long key = (long)q.ActivateMap * 100000000L + (q.AcceptPhone ? 0 : q.AcceptNpc);
+                // 이슈 #3 (2026-12-02): 이미 전화가 온(서버 상태 2 — 퀘스트마다 한 번, 22 §12) 휴대폰 퀘스트는 다시 전화가 안 오고 전화 건 NPC 대화 ·
+                // 휴대폰 퀘스트 창에서 받음(QuestLog.Offers) → 「전화를 기다린다」 대신 원작 NPC 문장(s_00563)으로, 맵 = 그 NPC 가 선 맵 (예 54 → 화이트오로라 기지의 트위너)
+                bool phone = q.AcceptPhone && !log.Offered.Contains(q.Id);
+                int mapId = q.ActivateMap;
+                if (q.AcceptPhone && !phone)
+                {
+                    if (d.Npcs.TryGetValue(q.AcceptNpc, out var caller)) mapId = caller.MapId;
+                    else Debug.LogError($"[GhostX] 전화 온 퀘스트 {q.Id} 의 수락 NPC {q.AcceptNpc} 가 npcs.csv 에 없음 → 안내 맵을 받는 맵 {q.ActivateMap} 으로 표시");
+                }
+                long key = (long)mapId * 100000000L + (phone ? 0 : q.AcceptNpc);
                 if (!seen.Add(key)) continue;
-                var map = QuestNames.Map(q.ActivateMap);
-                lines.Add(q.AcceptPhone ? $"- <color=#6FC8FF>{map}</color>에서 <color=#6FC8FF>전화</color>를 기다린다."
-                                        : $"- <color=#6FC8FF>{map}</color>의 <color=#6FC8FF>{QuestNames.Npc(q.AcceptNpc)}</color>에게 간다.");
+                var map = QuestNames.Map(mapId);
+                lines.Add(phone ? $"- <color=#6FC8FF>{map}</color>에서 <color=#6FC8FF>전화</color>를 기다린다."
+                                : $"- <color=#6FC8FF>{map}</color>의 <color=#6FC8FF>{QuestNames.Npc(q.AcceptNpc)}</color>에게 간다.");
             }
             if (lines.Count == 0)
             {

@@ -4,10 +4,11 @@ GhostX 배포 한 번에 (LAUNCH 2026-11-29 · DEPLOY 2026-11-30 SemVer · 서�
   ※ 외부 게시(GitHub Releases + 운영 서버 교체)다 — 사용자 확인 뒤 실행.
 
   사용 (리포 루트, Windows PowerShell):
-    powershell -ExecutionPolicy Bypass -File tools/dist/release.ps1 -Version 0.0.2-beta [-Notes "바뀐 점"] [-ApiBase https://<서버>] [-Draft] [-SkipServer] [-AllowDirty]
+    powershell -ExecutionPolicy Bypass -File tools/dist/release.ps1 -Version 0.0.2-beta [-NotesFile <노트.md>] [-Notes "바뀐 점"] [-ApiBase https://<서버>] [-Draft] [-SkipServer] [-AllowDirty]
 
   -Version (필수, 기본값 없음): SemVer — 태그 v<버전>, 런처 · 게임 manifest · release.json 버전 문자열이 모두 같은 값.
            '-' 접미사(0.0.2-beta 등)가 있으면 GitHub Pre-release. 번호는 사용자가 정한다(스크립트가 지어내지 않음).
+  -NotesFile (이슈 #8): 여러 줄 릴리스 노트 md(UTF-8) — `## 고친 점` · `- 항목` 한 줄씩 · 빈 줄. publish_release.ps1 로 그대로 넘김(-Notes 와 같이 쓰면 파일 다음에 붙음).
   순서:
     1. 확인 — 버전 형식 · 같은 태그 릴리스가 이미 있는지 · release.config.json 의 apiBase(운영 API, -ApiBase 로 덮어씀, 127.0.0.1 거부)
        · gh 로그인 · 지금 HEAD 가 origin/main 에 push 됐는지 · server/ data/ deploy/ client/ launcher/ 에 커밋 안 한 변경이 없는지(-AllowDirty 로 무시)
@@ -23,6 +24,7 @@ param(
     [string]$Version = '',
     [string]$ApiBase = '',
     [string]$Notes = '',
+    [string]$NotesFile = '',
     [switch]$Draft,
     [switch]$SkipServer,
     [switch]$AllowDirty
@@ -36,6 +38,11 @@ function Fail([string]$m) {
 function Step([string]$m) { Write-Host ''; Write-Host "##### $m" -ForegroundColor Magenta }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# 노트 파일(이슈 #8): 리포로 옮기기 전에 실행한 곳 기준으로 절대 경로로 — 없으면 빌드 · 게시 전에 멈춤
+if ($NotesFile) {
+    if (-not (Test-Path -LiteralPath $NotesFile -PathType Leaf)) { Fail "노트 파일이 없습니다: $NotesFile" }
+    $NotesFile = (Resolve-Path -LiteralPath $NotesFile).Path
+}
 Set-Location $repo
 $cfgPath = Join-Path $PSScriptRoot 'release.config.json'
 
@@ -83,6 +90,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'make_release.ps1 실패 — 위 오류를 확�
 Step '3/4 GitHub Releases 에 올리기 (publish_release)'
 $pubArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'publish_release.ps1'), '-Target', $head)
 if ($Notes) { $pubArgs += @('-Notes', $Notes) }
+if ($NotesFile) { $pubArgs += @('-NotesFile', $NotesFile) }
 if ($Draft) { $pubArgs += '-Draft' }
 & powershell @pubArgs
 if ($LASTEXITCODE -ne 0) { Fail 'publish_release.ps1 실패 — 위 오류를 확인하세요. (이미 올라간 파일은 다시 실행하면 덮어씀)' }

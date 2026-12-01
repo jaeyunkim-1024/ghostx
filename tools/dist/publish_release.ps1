@@ -5,7 +5,11 @@ GhostX 배포 파일을 GitHub Releases 에 올리기 (LAUNCH 2026-11-29)
 
   사용 (리포 루트):
     보통은 tools/dist/release.ps1 이 make_release(-Source github) 다음에 이것을 부른다. 따로 쓸 때:
-    powershell -ExecutionPolicy Bypass -File tools/dist/publish_release.ps1 [-Target <커밋>] [-Draft] [-Notes <추가 메모>]
+    powershell -ExecutionPolicy Bypass -File tools/dist/publish_release.ps1 [-Target <커밋>] [-Draft] [-Notes <추가 메모>] [-NotesFile <노트.md>]
+
+  노트 (이슈 #8, 2026-12-02): -NotesFile = 여러 줄 마크다운 파일(UTF-8). `## 고친 점` 소제목 · `- 항목` 한 줄씩 · 빈 줄 → 런처 「릴리즈 노트」가 그대로 나눠 보여 줌.
+        -Notes(한 줄 문자열)도 그대로 됨. 둘 다 주면 파일 내용 다음에 -Notes 를 빈 줄 하나 띄워 붙임.
+        릴리스가 이미 있으면 노트는 바꾸지 않음(파일만 덮어 올림) — 노트만 고치려면 gh release edit v<버전> --notes-file build/dist/release_notes.md.
 
   입력: build/dist/release.json + 그 files (GhostXLauncher.exe · game_manifest.json · GhostX_Game_b<N>.zip.001 …)
         → 런처는 releaseSource(…/releases/latest/download/release.json)를 ReleaseLocator 로 풀어 새 런처(자기 업데이트) · 새 게임(조각)을 받는다.
@@ -20,13 +24,23 @@ GhostX 배포 파일을 GitHub Releases 에 올리기 (LAUNCH 2026-11-29)
 param(
     [string]$Target = 'main',
     [switch]$Draft,
-    [string]$Notes = ''
+    [string]$Notes = '',
+    [string]$NotesFile = ''
 )
 $ErrorActionPreference = 'Stop'
 function Fail([string]$m) {
     Write-Host "[오류] $m" -ForegroundColor Red
     exit 1
 }
+
+# 노트 파일은 리포로 옮기기 전에(상대 경로 = 실행한 곳 기준) 읽음. 없거나 비면 멈춤(몰래 빈 노트로 올리지 않음).
+$notesText = ''
+if ($NotesFile) {
+    if (-not (Test-Path -LiteralPath $NotesFile -PathType Leaf)) { Fail "노트 파일이 없습니다: $NotesFile" }
+    $notesText = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).Path, [Text.Encoding]::UTF8).Replace("`r`n", "`n").Trim()
+    if (-not $notesText) { Fail "노트 파일이 비어 있습니다: $NotesFile" }
+}
+if ($Notes) { $notesText = if ($notesText) { "$notesText`n`n$($Notes.Trim())" } else { $Notes.Trim() } }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $repo
@@ -69,7 +83,8 @@ GhostX 리메이크 · v$($rel.version)$(if ($prerelease) { ' (베타 — 사전
 3. 새 빌드가 나오면 런처를 켤 때 런처 · 게임 모두 알아서 업데이트됩니다.
 
 나머지 파일(release.json · game_manifest.json · GhostX_Game_*.zip.*)은 런처가 쓰는 업데이트 파일입니다 — 직접 받을 필요 없음.
-$Notes
+
+$notesText
 "@
 $notesFile = Join-Path $dist 'release_notes.md'
 [IO.File]::WriteAllText($notesFile, $body, (New-Object System.Text.UTF8Encoding($false)))

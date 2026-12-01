@@ -183,7 +183,8 @@ namespace GhostX.Client.UI
             _doc = gameObject.AddComponent<UIDocument>();
             _doc.panelSettings = ps;
             var root = _doc.rootVisualElement;
-            _veil = new VisualElement { name = "screen-fade", pickingMode = PickingMode.Ignore };
+            root.pickingMode = PickingMode.Ignore;   // #49: 덮여 있지 않을 땐 이 패널이 클릭 · 키보드 포커스를 절대 안 가져감 (막는 건 veil 만)
+            _veil =new VisualElement { name = "screen-fade", pickingMode = PickingMode.Ignore };
             _veil.style.position = Position.Absolute;
             _veil.style.left = 0; _veil.style.top = 0; _veil.style.right = 0; _veil.style.bottom = 0;
             _veil.style.backgroundColor = Color.black;

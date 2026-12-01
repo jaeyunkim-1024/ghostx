@@ -41,11 +41,18 @@ namespace GhostX.Shared.Rules
             (atk * coef + flat) * Mitigation(def) * LevelFactor(attackerLevel, targetLevel);
 
         public static HitResult Roll(double atk, double coef, double flat, double def, int attackerLevel, int targetLevel,
-                                     double critRate, double critMul, Random rng)
+                                     double critRate, double critMul, Random rng) =>
+            RollRaw(atk * coef + flat, def, attackerLevel, targetLevel, critRate, critMul, rng);
+
+        /// <summary>
+        /// raw(감쇄 전 데미지)를 바깥에서 만든 경우 (#12 플레이어 공격 — 기본 공격 배율 · 스킬 물리 몫 + 요력 몫 · #14 거리 감소, PlayerDamageRules).
+        /// 감쇄 · 레벨차 · 편차 · 치명 · 반올림은 Roll 과 같음
+        /// </summary>
+        public static HitResult RollRaw(double raw, double def, int attackerLevel, int targetLevel, double critRate, double critMul, Random rng)
         {
             var variance = VarianceMin + rng.NextDouble() * (VarianceMax - VarianceMin);
             var crit = rng.NextDouble() < critRate;
-            var dmg = Expected(atk, coef, flat, def, attackerLevel, targetLevel) * variance * (crit ? critMul : 1.0);
+            var dmg = raw * Mitigation(def) * LevelFactor(attackerLevel, targetLevel) * variance * (crit ? critMul : 1.0);
             var rounded = (int)Math.Round(dmg, MidpointRounding.AwayFromZero);
             return new HitResult(rounded < 1 ? 1 : rounded, crit);
         }

@@ -79,7 +79,8 @@ public sealed partial class GameWorld
     void Finish(ServerCommandRow cmd, TaskCompletionSource<bool> done, bool ok, string result,
                 Func<MySqlConnection, MySqlTransaction, Task<WorkResult>>? work = null, Action<bool, object?>? after = null)
     {
-        _save.Enqueue(new SaveWorker.DbJob(cmd.CharId ?? 0, "cmd " + cmd.Type, async (c, tx) =>
+        var dogam = NewArmDogamTx();   // 관리자 지급으로 얻은 요괴병기도 도감 자동 등록 (GameWorld.ArmDogam.cs, 이슈 #9)
+        _save.Enqueue(new SaveWorker.DbJob(cmd.CharId ?? 0, "cmd " + cmd.Type, WithArmDogam<object?>(async (c, tx) =>
         {
             var r = work != null ? await work(c, tx) : new WorkResult(ok, result);
             var n = await c.ExecuteAsync(
@@ -87,7 +88,7 @@ public sealed partial class GameWorld
                 new { s = r.Ok ? 1 : 2, r = Trunc(r.Result), id = cmd.CmdId }, tx);
             if (n == 0) throw new AlreadyProcessedException();
             return r;
-        },
+        }, dogam),
         (committed, data) => _inputs.Writer.TryWrite(new InvokeInput(() =>
         {
             if (committed)
@@ -95,6 +96,7 @@ public sealed partial class GameWorld
                 var r = (WorkResult)data!;
                 _log.LogInformation("명령 {Id} {Type} → {Status}: {Result}", cmd.CmdId, cmd.Type, r.Ok ? "완료" : "실패", r.Result);
                 try { after?.Invoke(r.Ok, r.Data); } catch (Exception ex) { _log.LogError(ex, "명령 {Id} 후처리 오류", cmd.CmdId); }
+                try { AfterArmDogamRegistered(dogam); } catch (Exception ex) { _log.LogError(ex, "명령 {Id} 요괴병기 도감 자동 등록 후처리 오류", cmd.CmdId); }
                 done.TrySetResult(r.Ok);
                 return;
             }
@@ -322,6 +324,7 @@ public sealed partial class GameWorld
         }
         _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 퀘스트 드롭×{QuestDrop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개)",
             n, Settings.DropMult, Settings.QuestDropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count);
+        OnDamageTuningOverridesApplied();   // #12 · #14 데미지 배율 basic.dmg_pct · skill.dmg_pct · skill.falloff_min_pct (GameWorld.DamageBalance.cs)
         OnCharStatsOverridesApplied();   // 캐릭터 스탯 계수 stat.* → 접속 중 캐릭터 능력치 다시 (GameWorld.Equip.cs)
     }
 

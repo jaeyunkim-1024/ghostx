@@ -78,6 +78,33 @@ namespace GhostX.Client.Audio
             _bgmA = NewSource("BGM", true);
             for (int i = 0; i < 24; i++) _pool.Add(NewSource("SFX " + i, false));
             LoadManifest();
+            SceneManager.sceneLoaded += (_, _) => AttachLimiters();   // 이슈 #10: 새 씬 카메라의 AudioListener 에 바로 리미터
+            AttachLimiters();
+        }
+
+        // ------------------------------------------------------------------ 출력 리미터 (이슈 #10, 2026-12-02)
+
+        float _limMin = 1f, _nextLimLog;
+
+        /// <summary>
+        /// 켜진 AudioListener 마다 GxAudioLimiter(최종 출력 −1 dBFS 리미터)를 붙임. 소리 크기 · Gain 곡선 · pan 은 그대로,
+        /// 겹친 합이 넘칠 때만 눌러 찢어짐을 막음(사용자 결정 12-02: 머독 음량 원작 유지 + 클리핑 방지만). 리스너가 없으면 Unity 도 소리를 못 냄 → 붙일 곳 없음.
+        /// </summary>
+        void AttachLimiters()
+        {
+            foreach (var l in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                if (l.GetComponent<GxAudioLimiter>() == null) l.gameObject.AddComponent<GxAudioLimiter>();
+        }
+
+        /// <summary>리미터가 1 dB 넘게 누른 적이 있으면 3초에 한 번 Console 기록 (어느 순간 겹쳤는지 Play 에서 대조용 — 화면 알림 아님)</summary>
+        void LogLimiter()
+        {
+            foreach (var lim in FindObjectsByType<GxAudioLimiter>(FindObjectsSortMode.None))
+                _limMin = Mathf.Min(_limMin, lim.TakeMinGain());
+            if (Time.unscaledTime < _nextLimLog || _limMin >= 0.891f) return;
+            _nextLimLog = Time.unscaledTime + 3f;
+            Debug.Log($"[GhostX] 소리 리미터: 겹친 소리 합이 문턱(−1 dBFS)을 넘어 최대 {-20f * Mathf.Log10(Mathf.Max(_limMin, 1e-4f)):0.0} dB 눌렀음 (찢어짐 방지 — 소리 크기 자체는 원작 그대로, 이슈 #10)");
+            _limMin = 1f;
         }
 
         AudioSource NewSource(string n, bool loop)
@@ -344,6 +371,8 @@ namespace GhostX.Client.Audio
             UpdateBgm();
             if (Time.unscaledTime < _nextScan) return;
             _nextScan = Time.unscaledTime + 0.5f;
+            AttachLimiters();   // 이슈 #10 — 씬 안에서 카메라가 바뀐 경우
+            LogLimiter();
             // 캐릭터·몬스터 효과음: 새로 생긴 CharacterView 에 GxAnimSound 를 붙임 (CharacterView 는 고치지 않음)
             foreach (var v in FindObjectsByType<CharacterView>(FindObjectsSortMode.None))
                 if (v.GetComponent<GxAnimSound>() == null) v.gameObject.AddComponent<GxAnimSound>();

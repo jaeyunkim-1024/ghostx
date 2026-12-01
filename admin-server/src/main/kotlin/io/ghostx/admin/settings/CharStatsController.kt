@@ -118,6 +118,7 @@ class CharStatsController(
 			"reset_first" to "능력치 초기화 처음 횟수", "reset_every_levels" to "능력치 초기화 레벨 구간",
 			"passive_reset_first" to "스킬트리 초기화 처음 횟수", "passive_reset_every_levels" to "스킬트리 초기화 레벨 구간",
 			"title_max" to "명예칭호 목록 최대", "title_standby" to "대기 명예칭호 칸",
+			"str_skill_pct" to "힘 → 스킬 물리 몫 %", "dex_critmul" to "속 → 치명 배율", "crit_mul_max" to "치명 배율 상한",   // #12 (12-02)
 		)
 
 		/** = GhostX.Shared CharStatsDef.Spec (키 = char_stats.csv 열 이름) */
@@ -126,7 +127,7 @@ class CharStatsController(
 			Spec("start_points", 0.0, 10000.0, true, "첫 생성 스탯 포인트 (사용자 결정 5)"),
 			Spec("points_per_level", 0.0, 100.0, true, "레벨업마다 스탯 포인트 (사용자 결정 5)"),
 			Spec("str_atk", 0.0, 100.0, false, "힘 1 = 물리공격"),
-			Spec("spr_matk", 0.0, 100.0, false, "기 1 = 요력공격 (표시만)"),
+			Spec("spr_matk", 0.0, 100.0, false, "기 1 = 요력공격 (스킬 요력 몫 — 요력공격 × elem_coef + elem_flat, #12 12-02 전투 반영)"),
 			Spec("vit_hp", 0.0, 1000.0, false, "체 1 = 최대 HP"),
 			Spec("dex_crit", 0.0, 0.1, false, "속 1 = 크리티컬 비율 (0.001 = 0.1%)"),
 			Spec("pat_rate", 0.0, 0.1, false, "인 1 = 방어율 비율 (0.001 = 0.1%)"),
@@ -138,6 +139,10 @@ class CharStatsController(
 			Spec("passive_reset_every_levels", 0.0, 100.0, true, "스킬트리 초기화 +1 레벨 구간 (능력치 초기화와 같은 10 으로 시작, 0 = 늘지 않음)"),
 			Spec("title_max", 1.0, 100.0, true, "명예칭호 목록 최대"),
 			Spec("title_standby", 0.0, 10.0, true, "대기 명예칭호 칸"),
+			// #12 데미지 밸런스 (2026-12-02 사용자 확정)
+			Spec("str_skill_pct", 0.0, 100.0, false, "스킬 물리 몫에 들어가는 힘 몫 % (사용자 확정 0 = 힘은 기본 공격에만)"),
+			Spec("dex_critmul", 0.0, 0.1, false, "속 1 = 치명 배율 증가 (사용자 확정 0.008, 기본 배율 1.5 에 더함)"),
+			Spec("crit_mul_max", 1.0, 10.0, false, "속 치명 배율 상한 (사용자 확정 2.2 — 패시브 치명적 손상은 이 위에 더함)"),
 		)
 	}
 }

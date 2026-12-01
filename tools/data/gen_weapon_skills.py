@@ -1,4 +1,5 @@
-"""원작 요괴병기 스킬 → data/skills.csv (플레이어 스킬 행) + data/weapon_skills.csv 생성.
+"""원작 요괴병기 스킬 → data/skills.csv (플레이어 스킬 행 — 9자리 원작 ID 행만 바꿈, 주석 · 손 행 3001~3901 유지) + data/weapon_skills.csv 생성.
+#12 (2026-12-02): elem_coef · elem_flat = 원작 elementmulti ÷ 10 · elementadditional (요력 몫 — 스킬 데미지 += 요력공격 × elem_coef + elem_flat).
 근거: 원작 interface/list_arm.xml (무기별 skill 슬롯 8칸 — 판·원작 ID 는 data/arm_assets.csv 를 거침. 중국판 출신은 도감 data.js skills, arm_skill_slots 참고), master/skill.csv (한국판 value 우선),
       interface/skill_list.xml <info> (value 열 이름), sap atk/send 이벤트 (타격 시각), 중국판 Config/list_skillinfo.xml·exe 동작 이름 순서 (동작 짝).
 쓰는 법: python -I tools/data/gen_weapon_skills.py  (리포 루트 03.Dev/ghostx 에서). 01.Rebuild/03.원작_동작_분석/08-스킬.md 참고.
@@ -199,7 +200,7 @@ def main():
         seen.add(sid)
         r = sk[str(sid)]
         v = [int(x) for x in r["value"].split()]
-        level, mp, dmul, _em, dadd, _ea, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
+        level, mp, dmul, emul, dadd, eadd, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
         name = re.sub(r"Lv1$", "", r["ko_name"].replace("1Lv", "")).strip()   # 원작 이름 끝 "1Lv" · "Lv1"(99 계열) 둘 다 뗌 (2026-11-29 C7)
         active = int(r["SkillActive"] or 0)
         anim, hits, src = ANIM.get(sid, ("", [], "없음"))
@@ -210,18 +211,51 @@ def main():
         if form != 8 and sid not in ANIM and not special:   # 몰래 빈 동작으로 넣지 않음
             raise SystemExit(f"스킬 {sid} {name}: 동작 표(ANIM)에 없음 — 중국판 exe 스위치 0x424c49 로 찾아 넣을 것")
         shape, rng, rad = ("circle", 0.0, rmax / 100.0) if special else shape_of(atk, rmax, rmin)
-        rows.append(dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd, mp=mp,
+        rows.append(dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd,
+                         elem_coef=round(emul / 10.0, 2), elem_flat=eadd, mp=mp,   # #12 (12-02): 요력 몫 = 원작 elementmulti ÷ 10 · elementadditional (value 4 · 6번째)
                          cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
                          level=level, anim=anim, hits=";".join("%.2f" % h for h in hits), form=form, atktype=atk,
                          fx=(special[0] if special else "" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)), src=src))
     return rows, links
 
+SKILL_COLS = ["id", "name", "user", "coef", "flat", "elem_coef", "elem_flat", "mp", "cooldown", "cast", "shape", "range", "radius",
+              "level", "anim", "hits", "form", "atktype", "fx"]
+
+
+def write_skills(rows):
+    """data/skills.csv 의 원작 요괴병기 스킬 행(9자리 ID)만 이 생성 결과로 바꿈 — 주석 줄 · 리메이크 손 행(3001~3901)은 그대로 두고 열만 SKILL_COLS 로 맞춤
+    (#12 12-02: 예전엔 표준 출력만 하고 손으로 붙였음 → elem_coef · elem_flat 열 추가하며 파일에 직접 씀. 손 행의 요력 몫 = 0)"""
+    path = os.path.join(DATA, "skills.csv")
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    out, old_hdr, put = [], None, False
+    for l in lines:
+        if l.startswith("#") or not l.strip():
+            out.append(l)
+            continue
+        if old_hdr is None:
+            old_hdr = l.split(",")
+            out.append(",".join(SKILL_COLS))
+            continue
+        d = dict(zip(old_hdr, next(csv.reader([l]))))
+        if int(d["id"]) >= 100000000:   # 생성 행 → 처음 만난 자리에 새 생성 행 전부
+            if not put:
+                out.extend(",".join(str(r[k]) for k in SKILL_COLS) for r in rows)
+                put = True
+            continue
+        d.setdefault("elem_coef", "0")
+        d.setdefault("elem_flat", "0")
+        out.append(",".join(d.get(k, "") for k in SKILL_COLS))
+    if not put:
+        out.extend(",".join(str(r[k]) for k in SKILL_COLS) for r in rows)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    sys.stdout.buffer.write(f"skills.csv: 생성 행 {len(rows)} 줄 씀 (요력 몫 있는 행 {sum(1 for r in rows if r['elem_coef'] or r['elem_flat'])})\n".encode("utf-8"))
+
+
 if __name__ == "__main__":
     rows, links = main()
-    out = io.StringIO()
-    for r in rows:
-        out.write(",".join(str(r[k]) for k in ["id","name","user","coef","flat","mp","cooldown","cast","shape","range","radius","level","anim","hits","form","atktype","fx"]) + "\n")
-    sys.stdout.buffer.write(out.getvalue().encode("utf-8"))
+    write_skills(rows)
     with open(os.path.join(DATA, "weapon_skills.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 요괴병기별 스킬 슬롯 (arm_assets.csv 출처 판의 원작 interface/list_arm.xml skill 8칸 — 중국판 출신은 중국판 list_arm 이 1칸 형식이라 도감 data.js skills). slot 1~8 = 키 Q W E R Z X C V. 생성: tools/data/gen_weapon_skills.py\n")
         f.write("weapon_id,slot,skill_id\n")

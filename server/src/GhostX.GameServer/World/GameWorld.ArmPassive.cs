@@ -66,13 +66,7 @@ public sealed partial class GameWorld
         return true;
     }
 
-    /// <summary>전투 ATK = 스탯 ATK × (1 + 선풍연격 물리공격% + 열혈 물리/요력공격%)</summary>
-    float ArmAtk(Player p, DateTime now)
-    {
-        if (!_armPassive.TryGetValue(p.CharId, out var s)) return p.Stats.Atk;
-        float phys = now < s.PhysUntil ? s.PhysPct : 0f, all = now < s.AllUntil ? s.AllPct : 0f;
-        return (float)(p.Stats.Atk * ArmPassiveRules.AtkMul(phys, all));
-    }
+    // 전투 ATK 배율(선풍연격 물리공격% · 열혈 물리/요력공격%)은 #12 부터 물리 · 요력 몫을 나눠 GameWorld.DamageBalance.cs ArmMul
 
     /// <summary>전투 치명 확률 = 스탯 + 냉정한눈빛 %p</summary>
     float ArmCrit(Player p, DateTime now)
@@ -152,11 +146,11 @@ public sealed partial class GameWorld
         if (healed) SendSelfStats(p);
     }
 
-    /// <summary>중독 · 초열: 총 피해 = CombatFormula 기대식(ATK × value% + flat, 몬스터 방어 · 레벨 보정, 치명 없음) → 1초마다 나눠서. 같은 대상 · 같은 스킬은 새로 고침</summary>
+    /// <summary>중독 · 초열: 총 피해 = (물리공격 × value% + flat) × basic.dmg_pct (#12, GameWorld.DamageBalance.cs ArmDotRaw) → 몬스터 방어 · 레벨 보정, 치명 없음 → 1초마다 나눠서. 같은 대상 · 같은 스킬은 새로 고침</summary>
     void ArmStartDot(Player p, Monster m, ArmPassiveDef d, DateTime now)
     {
         int ticks = ArmPassiveRules.DotTicks(d.Duration);
-        var total = CombatFormula.Roll(ArmAtk(p, now), d.Value / 100.0, d.Flat, m.Def.Def, p.Level, m.Def.Level, 0, 1, _rng).Damage;
+        var total = CombatFormula.RollRaw(ArmDotRaw(p, d, now), m.Def.Def, p.Level, m.Def.Level, 0, 1, _rng).Damage;
         _armDots.RemoveAll(x => x.Target == m && x.SkillId == d.SkillId);
         _armDots.Add(new ArmDot { Src = p, Target = m, Room = m.Room, SkillId = d.SkillId, PerTick = ArmPassiveRules.DotPerTick(total, ticks), TicksLeft = ticks, NextAt = now.AddSeconds(1) });
     }

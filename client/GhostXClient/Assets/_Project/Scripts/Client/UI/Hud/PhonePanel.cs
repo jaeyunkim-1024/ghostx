@@ -597,7 +597,7 @@ namespace GhostX.Client.UI.Hud
             _crew.SetText("ID_PHONECREW_TXT_CREW_MASTER", has && master != null ? $"크루장 {master.Name}" : "");   // s_00382
             _crew.SetText("ID_PHONECREW_TXT_CREW_MESSAGE", has ? "크루 알림말" : "");
             var edt = _crew.Get<TextField>("ID_PHONECREW_EDT_MESSAGE");
-            if (edt != null && edt.panel?.focusController?.focusedElement != edt) edt.SetValueWithoutNotify(_crewState.Notice ?? "");
+            if (edt != null && !UiKit.HasFocusWithin(edt)) edt.SetValueWithoutNotify(_crewState.Notice ?? "");
             bool canEdit = MyGrade == CrewGrade.Master || MyGrade == CrewGrade.SubMaster;
             if (edt != null) edt.isReadOnly = !canEdit;
             _crew.Show("ID_PHONECREW_BTN_EDITMESSAGE", canEdit);

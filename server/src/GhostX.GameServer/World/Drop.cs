@@ -85,6 +85,11 @@ public sealed class RuntimeSettings
     /// <summary>캐릭터 스탯 계수 "stat.{char_stats.csv 열}" (EQUIP 2026-11-28 사용자 결정 S1 — GameWorld.Equip.cs 가 csv 값 위에 덮어씀)</summary>
     public Dictionary<string, double> CharStat { get; } = new();
     /// <summary>
+    /// #12 · #14 (2026-12-02): 데미지 배율 운영값 basic.dmg_pct(1~10000) · skill.dmg_pct(1~10000) · skill.falloff_min_pct(0~100) — tuning.csv 기본값 위에 덮어씀
+    /// (GameWorld.DamageBalance.cs OnDamageTuningOverridesApplied, 정수 %)
+    /// </summary>
+    public Dictionary<string, int> TuningPct { get; } = new();
+    /// <summary>
     /// 콘텐츠 단계 content.phase (배포 계획 확정: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 기본 1.
     /// 단계보다 큰 phase 의 퀘스트(새 수락 · 전화 · NPC 목록) · 미션(입장)은 막음 — 이미 받은 퀘스트는 진행 유지 (QUEST, 22 §12)
     /// </summary>
@@ -100,6 +105,7 @@ public sealed class RuntimeSettings
     public void Reset()
     {
         CharStat.Clear();
+        TuningPct.Clear();   // #12 · #14 데미지 배율
         ContentPhase = 1;
         YocheonEntryBp = YocheonEntryBpDefault;
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
@@ -127,6 +133,13 @@ public sealed class RuntimeSettings
             case "content.phase":   // 1 또는 2 만 (QUEST)
                 if (value != 1 && value != 2) return false;
                 ContentPhase = (int)value; return true;
+            case "basic.dmg_pct":   // #12 기본 공격 계열 배율 % — 1~10000 정수 (tuning.csv 검사 범위와 같음)
+            case "skill.dmg_pct":   // 요괴병기 스킬 배율 %
+                if (value < 1 || value > 10000 || value != Math.Floor(value)) return false;
+                TuningPct[key] = (int)value; return true;
+            case "skill.falloff_min_pct":   // #14 스킬 범위 끝 배율 % — 0~100 정수 (100 = 감소 없음)
+                if (value < 0 || value > 100 || value != Math.Floor(value)) return false;
+                TuningPct[key] = (int)value; return true;
         }
         // stat.{열}: 모르는 열 · 범위 밖이면 false (모르는 키로 로그) — 범위 = Shared CharStatsDef.Spec
         if (key.StartsWith("stat.", StringComparison.Ordinal))

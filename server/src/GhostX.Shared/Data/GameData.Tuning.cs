@@ -51,6 +51,10 @@ namespace GhostX.Shared.Data
         public int SkillAfterMs { get; set; } = -1;
         /// <summary>skill.dmg_pct = 요괴병기 스킬 데미지 배율 % (기본 공격 · 대쉬 공격 3001~3007 제외) — 피드백 9 후속 2026-11-30 사용자 「스킬은 기본공격보다 많이」. −1 = 없음(검사 오류)</summary>
         public int SkillDmgPct { get; set; } = -1;
+        /// <summary>basic.dmg_pct = 기본 공격 계열(3001~3007 — 기본 · 점프 · 대쉬 연타 · 잡고 치기) 데미지 배율 % (#12 12-02 사용자 확정 400). −1 = 없음(검사 오류)</summary>
+        public int BasicDmgPct { get; set; } = -1;
+        /// <summary>skill.falloff_min_pct = 요괴병기 스킬 범위 끝 데미지 배율 % — 캐릭터 위치 100 → 범위 끝 이 값까지 직선 감소 (#14 12-02 사용자 확정 40, 100 = 감소 없음). −1 = 없음(검사 오류)</summary>
+        public int SkillFalloffMinPct { get; set; } = -1;
     }
 
     /// <summary>미션 점수식 가중치 · 시간 기준 · 결과 EXP 비율 (data/tuning.csv mission.*)</summary>
@@ -175,6 +179,8 @@ namespace GhostX.Shared.Data
                     case "skill.max_targets": t.SkillMaxTargets = (int)v; break;   // 피드백 #35 스킬 최대 타격 수 (SkillAreaRules)   // QA-55 타격 시점 (클라 연타 · 서버 대쉬 공격)
                     case "skill.after_ms": t.SkillAfterMs = (int)v; break;
                     case "skill.dmg_pct": t.SkillDmgPct = (int)v; break;   // 요괴병기 스킬 데미지 배율 (SkillAfterRules.DamageMul)   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
+                    case "basic.dmg_pct": t.BasicDmgPct = (int)v; break;   // #12 기본 공격 계열 데미지 배율 (PlayerDamageRules.BasicMul)
+                    case "skill.falloff_min_pct": t.SkillFalloffMinPct = (int)v; break;   // #14 스킬 거리별 감소 끝 배율 (SkillAreaRules.Falloff)
                     default:
                         if (parts.Length == 2 && parts[0] == "bpshop" && int.TryParse(parts[1], out var item)) { t.BpShop[item] = (int)v; break; }
                         d.LoadIssues.Add($"{r.Where}: 모르는 조정값 '{key}'");
@@ -236,6 +242,8 @@ namespace GhostX.Shared.Data
             if (t.SkillMaxTargets < 0 || t.SkillMaxTargets > 100) e.Add($"tuning.csv: skill.max_targets 이 없거나 0~100 밖 (지금 {t.SkillMaxTargets})");
             if (t.SkillDmgPct < 1 || t.SkillDmgPct > 10000) e.Add($"tuning.csv: skill.dmg_pct 이 없거나 1~10000 밖 (지금 {t.SkillDmgPct})");
             if (t.SkillAfterMs < 0 || t.SkillAfterMs > 20000) e.Add($"tuning.csv: skill.after_ms 이 없거나 0~20000 밖 (지금 {t.SkillAfterMs})");
+            if (t.BasicDmgPct < 1 || t.BasicDmgPct > 10000) e.Add($"tuning.csv: basic.dmg_pct 이 없거나 1~10000 밖 (지금 {t.BasicDmgPct})");   // #12
+            if (t.SkillFalloffMinPct < 0 || t.SkillFalloffMinPct > 100) e.Add($"tuning.csv: skill.falloff_min_pct 이 없거나 0~100 밖 (지금 {t.SkillFalloffMinPct})");   // #14
             foreach (var kv in t.BpShop)
             {
                 if (!d.Items.ContainsKey(kv.Key)) e.Add($"tuning.csv: bpshop.{kv.Key} 아이템이 items.csv 에 없음");

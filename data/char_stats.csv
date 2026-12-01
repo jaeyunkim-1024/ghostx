@@ -8,11 +8,16 @@
 #   능력치 초기화 횟수 (S2) = 처음 reset_first 1회 + reset_every_levels(10) 레벨마다 1회 → 레벨 L 까지 받은 횟수 = 1 + ⌊L ÷ 10⌋ (Lv10 · 20 · 30 … 에 +1).
 # 원작 숫자 없음 — 나머지는 제안값 그대로 (S1 "플레이하며 조정"):
 #   start_stat 10 = 원작 초기화 값 (확인) · str_atk 3 = 예전 자동 성장 atk_per_lv 3 과 같은 비율
-#   spr_matk 3 = 힘과 같은 비율(요력공격은 표시만) · vit_hp 7 = HP 레벨 직선 35 ÷ 5 · dex_crit · pat_rate 0.001 = 1포인트 0.1%
+#   spr_matk 3 = 힘과 같은 비율(요력공격은 표시만 — #12 로 25 · 전투 반영, 아래) · vit_hp 7 = HP 레벨 직선 35 ÷ 5 · dex_crit · pat_rate 0.001 = 1포인트 0.1%
 #   opt_rate_unit 0.001 = 옵션 13 크리티컬 · 14 방어율 값 1 = 0.1% (칭호 값 13:150 · 14:240 이 있어 % 그대로일 수 없음)
 #   def_rate_max 0.75 = 방어율 상한 (추정) · title_max 10 · title_standby 1 (S3 제안값 그대로)
 # 남은 포인트 · 남은 초기화 횟수는 저장하지 않고 계산 (EquipRules.PointsLeft · ResetsLeft) — 이 값을 바꾸면 모든 캐릭터에 바로 따라감
 # PTREE (사용자 요청 2026-11-29): 정보 창 [스킬트리초기화] 횟수 = passive_reset_first + ⌊L ÷ passive_reset_every_levels⌋ — 능력치 초기화와 같은 값으로 시작, 운영값 키는 따로
 #   (쓴 횟수 = character.passive_reset_used, migration 023. 「스킬의 재계약」 240000002 아이템 초기화는 횟수를 안 씀 — 29-캐릭터_패시브_트리.md)
-start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_first,reset_every_levels,title_max,title_standby,passive_reset_first,passive_reset_every_levels
-10,5,5,3,3,7,0.001,0.001,0.001,0.75,1,10,10,1,1,10
+# #12 (2026-12-02 사용자 확정 — 원작 스탯 육성법 레퍼런스: 힘 = 일반 공격 · 기 = 스킬 · 속 = 치명 확률 및 치명 피해량, 계수는 원작 숫자 없음):
+#   str_atk 3 → 4 = 힘 1 = 물리공격(기본 공격 쪽) · str_skill_pct 0 = 스킬 물리 몫에 들어가는 힘 몫 % (0 = 기본 공격에만)
+#   spr_matk 3 → 25 = 기 1 = 요력공격 — 이제 전투 반영 (스킬 데미지 += 요력공격 × elem_coef + elem_flat, skills.csv)
+#   dex_crit 0.001 → 0.0032 = 속 1 = 치명률 0.32%p (상한 100% — Lv60 속 올인 300포인트 = 100%)
+#   dex_critmul 0.008 = 속 1 = 치명 배율 +0.008 (player.csv crit_mul 1.5 에 더함) · crit_mul_max 2.2 = 그 상한 (패시브 치명적 손상은 상한 위에 더함)
+start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_first,reset_every_levels,title_max,title_standby,passive_reset_first,passive_reset_every_levels,str_skill_pct,dex_critmul,crit_mul_max
+10,5,5,4,25,7,0.0032,0.001,0.001,0.75,1,10,10,1,1,10,0,0.008,2.2

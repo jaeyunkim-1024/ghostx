@@ -24,8 +24,13 @@ public sealed partial class GameWorld
     /// <summary>DB 작업을 큐에 넣고, 결과는 로직 스레드에서 onDone(성공, 결과)</summary>
     void RunDb(Player p, string name, Func<MySqlConnection, MySqlTransaction, Task<object?>> work, Action<bool, object?> onDone)
     {
-        _save.Enqueue(new SaveWorker.DbJob(p.CharId, name, work,
-            (ok, result) => _inputs.Writer.TryWrite(new InvokeInput(() => onDone(ok, result)))));
+        var dogam = NewArmDogamTx();   // 얻은 요괴병기 도감 자동 등록 (GameWorld.ArmDogam.cs, 이슈 #9) — 결과 처리 뒤 메모리 · 칭호 · 클라
+        _save.Enqueue(new SaveWorker.DbJob(p.CharId, name, WithArmDogam(work, dogam),
+            (ok, result) => _inputs.Writer.TryWrite(new InvokeInput(() =>
+            {
+                try { onDone(ok, result); }
+                finally { if (ok) AfterArmDogamRegistered(dogam); }
+            }))));
     }
 
     /// <summary>장비 칸에서 장착 목록·무기·계열·스탯을 다시 만든다</summary>
@@ -56,10 +61,14 @@ public sealed partial class GameWorld
             ? new InvItem { Uid = i.Uid, ItemId = i.ItemId, Container = i.Container, Slot = i.Slot, Count = i.Count, Enhance = 1, Soul = i.Soul }
             : i).ToList();
 
-    static Task InsertLog(MySqlConnection c, MySqlTransaction tx, long charId, long uid, int itemId, int delta, int reason, long? reference) =>
-        c.ExecuteAsync(
+    /// <summary>item_log 한 줄. +지급(delta &gt; 0)이면 요괴병기 도감 자동 등록도 같은 트랜잭션에서 (GameWorld.ArmDogam.cs — 지급 경로 공통 지점, 이슈 #9)</summary>
+    static async Task InsertLog(MySqlConnection c, MySqlTransaction tx, long charId, long uid, int itemId, int delta, int reason, long? reference)
+    {
+        await c.ExecuteAsync(
             "INSERT INTO item_log (char_id, item_uid, item_id, delta, reason, ref) VALUES (@charId, @uid, @itemId, @delta, @reason, @reference)",
             new { charId, uid, itemId, delta, reason, reference }, tx);
+        if (delta > 0) await ArmDogamOnGain(c, tx, charId, itemId);
+    }
 
     // ------------------------------------------------------------------ 드롭·골드 (몬스터 처치 때)
 

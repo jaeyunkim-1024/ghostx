@@ -83,12 +83,14 @@ namespace GhostX.Shared.Net
         public const ushort ArmBankExpand = 0x0349;
         public const ushort SeedRegister = 0x034A;
         public const ushort ArmResult = 0x034B;
+        public const ushort ArmDogamAdded = 0x034C;   // 얻은 요괴병기 도감 자동 등록 (이슈 #9, 프로토콜 36)
         // 0x035x 요괴병기 스킬 트리 (Messages.SkillTree.cs)
         public const ushort ArmSkillLearn = 0x0350;
         public const ushort ArmSkillReset = 0x0351;
         public const ushort ArmSkillResult = 0x0352;
         // 0x037x 가방 창 끌어 옮기기 (Messages.Bag.cs — 31-가방_창.md)
         public const ushort BagMove = 0x0370;
+        public const ushort BagSort = 0x0371;   // 가방 정렬 (게시판 #54 · GitHub #15, 원작 중국판 [정리] 0x241f)
 
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
@@ -205,6 +207,7 @@ namespace GhostX.Shared.Net
             Add<C2S_ArmBankExpand>(ArmBankExpand);
             Add<C2S_SeedRegister>(SeedRegister);
             Add<S2C_ArmResult>(ArmResult);
+            Add<S2C_ArmDogamAdded>(ArmDogamAdded);
             Add<C2S_ArmSkillLearn>(ArmSkillLearn);
             Add<C2S_ArmSkillReset>(ArmSkillReset);
             Add<S2C_ArmSkillResult>(ArmSkillResult);
@@ -214,6 +217,7 @@ namespace GhostX.Shared.Net
             Add<S2C_ItemResult>(ItemResult);
             Add<C2S_DiscardItem>(DiscardItem);
             Add<C2S_BagMove>(BagMove);
+            Add<C2S_BagSort>(BagSort);
             Add<C2S_SetQuickslot>(SetQuickslot);
             Add<S2C_EquipChanged>(EquipChanged);
             Add<C2S_SetArmed>(SetArmed);

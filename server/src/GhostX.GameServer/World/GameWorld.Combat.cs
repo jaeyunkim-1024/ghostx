@@ -158,8 +158,8 @@ public sealed partial class GameWorld
         var killed = new List<Monster>();
         foreach (var m in targets)
         {
-            double sm = SkillAfterRules.DamageMul(_data.Tuning, sk.Id);   // 요괴병기 스킬 데미지 배율 (피드백 9 후속, tuning skill.dmg_pct)
-            var hit = CombatFormula.Roll(ArmAtk(p, now), sk.Coef * sm, sk.Flat * sm, m.Def.Def, p.Level, m.Def.Level, ArmCrit(p, now), p.Stats.CritMul, _rng);   // 요괴병기 패시브 버프 (GameWorld.ArmPassive.cs)
+            // #12 · #14: 기본 공격 계열 = 물리공격 × basic.dmg_pct, 스킬 = (물리 몫 + 요력 몫) × skill.dmg_pct × 거리 배율 · 요괴병기 패시브 버프 (GameWorld.DamageBalance.cs)
+            var hit = PlayerRoll(p, sk, m, now, castDir);
             m.Hp = Math.Max(0, m.Hp - hit.Damage);
             m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
             batch.Hits.Add(new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp });
@@ -227,12 +227,10 @@ public sealed partial class GameWorld
             if (targets.Count == 0) continue;
             var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = p.CharId, SkillId = sk.Id };
             var killed = new List<Monster>();
-            // 여러 번 때리는 스킬은 한 타 = 전체 ÷ 타격 수 (추정)
-            float sm = h.Basic ? 1f : (float)SkillAfterRules.DamageMul(_data.Tuning, sk.Id);   // 요괴병기 스킬 데미지 배율 (피드백 9 후속)
-            float coef = sk.Coef * sm / h.Split, flat = sk.Flat * sm / h.Split;
+            // 여러 번 때리는 스킬은 한 타 = 전체 ÷ 타격 수 (추정). #12 · #14: 배율 · 요력 몫 · 거리 배율(타격 순간 위치)은 PlayerRoll (GameWorld.DamageBalance.cs)
             foreach (var m in targets)
             {
-                var hit = CombatFormula.Roll(ArmAtk(p, now), coef, flat, m.Def.Def, p.Level, m.Def.Level, ArmCrit(p, now), p.Stats.CritMul, _rng);   // 요괴병기 패시브 버프 (GameWorld.ArmPassive.cs)
+                var hit = PlayerRoll(p, sk, m, now, h.Dir, h.Split);
                 m.Hp = Math.Max(0, m.Hp - hit.Damage);
                 m.Threat[p.CharId] = (m.Threat.TryGetValue(p.CharId, out var t) ? t : 0) + hit.Damage;
                 var dh = new DamageHit { TargetId = m.EntityId, Damage = hit.Damage, Crit = hit.Crit, Hp = m.Hp, MaxHp = m.MaxHp };

@@ -71,7 +71,7 @@ namespace GhostX.Client.Town
 
         bool HandleArmMenu(object msg)
         {
-            if (!(msg is S2C_ArmInfo || msg is S2C_ArmResult || msg is S2C_ArmCombinePreview)) return false;
+            if (!(msg is S2C_ArmInfo || msg is S2C_ArmResult || msg is S2C_ArmCombinePreview || msg is S2C_ArmDogamAdded)) return false;
             if (_armMenu == null) { Debug.LogError($"[GhostX] 요괴병기 메뉴 메시지({msg.GetType().Name})를 받았지만 메뉴가 없음"); return true; }
             if (msg is S2C_ArmResult r && r.Action == ArmAction.Expand && r.Code != ArmCode.Expanded && !_armMenu.Visible)
             {
@@ -81,7 +81,7 @@ namespace GhostX.Client.Town
             _armMenu.Handle(msg);
             if (msg is S2C_ArmInfo info && _bankAskPending != null) { var n = _bankAskPending; _bankAskPending = null; ShowBankAsk(n, info.BankSlots); }
             if (msg is S2C_ArmResult rr && rr.Action == ArmAction.Seed) _inv?.Refresh(S);
-            if (msg is S2C_ArmInfo || (msg is S2C_ArmResult r2 && r2.Action == ArmAction.Seed)) DogamChanged();   // QA-27 J 도감 창 (TownController.Dogam.cs)
+            if (msg is S2C_ArmInfo || msg is S2C_ArmDogamAdded || (msg is S2C_ArmResult r2 && r2.Action == ArmAction.Seed)) DogamChanged();   // QA-27 J 도감 창 (TownController.Dogam.cs) · 얻은 요괴병기 자동 등록 (이슈 #9)
             return true;
         }
 

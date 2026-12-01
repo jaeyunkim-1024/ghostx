@@ -231,25 +231,47 @@ namespace GhostX.Client.UI.Hud
             _p.Root.Add(_radioText);
             foreach (var id in ClothRadios) _p.Get(id)?.BringToFront();   // 동그라미 단추가 글 그림 위
 
-            // 이름 검색칸
+            // 이름 검색칸 — #48 (12-02): 높이 20 → 24 · 글자 13 → 14(도감 검색칸과 같은 크기), 빈 띠 389~416 안 392~416(가운데 404 — 성별 동그라미 가운데 405.5 와 1.5px),
+            // 입력 글자 · 안내 글 모두 세로 가운데 · 같은 시작 x(안쪽 칸 왼쪽 여백 5)
+            const float SearchPadL = 5f, SearchFont = 14f;
             _search = new TextField { maxLength = 16 };
             _search.style.position = Position.Absolute;
-            _search.style.left = 24; _search.style.top = 393; _search.style.width = 226; _search.style.height = 20;
+            _search.style.left = 24; _search.style.top = 392; _search.style.width = 228; _search.style.height = 24;
             _search.style.marginLeft = 0; _search.style.marginRight = 0; _search.style.marginTop = 0; _search.style.marginBottom = 0;
-            _search.style.fontSize = 13;
-            var input = _search.Q("unity-text-input");
-            if (input != null)
+            _search.style.paddingLeft = 0; _search.style.paddingRight = 0; _search.style.paddingTop = 0; _search.style.paddingBottom = 0;
+            _search.style.fontSize = SearchFont;
+            var input = _search.Q(className: TextField.inputUssClassName);
+            if (input == null) Debug.LogError("[GhostX] 상점 이름 검색칸의 안쪽 입력 칸(unity-text-input)을 못 찾음 → 검색칸 모양 · 안내 글이 안 맞음");
+            else
             {
                 input.style.backgroundColor = new Color(0.03f, 0.05f, 0.08f, 0.95f);
                 input.style.color = Color.white;
                 var edge = new Color(0.3f, 0.36f, 0.42f, 1f);
                 input.style.borderTopColor = edge; input.style.borderBottomColor = edge; input.style.borderLeftColor = edge; input.style.borderRightColor = edge;
-                input.style.paddingTop = 0; input.style.paddingBottom = 0; input.style.paddingLeft = 5;
+                input.style.marginLeft = 0; input.style.marginRight = 0; input.style.marginTop = 0; input.style.marginBottom = 0;
+                input.style.paddingTop = 0; input.style.paddingBottom = 0; input.style.paddingLeft = SearchPadL; input.style.paddingRight = 4;
+                input.style.flexGrow = 1;
+                input.style.justifyContent = Justify.Center;
+                input.style.unityTextAlign = TextAnchor.MiddleLeft;
+                // 안쪽 글자 요소도 칸 높이를 채우고 가운데 정렬 (기본은 글자 높이만 차지해 위에 붙음)
+                var inner = input.Q<TextElement>();
+                if (inner != null)
+                {
+                    inner.style.flexGrow = 1;
+                    inner.style.marginLeft = 0; inner.style.marginRight = 0; inner.style.marginTop = 0; inner.style.marginBottom = 0;
+                    inner.style.paddingLeft = 0; inner.style.paddingRight = 0; inner.style.paddingTop = 0; inner.style.paddingBottom = 0;
+                    inner.style.unityTextAlign = TextAnchor.MiddleLeft;
+                }
             }
+            // 안내 글: 입력 칸 안(테두리 안쪽 기준)에 두고 입력 글자와 같은 시작 x · 크기 · 세로 가운데
             _searchHint = new Label("이름 검색") { pickingMode = PickingMode.Ignore };
-            _searchHint.style.position = Position.Absolute; _searchHint.style.left = 7; _searchHint.style.top = 1;
-            _searchHint.style.fontSize = 12; _searchHint.style.color = new Color(0.55f, 0.6f, 0.66f);
-            _search.Add(_searchHint);
+            _searchHint.style.position = Position.Absolute;
+            _searchHint.style.left = SearchPadL; _searchHint.style.right = 0; _searchHint.style.top = 0; _searchHint.style.bottom = 0;
+            _searchHint.style.marginLeft = 0; _searchHint.style.marginRight = 0; _searchHint.style.marginTop = 0; _searchHint.style.marginBottom = 0;
+            _searchHint.style.paddingLeft = 0; _searchHint.style.paddingRight = 0; _searchHint.style.paddingTop = 0; _searchHint.style.paddingBottom = 0;
+            _searchHint.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _searchHint.style.fontSize = SearchFont; _searchHint.style.color = new Color(0.55f, 0.6f, 0.66f);
+            (input ?? _search).Add(_searchHint);
             _search.RegisterValueChangedCallback(e =>
             {
                 _query = (e.newValue ?? "").Trim();
@@ -318,7 +340,8 @@ namespace GhostX.Client.UI.Hud
             _page = 0;
         }
 
-        bool SearchFocused => _search != null && _search.focusController?.focusedElement == _search;
+        /// <summary>검색칸(안쪽 글자 칸 포함)에 포커스 — #48: == 비교는 Unity 6 에서 입력 중에도 false 라 게임 키 · Enter 채팅이 같이 반응했음</summary>
+        bool SearchFocused => UiKit.HasFocusWithin(_search);
 
         void UpdatePreview()
         {
@@ -488,6 +511,16 @@ namespace GhostX.Client.UI.Hud
         }
 
         /// <summary>개수 입력 · 검색칸 입력 중이면 이동·채팅 키를 막아야 함 (TownHud.TypingSources)</summary>
-        public bool Typing => DivideOpen || SearchFocused;
+        /// 검색칸 · 개수 창에서 Enter 로 막 끝낸 프레임 + 다음 프레임도 입력 중으로 봄 — 그 Enter 로 채팅 입력이 열리지 않게 (#48 · #49, 소셜 입력칸과 같은 처리)
+        public bool Typing
+        {
+            get
+            {
+                bool t = DivideOpen || SearchFocused;
+                if (t) _typingFrame = Time.frameCount;
+                return t || Time.frameCount <= _typingFrame + 1;
+            }
+        }
+        int _typingFrame = -10;
     }
 }

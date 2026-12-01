@@ -35,7 +35,7 @@ TREE_ANIM = {
     510050013: ("N_DGWIND", [1.20, 1.77], "exe·throw"),   # 용권풍 — sap atk 없음, throw(발사) 0.545·0.803 × 2.2 (여자는 둘째가 combo — 남 값, 추정)
 }
 
-COLS = ["id", "name", "user", "coef", "flat", "mp", "cooldown", "cast", "shape", "range", "radius", "level", "anim", "hits", "form", "atktype", "fx"]
+COLS = gws.SKILL_COLS   # skills.csv 와 같은 열 (#12 12-02 elem_coef · elem_flat 요력 몫 포함)
 
 
 def read_csv(path):
@@ -177,7 +177,7 @@ def main():
             errors.append(f"스킬 {sid}: master/skill.csv 에 없음")
             continue
         v = [int(x) for x in r["value"].split()]
-        level, mp, dmul, _em, dadd, _ea, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
+        level, mp, dmul, emul, dadd, eadd, cast, delay, cool, atk, rmax, rmin, buff = v[:13]
         active = int(r["SkillActive"] or 0)
         name = re.sub(r"\s*(1Lv|Lv1)$", "", r["ko_name"]).strip()
         shape, rng, rad = gws.shape_of(atk, rmax, rmin)
@@ -192,7 +192,8 @@ def main():
             else:
                 errors.append(f"스킬 {sid} {r['ko_name']} (트리 {tno}): 1Lv 도 skills.csv 에 없고 동작 표(gen_weapon_skills.ANIM)에도 없음 — 중국판 exe 0x424c49 로 동작을 찾아 넣을 것")
                 continue
-        extra[sid] = dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd, mp=mp,
+        extra[sid] = dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd,
+                          elem_coef=round(emul / 10.0, 2), elem_flat=eadd, mp=mp,   # #12 요력 몫 (gen_weapon_skills 와 같은 규칙)
                           cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
                           level=level, anim=anim, hits=hits, form=form, atktype=atk, fx=fx)
         if level != [x[4] for x in node_rows if x[2] == sid][0]:

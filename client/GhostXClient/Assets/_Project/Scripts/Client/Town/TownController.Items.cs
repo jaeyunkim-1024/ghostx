@@ -221,20 +221,29 @@ namespace GhostX.Client.Town
             {
                 // 늘어난 것만 알림 (겹친 칸은 개수 차이). 관리자 지급(W14 ITEM_GRANT)은 따로 표시
                 bool admin = d.Reason == InventoryReason.Admin;
+                List<(int id, string name, int n)> picked = null;
                 foreach (var c in d.Changed)
                 {
                     S.Items.TryGetValue(c.ItemUid, out var before);
                     var gained = c.Count - (before?.Count ?? 0);
                     if (gained <= 0 || !ClientData.Data.Items.TryGetValue(c.ItemId, out var def)) continue;
-                    if (admin) Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개");
-                    // 상자 자동 줍기 성공: 원작 s_01982 "○○ 아이템을 획득하였습니다." (원작은 개수를 쓰지 않음) + ui_item_01.
-                    // 사용자 지정(2026-11-28): 위 가운데 · 요괴병기 말풍선 대신 이 한 줄만 (초록 글자).
-                    // 피드백 #45 (사용자 지정 2026-12-01): 콤보 밑 줄 → 관리자 알림과 같은 화면 가운데 글자, 맵 이동보다 작게 · 1.5초 (TownHud.Toast).
-                    // 채팅창엔 남기지 않음. 돈(원) · BP 자동 획득은 여기 안 옴(따로 처리 — 사냥마다 반복 알림 금지 규칙 그대로)
-                    else if (_loot != null)
+                    if (admin) { Hud?.AddNotice($"[관리자 지급] {def.Name} {gained}개"); continue; }
+                    // 줍기: 칸 단위가 아니라 아이템 id 로 모아 합계 (99 넘쳐 두 칸 · 겹치지 않는 장비 여러 개도 한 줄 — 이슈 #13)
+                    picked ??= new List<(int, string, int)>();
+                    int k = picked.FindIndex(p => p.id == c.ItemId);
+                    if (k >= 0) picked[k] = (c.ItemId, def.Name, picked[k].n + gained);
+                    else picked.Add((c.ItemId, def.Name, gained));
+                }
+                // 상자 자동 줍기 성공: 원작 s_01982 "[blue]%s[/blue] 아이템을 획득하였습니다." (원작은 개수 · 아이콘 없음) + ui_item_01.
+                // 피드백 #45 (2026-12-01): 관리자 알림 모양 화면 글자 1.5초, 채팅창엔 남기지 않음.
+                // 이슈 #13 (사용자 지정 2026-12-02): [아이콘] (이름) × N 개 획득하였습니다. — 이름만 파랑, 위 17% (TownHud.ItemToast).
+                // 돈(원) · BP 자동 획득은 여기 안 옴(따로 처리 — 사냥마다 반복 알림 금지 규칙 그대로)
+                if (picked != null)
+                {
+                    if (_loot != null)
                     {
                         _loot.ItemGained();
-                        Hud?.Toast($"{def.Name} 아이템을 획득하였습니다.", LootFx.GainColor, TownHud.ToastPickupSeconds, TownHud.ToastPickupFont);
+                        foreach (var p in picked) Hud?.ItemToast(p.id, p.name, p.n);
                     }
                     else Debug.LogError("[GhostX] 획득 표시(LootFx)가 없습니다 — HUD 가 만들어지지 않아 아이템 획득을 화면에 못 띄움");
                 }

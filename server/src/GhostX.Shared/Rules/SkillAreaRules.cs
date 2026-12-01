@@ -63,6 +63,33 @@ namespace GhostX.Shared.Rules
         public static float Reach(SkillDef sk) => sk.Shape == SkillShape.Circle ? sk.Radius : sk.Range;
 
         /// <summary>
+        /// #14 (2026-12-02 사용자 확정 — 원작 근거 없음, 사용자 지정 개선): 요괴병기 스킬 거리별 데미지 배율.
+        /// 캐릭터 위치 1.0 → 범위 끝 skill.falloff_min_pct ÷ 100 (40 → 0.4) 까지 <b>직선으로 고르게</b> 감소: 1 − (1 − 끝) × d, d = 거리 ÷ 판정 거리(0~1 로 자름).
+        /// 원 · 부채꼴 = 캐릭터 → 대상 직선 거리 ÷ 반지름(Reach), 직선 = 앞쪽 거리(직선 방향 성분) ÷ 길이 — 옆으로 벗어난 거리는 영향 없음.
+        /// 몸 겹침(basic.overlap_cm) 안 = 1.0, 지연 여유(RangeSlack)로 범위 밖에서 맞은 것 = 끝 배율. 다단 타격은 타격 순간 위치로 부름(호출 쪽).
+        /// 기본 공격 계열 · 몬스터 스킬 · 요괴병기 패시브 지속 피해에는 쓰지 않음
+        /// </summary>
+        public static float Falloff(SkillDef sk, float px, float pz, float dirDeg, float tx, float tz, TuningDef t)
+        {
+            int minPct = t.SkillFalloffMinPct;
+            if (minPct < 0 || minPct >= 100) return 1f;   // 없음(검사기 오류) · 100 = 감소 없음
+            float dx = tx - px, dz = tz - pz;
+            float overlap = BasicAttackRules.Overlap(t);
+            if (dx * dx + dz * dz <= overlap * overlap) return 1f;
+            float reach = Reach(sk);
+            if (reach <= 0f) return 1f;
+            double dist;
+            if (AreaOf(sk) == SkillArea.Line)
+            {
+                double rad = dirDeg * Math.PI / 180.0;
+                dist = dx * Math.Sin(rad) + dz * Math.Cos(rad);   // 앞쪽 성분
+            }
+            else dist = Math.Sqrt(dx * dx + dz * dz);
+            double d = Math.Max(0.0, Math.Min(1.0, dist / reach));
+            return (float)(1.0 - (1.0 - minPct / 100.0) * d);
+        }
+
+        /// <summary>
         /// 스킬 한 타에 맞는 대상 번호(목록 인덱스) — 가까운 순, skill.max_targets &gt; 0 이면 그만큼만 (0 = 범위 안 전부).
         /// 캐릭터(px,pz · 방향 dirDeg — 0 = +Z, 시계 방향), 원 · 부채꼴은 반지름 + 지연 여유(RangeSlack), 직선은 InLine 이 여유를 더함.
         /// </summary>

@@ -10,7 +10,7 @@ namespace GhostX.Client.Town
     /// <summary>
     /// 맵 출구 (원작 그대로 — 영상 krgsaUzze2w 0:44 기지 E02 → 쇼핑타운, 0:57 쇼핑타운 → 보석상점).
     /// - 출구 사각형(원작 rangelist 코드) 안에 서면 캐릭터 머리 옆에 "[D] 들어간다"(2000+맵 문) / "[D] 나간다"(1000+맵 걸어 나감)
-    /// - D 를 누르면 확인 창 없이 바로 그 맵으로 (서버 C2S_UseExit → S2C_EnterMap). 도착하면 위 가운데에 맵 이름 상자 + "○○(으)로 이동하였습니다." (피드백 #45: 채팅 X, 관리자 알림 모양 2.5초)
+    /// - D 를 누르면 확인 창 없이 바로 그 맵으로 (서버 C2S_UseExit → S2C_EnterMap). 도착하면 노란 일시 알림 "○○(으)로 이동하였습니다." 만 (피드백 #45: 채팅 X, 관리자 알림 모양 2.5초. 맵 이름 상자는 이슈 #1 사용자 지정 2026-12-02 로 제거)
     /// - 시티맵 출구(4000)는 원작 지역 선택 화면 (CityMapWindow — TownController.MapUi.cs)
     /// - 갈 맵이 아직 없는 출구(창고 1008, 로비 2001, 기지 안 방들)는 안내를 띄우지 않음 (차이)
     /// 근거: 01.Rebuild/03.원작_동작_분석/04-포털_맵_표지.md
@@ -23,8 +23,6 @@ namespace GhostX.Client.Town
         int _exitCode;
         string _exitVerb;
         bool _talkPrompt;
-        /// <summary>이전 맵 (맵이 바뀌었을 때만 "이동하였습니다" 알림)</summary>
-        static int s_lastMapId;
 
         void InitExits()
         {
@@ -36,11 +34,10 @@ namespace GhostX.Client.Town
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
-            Hud.ShowMapName(name);
+            // 이슈 #1 (사용자 결정 2026-12-02): 위 가운데 맵 이름 상자(어두운 판 + 흰 글자)는 제거 — 노란 알림만.
+            //   첫 접속 · 같은 맵 재진입(부활 · 재접속)에도 노란 알림을 띄움 (맵에 들어올 때마다)
             // 피드백 #45 (사용자 지정 2026-12-01): 채팅창에 남기지 않고 관리자 알림과 같은 화면 가운데 글자로 2.5초 (TownHud.Toast)
-            if (s_lastMapId != 0 && s_lastMapId != _mapId)
-                Hud.Toast($"{name}{Euro(name)} 이동하였습니다.", MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);
-            s_lastMapId = _mapId;
+            Hud.Toast($"{name}{Euro(name)} 이동하였습니다.", MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);
         }
 
         /// <summary>맵 이동 알림 글자색 = 관리자 알림 노랑 (TownController.Admin NoticeColor)</summary>

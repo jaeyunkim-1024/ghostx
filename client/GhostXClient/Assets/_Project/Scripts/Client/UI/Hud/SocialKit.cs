@@ -188,8 +188,8 @@ namespace GhostX.Client.UI.Hud
             return l;
         }
 
-        public static bool AnyFocused(VisualElement root) => root?.panel?.focusController?.focusedElement is TextField ||
-                                                             (root?.panel?.focusController?.focusedElement as VisualElement)?.parent is TextField;
+        /// <summary>이 창(root) 안 입력칸에 포커스가 있는지 — 예전엔 패널 전체를 봐서 채팅 · 상점 입력칸 포커스도 이 창 입력 중으로 셌음 (#48 · #49, UiKit 공통 판정)</summary>
+        public static bool AnyFocused(VisualElement root) => UiKit.TextFocusWithin(root);
     }
 
     /// <summary>

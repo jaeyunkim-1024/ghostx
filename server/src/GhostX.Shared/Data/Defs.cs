@@ -120,6 +120,9 @@ namespace GhostX.Shared.Data
         public SkillUser User { get; set; }
         public float Coef { get; set; }
         public float Flat { get; set; }
+        /// <summary>#12 (12-02): 요력 몫 — 원작 elementmulti ÷ 10 · elementadditional (skills.csv elem_coef · elem_flat). 스킬 데미지 += 요력공격 × ElemCoef + ElemFlat</summary>
+        public float ElemCoef { get; set; }
+        public float ElemFlat { get; set; }
         public int Mp { get; set; }
         public float Cooldown { get; set; }
         public float Cast { get; set; }

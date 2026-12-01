@@ -78,11 +78,16 @@ public class PassiveTreeRulesTests
     {
         var b = PassiveTreeRules.Bonus(D, L((1000002, 2), (1000003, 3), (1000015, 3), (1000019, 3), (1000022, 2), (1000023, 1)));
         Assert.Equal((4, 2000, 1200, 500, 1000), (b[PassiveEffect.PhysAtk], b[PassiveEffect.GpCost], b[PassiveEffect.Cooldown], b[PassiveEffect.ArmExp], b[PassiveEffect.CritDamage]));
-        // 세검 무기: ATK 100 × 1.03 + 4 / 대검 무기: 100 + 4
-        var sword = PassiveTreeRules.Apply(new PlayerStats { Atk = 100, CritMul = 1.5f, FamilyId = 1 }, b);
-        Assert.Equal(107f, sword.Atk, 3);
-        Assert.Equal(1.6f, sword.CritMul, 3);
+        // #12 안 B (12-02 사용자 확정): 세검 무기 = ATK 100 × (1 + 3 × 10%) 계열 수련 3차 × (1 + 4%) 근육단련 = 135.2 · 힘 몫도 같은 배율 / 대검 무기 = 100 × 1.04
+        var sword = PassiveTreeRules.Apply(new PlayerStats { Atk = 100, StrAtk = 40, CritMul = 1.5f, FamilyId = 1 }, b);
+        Assert.Equal(135.2f, sword.Atk, 3);
+        Assert.Equal(54.08f, sword.StrAtk, 3);
+        Assert.Equal(1.6f, sword.CritMul, 3);   // 치명적 손상 1 = +0.1 (상한 뒤 더함)
         Assert.Equal(104f, PassiveTreeRules.Apply(new PlayerStats { Atk = 100, FamilyId = 3 }, b).Atk, 3);
+        // 차크라 활성화 5 = 요력공격 +20%
+        var yo = PassiveTreeRules.Apply(new PlayerStats { Atk = 100, MagAtk = 200 }, PassiveTreeRules.Bonus(D, L((1000001, 5))));
+        Assert.Equal(100f, yo.Atk, 3);
+        Assert.Equal(240f, yo.MagAtk, 3);
         // GP 20% 감소 · 쿨타임 12% · 요괴병기 경험치 5%
         Assert.Equal((24, 0), (PassiveTreeRules.MpCost(30, b), PassiveTreeRules.MpCost(0, b)));
         Assert.Equal(8.8f, PassiveTreeRules.Cooldown(10f, b), 3);

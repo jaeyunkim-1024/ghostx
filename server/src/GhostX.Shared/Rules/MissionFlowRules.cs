@@ -147,6 +147,7 @@ namespace GhostX.Shared.Rules
         public static int ArrivalTarget(GameData d, MissionDef m, int here, int level, QuestRules.IQuestBook book, bool entryRoom)
         {
             if (!entryRoom) return 0;
+            if (Cleared(m, book)) return 0;   // 이슈 #2: 클리어한 미션 다시 돌기 = 처음부터 (끊긴 구역은 ReplayMove 가 이어 줌)
             var need = new List<int>();
             bool active = false;
             foreach (var q in d.Quests.Values.Where(x => x.Mission == m.Id).OrderBy(x => x.Id))
@@ -169,5 +170,214 @@ namespace GhostX.Shared.Rules
             int to = EntryFor(m, need[0]);
             return to == here ? 0 : to;
         }
+
+        // ------------------------------------------------------------------ 이슈 #2 (2026-12-02): 클리어한 미션 다시 돌기
+
+        /// <summary>
+        /// 이 캐릭터가 이 미션을 클리어했는지 = 클리어 퀘스트(okquest) 완료 기록. 1차 미션 45개 okquest 는 모두 반복 퀘스트(22 문서 §2)라
+        /// 다시 돌 때 그 퀘스트를 다시 받아 진행 중이어도 클리어로 봄
+        /// </summary>
+        public static bool Cleared(MissionDef m, QuestRules.IQuestBook book) => m.OkQuest != 0 && book.IsDone(m.OkQuest);
+
+        /// <summary>다시 돌기 처치 계기 하나: Monsters(리메이크 id) 를 그 방에서 Count 마리 잡음</summary>
+        public sealed class ReplayKill
+        {
+            public HashSet<int> Monsters = new HashSet<int>();
+            public int Count;
+        }
+
+        /// <summary>
+        /// 다시 돌기 이동 한 건: 방 From 에서 To 로 (원작 첫 진행 때 퀘스트 Quest 의 Stage 로 서버가 옮겨 주던 이동).
+        /// Kills 가 비지 않으면 그 처치를 그 방에서 모두 채웠을 때, 비면 방 도착 뒤
+        /// </summary>
+        public sealed class ReplayMove
+        {
+            public int From, To, Quest;
+            public MissionFlowStage Stage;
+            public List<ReplayKill> Kills = new List<ReplayKill>();
+            /// <summary>
+            /// 출구가 있는(지나가는) 방의 이동 = 진행마다 한 번 (다시 지나갈 때 또 옮기지 않게 — 막다른 방 이동만 다시 씀).
+            /// 그중 도착 계기는 이 진행에서 Visit 방(첫 진행에서 그 전에 거친, From 에서 출구로 닿는 조립된 방)을 다 들른 뒤 —
+            /// 원작 첫 진행에서 그 구역 퀘스트를 다 끝내고 그 방에 와서야 받던 순서를 흉내 냄(들어서자마자 옮겨 그 구역을 못 다니는 일이 없게)
+            /// </summary>
+            public bool Once;
+            public HashSet<int> Visit = new HashSet<int>();
+        }
+
+        /// <summary>
+        /// 이슈 #2 (2026-12-02): 클리어한 미션을 다시 돌 때 쓰는 이동 목록 (이야기 순서). 다시 돌 때는 줄기 퀘스트(반복인 okquest 말고)를 다시 받지 못해
+        /// 퀘스트 단계가 바뀌지 않음 → 위 MoveTarget 이 잇던 막다른 보스 방(1011) · 끊긴 구역(60110)으로 가는 길이 없어 최종장에 못 갔음.
+        /// 원작 퀘스트 줄기(시작 퀘스트부터 link_quest · 선행 순)를 처음부터 따라가며 첫 진행 때 일어나던 퀘스트 흐름 이동을 그대로 모으고,
+        /// 다시 돌 때는 퀘스트 대신 「그 단계가 일어나던 일」을 계기로 같은 이동을 한다(**추정 · 사용자 제안 12-02** — 원작 서버 규칙 없음, C2 문서 §2-4).
+        ///  - 수락 · 보고(NPC · 휴대폰) 단계 = 그 방 도착, 달성 단계 = 그 방에 배치된 목표 몬스터(처치 1 · 11 · 드롭 2 · 맵 몬스터 6)를
+        ///    목표 수만큼(그 방 배치 수가 더 적으면 배치 수) 잡음. 목표 몬스터가 그 방에 없으면 도착.
+        ///  - 첫 진행 흉내: 지금 방 = 시작 맵. 수락 = 받는 방(휴대폰 activate_map · NPC 방)으로, 달성 = 목표 방 중 지금 방에서 출구로 닿는 첫 방으로,
+        ///    보고 = 보고 NPC 방으로 걸어간 뒤 MoveTarget 이 0 이 아니면 이동 한 건 + 지금 방 = 옮긴 방.
+        ///    달성 목표 방이 여럿이면 고르지 않은 막다른 방(출구 0)에서도 같은 이동 (미궁 1003 10030003 처럼 어느 방에서 끝내도 나갈 수 있게 — 첫 진행 MoveTarget 과 같음).
+        ///  - 지나가는 방(출구 있음)의 도착 계기 이동은 없어도 모든 방에 닿으면 뺌(미션 8 80109 → 80107: 들어서자마자 옮겨 1014 로 못 가던 것),
+        ///    꼭 필요하면(미션 9 90155 → 90145) Once + Visit (위 ReplayMove).
+        /// 퀘스트 = 콘텐츠 단계 phase 까지 (미션 29 의 2차 퀘스트 10240~ 는 1차 이야기에서 뺌).
+        /// </summary>
+        public static List<ReplayMove> ReplayRoute(GameData d, MissionDef m, int phase)
+        {
+            var route = new List<ReplayMove>();
+            if (m.Maps.Count == 0) return route;
+            int cur = m.StartMap;
+            var visited = new HashSet<int> { cur };   // 첫 진행에서 지금까지 거친 방
+            var alts = new List<ReplayMove>();
+            void Walk(int to) { if (to != 0 && m.MapOf(to) != null) { cur = to; visited.Add(to); } }
+            void Step(QuestDef q, MissionFlowStage s)
+            {
+                int to = MoveTarget(d, m, cur, q, s);
+                if (to == 0) return;
+                var mv = new ReplayMove { From = cur, To = to, Quest = q.Id, Stage = s, Visit = new HashSet<int>(visited) };
+                if (s == MissionFlowStage.Achieved || (s == MissionFlowStage.Completed && (q.FinishPhone || q.FinishAuto)))
+                    mv.Kills = KillsIn(d, q, cur);
+                route.Add(mv);
+                Walk(to);
+            }
+            foreach (var q in StoryOrder(d, m, phase))
+            {
+                int acceptAt = q.AcceptPhone ? 0 : NpcMap(d, q.AcceptNpc);
+                Walk(acceptAt != 0 && m.MapOf(acceptAt) != null ? acceptAt : q.ActivateMap);
+                Step(q, MissionFlowStage.Accepted);
+                var need = QuestTargets(d, m, q, MissionFlowStage.Accepted);
+                if (need.Count > 0)
+                {
+                    var reach = Reachable(m, cur);
+                    int t = need.FirstOrDefault(reach.Contains);
+                    Walk(t != 0 ? t : need[0]);
+                    foreach (var alt in need)   // 고르지 않은 막다른 목표 방 (첫 진행 이동이 따로 없는 방만 — 아래에서)
+                    {
+                        if (alt == cur || m.MapOf(alt)!.Exits.Count > 0) continue;
+                        int to = MoveTarget(d, m, alt, q, MissionFlowStage.Achieved);
+                        if (to != 0) alts.Add(new ReplayMove { From = alt, To = to, Quest = q.Id, Stage = MissionFlowStage.Achieved, Kills = KillsIn(d, q, alt) });
+                    }
+                }
+                Step(q, MissionFlowStage.Achieved);
+                if (!q.FinishPhone && !q.FinishAuto) Walk(NpcMap(d, q.FinishNpc));
+                if (q.Id != m.OkQuest) Step(q, MissionFlowStage.Completed);
+            }
+            foreach (var a in alts)
+                if (!route.Any(r => r.From == a.From)) route.Add(a);
+            // 빼도 되는 이동: 지나가는 방의 도착 계기(들어서자마자 옮겨 그 구역을 못 다님) · 클리어 퀘스트 목표 방(마지막 방에서 보스 전에 내보냄) — 없어도 모든 방에 닿으면 뺌
+            var okRooms = d.Quests.TryGetValue(m.OkQuest, out var okq) ? QuestTargets(d, m, okq, MissionFlowStage.Accepted) : new List<int>();
+            var full = ReplayCoverage(d, m, route);
+            for (int i = route.Count - 1; i >= 0; i--)
+            {
+                var mv = route[i];
+                bool through = mv.Kills.Count == 0 && m.MapOf(mv.From)!.Exits.Count > 0;
+                if (!through && !okRooms.Contains(mv.From)) continue;
+                var without = route.Where((_, j) => j != i).ToList();
+                if (ReplayCoverage(d, m, without).IsSupersetOf(full)) { route.RemoveAt(i); continue; }
+                if (!through) continue;
+                mv.Once = true;   // 꼭 필요한 지나가는 방 도착 계기 = 한 번, 첫 진행에서 그 전에 거친 그 구역 방을 다 들른 뒤
+                mv.Visit.IntersectWith(AssembledReach(d, m, mv.From));
+            }
+            foreach (var mv in route)
+            {
+                bool throughArrival = mv.Kills.Count == 0 && m.MapOf(mv.From)!.Exits.Count > 0;
+                if (!throughArrival) mv.Visit.Clear();
+                // 지나가는 방의 처치 계기도 한 번 (미션 15 151193 보스 처치 → 150190 뒤 다시 지나갈 때 또 옮기지 않게). 막다른 방만 다시 씀
+                if (m.MapOf(mv.From)!.Exits.Count > 0) mv.Once = true;
+            }
+            return route;
+        }
+
+        /// <summary>조립된 방만 따라 출구로 닿는 방 (from 포함)</summary>
+        static HashSet<int> AssembledReach(GameData d, MissionDef m, int from)
+        {
+            var seen = new HashSet<int> { from };
+            var stack = new Stack<int>();
+            stack.Push(from);
+            while (stack.Count > 0)
+            {
+                var here = m.MapOf(stack.Pop());
+                if (here == null) continue;
+                foreach (var to in here.Exits.Values)
+                    if (m.MapOf(to) != null && d.MissionMapAssembled(to) && seen.Add(to)) stack.Push(to);
+            }
+            return seen;
+        }
+
+        /// <summary>다시 돌기로 닿는 조립된 방: 시작 맵에서 조립된 방 출구 + 다시 돌기 이동(도착 방이 조립된 것)</summary>
+        public static HashSet<int> ReplayCoverage(GameData d, MissionDef m, List<ReplayMove> route)
+        {
+            var all = AssembledReach(d, m, m.StartMap);
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                foreach (var mv in route)
+                    if (all.Contains(mv.From) && d.MissionMapAssembled(mv.To) && !all.Contains(mv.To))
+                    {
+                        all.UnionWith(AssembledReach(d, m, mv.To));
+                        grew = true;
+                    }
+            }
+            return all;
+        }
+
+        /// <summary>미션 줄기 퀘스트 이야기 순서 (콘텐츠 단계 phase 까지): 시작 퀘스트부터 다음 퀘스트(NextQuests — 같은 미션만) 너비 우선, 닿지 않은 미션 퀘스트는 뒤에 번호 순</summary>
+        public static List<QuestDef> StoryOrder(GameData d, MissionDef m, int phase)
+        {
+            var list = new List<QuestDef>();
+            var seen = new HashSet<int>();
+            var q0 = new Queue<QuestDef>();
+            if (d.Quests.TryGetValue(m.StartQuest, out var start) && start.Mission == m.Id && start.Phase <= phase) { q0.Enqueue(start); seen.Add(start.Id); }
+            while (q0.Count > 0)
+            {
+                var q = q0.Dequeue();
+                list.Add(q);
+                foreach (var n in NextQuests(d, q))
+                    if (n.Mission == m.Id && n.Phase <= phase && seen.Add(n.Id)) q0.Enqueue(n);
+            }
+            foreach (var q in d.Quests.Values.Where(x => x.Mission == m.Id && x.Phase <= phase && !seen.Contains(x.Id)).OrderBy(x => x.Id)) list.Add(q);
+            return list;
+        }
+
+        /// <summary>퀘스트 q 의 처치 목표 중 방 here 에 배치된 것 (ReplayRoute 계기)</summary>
+        static List<ReplayKill> KillsIn(GameData d, QuestDef q, int here)
+        {
+            var list = new List<ReplayKill>();
+            foreach (var o in q.Objectives)
+            {
+                if (o.Type != 1 && o.Type != 11 && o.Type != 2 && !(o.Type == 6 && o.Code == here)) continue;
+                var k = new ReplayKill();
+                int placed = 0;
+                foreach (var sp in d.Spawns)
+                {
+                    if (sp.MapId != here || !d.Monsters.TryGetValue(sp.MonsterId, out var md)) continue;
+                    if (o.Type != 6 && !QuestRules.MonsterMatches(q, o.Code, md)) continue;
+                    k.Monsters.Add(md.Id);
+                    placed += System.Math.Max(sp.Count, 1);
+                }
+                if (placed == 0) continue;
+                k.Count = System.Math.Min(System.Math.Max(o.Count, 1), placed);
+                list.Add(k);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// 다시 돌기: 방 here 에서 쓸 이동 (null = 없음 — 출구로 걸어 다님). 같은 방에서 나가는 이동이 여럿이면(미션 11 110904 → 111908 · 110011)
+        /// 이 진행에서 아직 안 쓴 것 중 이야기 순서로 첫 번째, 다 썼으면 마지막 것(막다른 방에 다시 들어와도 나갈 수 있게 — Once 이동은 다시 안 씀).
+        /// used = route 번호, -1 = 없음
+        /// </summary>
+        public static int ReplayPick(List<ReplayMove> route, int here, ICollection<int> used)
+        {
+            int last = -1;
+            for (int i = 0; i < route.Count; i++)
+            {
+                if (route[i].From != here) continue;
+                if (!used.Contains(i)) return i;
+                if (!route[i].Once) last = i;
+            }
+            return last;
+        }
+
+        /// <summary>다시 돌기 처치 계기를 채웠는지. killed(몬스터 id) = 이 진행 · 이 방에서 잡은 수. 처치 계기 없는 이동(도착 계기)은 늘 true</summary>
+        public static bool ReplayKillsDone(ReplayMove mv, System.Func<int, int> killed) =>
+            mv.Kills.All(k => k.Monsters.Sum(killed) >= k.Count);
     }
 }

@@ -416,7 +416,7 @@ public sealed partial class GameWorld
         GrantTitle(p, t.Id);
     }
 
-    /// <summary>시드 도감 등록이 새로 됐을 때 (GameWorld.ArmMenu.cs OnSeedRegister)</summary>
+    /// <summary>도감 등록이 새로 됐을 때 — 시드 (GameWorld.ArmMenu.cs OnSeedRegister) · 얻은 요괴병기 자동 등록 1종마다 (GameWorld.ArmDogam.cs, 이슈 #9)</summary>
     void OnDogamRegistered(Player p)
     {
         p.Equip.DogamCount++;

@@ -136,6 +136,7 @@ namespace GhostX.Shared.Data
                     Shape = r.Enum<SkillShape>("shape"), Range = r.Float("range"), Radius = r.Float("radius"),
                 };
                 if (r.HasColumn("level")) s.Level = r.Int("level");
+                s.ElemCoef = r.Float("elem_coef"); s.ElemFlat = r.Float("elem_flat");   // #12 요력 몫 (gen_weapon_skills.py · gen_skill_tree.py — 열이 없으면 로드 오류, 몰래 0 으로 두지 않음)
                 s.Anim = r.StrOr("anim", "");
                 s.Fx = r.StrOr("fx", "");
                 if (r.HasColumn("form")) s.Form = r.Int("form");

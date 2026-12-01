@@ -162,4 +162,16 @@ namespace GhostX.Shared.Net
         /// <summary>도감 등록·생성 목록 변화 (등록된 요괴병기)</summary>
         public int Registered { get; set; }
     }
+
+    /// <summary>
+    /// 요괴병기를 얻어 도감(character_arm_dogam)에 새로 등록됨 — 진화 · 합성 · 큐브 연성 · 드롭 · 퀘스트/미션 보상 · 상점 · 교환 · 거래 · 쪽지 · 마켓 · 관리자 지급 · 튜토리얼 고르기 등
+    /// 요괴병기 아이템이 들어오는 모든 길 (서버 GameWorld.ArmDogam.cs). 클라는 메뉴를 다시 열지 않아도 J 도감 · 생성 목록에 바로 반영.
+    /// 사용자 지정 2026-12-02 (이슈 #9 · 피드백 #51) — 원작 근거 없음 (원작 확인 경로는 GX-Seed 등록뿐). 프로토콜 36.
+    /// </summary>
+    [MemoryPackable]
+    public partial class S2C_ArmDogamAdded
+    {
+        /// <summary>새로 등록된 요괴병기 item_id (이미 있던 것은 빠짐)</summary>
+        public List<int> Weapons { get; set; } = new List<int>();
+    }
 }

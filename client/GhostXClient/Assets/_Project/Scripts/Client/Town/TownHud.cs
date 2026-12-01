@@ -22,7 +22,7 @@ namespace GhostX.Client.Town
     /// 머리 위 이름표(몬스터·파티원은 HP 바), 데미지 숫자.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public sealed class TownHud : MonoBehaviour
+    public sealed partial class TownHud : MonoBehaviour
     {
         public const int MaxLines = 50;
         static readonly Color HpColor = new Color(0.85f, 0.22f, 0.22f);
@@ -280,42 +280,8 @@ namespace GhostX.Client.Town
         /// <summary>지금 보이는 출구 안내 (소리 훅 등). 원작 HUD 칸 안의 것이 우선</summary>
         public KeyPrompt ExitPrompt => _orig != null && _orig.Prompt != null ? _orig.Prompt : _exitPrompt;
 
-        Label _mapName;
-        float _mapNameLeft;
-
-        /// <summary>맵에 들어오면 위 가운데에 맵 이름 상자 (원작 영상 krgsaUzze2w 0:58~1:02, 약 3.5초). 모양은 프로젝트 UI</summary>
-        public void ShowMapName(string name, float seconds = 3.5f)
-        {
-            EnsureBuilt();
-            if (_mapName == null)
-            {
-                _mapName = new Label { pickingMode = PickingMode.Ignore };
-                _mapName.style.position = Position.Absolute;
-                _mapName.style.top = Length.Percent(12);
-                _mapName.style.left = Length.Percent(50);
-                _mapName.style.translate = new Translate(Length.Percent(-50), 0);
-                _mapName.style.minWidth = 220;
-                _mapName.style.unityTextAlign = TextAnchor.MiddleCenter;
-                _mapName.style.fontSize = 20;
-                _mapName.style.color = UiKit.Text;
-                _mapName.style.backgroundColor = UiKit.PanelBg;
-                _mapName.style.paddingLeft = 28; _mapName.style.paddingRight = 28; _mapName.style.paddingTop = 12; _mapName.style.paddingBottom = 12;
-                _mapName.style.borderTopLeftRadius = 8; _mapName.style.borderTopRightRadius = 8; _mapName.style.borderBottomLeftRadius = 8; _mapName.style.borderBottomRightRadius = 8;
-                _root.Add(_mapName);
-            }
-            _mapName.text = name;
-            _mapName.style.opacity = 1f;
-            _mapName.style.display = DisplayStyle.Flex;
-            _mapNameLeft = seconds;
-        }
-
-        void TickMapName()
-        {
-            if (_mapName == null || _mapNameLeft <= 0f) return;
-            _mapNameLeft -= Time.deltaTime;
-            _mapName.style.opacity = Mathf.Clamp01(_mapNameLeft / 0.6f);
-            if (_mapNameLeft <= 0f) _mapName.style.display = DisplayStyle.None;
-        }
+        // 맵 이름 상자(위 12% 어두운 판 + 흰 글자, 원작 영상 krgsaUzze2w 0:58~1:02)는 이슈 #1 사용자 지정(2026-12-02)으로 제거 —
+        // 맵 이동 안내는 노란 일시 알림(Toast) 하나만. 04-포털_맵_표지.md §5-4
 
         void Start() => EnsureBuilt();
 
@@ -422,28 +388,42 @@ namespace GhostX.Client.Town
         {
             tf.focusable = false;
             tf.RegisterCallback<FocusInEvent>(_ => _typing = true);
-            tf.RegisterCallback<FocusOutEvent>(_ => { _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount; });
+            tf.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount;
+                if (Time.frameCount <= _chatOpenedFrame + 1)   // #49 같은 증상이 다시 나면 원인을 바로 보도록 (정상이면 안 찍힘)
+                    Debug.LogWarning($"[GhostX] 채팅 입력칸을 연 직후(프레임 {_chatOpenedFrame} → {Time.frameCount}) 포커스가 빠짐 — Enter 채팅 포커스 확인 필요 (#49)");
+            });
             tf.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
+            tf.RegisterCallback<NavigationSubmitEvent>(e => { if (OpeningEnter()) { e.StopImmediatePropagation(); tf.focusController?.IgnoreEvent(e); } }, TrickleDown.TrickleDown);
             tf.RegisterCallback<PointerDownEvent>(_ => { if (!_typing) BeginTyping(); }, TrickleDown.TrickleDown);
         }
 
         int _chatClosedFrame = -1;
+        /// <summary>BeginTyping 한 프레임 (#49 — 입력을 연 그 Enter 가 입력칸으로 다시 들어오는 것 거르기)</summary>
+        int _chatOpenedFrame = -100;
+
+        /// <summary>
+        /// 지금 들어온 Enter 가 「채팅 입력을 연 바로 그 Enter」인지 (#49, 2026-12-02).
+        /// 원인: TownHud.Update(스크립트 Update 단계)가 Enter 를 보고 입력칸에 Focus() 한 뒤, 같은 프레임의 UI Toolkit 키 이벤트 처리
+        /// (PlayerLoop PreLateUpdate.UIElementsUpdatePanels — Update 뒤)가 그 Enter 의 KeyDownEvent 를 막 포커스된 입력칸으로 보냄
+        /// → OnInputKey 가 「빈 글 + Enter = 입력 끝」으로 보고 Blur() → 연 즉시 닫힘. 그래서 Enter 로는 절대 포커스가 안 남았고 마우스 클릭만 됐음.
+        /// 열린 프레임과 다음 프레임의 Enter 는 먹고 아무것도 안 함.
+        /// </summary>
+        bool OpeningEnter() => Time.frameCount <= _chatOpenedFrame + 1;
 
         void BeginTyping()
         {
             if (_input == null) return;
+            _chatOpenedFrame = Time.frameCount;
             _input.focusable = true;
             _input.Focus();
             // 포커스가 같은 프레임에 안 붙는 경우(다른 창 요소가 포커스를 쥐고 있던 직후 등) 다음 프레임에 한 번 더 (2026-11-30 사용자 「Enter 로 채팅창 포커스」)
             _input.schedule.Execute(() => { if (_input.focusable && !ChatInputFocused()) _input.Focus(); });
         }
 
-        /// <summary>지금 실제 UI 포커스가 채팅 입력칸(안쪽 글자 칸 포함)에 있는지</summary>
-        bool ChatInputFocused()
-        {
-            var f = _input?.focusController?.focusedElement as VisualElement;
-            return f != null && (f == _input || _input.Contains(f));
-        }
+        /// <summary>지금 실제 UI 포커스가 채팅 입력칸(안쪽 글자 칸 포함)에 있는지 — UiKit 공통 판정 (#48 · #49)</summary>
+        bool ChatInputFocused() => UiKit.HasFocusWithin(_input);
 
         /// <summary>입력 중이 아닐 때 키보드 탐색(방향키·Tab·Enter 제출)이 UI 포커스를 옮기지 않게 막음 — 게임 키는 게임만 받음</summary>
         void BlockUiNavigation()
@@ -454,7 +434,7 @@ namespace GhostX.Client.Town
                 e.StopImmediatePropagation();
                 _root.focusController?.IgnoreEvent(e);
                 var f = _root.focusController?.focusedElement as VisualElement;
-                if (f != null && f != _input) f.Blur();
+                if (f != null && !ChatInputFocused()) f.Blur();
             }
             _root.RegisterCallback<NavigationMoveEvent>(Block, TrickleDown.TrickleDown);
             _root.RegisterCallback<NavigationSubmitEvent>(Block, TrickleDown.TrickleDown);
@@ -655,6 +635,8 @@ namespace GhostX.Client.Town
         void OnInputKey(KeyDownEvent e)
         {
             if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+            // #49: 입력을 연 그 Enter(Ctrl+Enter 포함)가 같은/다음 프레임에 여기로 다시 들어옴 → 먹고 끝 (안 거르면 빈 글로 보고 바로 Blur = 포커스 안 감)
+            if (OpeningEnter()) { e.StopImmediatePropagation(); _input.focusController?.IgnoreEvent(e); return; }
             if (e.ctrlKey) { SetChatMode(!_chatMode); if (!_chatMode) _input.Blur(); e.StopPropagation(); return; }   // QA-25 Ctrl+Enter = 채팅 전용 모드 켜기/끄기
             var text = _input.value?.Trim();
             if (!string.IsNullOrEmpty(text))
@@ -725,7 +707,8 @@ namespace GhostX.Client.Town
                 _banner.style.opacity = Mathf.Clamp01(_bannerLeft / 0.6f);
                 if (_bannerLeft <= 0f) _banner.style.display = DisplayStyle.None;
             }
-            TickToasts();   // 피드백 #45 맵 이동 · 줍기 일시 알림
+            TickToasts();   // 피드백 #45 맵 이동 일시 알림
+            TickItemToasts();   // 이슈 #13 아이템 획득 알림 (TownHud.ItemToast.cs)
             if (_inviteLeft > 0f)
             {
                 _inviteLeft -= Time.deltaTime;
@@ -809,7 +792,6 @@ namespace GhostX.Client.Town
             }
             if (gone != null) foreach (var t in gone) { _worldLabels[t].L.RemoveFromHierarchy(); _worldLabels.Remove(t); }
 
-            TickMapName();
             if (_exitPrompt != null && _exitAnchor != null)
             {
                 // 캐릭터 머리 오른쪽 (영상)
@@ -1352,13 +1334,14 @@ namespace GhostX.Client.Town
             _bannerLeft = seconds;
         }
 
-        // ---- 일시 알림 (피드백 #45, 사용자 지정 2026-12-01): 맵 이동 「○○(으)로 이동하였습니다.」 · 드롭 줍기 「○○ 아이템을 획득하였습니다.」
+        // ---- 일시 알림 (피드백 #45, 사용자 지정 2026-12-01): 맵 이동 「○○(으)로 이동하였습니다.」
         //   관리자 알림(S2C_ServerNotice → Banner)과 같은 표시 방식 — 화면 가운데 위 28% · 굵게 · 검은 외곽선 1.5 · 가운데 정렬.
         //   채팅창에는 남기지 않음. 관리자 배너 자체(_banner)는 그대로 두고 따로 쌓음: 배너가 떠 있으면 그 바로 아래부터.
         //   여러 개가 연달아 오면 아래로 쌓이고(최대 ToastMax 줄, 넘치면 가장 오래된 줄부터 지움) 각 줄이 제 시간에 흐려지며 사라짐.
+        //   드롭 줍기 알림은 이슈 #13(2026-12-02)부터 아이콘 줄 — ItemToast (TownHud.ItemToast.cs, 위 17%).
         public const float ToastMapSeconds = 2.5f, ToastPickupSeconds = 1.5f;
-        /// <summary>맵 이동 = 관리자 배너와 같은 34, 줍기 = 더 작게 24</summary>
-        public const int ToastMapFont = 34, ToastPickupFont = 24;
+        /// <summary>맵 이동 = 관리자 배너와 같은 34</summary>
+        public const int ToastMapFont = 34;
         const int ToastMax = 5;
         const float ToastFadeIn = 0.15f, ToastFadeOut = 0.5f;
         /// <summary>로딩 뒤 첫 프레임처럼 한 프레임이 길어도 알림이 바로 사라지지 않게 한 프레임에 줄이는 시간 상한</summary>

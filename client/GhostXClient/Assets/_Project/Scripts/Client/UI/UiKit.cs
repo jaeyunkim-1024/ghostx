@@ -173,5 +173,24 @@ namespace GhostX.Client.UI
             r.style.alignItems = Align.Center;
             return r;
         }
+
+        // ---- 포커스 판정 공통 (피드백 #48 · #49, 2026-12-02) ----
+        // Unity 6 의 TextField 는 Focus() 하면 실제 포커스가 안쪽 글자 칸(unity-text-input)에 잡힌다 →
+        // focusedElement == textField 로 비교하면 입력 중인데도 false. 채팅 · 상점 · 도감 · 소셜 입력칸이 모두 이 두 함수로 같은 기준을 씀.
+
+        /// <summary>포커스가 이 요소 자신 또는 그 안쪽 요소(TextField 의 안쪽 글자 칸 등)에 있는지</summary>
+        public static bool HasFocusWithin(VisualElement e)
+        {
+            var f = e?.focusController?.focusedElement as VisualElement;
+            return f != null && (f == e || e.Contains(f));
+        }
+
+        /// <summary>root 안(root 포함)의 글 입력칸(TextField · 그 안쪽 글자 칸)에 포커스가 있는지 — 다른 창의 입력칸은 세지 않음</summary>
+        public static bool TextFocusWithin(VisualElement root)
+        {
+            var f = root?.focusController?.focusedElement as VisualElement;
+            if (f == null || !(f == root || root.Contains(f))) return false;
+            return f is TextField || f.GetFirstAncestorOfType<TextField>() != null;
+        }
     }
 }

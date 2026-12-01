@@ -56,7 +56,7 @@ namespace GhostX.Client.UI.Hud
         int _filter;          // 0 전체 · 1 등록만 · 2 미등록만
         string _query = "";
         /// <summary>검색칸에 글자 입력 중 (게임 키 잠금 — TownHud.TypingSources)</summary>
-        public bool Typing => _search != null && _search.focusController?.focusedElement == _search;
+        public bool Typing => UiKit.HasFocusWithin(_search);   // 안쪽 글자 칸 포커스 포함 (#48 — == 비교는 Unity 6 에서 입력 중에도 false)
         static Dictionary<int, string[]> s_routes;
 
         /// <summary>서버로 보내기 (도감 등록 목록 요청)</summary>

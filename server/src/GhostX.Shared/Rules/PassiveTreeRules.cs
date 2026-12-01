@@ -72,7 +72,7 @@ namespace GhostX.Shared.Rules
         /// <summary>종류(1~21)별 값 합 (계열 효과는 계열 상관없이 더한 값 — 계열 구분은 FamilyAtkPct)</summary>
         public readonly int[] Value = new int[22];
         public readonly int[] Value2 = new int[22];
-        /// <summary>효과 3 계열 공격 n차 — 원작 계열 → n (적용: 같은 계열 무기면 ATK × (1 + n%), 추정)</summary>
+        /// <summary>효과 3 계열 공격 n차 — 원작 계열 → n (적용: 같은 계열 무기면 물리공격 × (1 + n × 10%) — #12 12-02 사용자 확정)</summary>
         public readonly Dictionary<int, int> FamilyAtkPct = new Dictionary<int, int>();
 
         public int this[PassiveEffect e] => Value[(int)e];
@@ -202,16 +202,25 @@ namespace GhostX.Shared.Rules
             return b;
         }
 
+        /// <summary>계열 수련 「n차」 1단계 = 물리공격 +10% (#12 12-02 사용자 확정 — 원작 단위 자체가 없음, Lv5 = +50%)</summary>
+        public const int FamilyAtkStepPct = 10;
+
         /// <summary>
-        /// StatCalc 결과에 패시브 반영 (29 §5): 효과 3 계열 공격(같은 계열 무기면 ATK × (1 + n%) — "n차" 단위 추정, 원작 값 그대로),
-        /// 효과 2 물리공격 + n, 효과 16 치명 배율 + 값/10000 (원작 값 기준 — 설명 10·20·40% 와 다름, 결정 필요).
-        /// 효과 1 요력공격 · 12 요괴병기 방어율 은 리메이크 능력치가 아직 없어 저장만 (H 작업 뒤 연결)
+        /// StatCalc 결과에 패시브 반영 (29 §5, #12 안 B 2026-12-02 사용자 확정):
+        ///   효과 3 계열 수련 = 같은 계열 무기면 물리공격(기본 + 힘 몫) × (1 + n × 10%) ·
+        ///   효과 2 근육단련 = 물리공격 × (1 + 값%) (원작 설명 「물리공격력 20 증가」의 20 을 % 로 읽는 리메이크 결정 — 리메이크 공격력이 수백~수천이라 고정값은 2~4% 로 체감 없음) ·
+        ///   효과 1 차크라 활성화 = 요력공격 × (1 + 값%) (같은 결정) · 효과 16 치명적 손상 = 치명 배율 + 값/10000 (속 배율 상한 crit_mul_max <b>위에</b> 더함 → 최대 ×2.7).
+        ///   계열 수련 · 근육단련은 곱으로 겹침. 효과 12 요괴병기 방어율은 저장만
         /// </summary>
         public static PlayerStats Apply(PlayerStats st, PassiveBonus b)
         {
             if (ReferenceEquals(b, PassiveBonus.Empty)) return st;
-            if (st.FamilyId != 0 && b.FamilyAtkPct.TryGetValue(st.FamilyId, out var pct)) st.Atk *= 1f + pct / 100f;
-            st.Atk += b[PassiveEffect.PhysAtk];
+            float phys = 1f;
+            if (st.FamilyId != 0 && b.FamilyAtkPct.TryGetValue(st.FamilyId, out var n)) phys *= 1f + n * FamilyAtkStepPct / 100f;
+            phys *= 1f + b[PassiveEffect.PhysAtk] / 100f;
+            st.Atk *= phys;
+            st.StrAtk *= phys;
+            st.MagAtk *= 1f + b[PassiveEffect.YoAtk] / 100f;
             st.CritMul += b[PassiveEffect.CritDamage] / 10000f;
             return st;
         }

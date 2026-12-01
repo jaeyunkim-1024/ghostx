@@ -20,4 +20,15 @@ namespace GhostX.Shared.Net
         /// <summary>옮길 개수 (0 = 묶음 전부)</summary>
         public int Count { get; set; }
     }
+
+    /// <summary>
+    /// 가방 정렬 (게시판 #54 · GitHub #15). 원작 = 중국판 [정리] 단추(inven.xml CLEANUP 5666) → 패킷 0x241f 내용 없음(exe 0x71a932) — 가방 전체를 서버가 한 번에 재배치.
+    /// 리메이크 = 정렬 방식 2개(사용자 지정): Mode 1 종류별 · 2 수량 내림차순 (Rules.BagSortMode, 규칙 = Rules.BagSortRules).
+    /// 결과 = S2C_InventoryDelta(Reason Sort, 자리가 바뀐 칸만), 실패 = S2C_ItemResult. 이미 정렬돼 있으면 아무것도 안 보냄
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_BagSort
+    {
+        public byte Mode { get; set; }
+    }
 }

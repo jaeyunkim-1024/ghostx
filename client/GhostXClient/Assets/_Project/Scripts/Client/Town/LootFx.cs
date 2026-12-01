@@ -90,9 +90,6 @@ namespace GhostX.Client.Town
         /// <summary>서버 바닥 상자 없어짐 — mine = 내가 주움</summary>
         public void DropDespawn(long dropId, bool mine) => _boxes?.Despawn(dropId, mine);
 
-        /// <summary>획득 안내 글자색 (원작 요괴병기 말풍선 초록) — 화면 가운데 일시 알림 (TownHud.Toast, 피드백 #45 2026-12-01)</summary>
-        public static Color GainColor => SayColor;
-
         /// <summary>
         /// 상자를 주워 가방에 들어감 (서버 InventoryDelta(Pickup)) — 여기선 효과음만.
         /// 획득 안내는 사용자 지정(2026-11-28)으로 한 곳만: 원작 시스템 메시지 s_01982 "○○ 아이템을 획득하였습니다." 를

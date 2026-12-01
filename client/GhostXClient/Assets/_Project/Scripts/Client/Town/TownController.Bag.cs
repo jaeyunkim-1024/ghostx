@@ -20,6 +20,12 @@ namespace GhostX.Client.Town
             if (Hud == null || _inv == null) return;
             // 원작 0x2397 {보낸 칸, 개수, 받는 칸} — 옮기기·나누기·합치기·바꾸기 (GameWorld.Bag.cs)
             _inv.OnMove = (uid, slot, n) => _pump.Send(new C2S_BagMove { ItemUid = uid, ToSlot = slot, Count = n });
+            // 가방 정렬 (게시판 #54 · GitHub #15) — 원작 중국판 [정리] 0x241f 처럼 서버가 가방 전체 재배치 → S2C_InventoryDelta(Sort)
+            _inv.OnSort = mode =>
+            {
+                Debug.Log($"[GhostX] 가방 정렬 요청: {(mode == GhostX.Shared.Rules.BagSortMode.Kind ? "종류별" : "수량순")}");
+                _pump.Send(new C2S_BagSort { Mode = (byte)mode });
+            };
             _charInfo = new CharInfoPanel(Hud.UiRoot)
             {
                 // 장비 10칸 서버 (EQUIP — 28 문서): 칸을 지정해 장착(반지 A/B), 스탯 + 단추 · 능력치 초기화 (TownController.Equip.cs 가 결과)

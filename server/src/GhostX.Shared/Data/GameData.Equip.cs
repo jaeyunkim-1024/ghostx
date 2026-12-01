@@ -75,6 +75,12 @@ namespace GhostX.Shared.Data
         public int PassiveResetEveryLevels { get; set; }
         public int TitleMax { get; set; }
         public int TitleStandby { get; set; }
+        /// <summary>#12 (12-02 사용자 확정): 스킬 물리 몫에 들어가는 힘 몫 % (0 = 힘은 기본 공격에만)</summary>
+        public float StrSkillPct { get; set; }
+        /// <summary>#12: 속 1 = 치명 배율 + 이 값 (player.csv crit_mul 에 더함)</summary>
+        public float DexCritMul { get; set; }
+        /// <summary>#12: 속 치명 배율 상한 (패시브 치명적 손상은 이 위에 더함)</summary>
+        public float CritMulMax { get; set; }
 
         /// <summary>
         /// 운영값 키 (관리자 대시보드 live_override "stat.{키}" — char_stats.csv 열 이름과 같음) · 허용 범위 · 정수 여부 · 설명.
@@ -86,9 +92,12 @@ namespace GhostX.Shared.Data
             ("start_points", 0, 10000, true, "첫 생성 스탯 포인트"),
             ("points_per_level", 0, 100, true, "레벨업마다 스탯 포인트"),
             ("str_atk", 0, 100, false, "힘 1 = 물리공격"),
-            ("spr_matk", 0, 100, false, "기 1 = 요력공격 (표시만)"),
+            ("spr_matk", 0, 100, false, "기 1 = 요력공격 (스킬 요력 몫)"),
             ("vit_hp", 0, 1000, false, "체 1 = 최대 HP"),
             ("dex_crit", 0, 0.1, false, "속 1 = 크리티컬 비율 (0.001 = 0.1%)"),
+            ("str_skill_pct", 0, 100, false, "스킬 물리 몫에 들어가는 힘 몫 % (0 = 기본 공격에만)"),   // #12
+            ("dex_critmul", 0, 0.1, false, "속 1 = 치명 배율 증가"),                                  // #12
+            ("crit_mul_max", 1, 10, false, "속 치명 배율 상한 (패시브 치명적 손상은 위에 더함)"),        // #12
             ("pat_rate", 0, 0.1, false, "인 1 = 방어율 비율"),
             ("opt_rate_unit", 0, 0.1, false, "옵션 13 · 14 값 1 의 비율"),
             ("def_rate_max", 0, 0.95, false, "방어율 상한"),
@@ -128,6 +137,9 @@ namespace GhostX.Shared.Data
                 case "passive_reset_every_levels": PassiveResetEveryLevels = i; break;  // PTREE
                 case "title_max": TitleMax = i; break;
                 case "title_standby": TitleStandby = i; break;
+                case "str_skill_pct": StrSkillPct = f; break;   // #12
+                case "dex_critmul": DexCritMul = f; break;
+                case "crit_mul_max": CritMulMax = f; break;
                 default: return false;
             }
             return true;
@@ -142,6 +154,7 @@ namespace GhostX.Shared.Data
             "opt_rate_unit" => OptRateUnit, "def_rate_max" => DefRateMax, "reset_first" => ResetFirst, "reset_every_levels" => ResetEveryLevels,
             "passive_reset_first" => PassiveResetFirst, "passive_reset_every_levels" => PassiveResetEveryLevels,   // PTREE
             "title_max" => TitleMax, "title_standby" => TitleStandby,
+            "str_skill_pct" => StrSkillPct, "dex_critmul" => DexCritMul, "crit_mul_max" => CritMulMax,   // #12
             _ => double.NaN,
         };
     }
@@ -220,6 +233,7 @@ namespace GhostX.Shared.Data
                 ResetFirst = c.Int("reset_first"), ResetEveryLevels = c.Int("reset_every_levels"),
                 PassiveResetFirst = c.Int("passive_reset_first"), PassiveResetEveryLevels = c.Int("passive_reset_every_levels"),   // PTREE 스킬트리 초기화
                 TitleMax = c.Int("title_max"), TitleStandby = c.Int("title_standby"),
+                StrSkillPct = c.Float("str_skill_pct"), DexCritMul = c.Float("dex_critmul"), CritMulMax = c.Float("crit_mul_max"),   // #12 데미지 밸런스
             };
         }
 

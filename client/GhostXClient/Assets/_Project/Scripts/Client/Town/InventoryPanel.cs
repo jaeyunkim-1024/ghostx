@@ -27,6 +27,8 @@ namespace GhostX.Client.Town
     ///   소마 → 옷 칸에 끌어 놓기 = 결합 확인(원작 가방 놓기 0x476436, s_01489). 마우스 올림 = 원작 설명창(tooltip.xml).
     /// - 아이콘 = 원작 아이템 아이콘 (items.csv png "열 행" → icon_item 시트, CubeAssets), 요괴병기 = 원작 초상(ArmAssets). 아이콘이 없으면 Error + 이름 글자.
     /// - 장비 칸은 가방에서 뺌 → 캐릭터 정보 창(phone_info + phone_infoequip, CharInfoPanel).
+    /// - 정렬 단추 [종류별 정렬] · [수량순 정렬] (게시판 #54 · GitHub #15, 사용자 지정): 창 아래 오른쪽 — 원작 중국판 [정리] 단추(CLEANUP 5666 → 0x241f) 자리 · 모양.
+    ///   누르면 OnSort → C2S_BagSort, 서버가 가방 전체를 재배치(규칙 Shared BagSortRules). 확인 창 없음(원작 [정리]와 같음).
     /// 화면만 그리고, 요청은 TownController 가 서버로 보낸다 (가방은 서버 응답 S2C_InventoryDelta 로만 바뀜).
     /// </summary>
     public sealed class InventoryPanel
@@ -166,6 +168,10 @@ namespace GhostX.Client.Town
                 // 탭 Ⅰ · Ⅱ · Ⅲ (원작 market_01 800 · 861 · 922, 136 부터 24px 씩 상태 — 고름 = 셋째 칸, 보통 = 첫째 칸). 자리 x 21 · 82 · 143 (원작 TAB1 · TAB2 간격 61)
                 for (int t = 0; t < Pages && t < TabSrcX.Length; t++) AddTab(t);
                 ShowTabs();
+
+                // 정렬 단추 2개 (게시판 #54 · GitHub #15) — 창 아래 오른쪽 (원작 중국판 [정리] CLEANUP 자리 · 한국판 [심부름보내기] 단추 오른쪽 끝 x 338)
+                AddSortButton(SortBtnRight - 2 * SortBtnW - SortBtnGap, winH + SortBtnGapY, "종류별 정렬", GhostX.Shared.Rules.BagSortMode.Kind);
+                AddSortButton(SortBtnRight - SortBtnW, winH + SortBtnGapY, "수량순 정렬", GhostX.Shared.Rules.BagSortMode.Count);
             }
 
             _money = _p.Get<Label>("ID_INVENTORY_TXT_MONEY") ?? new Label();
@@ -291,6 +297,49 @@ namespace GhostX.Client.Town
             var e = _p.Get(id);
             if (e == null) { Debug.LogError($"[GhostX] 원작 가방 창 요소 없음: {id}"); return; }
             e.style.top = e.style.top.value.value + dy;
+        }
+
+        // 정렬 단추 그림 = 원작 한국판 inven_01 [심부름보내기] 알약 단추 (inven.xml BTN_DELIVERY 354,11 · 104×31, 세로 상태 4칸 — 보통 · 올림 · 누름 · 못 씀).
+        // 원작 글자는 UIBIG 단추 글자(OriginalPanel.AddButtonCaption — 안쪽 판으로 덮고 도현체)로 바꿔 씀
+        const float SortBtnW = 104f, SortBtnH = 31f, SortBtnRight = 338f, SortBtnGap = 4f, SortBtnGapY = 2f;
+        const int SortSrcX = 354, SortSrcY = 11;
+        readonly List<VisualElement> _sortBtns = new List<VisualElement>();
+        /// <summary>가방 정렬 요청 (Rules.BagSortMode — 1 종류별 · 2 수량순). 원작 중국판 [정리] 0x241f → C2S_BagSort (서버가 가방 전체 재배치)</summary>
+        public Action<GhostX.Shared.Rules.BagSortMode> OnSort;
+
+        void AddSortButton(float x, float y, string caption, GhostX.Shared.Rules.BagSortMode mode)
+        {
+            var b = new VisualElement { name = "bag-sort-" + (int)mode, focusable = false, pickingMode = PickingMode.Position };
+            b.style.position = Position.Absolute;
+            b.style.left = x; b.style.top = y; b.style.width = SortBtnW; b.style.height = SortBtnH;
+            b.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            var states = new Sprite[3];
+            for (int i = 0; i < 3; i++) states[i] = HudArt.Crop(Tex, SortSrcX, SortSrcY + i * (int)SortBtnH, SortSrcX + (int)SortBtnW, SortSrcY + (i + 1) * (int)SortBtnH);
+            if (states[0] == null) Debug.LogError("[GhostX] 가방 정렬 단추 그림(inven_01 354,11) 없음 → python -I tools/ui/import_hud_assets.py");
+            bool over = false, down = false;
+            void Paint()
+            {
+                var s = states[down && over ? 2 : over ? 1 : 0] ?? states[0];
+                b.style.backgroundImage = s != null ? new StyleBackground(s) : new StyleBackground(StyleKeyword.None);
+            }
+            b.RegisterCallback<PointerEnterEvent>(_ => { over = true; Paint(); });
+            b.RegisterCallback<PointerLeaveEvent>(_ => { over = false; down = false; Paint(); });
+            b.RegisterCallback<PointerDownEvent>(e => { e.StopPropagation(); HideMenu(); if (e.button != 0) return; down = true; Paint(); });
+            b.RegisterCallback<PointerUpEvent>(e =>
+            {
+                bool click = down && over;
+                down = false; Paint();
+                e.StopPropagation();
+                if (!click || _dragging) return;
+                GxAudio.Play("ui_btn_01");
+                _tip.Hide();
+                if (OnSort == null) { Debug.LogError("[GhostX] 가방 정렬 요청 처리가 연결되지 않음 (InventoryPanel.OnSort)"); return; }
+                OnSort(mode);
+            });
+            Paint();
+            _p.Root.Add(b);
+            _p.AddButtonCaption(b, SortBtnW, SortBtnH, caption, new Color(0f, 1f, 1f));   // 원작 알약 단추 글자 색 (하늘색)
+            _sortBtns.Add(b);
         }
 
         void AddTab(int page)
@@ -563,6 +612,7 @@ namespace GhostX.Client.Town
                 }
             // 3) 가방 창 안(칸 사이) = 취소
             if (Visible && _hit.worldBound.Contains(pos)) return;
+            if (Visible && _sortBtns.Exists(b => b.worldBound.Contains(pos))) return;   // 창 아래 정렬 단추 위 = 창 안과 같게 취소 (버리기 확인 안 띄움)
             // 4) 다른 창 (장비 창 칸 · NPC 기능 창)
             if (OnDropElsewhere != null && OnDropElsewhere(item, pos)) return;
             if (OnBagPick != null && OnBagPick(item)) return;

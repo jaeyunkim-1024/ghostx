@@ -116,7 +116,7 @@ namespace GhostX.Client.UI.Hud
             }
             _p.SetText("ID_USERDEAL_TXT_MONEYOTHER", SocialKit.Won(_st.Other.Gold));   // 원작 견본 "333만 3333원" — 단위까지 (UIBIG: 숫자만이면 원인지 구분 안 됨)
             var money = _p.Get<TextField>("ID_USERDEAL_EDT_MONEY");
-            if (money != null && money.panel?.focusController?.focusedElement != money) money.SetValueWithoutNotify(_st.Mine.Gold.ToString());
+            if (money != null && !UiKit.HasFocusWithin(money)) money.SetValueWithoutNotify(_st.Mine.Gold.ToString());
             _p.SetText("ID_USERDEAL_TXT_MSGMINE", _st.Mine.Confirmed ? "거래 확인 완료!!" : _st.Mine.Ready ? "거래 대기중!!" : "");
             _p.SetText("ID_USERDEAL_TXT_MSGOTHER", _st.Other.Confirmed ? "거래 확인 완료!!" : _st.Other.Ready ? "거래 대기중!!" : "");
             _p.Show("ID_USERDEAL_BTN_READYMINE", !_st.Mine.Ready);
