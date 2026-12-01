@@ -239,12 +239,14 @@ namespace GhostX.Client.Town
             }
             if (_vel.sqrMagnitude > 1e-8f)
             {
-                var before = pos;
                 var next = pos + _vel * dt;
                 if (area != null) next = area.Slide(pos, next, feet, ride);
                 if ((next - pos).sqrMagnitude > 1e-8f) { pos = next; _dirtySinceSend = true; }
-                // 벽에 막혀 미끄러진 만큼만 속도로 남김 (막힌 쪽 속도가 쌓였다가 벽 끝에서 튀어 나가지 않게). 공중은 원작 상수 그대로
-                if (!airborne && dt > 0f) { var real = (pos - before) / dt; real.y = 0f; _vel = real; }
+                // 피드백 #47 (12-01): 벽 · 건물 상자에 막혀 줄어든 실제 이동을 속도(_vel)로 되먹이지 않음.
+                // 예전엔 미끄러진 만큼만 남겨 다음 프레임 가속이 거기서 다시 시작 → 비스듬히 대면 60fps 1.4 m/s · 144fps 0.6 m/s 로 굳고
+                // 달리기 재생 배율도 최저 0.55 에 붙어 "걸음이 느려짐". 원작은 매 프레임 자리 += 방향 × 속도 뒤 keepout 상자 가까운 면
+                // 한 축으로만 밀어냄(0x68adc0) · 걷는 칸은 축마다 자름(0x68b140) — 벽을 따라가는 성분은 제 속도 그대로, 정면이면 제자리 달리기,
+                // 속도 · 상태는 안 바뀜 (35 문서 §9). 이동 방향은 늘 누른 방향(위)이라 막힌 쪽 속도가 쌓이지 않음 (크기는 MoveSpeed 상한)
             }
             float speedNow = airborne ? 0f : new Vector2(_vel.x, _vel.z).magnitude;
             bool moving = !attacking && (hasInput || speedNow > mv.StopSpeed);

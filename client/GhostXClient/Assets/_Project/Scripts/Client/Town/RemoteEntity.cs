@@ -34,7 +34,7 @@ namespace GhostX.Client.Town
         // MOVE360 (사용자 개편 2026-11-28, 35-360도_이동_개편.md): 받은 방향으로 바로 돌리지 않고 회전 속도로 (Move360Settings).
         // 몬스터 서버 AI 는 이미 대상 쪽 연속 각(Atan2, 1도 단위)으로 움직임 — 끊겨 보이던 건 클라가 받은 방향을 그대로 꽂아서
         float _faceYaw, _faceUntil = -1f;
-        float _lastYaw, _speedEst;
+        float _lastYaw, _speedEst, _runTime;
         Vector3 _lastPos;
         bool _hasLast;
         float _groundX, _groundZ, _groundY;
@@ -156,7 +156,11 @@ namespace GhostX.Client.Town
             float full = ClientData.MoveSpeed(View.WeaponFamily);
             float speed01 = full > 0f ? _speedEst / full : 0f;
             View.SetTurnLean(yawRate, speed01);
-            if (state == MoveState.Run) View.SetMoveAnimScale(Mathf.Clamp(speed01, mv.RunAnimMinPlayback, 1f));
+            // 피드백 #47: 달린 지 0.3초 넘었는데 거의 안 움직임 = 벽 · 건물에 정면으로 막힘 (스틱 최저 속도 StickMinSpeedRatio 의 절반 아래) →
+            // 원작처럼 제자리 달리기를 제 배율로 (느린 재생으로 "걸음이 느려 보이지" 않게). 출발 직후 가속 구간은 그대로
+            _runTime = state == MoveState.Run ? _runTime + dt : 0f;
+            if (state == MoveState.Run)
+                View.SetMoveAnimScale(_runTime > 0.3f && speed01 < mv.StickMinSpeedRatio * 0.5f ? 1f : Mathf.Clamp(speed01, mv.RunAnimMinPlayback, 1f));
         }
     }
 }
