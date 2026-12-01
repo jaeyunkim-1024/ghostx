@@ -105,8 +105,9 @@ namespace GhostX.Client.UI.Hud
             PlayerPrefs.SetInt(P + "camera", v.Camera);
             PlayerPrefs.SetInt(P + "vsync", v.VSync ? 1 : 0);
             PlayerPrefs.SetInt(P + "saved", 1);
-            GxAudio.BgmVolume = v.Music;   // GxAudio 가 PlayerPrefs.Save
+            GxAudio.BgmVolume = v.Music;
             GxAudio.SfxVolume = v.Sound;
+            GxAudio.SaveVolumes();   // 미리 듣기(Preview)는 지금 값만 — 저장은 [확인] 때만 (#23 점검)
             PlayerPrefs.Save();
             Preview(v);
             ApplyScreen(v);

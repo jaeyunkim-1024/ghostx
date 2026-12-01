@@ -20,33 +20,45 @@ namespace GhostX.Client.Audio
     public sealed class GxAudio : MonoBehaviour
     {
         // ---- 옵션 (원작 option.xml: 배경음 · 효과음 막대). 기본 1.0 = 원작 exe 기본값 "1.f" (중국판 0x49ceb7 Music · 0x49cef3 Sound, AS-IS Config.ini 1.00 —
-        // xml 의 "0.50" 은 자리 예시 글). 설정 창(OptionPanel, OPTHELP)이 바꾸고 [확인] 때 OptHelpSettings.Save 가 PlayerPrefs.Save (끄는 중 미리 듣기는 저장 없이)
+        // xml 의 "0.50" 은 자리 예시 글). 설정 창(OptionPanel, OPTHELP)이 막대를 움직이면 지금 값만 바꾸고(미리 듣기 — 저장 안 함),
+        // [확인] 때 OptHelpSettings.Save → SaveVolumes + PlayerPrefs.Save. (#23 점검 2026-12-01: 예전엔 미리 듣기도 PlayerPrefs 에 바로 써서,
+        // 창을 연 채 게임을 끄면 Unity 가 끌 때 PlayerPrefs 를 저장해 [확인] 안 한 값이 다음 실행에 남을 수 있었음)
         const string KeyBgm = "gx.vol.bgm", KeySfx = "gx.vol.sfx";
+        static float s_bgmVol = -1f, s_sfxVol = -1f;   // -1 = 아직 저장값을 안 읽음
         public static float BgmVolume
         {
-            get => PlayerPrefs.GetFloat(KeyBgm, 1f);
-            set => PlayerPrefs.SetFloat(KeyBgm, Mathf.Clamp01(value));
+            get { if (s_bgmVol < 0f) s_bgmVol = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyBgm, 1f)); return s_bgmVol; }
+            set => s_bgmVol = Mathf.Clamp01(value);
         }
         public static float SfxVolume
         {
-            get => PlayerPrefs.GetFloat(KeySfx, 1f);
-            set => PlayerPrefs.SetFloat(KeySfx, Mathf.Clamp01(value));
+            get { if (s_sfxVol < 0f) s_sfxVol = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfx, 1f)); return s_sfxVol; }
+            set => s_sfxVol = Mathf.Clamp01(value);
+        }
+        /// <summary>지금 볼륨을 PlayerPrefs 에 씀 (설정 [확인] — 디스크 저장은 부르는 쪽 PlayerPrefs.Save)</summary>
+        public static void SaveVolumes()
+        {
+            PlayerPrefs.SetFloat(KeyBgm, BgmVolume);
+            PlayerPrefs.SetFloat(KeySfx, SfxVolume);
         }
 
         const string Dir = "GhostXSound/";
-        /// <summary>BGM 바꿀 때 겹쳐 넘기는 시간 (원작은 교체 방식 미확인 — 추정)</summary>
-        const float BgmFade = 0.6f;
-        /// <summary>남의 소리: 카메라에서 이 거리 안은 그대로, 그 밖은 줄어 MaxHear 에서 0 (원작 3D 감쇠 값 미확인 — 추정)</summary>
-        const float FullHear = 10f, MaxHear = 30f;
+        const string DataDir = "GhostXSoundData/";
+
+        /// <summary>
+        /// 원작 3D 효과음 0x548dc0(이름, 위치, 음량, 최대 거리) 의 최대 거리 기본값 — 캐릭터 소리 0x41e470 · 몬스터 피격 0x52bc03 · 몬스터 공격 표 대부분이 6
+        /// (#23 2026-12-01: 예전 리메이크는 카메라에서 10m 까지 그대로 · 30m 에서 0 (추정)이라 방 안 몬스터 소리가 전부 크게 겹쳤음)
+        /// </summary>
+        public const float DefaultMaxDist = 6f;
 
         static GxAudio s_i;
         static HashSet<string> s_have;
         static readonly Dictionary<string, AudioClip> s_cache = new Dictionary<string, AudioClip>();
         static readonly HashSet<string> s_errored = new HashSet<string>();
 
-        AudioSource _bgmA, _bgmB;
+        AudioSource _bgmA;
         string _bgmName;
-        float _bgmTrackVol = 1f, _fadeT = 1f;
+        float _bgmTrackVol = 1f;
         readonly List<AudioSource> _pool = new List<AudioSource>();
         float _nextScan;
         readonly HashSet<VisualElement> _hookedRoots = new HashSet<VisualElement>();
@@ -63,8 +75,7 @@ namespace GhostX.Client.Audio
 
         void Awake()
         {
-            _bgmA = NewSource("BGM A", true);
-            _bgmB = NewSource("BGM B", true);
+            _bgmA = NewSource("BGM", true);
             for (int i = 0; i < 24; i++) _pool.Add(NewSource("SFX " + i, false));
             LoadManifest();
         }
@@ -76,7 +87,7 @@ namespace GhostX.Client.Audio
             var s = child.AddComponent<AudioSource>();
             s.playOnAwake = false;
             s.loop = loop;
-            s.spatialBlend = 0f;   // 거리 감쇠는 볼륨으로 직접 (원작 Miles 2D 재생 + 거리 볼륨 — 추정)
+            s.spatialBlend = 0f;   // 거리 감쇠는 볼륨으로 직접 (원작 0x548dc0 도 Miles quick 2D 재생 + 거리 계단 음량)
             return s;
         }
 
@@ -120,25 +131,63 @@ namespace GhostX.Client.Audio
             return c;
         }
 
-        /// <summary>효과음. at 이 있으면 카메라와의 거리로 줄임. required=false 면 원작에 없는 소리를 조용히 건너뜀(원작도 무음)</summary>
-        public static void Play(string name, float vol = 1f, Vector3? at = null, bool required = true)
+        /// <summary>
+        /// 효과음. at 이 없으면 2D(원작 0x548d70), 있으면 원작 3D 0x548dc0 규칙 (중국판 exe 확인, 10-사운드.md §9):
+        ///  - 이벤트 장면 중(0x43ec70 = 장면 +0xd74 있음)이면 거리 없이 2D 음량 1.0 (0x548df8 — 원작은 옵션 볼륨도 안 곱하지만 리메이크는 효과음 막대를 곱함)
+        ///  - 아니면 듣는 자리 = 내 캐릭터([0x88f380]) — 없으면 안 냄(0x548e13). 거리 d 가 maxDist 넘으면 안 냄,
+        ///    d &gt; 5 ×0.4 · &gt; 4 ×0.6 · &gt; 3 ×0.8 · &gt; 2 ×0.9 (0x548e55~0x548ec8). 내 캐릭터 소리는 d = 0 이라 원작 2D(0x41e470 종류 1)와 같음
+        ///  - 끝으로 음량 × 효과음 옵션, 1 넘으면 1 (0x5490f0)
+        /// 원작은 d &gt; 1 이면 소리를 왼쪽/오른쪽 한쪽 끝으로 몰아 냄(pan 0 · 1, 0x548ecb~0x548efb) — 리메이크 미적용(가운데), 사용자 결정 사항으로 보고.
+        /// required=false 면 원작에 없는 소리를 조용히 건너뜀(원작도 무음)
+        /// </summary>
+        public static void Play(string name, float vol = 1f, Vector3? at = null, bool required = true, float maxDist = DefaultMaxDist)
         {
             if (s_i == null) return;
             var clip = Clip(name, required);
             if (clip == null) return;
-            float v = vol * SfxVolume;
+            float v = vol;
             if (at.HasValue)
             {
-                var cam = Camera.main;
-                if (cam != null)
+                if (SceneMode) v = 1f;
+                else
                 {
-                    float d = Vector3.Distance(cam.transform.position, at.Value);
-                    if (d > MaxHear) return;
-                    if (d > FullHear) v *= 1f - (d - FullHear) / (MaxHear - FullHear);
+                    var me = s_i.Listener();
+                    if (me == null) return;
+                    float d = Vector3.Distance(me.position, at.Value);
+                    if (d > maxDist) return;
+                    v *= DistGain(d);
                 }
             }
+            v = Mathf.Min(1f, v * SfxVolume);
             if (v <= 0.001f) return;
-            s_i.Source().PlayOneShot(clip, v);
+            s_i.Source().PlayOneShot(clip, Gain(v));
+        }
+
+        /// <summary>
+        /// 원작 Miles 7.2a 음량 곡선 (#23 2026-12-01, mss32.dll 디스어셈블 확인): AIL_quick_set_volume(음량, pan) → AIL_set_sample_volume_pan →
+        /// 0x2112cdd0: 실제 배율 = pow(음량, 1.66667) (상수 0x2115be08), 좌우 = pow(1−pan, 0.3) · pow(pan, 0.3) (0x2115bdf8) — 가운데(pan 0.5)면 둘 다 × 0.812252 (0x2115be00).
+        /// 원작 exe 는 모든 곡 · 효과음을 pan 0.5 로 이 함수에 넘김(0x54da80 · 0x54dbe0 · 0x54dc20). Unity AudioSource.volume 은 그대로 배율이라
+        /// 예전 리메이크는 같은 값이 원작보다 컸음 (곡 0.45 → 원작 0.214 vs 리메이크 0.45 = +6.4 dB, 효과음 1.0 → 원작 0.812 = +1.8 dB)
+        /// </summary>
+        public static float Gain(float v) => v <= 0f ? 0f : Mathf.Pow(Mathf.Min(1f, v), 5f / 3f) * 0.812252f;
+
+        /// <summary>원작 0x548dc0 거리 계단 (exe 상수 0x838d28 5 · 0x83c320 0.4 · 0x838a40 4 · 0x83a150 0.6 · 0x838a2c 3 · 0x838a5c 0.8 · 0x838d78 2 · 0x839574 0.9)</summary>
+        public static float DistGain(float d) => d > 5f ? 0.4f : d > 4f ? 0.6f : d > 3f ? 0.8f : d > 2f ? 0.9f : 1f;
+
+        /// <summary>원작 0x43ec70 (이벤트 장면 중) 과 같은 뜻: 퀘스트 이벤트 장면 · 장면 잠금(QuestFxRunner.Busy) · 요괴병기 진화 장면 8888</summary>
+        public static bool SceneMode => GhostX.Client.Quest.QuestFxRunner.Busy || EvolveScene.Playing;
+
+        Transform _me;
+        float _nextMeFind;
+        /// <summary>듣는 자리 = 내 캐릭터 (원작 [0x88f380] — 맵 불러올 때 0x586026 이 내 캐릭터 객체로 채움). 로비 · 시작화면처럼 없으면 null</summary>
+        Transform Listener()
+        {
+            if (_me != null) return _me;
+            if (Time.unscaledTime < _nextMeFind) return null;
+            _nextMeFind = Time.unscaledTime + 0.25f;
+            var lp = FindFirstObjectByType<LocalPlayer>();
+            _me = lp != null ? lp.transform : null;
+            return _me;
         }
 
         AudioSource Source()
@@ -149,53 +198,105 @@ namespace GhostX.Client.Audio
 
         // ------------------------------------------------------------------ BGM
 
+        /// <summary>맵 BGM 규칙 하나 (map_bgm.txt 한 줄)</summary>
+        public enum BgmRule { Keep, Stop, Play }
+
+        static Dictionary<int, (BgmRule rule, string name, float vol, string loop)> s_mapBgm;
+        static readonly HashSet<int> s_bgmLogged = new HashSet<int>();
+
         /// <summary>
-        /// 맵 → BGM·트랙 볼륨 (중국판 exe 0x5555ae~0x555fd8 확인, 한국판 Sound 에 있는 파일). 지금 게임에 있는 맵만:
-        /// 1 로비(캐릭터 선택) bgm_1 0.7 · 120 쇼핑타운 bgm_120 0.45 · 121 기지 bgm_124 0.6 · 128 보석상점 bgm_120 0.45 ·
-        /// 129 의류점 bgm_129 0.5 · 10,000,000 넘는 미션 맵(악마의 발톱 10010004 등) bgm_6 0.6
+        /// 맵 → BGM (#20 2026-12-01: 원작 맵 불러오기 0x553290 안 0x5555ae~0x5569a8 를 tools/ui/extract_exe_sounds.py 가 맵마다 따라가 만든 표
+        /// Resources/GhostXSoundData/map_bgm.txt). Play = 그 곡 · 곡 볼륨, Stop = 곡 끔(0x548c00("")), Keep = 원작이 BGM 을 안 건드림(지금 곡 그대로 — 26 · 906 · 14 등).
+        /// 표에 없는 맵 = Error 한 번 + Keep (표 다시 만들기)
         /// </summary>
-        public static (string name, float vol) BgmFor(int mapId)
+        public static (BgmRule rule, string name, float vol) BgmFor(int mapId)
         {
-            if (mapId > 10000000) return ("bgm_6", 0.6f);
-            switch (mapId)
+            LoadMapBgm();
+            if (s_mapBgm != null && s_mapBgm.TryGetValue(mapId, out var e))
             {
-                case 1: return ("bgm_1", 0.7f);
-                case 11: case 12: case 13: return ("bgm_11", 0.7f);
-                case 120: case 128: return ("bgm_120", 0.45f);
-                case 121: case 122: case 123: case 124: return ("bgm_124", 0.6f);
-                case 127: return ("bgm_127", 0.55f);
-                case 129: return ("bgm_129", 0.5f);
+                if (e.loop != null && s_bgmLogged.Add(-mapId))
+                    Debug.LogWarning($"[GhostX] 맵 {mapId}: 원작은 곡 위에 {e.loop} 를 반복 효과음으로 한 번 더 겹침(0x5567d6 · 0x556807) — 원작에서 끄는 곳을 못 찾아 리메이크 미적용 (10-사운드.md §3)");
+                return (e.rule, e.name, e.vol);
             }
-            return (null, 0f);
+            if (s_bgmLogged.Add(mapId))
+                Debug.LogError($"[GhostX] 맵 {mapId} BGM: 원작 맵 → 곡 표(Resources/GhostXSoundData/map_bgm.txt)에 없음 → 지금 곡 그대로 둠. 03.Dev/ghostx 에서 python tools/ui/extract_exe_sounds.py 로 표를 다시 만드세요");
+            return (BgmRule.Keep, null, 0f);
         }
 
-        public static void PlayBgm(string name, float trackVol)
+        static void LoadMapBgm()
         {
-            if (s_i == null || name == s_i._bgmName) return;
-            var clip = string.IsNullOrEmpty(name) ? null : Clip(name, true);
+            if (s_mapBgm != null) return;
+            var ta = Resources.Load<TextAsset>(DataDir + "map_bgm");
+            if (ta == null) { Debug.LogError("[GhostX] 맵 BGM 표 없음 (Resources/GhostXSoundData/map_bgm) → python tools/ui/extract_exe_sounds.py"); s_mapBgm = new Dictionary<int, (BgmRule, string, float, string)>(); return; }
+            s_mapBgm = new Dictionary<int, (BgmRule, string, float, string)>();
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var raw in ta.text.Split('\n'))
+            {
+                var l = raw.Trim();
+                if (l.Length == 0 || l[0] == '#') continue;
+                var p = l.Split(' ');
+                if (p.Length < 2 || !int.TryParse(p[0], out var id)) { Debug.LogError($"[GhostX] 맵 BGM 표 줄을 못 읽음: {l}"); continue; }
+                int at = 2;
+                (BgmRule, string, float, string) e;
+                if (p[1] == "keep") e = (BgmRule.Keep, null, 0f, null);
+                else if (p[1] == "stop") e = (BgmRule.Stop, null, 0f, null);
+                else if (p.Length >= 3 && float.TryParse(p[2], System.Globalization.NumberStyles.Float, inv, out var v)) { e = (BgmRule.Play, p[1], v, null); at = 3; }
+                else { Debug.LogError($"[GhostX] 맵 BGM 표 줄을 못 읽음: {l}"); continue; }
+                if (p.Length > at + 1 && p[at] == "loop") e.Item4 = p[at + 1];
+                s_mapBgm[id] = e;
+            }
+        }
+
+        /// <summary>
+        /// 곡 틀기. 원작 0x548c00 은 같은 곡이어도 지금 스트림을 지우고 새로 처음부터 틂(겹쳐 넘기기 없음) → restart=true.
+        /// name 이 비면 곡 끔. restart=false 면 같은 곡일 때 그대로 둠 (시작화면 · 로비)
+        /// </summary>
+        public static void PlayBgm(string name, float trackVol, bool restart = true)
+        {
+            if (s_i == null) return;
+            if (string.IsNullOrEmpty(name)) name = null;
+            if (!restart && name == s_i._bgmName) return;
+            var clip = name == null ? null : Clip(name, true);
             s_i._bgmName = name;
             s_i._bgmTrackVol = trackVol;
-            var t = s_i._bgmA; s_i._bgmA = s_i._bgmB; s_i._bgmB = t;   // A = 새 곡, B = 나가는 곡
             s_i._bgmA.Stop();
-            if (clip != null) { s_i._bgmA.clip = clip; s_i._bgmA.volume = 0f; s_i._bgmA.Play(); }
-            s_i._fadeT = 0f;
+            if (clip != null) { s_i._bgmA.clip = clip; s_i._bgmA.time = 0f; s_i._bgmA.Play(); }
+            else s_i._bgmA.clip = null;
         }
 
+        MapWalkArea _bgmArea;
+
+        /// <summary>
+        /// 원작은 맵을 불러올 때(0x553290)만 BGM 을 바꿈 — 이벤트 장면 · 보스 처치 · 결과창은 곡을 안 건드림 (장면 끝 0x557720 은 es5(튜토리얼)만 곡 끔 — TownController.Tutorial).
+        /// #20 (2026-12-01) 원인: 예전엔 매 프레임 "지금 맵(MapWalkArea.Current) → 곡"을 다시 골라, 장면 무대 맵(Stage_&lt;맵&gt;)이 붙거나 맵 루트가 잠깐 꺼지면(Current 없음 · 표에 없는 맵)
+        /// 곡을 끄고(0.6초 줄여 무음) 장면이 끝나면 처음부터 다시 틀었음. 또 표에 없는 맵(4자리 보스 맵 등 대부분)은 늘 무음이었음.
+        /// 지금: 새 맵(새 MapWalkArea)에 들어올 때 한 번만 원작 표대로. 장면 무대 맵(QuestFxStage — 원작 0x553290(906 · 26) 은 keep)과 맵이 잠깐 없는 동안은 지금 곡 유지
+        /// </summary>
         void UpdateBgm()
         {
-            string want = null; float vol = 0f;
             var area = MapWalkArea.Current;
-            if (area != null) (want, vol) = BgmFor(area.MapId);
-            else if (SceneManager.GetActiveScene().name == "Boot") (want, vol) = ("bgm_1", 0.7f);   // 시작화면 (exe 0x44e334) · 로비 map_1 과 같은 곡
-            if (want != _bgmName) PlayBgm(want, vol);
+            if (area != null)
+            {
+                if (area != _bgmArea && !area.gameObject.scene.name.StartsWith("Stage_", System.StringComparison.Ordinal))
+                {
+                    _bgmArea = area;
+                    var (rule, name, vol) = BgmFor(area.MapId);
+                    // 맵 1(로비): 원작 0x555caa 는 0x4d1410 결과에 따라 곡을 안 바꾸는 갈래가 있음(조건 뜻 미확인) → 시작화면 곡이 이미 bgm_1 이면 끊지 않음 (예전 동작 유지)
+                    if (rule == BgmRule.Play) PlayBgm(name, vol, restart: area.MapId != 1);
+                    else if (rule == BgmRule.Stop) PlayBgm(null, 0f);
+                    Debug.Log($"[GhostX] 맵 {area.MapId} BGM: {(rule == BgmRule.Play ? $"{name} ×{vol}" : rule == BgmRule.Stop ? "끔" : "그대로(원작이 안 바꿈)")} (원작 0x553290)");
+                }
+            }
+            else if (SceneManager.GetActiveScene().name == "Boot")
+            {
+                _bgmArea = null;
+                PlayBgm("bgm_1", 0.7f, restart: false);   // 시작화면 (exe 0x44e334) · 로비 map_1 과 같은 곡
+            }
+            // 그 밖(씬 불러오는 중 · 장면 무대 맵 교체로 맵 루트가 잠깐 꺼짐)은 지금 곡 유지
 
             // 시작화면 '동영상'(intro, 소리 있음) 재생 중에는 BGM 을 끔 (추정: 영상 소리와 겹치지 않게)
             float duck = MovieWithSoundPlaying() ? 0f : 1f;
-            _fadeT = Mathf.Min(1f, _fadeT + Time.unscaledDeltaTime / BgmFade);
-            float master = BgmVolume * duck;
-            _bgmA.volume = _bgmTrackVol * master * _fadeT;
-            _bgmB.volume = _bgmB.isPlaying ? _bgmB.volume * (1f - _fadeT) : 0f;
-            if (_fadeT >= 1f && _bgmB.isPlaying) _bgmB.Stop();
+            _bgmA.volume = Gain(Mathf.Min(1f, _bgmTrackVol * BgmVolume)) * duck;   // 원작 0x5490f0: 곡 볼륨 × 배경음 옵션, 1 넘으면 1 → Miles 곡선(Gain)
         }
 
         float _nextMovieCheck; bool _movie;

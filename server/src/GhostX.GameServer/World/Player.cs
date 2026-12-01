@@ -92,6 +92,10 @@ public sealed class Player
     /// <summary>휴대폰 퀘스트 전화 창 보호 끝 시각 (서버가 전화를 건 순간부터 — 2026-11-30 사용자 「맵에서 전화 올 때도 상호작용 없어야」)</summary>
     public DateTime PhoneSafeUntil { get; set; } = DateTime.MinValue;
     public int PhoneSafeQuest { get; set; }
+    /// <summary>전화 대화창이 열려 있다고 클라가 알렸고 서버가 인정함 (false = 전화가 울린 뒤 대화창 알림 전 — 피드백 #39 12-01)</summary>
+    public bool PhoneTalking { get; set; }
+    /// <summary>서버가 건 전화(수락 제안 · 보고 전화) 중 아직 대화창 보호에 안 쓴 퀘스트 — 맵을 떠나면 비움</summary>
+    public HashSet<int> PhoneGrants { get; } = new();
     /// <summary>이번 틱에 움직였는지 (MoveBatch 대상)</summary>
     public bool Dirty { get; set; }
     public DateTime LastMoveAt { get; set; } = DateTime.UtcNow;

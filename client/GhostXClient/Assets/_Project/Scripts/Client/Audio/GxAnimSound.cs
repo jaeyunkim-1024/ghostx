@@ -17,8 +17,11 @@ namespace GhostX.Client.Audio
     ///   스킬 → ask_&lt;계열&gt;_&lt;스킬번호 % 100&gt; (0x424bb0) · 점프 CA_JUMP1 → c_jump_1, CA_JUMP2 → c_jump_2 (0x422160)
     ///   쓰러짐 CA_KO_1 → c_ko (0x423d50) · 합체 c_combine_&lt;계열&gt; (0x4328a0) · 해제 c_free (0x432b40) — 이 둘은 CharacterView.SetArmed 가 냄 (QA-50)
     ///   요괴병기 교체 → c_pet_change (0x431360 유일 참조, 확인 — TownController.SwapWeapon 에서 냄) · 피격 CA_ATKD_n·KB → c_atkd (추정)
-    ///   몬스터: 예비 MA_SIGN_n → m_sign_&lt;모델번호&gt;_&lt;n&gt; · 공격 MA_ATK_n → m_atk_&lt;모델번호&gt;_&lt;n&gt; (0x528933) · 피격음은 HitFx (데미지 순간, 재질 1~4 — 0x52bad0)
-    ///     몬스터별 소리가 원작에 없으면 무음 (원작 exe 는 몬스터 → 소리 묶음 표 0x88dfd4 를 쓰는데 그 표 파일은 못 찾음 — 10-사운드.md)
+    ///   몬스터 (#23 2026-12-01 정정): 예비 MA_SIGN_n · 공격 MA_ATK_n 시작 때 원작 모델별 표 그대로 (Resources/GhostXSoundData/mob_sound.txt —
+    ///     tools/ui/extract_exe_sounds.py 가 exe 0x525500(예비) · 0x5271c0 → 0x52bad0(2)(공격) 의 모델 번호 분기를 따라가 뽑음: 소리 이름(공용 묶음 m_atk_0_3_2 등) · 음량(대부분 0.5) · 최대 거리(대부분 6)).
+    ///     표에 없는 조합은 원작도 무음. 예전 "m_atk_&lt;모델&gt;_&lt;n&gt; 음량 1.0" 은 원작보다 크고(0.5 → 1.0) 공용 묶음 소리는 빠졌었음.
+    ///     피격음은 HitFx (데미지 순간, 재질 1~4 — 0x52bad0 종류 3 · 5)
+    ///   남의 캐릭터 소리 = 3D (0x41e470 종류 2 · 3 → 0x548dc0 최대 거리 6), 내 캐릭터 = 2D (종류 1) — GxAudio.Play 가 내 캐릭터와의 거리로 처리 (내 소리는 거리 0)
     /// </summary>
     public sealed class GxAnimSound : MonoBehaviour
     {
@@ -152,10 +155,46 @@ namespace GhostX.Client.Audio
             if (_mobSound < 0) _mobSound = MobSoundId();
             if (_mobSound <= 0) return;
             int n;
-            // 원작에 그 몬스터 소리가 없으면 무음 (required=false)
-            if (Num(k, "MA_SIGN_", out n)) Emit($"m_sign_{_mobSound}_{n}", false);
-            else if (Num(k, "MA_ATK_", out n)) Emit($"m_atk_{_mobSound}_{n}", false);
+            if (Num(k, "MA_SIGN_", out n)) MobEmit("sign", n);
+            else if (Num(k, "MA_ATK_", out n)) MobEmit("atk", n);
             // 피격음은 동작이 아니라 데미지를 받은 순간 재질별 m_atkd_1~4(+10) 로 냄 → View/Fx/HitFx (중국판 exe 0x52bad0, FIX-4 정정)
+        }
+
+        struct MobSnd { public bool ThreeD; public string Name; public float Vol, MaxDist; }
+        static Dictionary<(string, int, int), List<MobSnd>> s_mob;
+
+        static void LoadMobTable()
+        {
+            if (s_mob != null) return;
+            s_mob = new Dictionary<(string, int, int), List<MobSnd>>();
+            var ta = Resources.Load<TextAsset>("GhostXSoundData/mob_sound");
+            if (ta == null) { Debug.LogError("[GhostX] 몬스터 소리 표 없음 (Resources/GhostXSoundData/mob_sound) → 03.Dev/ghostx 에서 python tools/ui/extract_exe_sounds.py — 몬스터 공격 · 예비 소리 안 남"); return; }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var fs = System.Globalization.NumberStyles.Float;
+            foreach (var raw in ta.text.Split('\n'))
+            {
+                var l = raw.Trim();
+                if (l.Length == 0 || l[0] == '#') continue;
+                var p = l.Split(' ');
+                if (p.Length < 7 || !int.TryParse(p[1], out var model) || !int.TryParse(p[2], out var n)
+                    || !float.TryParse(p[5], fs, inv, out var vol) || !float.TryParse(p[6], fs, inv, out var dist))
+                { Debug.LogError($"[GhostX] 몬스터 소리 표 줄을 못 읽음: {l}"); continue; }
+                var key = (p[0], model, n);
+                if (!s_mob.TryGetValue(key, out var list)) s_mob[key] = list = new List<MobSnd>();
+                list.Add(new MobSnd { ThreeD = p[3] == "3D", Name = p[4], Vol = vol, MaxDist = dist });
+            }
+        }
+
+        /// <summary>원작 표의 소리를 원작 음량 · 최대 거리로 (표에 없으면 원작도 무음). 표의 소리가 한국판 Sound 에 없으면(중국판 전용 몬스터) 무음 — required=false</summary>
+        void MobEmit(string kind, int n)
+        {
+            LoadMobTable();
+            if (!s_mob.TryGetValue((kind, _mobSound, n), out var list)) return;
+            foreach (var s in list)
+            {
+                if (s.ThreeD) GxAudio.Play(s.Name, s.Vol, transform.position, false, s.MaxDist);
+                else GxAudio.Play(s.Name, s.Vol, null, false);
+            }
         }
 
         /// <summary>몬스터 모델 번호 (m00008 → 8 = 원작 list_mob id). exe 는 이 번호로 m_atk_%d_%d 를 만듦</summary>

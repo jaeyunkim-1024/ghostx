@@ -21,15 +21,20 @@
             <!-- 전시 영역 = 밝은 테마(흰 바탕 · 진한 글자, QA 3-2 #22). 키 비주얼 · 합성표/스토리 머리 그림만 어두운 그림 그대로 -->
             <Grid Grid.Column="0" Background="{StaticResource SPage}" TextElement.Foreground="{StaticResource SInk}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="40" />
+                    <RowDefinition Height="Auto" MinHeight="40" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <!-- 상단 메뉴 (제목줄 겸용) -->
+                <!-- 상단 메뉴 (제목줄 겸용). 메뉴가 한 줄(왼쪽 약 850px)을 넘으면 둘째 줄로 내려감 (#40 공지사항 · 릴리즈 노트 추가 — 2026-12-01, 한 줄 828px 로 이미 꽉 참) -->
                 <Border Grid.Row="0" Background="{StaticResource SPage}" BorderBrush="{StaticResource SLine}" BorderThickness="0,0,0,1">
                     <DockPanel LastChildFill="False">
-                        <Image DockPanel.Dock="Left" Source="pack://application:,,,/Art/ghostx.ico" Width="22" Height="22" Margin="14,0,8,0" />
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="21" Margin="0,1,16,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
-                        <StackPanel x:Name="NavBar" DockPanel.Dock="Left" Orientation="Horizontal" />
+                        <!-- 로고 · 제목은 첫 줄(40px) 가운데에 고정 — 메뉴가 두 줄이 돼도 위에 붙어 있게 -->
+                        <Grid DockPanel.Dock="Left" Height="40" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="pack://application:,,,/Art/ghostx.ico" Width="22" Height="22" Margin="14,0,8,0" />
+                                <TextBlock VerticalAlignment="Center" FontSize="21" Margin="0,1,16,0" Text="GHOST X" Foreground="{StaticResource SInk}" />
+                            </StackPanel>
+                        </Grid>
+                        <WrapPanel x:Name="NavBar" DockPanel.Dock="Left" Orientation="Horizontal" />
                     </DockPanel>
                 </Border>
                 <Grid x:Name="ShowcaseHost" Grid.Row="1" ClipToBounds="True" />

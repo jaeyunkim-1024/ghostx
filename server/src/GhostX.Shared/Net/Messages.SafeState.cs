@@ -13,6 +13,9 @@ namespace GhostX.Shared.Net
         /// <summary>이벤트 장면 · 장면 입력 잠금(맵 입장 장면 전 대기 · 조사 성공 카메라) — Id = 장면 번호(0 = 장면 없는 잠금),
         /// 음수 = 리메이크 연출(SafeStateRules.EvolveSceneId −1 요괴병기 진화 장면 · TutorialLockId −2 튜토리얼 입력 잠금)</summary>
         Scene = 2,
+        /// <summary>휴대폰 전화 대화창 (수락 제안 · 수락 뒤 대사 · 거절 대사 · 보고 대화 — 창이 닫힐 때까지) — Id = 퀘스트 번호 (피드백 #39 2026-12-01, 프로토콜 35).
+        /// 서버가 건 전화(S2C_QuestPhoneCall · FinishPhone 달성)에만 인정, 한 번 쓰면 끝 (SafeStateRules.PhoneMaxSeconds)</summary>
+        Phone = 3,
     }
 
     /// <summary>대화 · 장면 시작/끝 알림 (답장 없음 — 서버가 인정하지 않으면 Warning 로그, 보호 없음)</summary>

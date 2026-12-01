@@ -12,6 +12,7 @@
   - 01.Rebuild/00.설계/전시페이지_미리보기.html : 런처 전시 화면과 같은 내용 · 디자인의 로컬 HTML 미리보기 (gen_showcase_preview.py,
                                                  색은 런처 App.xaml 에서 읽음 — 브라우저로 보고 피드백 → ShowcaseView.cs 에도 반영)
   - docs/showcase/icons/*.png : 원작 아이콘 (요괴병기 초상 128px · 재료 아이콘 92px · 미션 그림 316×296)
+  - docs/showcase/icons/{npc,mob}/*.png : NPC · 몬스터 도감 그림 = 변환 모델 렌더 128px (피드백 #41 — npc_dogam_block 위 주석, Pillow 필요)
 
 아이콘 규칙 (agent_rules — 원작 번호로 바로 찾지 않음):
   - 요괴병기 = 리메이크 ID → data/arm_assets.csv (출처 · 원작 ID · portrait_sheet/col/row) → 시트 칸 128px (클라 HudArt.ArmPortrait 와 같음)
@@ -278,6 +279,12 @@ def main():
     for f in os.listdir(ICONS):           # 지난 생성물 정리 (이번에 안 쓰는 칸 남기지 않음)
         if f.endswith('.png'):
             os.remove(os.path.join(ICONS, f))
+    for cat in ('npc', 'mob'):            # NPC · 몬스터 도감 렌더 (#41)
+        d = os.path.join(ICONS, cat)
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.endswith('.png'):
+                    os.remove(os.path.join(d, f))
 
     items = {r['id']: r for r in rd('items.csv')}
     arm_items = {r['id']: r for r in rd('arm_items.csv')}
@@ -439,6 +446,9 @@ def main():
     shops = shops_block(ctx)
     currency = currency_block(shops)
     print(f'도감 {len(dogam)}종 · 상점 {len(shops)}곳 (품목 {sum(len(s["items"]) for s in shops)}줄)')
+    npc_dogam, _ = npc_dogam_block(ctx, shops)     # NPC 도감 (피드백 #41)
+    mob_dogam, _ = mob_dogam_block(ctx)            # 몬스터 도감 (피드백 #41)
+    convert_renders()
 
     hero = json.loads(json.dumps(HERO))
     data = {
@@ -456,6 +466,8 @@ def main():
                    for r in sorted(m1, key=lambda r: (int(r['weapon_id'][0]), int(r['req_level']), int(r['weapon_id'])))],
         'story': story,
         'dogam': dogam,           # 요괴병기 도감 탭 (전시 피드백 W9)
+        'npc_dogam': npc_dogam,   # 도감 탭 NPC (피드백 #41)
+        'mob_dogam': mob_dogam,   # 도감 탭 몬스터 (피드백 #41)
         'currency': currency,     # 재화 · 상점 탭 위쪽 — 원 · BP · GP (전시 피드백 W8)
         'shops': shops,           # 재화 · 상점 탭 — NPC 상점별 판매 목록 (전시 피드백 W8)
         'specs': specs_block(),   # 실행 사양 탭 (QA 3-1 #2)
@@ -687,6 +699,256 @@ def currency_block(shops):
              'earn': ['시간이 지나거나 소다수 같은 원작 음료 아이템으로 회복'], 'spend': ['요괴병기 스킬을 쓸 때 (스킬마다 GP 값 — 도감 탭 스킬 칸)']},
         ],
     }
+
+
+# ---------------------------------------------------------------- NPC · 몬스터 도감 (피드백 #41, 2026-12-01)
+# 그림 = 02.Content/00.Blender 변환 모델 렌더 (블렌더 갤러리 블렌더_갤러리_img/<npc|mob>/<model>_<n>.webp, 갤러리 js 의 thumb 각도 —
+#        관리자 몬스터 카드 tools/admin/gen_admin_icons.py 와 같은 그림). 런처(WPF)는 webp 를 못 읽을 수 있어 PNG 128px 로 바꿔
+#        docs/showcase/icons/{npc,mob}/<model>.png (요괴병기 도감 아이콘과 같은 배포 — 런처 exe 리소스). 그림이 없으면 icon "" → 화면 「그림 없음」 (몰래 대체 안 함).
+# 모델 = npcs.csv · mission_npcs.csv · monsters.csv model 열 (리메이크 ID → 원작 모델 번호 — 생성기가 이미 출처 표를 거친 값).
+# 1차만: NPC = npcs.csv origin KR (상점 탭과 같은 기준) · 몬스터 = monsters.csv phase 1 이고 spawns.csv 에 자리가 있는 것 (서버는 spawns.csv 로만 배치).
+# 드롭은 원작 드롭표(drops.csv)의 아이템 이름만 — 확률 · 서버 운영 배율은 넣지 않음. BP = monsters.csv bp_min~bp_max (몬스터별 기본값).
+GALLERY = os.path.normpath(os.path.join(REPO, '..', '..', '02.Content', '00.Blender'))
+RENDER_OUT = 128
+RENDER_JOBS = []        # (원본 webp, 출력 png)
+NPC_FN_LABEL = {        # npc_dialogs.csv kind → 원작 선택지 머리말 (대사에 [..] 머리말이 없을 때만 씀)
+    'petmenu': '요괴병기', 'shop': '상점', 'bpshop': 'BP상점', 'petbank': '요괴병기창고', 'storage': '창고', 'storageexpand': '창고확장',
+    'bagexpand': '가방확장', 'heal': '치유', 'enhance': '아이템강화', 'soma': '소마분리', 'jewel': '증폭옥생성', 'enter': '입장',
+    'market': '마켓', 'marketreg': '마켓등록', 'title': '명예칭호', 'crewnew': '크루창설', 'crewinfo': '크루정보', 'gift': '선물 패키지'}
+DROP_KIND_ORDER = ['weapon', 'seed', 'gear', 'armor', 'accessory', 'costume', 'cube', 'soul', 'material', 'consumable', 'revive', 'etc']
+DROP_SHOW = 12
+
+
+def gallery_thumbs(cat):
+    """블렌더 갤러리 <cat>.js → {모델: 대표 각도 webp 상대 경로}"""
+    path = os.path.join(GALLERY, '블렌더_갤러리_data', f'{cat}.js')
+    if not os.path.isfile(path):
+        fail(f'블렌더 갤러리 목록이 없음: {path} (02.Content/00.Blender 변환 모델 렌더)')
+    js = open(path, encoding='utf-8').read()
+    gal = json.loads(js[js.index('{'):js.rindex('}') + 1])
+    return {g['k']: g['img'][g.get('thumb', 0)] for g in gal['items'] if g.get('img')}
+
+
+def model_render(cat, thumbs, model):
+    """변환 모델 렌더 → 'icons/<cat>/<model>.png'. 렌더가 없으면 '' (다른 그림으로 대체하지 않음)"""
+    rel = thumbs.get((model or '').strip())
+    if not rel:
+        return ''
+    src = os.path.join(GALLERY, rel.replace('/', os.sep))
+    if not os.path.isfile(src):
+        return ''
+    name = f'icons/{cat}/{model.strip()}.png'
+    if name not in MADE:
+        RENDER_JOBS.append((src, os.path.join(OUT, name.replace('/', os.sep))))
+        MADE[name] = True
+    return name
+
+
+def convert_renders():
+    """webp → PNG 128px. python -I 에선 Pillow 를 못 불러 따로 띄움(-P = 현재 폴더를 경로에 안 넣음). 실패하면 멈춤."""
+    if not RENDER_JOBS:
+        return
+    import subprocess
+    code = ('import json, sys\nfrom PIL import Image\n'
+            'n = int(sys.argv[1])\n'
+            'for s, d in json.load(sys.stdin):\n'
+            '    im = Image.open(s).convert("RGBA")\n'
+            '    if im.size != (n, n):\n'
+            '        im = im.resize((n, n), Image.LANCZOS)\n'
+            '    im.save(d, optimize=True)\n')
+    for cat in ('npc', 'mob'):
+        os.makedirs(os.path.join(ICONS, cat), exist_ok=True)
+    r = subprocess.run([sys.executable, '-P', '-X', 'utf8', '-c', code, str(RENDER_OUT)], input=json.dumps(RENDER_JOBS),
+                       text=True, encoding='utf-8', capture_output=True, cwd=ICONS)
+    if r.returncode != 0:
+        fail('변환 모델 렌더(webp) → PNG 변환 실패 — Pillow 가 필요합니다 (python -m pip install --user pillow):\n' + r.stderr)
+    for _, d in RENDER_JOBS:
+        if not os.path.isfile(d):
+            fail(f'렌더 PNG 가 안 만들어짐: {d}')
+
+
+def _clean_dlg(text, name):
+    """원작 대사 → 화면 글: [name] = 내 캐릭터 이름 자리, 색 표기 지움, 첫 줄이 NPC 이름이면 뺌.
+    원작 [nl] 은 대화창 폭에 맞춘 줄바꿈이라 한 문단으로 이어 붙임 (런처가 폭에 맞춰 다시 줄바꿈)"""
+    t = text.replace('[nl]', '\n').replace('[name]', '○○')
+    t = re.sub(r'\[/?[a-zA-Z_]+\]', '', t)
+    lines = [ln.strip() for ln in t.split('\n')]
+    if lines and lines[0] == name:
+        lines = lines[1:]
+    return ' '.join(ln for ln in lines if ln)
+
+
+def _map_place(mid, maps, missions):
+    """맵 번호 → 보이는 이름. 미션 안 맵(번호 ≥ 10000, 번호 // 10000 = 미션)은 미션 제목을 붙임"""
+    name = maps[mid]
+    i = int(mid)
+    m = missions.get(str(i // 10000)) if i >= 10000 else None
+    return f'미션 {m["id"]} 「{m["title"]}」 · {name}' if m else name
+
+
+def npc_dogam_block(ctx, shops):
+    npcs = rd('npcs.csv')
+    maps = {r['id']: r['name'] for r in rd('maps.csv')}
+    missions = {r['id']: r for r in rd('missions.csv') if r['phase'] == '1'}
+    quests = [r for r in rd('quests.csv') if r['phase'] == '1']
+    thumbs = gallery_thumbs('npc')
+    shop_npcs = {str(s['npc']) for s in shops}
+    fns = {}
+    greet = {}
+    for r in rd('npc_dialogs.csv'):
+        if r['code'] == '0' and r['seq'] == '0' and r['kind'] == 'say':
+            if r['npc'] not in greet or int(r['reqlv'] or 0) < int(greet[r['npc']]['reqlv'] or 0):
+                greet[r['npc']] = r
+        elif r['seq'] == '0' and r['kind'] not in ('talk', 'say'):
+            m = re.match(r'\s*\[([^\]]+)\]', r['text'])
+            label = m.group(1).strip() if m else NPC_FN_LABEL.get(r['kind'], r['kind'])
+            lst = fns.setdefault(r['npc'], [])
+            if label not in lst:
+                lst.append(label)
+    items = ctx['items']
+    for r in rd('npc_exchanges.csv'):
+        it = items.get(r['reward'])
+        if it is None or it.get('phase', '1') != '1':     # 중국판 전용 교환 보상(2차) · 아직 없는 아이템
+            continue
+        lst = fns.setdefault(r['npc'], [])
+        if '아이템교환' not in lst:
+            lst.append('아이템교환')
+    mnpc_model, mnpc_missions = {}, {}
+    for r in rd('mission_npcs.csv'):
+        if r['mission'] not in missions:
+            continue
+        base = str(int(r['id']) % 1000)
+        if r['model']:
+            mnpc_model.setdefault(base, r['model'])
+        mnpc_missions.setdefault(base, set()).add(r['mission'])
+
+    groups, order = {}, []
+    for n in npcs:
+        if n['origin'] != 'KR':           # 1차 = 한국판 NPC (중국판 NPC 는 2차)
+            continue
+        if n['name'] not in groups:
+            groups[n['name']] = []
+            order.append(n['name'])
+        groups[n['name']].append(n)
+    out, skipped, no_pic, hidden_maps = [], [], [], []
+    for name in order:
+        g = groups[name]
+        ids = {n['id'] for n in g}
+        places = []
+        for n in g:
+            if n['map'] == '0':
+                continue
+            if n['map'] not in maps:          # 아직 조립 안 된 맵 (maps.csv 에 없음) → 게임에서 못 만남
+                hidden_maps.append(f'{name}(맵 {n["map"]})')
+                continue
+            fl = list(fns.get(n['id'], []))
+            places.append({'map': maps[n['map']], 'fn': fl, 'shop': int(n['id']) if n['id'] in shop_npcs else 0})
+        mis = sorted({m for i in ids for m in mnpc_missions.get(i, ())}, key=int)
+        qs = [q for q in quests if q['accept_npc'] not in ('', '0') and str(int(q['accept_npc']) % 1000) in ids]
+        if not places and not mis and not qs:
+            skipped.append(name)
+            continue
+        fn_all = []
+        for p in places:
+            for f in p['fn']:
+                if f not in fn_all:
+                    fn_all.append(f)
+        if qs:
+            fn_all.insert(0, '퀘스트')
+        model = next((n['model'] for n in g if n['model']), '') or next((mnpc_model[i] for i in sorted(ids, key=int) if i in mnpc_model), '')
+        icon = model_render('npc', thumbs, model)
+        if not icon:
+            no_pic.append(f'{name}(모델 {model or "없음"})')
+        gr = next((greet[n['id']] for n in g if n['id'] in greet), None)
+        qt = list(dict.fromkeys(f'「{q["title"]}」' for q in qs))
+        out.append({
+            'id': int(g[0]['id']), 'name': name, 'icon': icon, 'desc': _clean_dlg(gr['text'], name) if gr else '',
+            'places': places, 'fn': fn_all, 'missions': [f'미션 {m} 「{missions[m]["title"]}」' for m in mis],
+            'quests': qt[:6], 'quest_count': len(qt),
+        })
+    left = [o['name'] for o in out if '[' in o['desc']]
+    if left:
+        print(f'  [알림] NPC 인사말에 지우지 못한 [..] 표기: {", ".join(left)}')
+    print(f'  NPC 도감 {len(out)}명 · 그림 없음 {len(no_pic)}' + (f' ({", ".join(no_pic)})' if no_pic else '')
+          + (f' · 만날 곳 없어 뺌 {len(skipped)} ({", ".join(skipped)})' if skipped else '')
+          + (f' · 조립 안 된 맵이라 숨긴 자리 {", ".join(hidden_maps)}' if hidden_maps else ''))
+    return out, no_pic
+
+
+def mob_dogam_block(ctx):
+    items, arm_items = ctx['items'], ctx['arm_items']
+    maps = {r['id']: r['name'] for r in rd('maps.csv')}
+    missions = {r['id']: r for r in rd('missions.csv') if r['phase'] == '1'}
+    seed_weapon = {r['seed']: r['weapon_id'] for r in ctx['create']}
+    thumbs = gallery_thumbs('mob')
+    mons = [m for m in rd('monsters.csv') if m['phase'] == '1']
+    where = {}
+    for s in rd('spawns.csv'):
+        if s['map_id'] in maps:
+            where.setdefault(s['monster_id'], set()).add(s['map_id'])
+    drops = {}
+    no_item = 0
+    for r in rd('drops.csv'):
+        drops.setdefault(r['monster_id'], []).append(r['item_id'])
+
+    def item_phase1(iid):
+        it = items.get(iid) or arm_items.get(iid)
+        if not it:
+            return None
+        ph = it.get('phase') or (items.get(seed_weapon.get(iid, ''), {}).get('phase') if it['type'] == 'seed' else '1')
+        return it if ph == '1' else None
+
+    def place_key(mid):
+        i = int(mid)
+        return (i // 10000 if i >= 10000 else 0, i)
+
+    groups, order = {}, []
+    unplaced = 0
+    for m in sorted(mons, key=lambda m: (int(m['level']), int(m['id']))):
+        if m['id'] not in where:
+            unplaced += 1
+            continue
+        if m['name'] not in groups:
+            groups[m['name']] = []
+            order.append(m['name'])
+        groups[m['name']].append(m)
+    out, no_pic = [], []
+    for name in order:
+        g = groups[name]
+        mids = sorted({mid for m in g for mid in where[m['id']]}, key=place_key)
+        dl = []
+        for m in g:
+            for iid in drops.get(m['id'], []):
+                it = item_phase1(iid)
+                if it is None:
+                    if not (items.get(iid) or arm_items.get(iid)):
+                        no_item += 1
+                    continue
+                dl.append((DROP_KIND_ORDER.index(it['type']) if it['type'] in DROP_KIND_ORDER else len(DROP_KIND_ORDER), it['name']))
+        names = list(dict.fromkeys(n for _, n in sorted(dl, key=lambda t: t[0])))
+        models = {}
+        for m in g:
+            if m['model'].strip():
+                models[m['model'].strip()] = models.get(m['model'].strip(), 0) + 1
+        model = max(models, key=lambda k: models[k]) if models else ''
+        icon = model_render('mob', thumbs, model)
+        if not icon:
+            no_pic.append(f'{name}(모델 {model or "없음"})')
+        e = {
+            'id': int(g[0]['id']), 'name': name, 'icon': icon, 'boss': any(m['boss'] == '1' for m in g),
+            'lv_min': min(int(m['level']) for m in g), 'lv_max': max(int(m['level']) for m in g),
+            'bp_min': min(int(m['bp_min']) for m in g), 'bp_max': max(int(m['bp_max']) for m in g),
+            'places': [_map_place(mid, maps, missions) for mid in mids],
+            'drops': names[:DROP_SHOW], 'drop_more': max(0, len(names) - DROP_SHOW), 'variants': [],
+        }
+        if len(g) > 1:
+            e['variants'] = [{'level': int(m['level']), 'boss': m['boss'] == '1', 'bp_min': int(m['bp_min']), 'bp_max': int(m['bp_max']),
+                              'places': [_map_place(mid, maps, missions) for mid in sorted(where[m['id']], key=place_key)]} for m in g]
+        out.append(e)
+    print(f'  몬스터 도감 {len(out)}종(1차 몬스터 {len(mons) - unplaced}마리 종류를 이름으로 묶음) · 그림 없음 {len(no_pic)}'
+          + (f' ({", ".join(no_pic)})' if no_pic else '') + f' · 배치(spawns.csv) 없는 1차 몬스터 {unplaced}마리 뺌'
+          + (f' · 드롭표에 있으나 아이템 표에 없는 줄 {no_item}' if no_item else ''))
+    return out, no_pic
 # ---------------------------------------------------------------- 손으로 쓴 문구 (근거: 메모리 · 08 · 09 결정 문서 · 15-요기석 문서 · feedback_checklist)
 # 화면 표기: 돈 = 원, 기력 = GP, 요괴병기 ("펫" 금지). 사실만.
 COPYRIGHT = '우주최강개발자 밤새서배포함 김재윤 만듬.'          # 사용자 문구 그대로 (전시 피드백 W4) — README 맨 아래와 같음

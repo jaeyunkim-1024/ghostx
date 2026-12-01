@@ -136,6 +136,10 @@ namespace GhostX.Shared.Net
         public const ushort StorageMove = 0x0723;
         public const ushort NpcExpand = 0x0724;
         public const ushort StorageResult = 0x0725;
+        // 입장권 문 [입장] (비샤포 차원의 문 → 요천교 BP 입장, 프로토콜 34 — Messages.NpcFn.cs)
+        public const ushort GateTicket = 0x0726;
+        public const ushort GateTicketResult = 0x0727;
+        public const ushort GateTickets = 0x0728;
 
         // 0x7Fxx 운영 알림
         public const ushort ServerNotice = 0x7F01;
@@ -259,6 +263,9 @@ namespace GhostX.Shared.Net
             Add<C2S_StorageMove>(StorageMove);
             Add<C2S_NpcExpand>(NpcExpand);
             Add<S2C_StorageResult>(StorageResult);
+            Add<C2S_GateTicket>(GateTicket);
+            Add<S2C_GateTicketResult>(GateTicketResult);
+            Add<S2C_GateTickets>(GateTickets);
 
             AddSocial();   // 0x0510~ 귓속말 · 0x08xx 거래·친구·쪽지·마켓·크루 (Messages.Social.cs)
             AddMission();   // 0x0610~0x063F 미션 · 파티원 부활 (Messages.Mission.cs)

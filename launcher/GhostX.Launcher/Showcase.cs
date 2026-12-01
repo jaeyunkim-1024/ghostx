@@ -30,6 +30,53 @@ public sealed class Showcase
     /// <summary>재화 · 상점 탭 (전시 피드백 W8) — 원 · BP · GP 안내 + NPC 상점별 판매 목록</summary>
     public CurrencyData? Currency { get; set; }
     public List<Shop> Shops { get; set; } = new();
+    /// <summary>도감 탭 NPC · 몬스터 (피드백 #41) — 1차만, 그림 = 변환 모델 렌더 (icon "" = 그림 없음)</summary>
+    [JsonPropertyName("npc_dogam")] public List<NpcEntry> NpcDogam { get; set; } = new();
+    [JsonPropertyName("mob_dogam")] public List<MobEntry> MobDogam { get; set; } = new();
+
+    // ---- NPC · 몬스터 도감 (#41)
+    public sealed class NpcPlace
+    {
+        public string Map { get; set; } = "";
+        public List<string> Fn { get; set; } = new();
+        /// <summary>이 자리 NPC 가 상점 탭에 있으면 그 NPC 번호 (0 = 없음)</summary>
+        public int Shop { get; set; }
+    }
+    public sealed class NpcEntry
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public string Desc { get; set; } = "";
+        public List<NpcPlace> Places { get; set; } = new();
+        public List<string> Fn { get; set; } = new();
+        public List<string> Missions { get; set; } = new();
+        public List<string> Quests { get; set; } = new();
+        [JsonPropertyName("quest_count")] public int QuestCount { get; set; }
+    }
+    public sealed class MobVariant
+    {
+        public int Level { get; set; }
+        public bool Boss { get; set; }
+        [JsonPropertyName("bp_min")] public int BpMin { get; set; }
+        [JsonPropertyName("bp_max")] public int BpMax { get; set; }
+        public List<string> Places { get; set; } = new();
+    }
+    public sealed class MobEntry
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public bool Boss { get; set; }
+        [JsonPropertyName("lv_min")] public int LvMin { get; set; }
+        [JsonPropertyName("lv_max")] public int LvMax { get; set; }
+        [JsonPropertyName("bp_min")] public int BpMin { get; set; }
+        [JsonPropertyName("bp_max")] public int BpMax { get; set; }
+        public List<string> Places { get; set; } = new();
+        public List<string> Drops { get; set; } = new();
+        [JsonPropertyName("drop_more")] public int DropMore { get; set; }
+        public List<MobVariant> Variants { get; set; } = new();
+    }
 
     // ---- 요괴병기 도감 (W9)
     public sealed class Stat { public string Name { get; set; } = ""; public int Value { get; set; } }

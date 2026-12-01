@@ -39,6 +39,25 @@ namespace GhostX.Shared.Rules
         /// <summary>요괴병기 진화 장면 길이 (원작 장면 8888 scenetime 21 — 클라 EvolveScene.SceneSeconds 와 같음)</summary>
         public const float EvolveSceneSeconds = 21f;
 
+        /// <summary>
+        /// 휴대폰 전화가 울린 순간부터 대화창 알림(SafeKind.Phone)이 올 때까지의 보호 상한 (초, 2026-11-30 — 내 공격 · 스킬 요청이면 바로 풀림).
+        /// 원작 숫자 없음 — 다른 창(NPC 대화 세션)이 닫힐 때까지 전화 대화가 미뤄지는 여유
+        /// </summary>
+        public const float PhoneRingSeconds = 30f;
+        /// <summary>전화 대화창 한 번 보호 상한 (초, 피드백 #39 2026-12-01) — NPC 대화 세션과 같은 값 (원작 숫자 없음). 다시 알려도 늘지 않음</summary>
+        public const float PhoneMaxSeconds = TalkMaxSeconds;
+
+        /// <summary>
+        /// 서버가 보고 전화를 거는 퀘스트 (클라 QA-48: finish/phone = 1 이고 자동 완료가 아님 → 달성 1초 뒤 휴대폰 보고 대화). 이때 전화 대화창 보호를 인정
+        /// </summary>
+        public static bool PhoneReportRings(bool finishPhone, bool finishAuto) => finishPhone && !finishAuto;
+
+        /// <summary>
+        /// 전화 대화창 보호 인정 (피드백 #39): 서버가 건 전화(수락 제안 전화 · 보고 전화)로 연 대화만. 휴대폰 퀘스트 창(L)에서 직접 다시 연 대화는
+        /// 언제든 열 수 있어 전투 중 「피하기 단추」가 되므로 인정 안 함 (휴대폰 퀘스트 창 자체도 메뉴라 보호 없음 — 27 문서 표)
+        /// </summary>
+        public static bool PhoneTalkAllowed(bool serverRang, bool questKnown, bool dead) => serverRang && questKnown && !dead;
+
         /// <summary>클라가 알린 남은 예상 초 → 서버 보호 초 (여유 더하고 상한으로 자름, 이상한 값은 상한)</summary>
         public static float SceneSeconds(float requested)
         {

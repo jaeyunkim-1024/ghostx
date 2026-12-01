@@ -1,3 +1,4 @@
+using GhostX.Shared.Data;
 using GhostX.Shared.Rules;
 
 namespace GhostX.GameServer.World;
@@ -22,7 +23,28 @@ public sealed partial class GameWorld
             pos.Add((m.X, m.Z));
         }
         var t = _data.Tuning;
-        var idx = BasicAttackRules.Pick(pos, p.X, p.Z, dir, p.Stats.AttackRange + RangeSlack, BasicAttackRules.ArcDeg(t, skillId), BasicAttackRules.MaxTargets(t));
+        var idx = BasicAttackRules.Pick(pos, p.X, p.Z, dir, p.Stats.AttackRange + RangeSlack, BasicAttackRules.ArcDeg(t, skillId), BasicAttackRules.MaxTargets(t),
+                                        BasicAttackRules.Overlap(t));   // 피드백 #35: 몸이 겹친 몬스터는 방향과 상관없이
+        var r = new List<Monster>(idx.Count);
+        foreach (var i in idx) r.Add(alive[i]);
+        return r;
+    }
+
+    /// <summary>
+    /// 피드백 #35 (2026-12-01): 요괴병기 스킬 한 타에 맞는 살아 있는 몬스터 (가까운 순) — Shared SkillAreaRules (클라 타격 예측과 같은 수학).
+    /// 원작 스킬 패킷 0xc1f 에 대상 목록이 없음 → 고른 대상과 상관없이 범위 안 전부(tuning skill.max_targets). 도는 동작 = 둘레 원, single = 앞 반원, line = 앞 직선
+    /// </summary>
+    List<Monster> SkillTargets(Player p, SkillDef sk, short dir)
+    {
+        var alive = new List<Monster>();
+        var pos = new List<(float X, float Z)>();
+        foreach (var m in p.Room.Monsters)
+        {
+            if (!m.Alive) continue;
+            alive.Add(m);
+            pos.Add((m.X, m.Z));
+        }
+        var idx = SkillAreaRules.Pick(sk, pos, p.X, p.Z, dir, _data.Tuning);
         var r = new List<Monster>(idx.Count);
         foreach (var i in idx) r.Add(alive[i]);
         return r;

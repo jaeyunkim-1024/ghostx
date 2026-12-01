@@ -222,7 +222,7 @@ namespace GhostX.Client.View.Fx
         static void Emit(string name, bool twoD, Vector3 at)
         {
             if (twoD) GxAudio.Play(name, 1f);
-            else GxAudio.Play(name, 1f, at);
+            else GxAudio.Play(name, 0.5f, at);   // 남이 친 3D 피격음 = 원작 음량 0.5 (피드백 #23 12-01, 10-사운드.md §9)
         }
 
         /// <summary>exe 표 0x530cf3 (모델 번호 1~241 → 1~4, 표에 없으면 1). 확인: 중국판 hmzy.exe</summary>

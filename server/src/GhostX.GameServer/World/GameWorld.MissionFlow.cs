@@ -41,6 +41,32 @@ public sealed partial class GameWorld
         });
     }
 
+    /// <summary>
+    /// 피드백 #31 (2026-12-01): 미션 입장 방 도착(C2S_MapReady — [시작] · 포기 뒤 다시 시작 · 유예 지난 재접속) 뒤, 이 미션 줄기 퀘스트가 필요로 하는 방이
+    /// 지금 방에서 출구로 하나도 닿지 않으면 잠시 뒤 그 사람만 옮김 (Shared MissionFlowRules.ArrivalTarget). 예: 미션 6 포기 → 다시 시작, 퀘스트 122(목표 1003 세에르 —
+    /// 끊긴 방 60110 너머)를 들고 시작 맵 60133 → 60110 으로. 퀘스트 기록은 접속 직후 DB 에서 읽으므로 판정은 대기 시간 뒤에 함. 원작 서버 규칙 없음(**추정**, C2 문서 §2-3)
+    /// </summary>
+    void MissionFlowOnArrive(Player p)
+    {
+        var room = p.Room;
+        if (room == null || MissionOf(room) is not { } run || run.Over) return;
+        Schedule(MissionFlowDelay, () =>
+        {
+            if (run.Over || p.Room != room || p.Dead || !p.Ready || p.MissionLeaving || !p.Quests.Loaded) return;
+            if (!run.Rooms.TryGetValue(room.MapId, out var still) || still != room) return;
+            int to = MissionFlowRules.ArrivalTarget(_data, run.Def, room.MapId, p.Level, p.Quests, entryRoom: room.MapId == MissionEntryMap(run.Def));
+            if (to == 0) return;
+            if (!_data.MissionMapAssembled(to))
+            {
+                _log.LogError("미션 {Mission} 도착 흐름 이동: {Name} 의 진행 중 퀘스트가 필요한 방 {To} 이 아직 조립되지 않아 맵 {Map} 에 남음", run.Def.Id, p.Name, to, room.MapId);
+                return;
+            }
+            _log.LogInformation("미션 {Mission} 진행 {Run}: {Name} 맵 {Map} 도착 — 진행 중인 미션 퀘스트가 필요한 방이 출구로 닿지 않아 {To} 으로 이동 (다시 시작 · 이어 하기)",
+                run.Def.Id, run.Id, p.Name, room.MapId, to);
+            MoveInMission(p, run, to);
+        });
+    }
+
     readonly HashSet<int> _trapLogged = new();
 
     /// <summary>

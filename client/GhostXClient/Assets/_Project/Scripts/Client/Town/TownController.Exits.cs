@@ -31,7 +31,8 @@ namespace GhostX.Client.Town
             // 피드백 #27: 원작 닫힌 문(route flag 0) 표지는 진행 중 퀘스트로 열렸을 때만 (PortalMarkers — Shared RouteGateRules, 04 문서 §7)
             var session = S;
             PortalMarkers.GateOpen = (from, to) => GateOpen(session, from, to);
-            PortalMarkers.GateVersion = () => QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0);   // 레벨이 올라 받을 휴대폰 퀘스트가 생겨도 다시 (RouteGateRules ②)
+            // 레벨이 올라 받을 퀘스트가 생겨도 다시 (RouteGateRules ②) · 입장권 문(요천교 [입장])이 열리고 닫혀도 다시
+            PortalMarkers.GateVersion = () => (QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0)) * 31 + (session != null ? session.GateTicketsVersion : 0);
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -114,18 +115,22 @@ namespace GhostX.Client.Town
             return false;
         }
 
-        /// <summary>원작 닫힌 문 열림 (서버 GameWorld.OnUseExit 와 같은 Shared RouteGateRules — 진행 중 퀘스트 · 받을 휴대폰 퀘스트)</summary>
+        /// <summary>
+        /// 원작 닫힌 문 열림 (서버 GameWorld.OnUseExit 와 같은 Shared RouteGateRules — 진행 중 퀘스트 목표 · 받을 퀘스트 · 만날 · 보고할 NPC 자리(12-01 비밀사당) ·
+        /// 입장권 문은 서버가 알려 준 열린 표(SessionState.GateTickets — 요천교 [입장]))
+        /// </summary>
         static bool GateOpen(GhostX.Client.Net.SessionState s, int from, int to)
         {
             var log = QuestLog.Of(s);
-            return RouteGateRules.Open(ClientData.Data, from, to, ProgressQuests(log), log, s != null ? s.Level : 0, log.Offered, log.ContentPhase);
+            return RouteGateRules.Open(ClientData.Data, from, to, QuestsIn(log, QuestState.Progress), log, s != null ? s.Level : 0, log.Offered, log.ContentPhase,
+                                       readyQuests: QuestsIn(log, QuestState.Ready), tickets: s != null ? s.GateTickets : null);
         }
 
-        /// <summary>진행 중(달성 전) 퀘스트 번호들 — 서버 GameWorld.ProgressQuests 와 같음</summary>
-        static IEnumerable<int> ProgressQuests(QuestLog log)
+        /// <summary>그 상태의 퀘스트 번호들 — Progress = 진행 중(달성 전), Ready = 달성(보고 전). 서버 GameWorld.ProgressQuests · ReadyQuests 와 같음</summary>
+        static IEnumerable<int> QuestsIn(QuestLog log, QuestState state)
         {
             foreach (var kv in log.Active)
-                if (kv.Value.State == QuestState.Progress) yield return kv.Key;
+                if (kv.Value.State == state) yield return kv.Key;
         }
 
         /// <summary>

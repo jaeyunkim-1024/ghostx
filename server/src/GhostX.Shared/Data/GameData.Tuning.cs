@@ -41,6 +41,10 @@ namespace GhostX.Shared.Data
         public int BasicArcDeg { get; set; } = -1;
         /// <summary>0 = 범위 안 전부</summary>
         public int BasicMaxTargets { get; set; } = -1;
+        /// <summary>basic.overlap_cm = 몸 겹침 거리(cm) — 이 안의 몬스터는 기본 공격 · 스킬 방향과 상관없이 맞음 (피드백 #35, 원작 숫자 없음). −1 = 없음</summary>
+        public int BasicOverlapCm { get; set; } = -1;
+        /// <summary>skill.max_targets = 요괴병기 스킬 한 타에 맞는 최대 몬스터 수 — 0 = 범위 안 전부 (피드백 #35, 원작 스킬 패킷 0xc1f 에 대상 목록 없음 · 원작 숫자 없음). −1 = 없음</summary>
+        public int SkillMaxTargets { get; set; } = -1;
         /// <summary>basic.hit_at_pct = 기본 공격 · 대쉬 공격(한 타) 타격 시점 — 0 = 원작 sap atk 시각(QA-55 메인 결정 기본), 1~100 = 그 동작 길이의 %. −1 = 없음</summary>
         public int BasicHitAtPct { get; set; } = -1;
         /// <summary>skill.after_ms = 스킬(대쉬 공격 포함)을 쓴 뒤 다음 행동(기본 공격 · 스킬 · 이동 · 점프)까지 잠금 ms (QA-54 사용자 지정 500 — 원작은 동작 끝까지). −1 = 없음</summary>
@@ -166,7 +170,9 @@ namespace GhostX.Shared.Data
                     // 기본 공격 타격 범위 (QA-46 — BasicAttackRules)
                     case "basic.arc_deg": t.BasicArcDeg = (int)v; break;
                     case "basic.max_targets": t.BasicMaxTargets = (int)v; break;
-                    case "basic.hit_at_pct": t.BasicHitAtPct = (int)v; break;   // QA-55 타격 시점 (클라 연타 · 서버 대쉬 공격)
+                    case "basic.hit_at_pct": t.BasicHitAtPct = (int)v; break;
+                    case "basic.overlap_cm": t.BasicOverlapCm = (int)v; break;   // 피드백 #35 몸 겹침 (BasicAttackRules.Overlap)
+                    case "skill.max_targets": t.SkillMaxTargets = (int)v; break;   // 피드백 #35 스킬 최대 타격 수 (SkillAreaRules)   // QA-55 타격 시점 (클라 연타 · 서버 대쉬 공격)
                     case "skill.after_ms": t.SkillAfterMs = (int)v; break;
                     case "skill.dmg_pct": t.SkillDmgPct = (int)v; break;   // 요괴병기 스킬 데미지 배율 (SkillAfterRules.DamageMul)   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
                     default:
@@ -226,6 +232,8 @@ namespace GhostX.Shared.Data
             if (t.BasicArcDeg < 1 || t.BasicArcDeg > 360) e.Add($"tuning.csv: basic.arc_deg 이 없거나 1~360 밖 (지금 {t.BasicArcDeg})");
             if (t.BasicMaxTargets < 0 || t.BasicMaxTargets > 100) e.Add($"tuning.csv: basic.max_targets 이 없거나 0~100 밖 (지금 {t.BasicMaxTargets})");
             if (t.BasicHitAtPct < 0 || t.BasicHitAtPct > 100) e.Add($"tuning.csv: basic.hit_at_pct 이 없거나 0~100 밖 (지금 {t.BasicHitAtPct})");
+            if (t.BasicOverlapCm < 0 || t.BasicOverlapCm > 300) e.Add($"tuning.csv: basic.overlap_cm 이 없거나 0~300 밖 (지금 {t.BasicOverlapCm})");
+            if (t.SkillMaxTargets < 0 || t.SkillMaxTargets > 100) e.Add($"tuning.csv: skill.max_targets 이 없거나 0~100 밖 (지금 {t.SkillMaxTargets})");
             if (t.SkillDmgPct < 1 || t.SkillDmgPct > 10000) e.Add($"tuning.csv: skill.dmg_pct 이 없거나 1~10000 밖 (지금 {t.SkillDmgPct})");
             if (t.SkillAfterMs < 0 || t.SkillAfterMs > 20000) e.Add($"tuning.csv: skill.after_ms 이 없거나 0~20000 밖 (지금 {t.SkillAfterMs})");
             foreach (var kv in t.BpShop)

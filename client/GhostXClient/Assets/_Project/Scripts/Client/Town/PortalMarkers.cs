@@ -49,7 +49,7 @@ namespace GhostX.Client.Town
             int mask = 0, bit = 0;
             foreach (var r in Routes())
             {
-                if (r.Map != mapId || !GhostX.Shared.Rules.RouteGateRules.IsQuestGate(r.Map, r.ToMap)) continue;
+                if (r.Map != mapId || !GhostX.Shared.Rules.RouteGateRules.IsClosedGate(r.Map, r.ToMap)) continue;   // 퀘스트 문 · 입장권 문(요천교)
                 if (GateOpen != null && GateOpen(r.Map, r.ToMap)) mask |= 1 << (bit & 31);
                 bit++;
             }
@@ -118,7 +118,7 @@ namespace GhostX.Client.Town
                 if (r.Map != area.MapId || seen.Contains(r.Event)) continue;   // 같은 출구에 route 가 둘 (121 코어칩저장고) → 열린 것 하나만
                 // 피드백 #27: 원작 닫힌 문(133 → 157 등 RouteGateRules 표)은 열렸을 때만 표지. 판정 함수가 아직 없으면(마을 화면 전) 닫힌 것으로.
                 // 원작 0x6d1280 도 route 마다 켬/끔 → 같은 event 의 닫힌 route 는 건너뛰고 다음 route(121 → 119 닫힘 · 1001 열림)를 봄
-                if (GhostX.Shared.Rules.RouteGateRules.IsQuestGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
+                if (GhostX.Shared.Rules.RouteGateRules.IsClosedGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
                 seen.Add(r.Event);
                 var root = new GameObject($"Portal {r.Event} → {r.ToMap} {r.Name}").transform;
                 root.SetParent(area.transform, true);

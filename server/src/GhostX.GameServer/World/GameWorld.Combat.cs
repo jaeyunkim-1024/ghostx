@@ -83,11 +83,14 @@ public sealed partial class GameWorld
     /// <summary>설계 §3-5 (C): 쿨타임·MP·사거리·대상 생존 검사 → CombatFormula (난수는 서버만)</summary>
     void OnUseSkill(Player p, C2S_UseSkill u)
     {
-        EndPhoneSafe(p, "공격 · 스킬 요청 (전화 창을 닫고 싸움)");
+        EndPhoneRing(p, "공격 · 스킬 요청 (전화 대화창을 안 열고 싸움)");   // 대화창 단계는 아래 Safe 로 거절만 (피드백 #39 12-01 — 창이 열린 채 공격이 들어가던 것)
         if (!p.Ready || p.Safe(DateTime.UtcNow)) { Fail(p, u, SkillFailReason.NotReady); return; }   // 미션 자동 나가기 · 퀘스트 대화 · 이벤트 장면 중 공격 · 스킬 무시 (사용자 결정 2026-11-30, GameWorld.SafeState.cs)
         if (p.Dead) { Fail(p, u, SkillFailReason.Dead); return; }
         // 요괴병기를 합체(소환)하지 않은 상태(본체가 옆에 떠 있음)에서는 공격·스킬 없음 (사용자 결정 2026-11-25). 합체는 Tab(C2S_SetArmed)으로만
         if (!p.Armed) { Fail(p, u, SkillFailReason.NotArmed); return; }
+        // 피드백 #37: 사다리에 매달림 · 오르내리는 중엔 기본 공격 · 스킬 없음 — 원작(중국판 exe) 키 처리 0x41f181~0x41f198 · 0x41f6c7~0x41f6df:
+        // 상태 9(CA_HANG) · 0xb(CA_CLIMBUP/DOWN, 0x422e96)면 스킬 키(0x420020) · A 처리를 건너뜀, 올라서기 0xa 는 키 처리 전체를 건너뜀(0x41eaaa). 클라도 막지만 서버가 최종
+        if (p.State == MoveState.Climb) { Fail(p, u, SkillFailReason.Climbing); return; }
         CancelSkillHitsOnAction(p);   // QA-54: 0.5초 뒤 기본 공격 · 다른 스킬 · 대쉬 공격으로 끊으면 앞 스킬의 남은 타격 취소 (GameWorld.SkillCancel.cs)
         if (GhostX.Shared.Rules.DashAttackRules.Is(u.SkillId)) { OnDashSkill(p, u); return; }   // QA-27 대쉬 공격 3004~3007 (GameWorld.DashAttack.cs)
         if (!_data.Skills.TryGetValue(u.SkillId, out var sk) || sk.User != SkillUser.Player)
@@ -119,16 +122,11 @@ public sealed partial class GameWorld
         }
 
         // 기본 공격 타격 시각 (13-타격_연출_영상분석.md): 원작은 숫자·히트 이펙트·피격음이 동작의 타격 순간(sap atk)에 함께 뜸.
-        // 클라가 보낸 지연(그 타의 atk 초)만큼 뒤에 판정 → 동작(SkillCast)은 바로 모두에게, 데미지는 타격 순간에.
-        // 지금 고른 대상이 없거나 사거리 밖이면 바로 거부(원래 규칙), 타격 순간에는 그때 위치로 다시 판정 (UpdateSkillHits)
+        // 클라가 보낸 지연(그 타의 atk 초)만큼 뒤에 판정 → 동작(SkillCast)은 바로 모두에게, 데미지는 타격 순간에 그때 위치 · 방향 부채꼴 (UpdateSkillHits).
+        // 피드백 #35: 예전엔 고른 대상이 죽었거나(몰려 있을 때 앞 타에 막 죽음) 사거리 밖이면 이 타 전체를 거부(NoTarget · OutOfRange) → 주변 몬스터도 안 맞음.
+        // 원작 패킷 0xbcd 에 대상이 없으므로 고른 대상은 판정에 안 씀 (클라가 그쪽을 바라보게 할 뿐)
         if (basic && u.HitDelayMs > 0)
         {
-            if (sk.Shape == SkillShape.Single && u.TargetId != 0)
-            {
-                var m = p.Room.FindMonster(u.TargetId);
-                if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
-                if (Dist(p.X, p.Z, m.X, m.Z) > p.Stats.AttackRange + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
-            }
             p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
             if (mpCost > 0) { p.Mp -= mpCost; SendSelfStats(p); }
             p.Dir = (short)(((u.Dir % 360) + 360) % 360);
@@ -139,41 +137,10 @@ public sealed partial class GameWorld
             return;
         }
 
-        var targets = new List<Monster>();
-        if (sk.Shape == SkillShape.Line)
-            targets.AddRange(LineTargets(p.Room, p.X, p.Z, p.Dir, sk.Range, sk.Radius));
-        else if (basic && sk.Shape == SkillShape.Single)
-        {
-            // QA-46: 기본 공격 = 캐릭터 앞 부채꼴 안 몬스터 전부 (원작 패킷 0xbcd 에 대상 목록 없음 — Shared BasicAttackRules, GameWorld.BasicAttack.cs).
-            // 고른 대상이 있으면 사거리 검사만 원래대로 (클라가 그쪽을 보고 휘두름)
-            if (u.TargetId != 0)
-            {
-                var m = p.Room.FindMonster(u.TargetId);
-                if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
-                if (Dist(p.X, p.Z, m.X, m.Z) > p.Stats.AttackRange + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
-            }
-            targets.AddRange(BasicTargets(p, (short)(((u.Dir % 360) + 360) % 360)));
-        }
-        else if (sk.Shape == SkillShape.Single && u.TargetId == 0)
-        {
-            // 원작식 액션: 대상 없이 눌러도 휘두름. 사거리 안에서 가장 가까운 몬스터를 맞히고, 없으면 헛손질 (쿨타임은 돔)
-            var range = basic ? p.Stats.AttackRange : sk.Range;
-            var near = p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= range + RangeSlack)
-                                      .OrderBy(m => Dist(p.X, p.Z, m.X, m.Z)).FirstOrDefault();
-            if (near != null) targets.Add(near);
-        }
-        else if (sk.Shape == SkillShape.Single)
-        {
-            var m = p.Room.FindMonster(u.TargetId);
-            if (m == null || !m.Alive) { Fail(p, u, SkillFailReason.NoTarget); return; }
-            var range = basic ? p.Stats.AttackRange : sk.Range;
-            if (Dist(p.X, p.Z, m.X, m.Z) > range + RangeSlack) { Fail(p, u, SkillFailReason.OutOfRange); return; }
-            targets.Add(m);
-        }
-        else
-        {
-            targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack));
-        }
+        // QA-46 · 피드백 #35: 기본 공격 = 캐릭터 앞 부채꼴 안 전부(BasicAttackRules), 스킬 = 스킬 범위 안 전부(SkillAreaRules — 도는 동작 둘레 원 · 앞 반원 · 직선).
+        // 원작 기본 공격 0xbcd · 스킬 0xc1f 패킷에 대상이 없음 → 고른 대상(u.TargetId)으로 거부 · 한 마리 고르기 없음. 대상이 없으면 헛손질 (쿨타임은 돔)
+        short castDir = (short)(((u.Dir % 360) + 360) % 360);
+        var targets = basic ? BasicTargets(p, castDir) : SkillTargets(p, sk, castDir);
 
         p.NextSkillAt[sk.Id] = now.AddSeconds(cooldown);
         if (mpCost > 0)
@@ -240,13 +207,6 @@ public sealed partial class GameWorld
         return Array.IndexOf(ActiveWeaponSkills(p), sk.Id) >= 0;
     }
 
-    /// <summary>전방 직선 (길이 len, 폭 width). dir = 도(°), 0 = +z (클라 RotationToDir 와 같은 기준)</summary>
-    static IEnumerable<Monster> LineTargets(Room room, float x, float z, short dir, float len, float width)
-    {
-        foreach (var m in room.Monsters)   // 판정 수학 = Shared BasicAttackRules.InLine (클라 타격 예측과 같음 — QA-55)
-            if (m.Alive && BasicAttackRules.InLine(x, z, dir, m.X, m.Z, len, width)) yield return m;
-    }
-
     /// <summary>예약된 스킬 타격 처리 (틱마다). 타격 시점의 위치로 다시 판정</summary>
     void UpdateSkillHits(DateTime now)
     {
@@ -261,22 +221,9 @@ public sealed partial class GameWorld
             if (p.Dead || p.Room != h.Room || !p.Armed) continue;   // 맵 이동·사망·해제되면 남은 타격 취소
             if (p.Safe(now)) continue;   // 대화 · 장면 보호가 시작되면 남은 타격 취소 (사용자 결정 2026-11-30 — 그동안 상호작용 없음)
             var sk = h.Skill;
-            var targets = new List<Monster>();
-            switch (sk.Shape)
-            {
-                case SkillShape.Line: targets.AddRange(LineTargets(p.Room, p.X, p.Z, h.Dir, sk.Range, sk.Radius)); break;
-                case SkillShape.Circle: targets.AddRange(p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= sk.Radius + RangeSlack)); break;
-                // QA-46: 기본 공격 · 점프 공격 · 대쉬 연타(3004) · 잡고 치기(3006) = 타격 순간 위치 · 방향 기준 앞 부채꼴 안 전부 (예전엔 가장 가까운 1마리)
-                case SkillShape.Single when h.Basic: targets.AddRange(BasicTargets(p, h.Dir, sk.Id)); break;   // WINDMILL 3004 = 둘레 360° (메인 결정 11-30)
-                default:
-                    var range = h.Basic ? p.Stats.AttackRange : sk.Range;
-                    var picked = h.TargetId != 0 ? p.Room.FindMonster(h.TargetId) : null;
-                    if (picked == null || !picked.Alive || Dist(p.X, p.Z, picked.X, picked.Z) > range + RangeSlack)
-                        picked = p.Room.Monsters.Where(m => m.Alive && Dist(p.X, p.Z, m.X, m.Z) <= range + RangeSlack)
-                                                .OrderBy(m => Dist(p.X, p.Z, m.X, m.Z)).FirstOrDefault();
-                    if (picked != null) targets.Add(picked);
-                    break;
-            }
+            // QA-46: 기본 공격 · 점프 공격 · 대쉬 연타(3004 — 둘레 360°) · 잡고 치기(3006) = 타격 순간 위치 · 방향 기준 앞 부채꼴 안 전부.
+            // 피드백 #35: 스킬 = 타격 순간 위치 · 시전 방향 기준 스킬 범위 안 전부 (예전 single = 가장 가까운 1마리 → 도는 스킬도 1~2마리만 맞던 원인)
+            var targets = h.Basic ? BasicTargets(p, h.Dir, sk.Id) : SkillTargets(p, sk, h.Dir);
             if (targets.Count == 0) continue;
             var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = p.CharId, SkillId = sk.Id };
             var killed = new List<Monster>();
@@ -737,11 +684,16 @@ public sealed partial class GameWorld
         p.LastMoveAt = DateTime.UtcNow;
     }
 
-    /// <summary>후송: 마을 입장 위치에서 일어남 (원작 "N초 후 후송됩니다" / 중국판 글 "回到基地复活")</summary>
+    /// <summary>
+    /// 후송: 마을 입장 위치에서 일어남 (원작 "N초 후 후송됩니다" / 중국판 글 "回到基地复活").
+    /// 요계섬 안(입장권 문 너머 701~704)이면 섬 밖 700 으로 튕기고 차원의 문이 닫힘 (비샤포 대사 — GameWorld.GateTicket.cs)
+    /// </summary>
     void Evacuate(Player p)
     {
         StandUp(p);
-        var town = DefaultTown();
+        bool island = RouteGateRules.TicketRegionOf(p.Room.MapId) != null;
+        var town = EvacuationRoom(p, p.Room.MapId, closeTicket: true);
+        if (island) SendGateTickets(p);
         if (p.Room != town)
         {
             MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);   // 저장은 MovePlayerTo 가

@@ -22,8 +22,13 @@ public static class FeedbackEndpoints
     /// <summary>처리 상태 (028 feedback_post.status) — 관리자 메뉴 「피드백」이 바꿈, 런처는 제목 옆 칩으로 보여 줌</summary>
     public static readonly string[] StatusLabels = { "요청", "진행 중", "처리 완료", "거절" };
 
+    /// <summary>분류 (031 feedback_post.category, 사용자 피드백 #42): 0 QA(처리 상태 있음) · 1 정보공유(상태 없음 — 런처 칩 숨김)</summary>
+    public static readonly string[] CategoryLabels = { "QA", "정보공유" };
+    public const int CategoryQa = 0, CategoryInfo = 1;
+
     // ---- DTO ----
-    public sealed class PostRequest { public string? Title { get; set; } public string? Body { get; set; } }
+    /// <summary>Category 없음(null) = 쓰기는 0 QA(예전 런처 호환), 수정은 그대로 둠</summary>
+    public sealed class PostRequest { public string? Title { get; set; } public string? Body { get; set; } public int? Category { get; set; } }
     public sealed class CommentRequest { public string? Body { get; set; } }
 
     public sealed class PostSummary
@@ -32,6 +37,8 @@ public static class FeedbackEndpoints
         public string Title { get; set; } = "";
         public string Author { get; set; } = "";
         public int Comments { get; set; }
+        /// <summary>분류 0 QA · 1 정보공유 (031)</summary>
+        public int Category { get; set; }
         /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
         public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -65,6 +72,8 @@ public static class FeedbackEndpoints
         public string Title { get; set; } = "";
         public string Body { get; set; } = "";
         public string Author { get; set; } = "";
+        /// <summary>분류 0 QA · 1 정보공유 (031)</summary>
+        public int Category { get; set; }
         /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
         public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -97,8 +106,12 @@ public static class FeedbackEndpoints
         if (title.Any(char.IsControl)) return "제목에 줄바꿈 · 제어 문자는 쓸 수 없습니다.";
         if (body.Length == 0) return "내용을 입력해 주세요.";
         if (body.Length > BodyMax) return $"내용은 {BodyMax}자까지 쓸 수 있습니다.";
+        if (req.Category is { } cat && !ValidCategory(cat)) return BadCategory;
         return null;
     }
+
+    static bool ValidCategory(int c) => c >= 0 && c < CategoryLabels.Length;
+    const string BadCategory = "분류는 0 QA · 1 정보공유 중 하나입니다.";
 
     static string? CheckComment(CommentRequest req, out string body)
     {
@@ -114,21 +127,25 @@ public static class FeedbackEndpoints
 
     // ---- 글 ----
 
-    static async Task<IResult> List(HttpContext http, GxDb db, int? page, CancellationToken ct)
+    /// <summary>목록 — category 없음 = 전체(분류 나누기 전 런처 호환), 0 QA · 1 정보공유 = 그 분류만</summary>
+    static async Task<IResult> List(HttpContext http, GxDb db, int? page, int? category, CancellationToken ct)
     {
         var acc = GxTokens.AccountId(http.User);
         var p = Math.Max(1, page ?? 1);
+        if (category is { } cat && !ValidCategory(cat)) return Bad(BadCategory);
+        var cf = category ?? -1;
         await using var c = await db.OpenAsync(ct);
-        var total = await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM feedback_post");
+        var total = await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM feedback_post WHERE (@cf < 0 OR category = @cf)", new { cf });
         var rows = await c.QueryAsync<PostSummary>(
             """
-            SELECT p.post_id AS Id, p.title AS Title, a.name AS Author, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
+            SELECT p.post_id AS Id, p.title AS Title, a.name AS Author, p.category AS Category, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
                    (SELECT COUNT(*) FROM feedback_comment fc WHERE fc.post_id = p.post_id) AS Comments,
                    (p.account_id = @acc) AS Mine
             FROM feedback_post p JOIN account a ON a.account_id = p.account_id
+            WHERE (@cf < 0 OR p.category = @cf)
             ORDER BY p.post_id DESC
             LIMIT @size OFFSET @skip
-            """, new { acc, size = PageSize, skip = (p - 1) * PageSize });
+            """, new { acc, cf, size = PageSize, skip = (p - 1) * PageSize });
         return Results.Ok(new PostList { Page = p, PageSize = PageSize, Total = total, Posts = rows.ToList() });
     }
 
@@ -138,7 +155,7 @@ public static class FeedbackEndpoints
         await using var c = await db.OpenAsync(ct);
         var post = await c.QuerySingleOrDefaultAsync<Post>(
             """
-            SELECT p.post_id AS Id, p.title AS Title, p.body AS Body, a.name AS Author, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
+            SELECT p.post_id AS Id, p.title AS Title, p.body AS Body, a.name AS Author, p.category AS Category, p.status AS Status, p.created_at AS CreatedAt, p.updated_at AS UpdatedAt,
                    (p.account_id = @acc) AS Mine
             FROM feedback_post p JOIN account a ON a.account_id = p.account_id
             WHERE p.post_id = @id
@@ -162,8 +179,8 @@ public static class FeedbackEndpoints
         if (CheckPost(req, out var title, out var body) is { } e) return Bad(e);
         await using var c = await db.OpenAsync(ct);
         var id = await c.ExecuteScalarAsync<long>(
-            "INSERT INTO feedback_post (account_id, title, body) VALUES (@acc, @title, @body); SELECT LAST_INSERT_ID();",
-            new { acc, title, body });
+            "INSERT INTO feedback_post (account_id, title, body, category) VALUES (@acc, @title, @body, @cat); SELECT LAST_INSERT_ID();",
+            new { acc, title, body, cat = req.Category ?? CategoryQa });
         return Results.Json(new { id }, statusCode: 201);
     }
 
@@ -184,8 +201,9 @@ public static class FeedbackEndpoints
             case null: return NoPost();
             case false: return NotMine("글");
         }
-        await c.ExecuteAsync("UPDATE feedback_post SET title = @title, body = @body, updated_at = NOW() WHERE post_id = @id AND account_id = @acc",
-            new { id, acc, title, body });
+        // 분류는 줬을 때만 바꿈 (예전 런처의 수정 요청은 분류를 안 보냄 → 그대로)
+        await c.ExecuteAsync("UPDATE feedback_post SET title = @title, body = @body, category = COALESCE(@cat, category), updated_at = NOW() WHERE post_id = @id AND account_id = @acc",
+            new { id, acc, title, body, cat = req.Category });
         return Results.NoContent();
     }
 

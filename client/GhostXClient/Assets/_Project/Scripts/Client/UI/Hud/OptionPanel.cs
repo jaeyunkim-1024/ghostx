@@ -81,6 +81,9 @@ namespace GhostX.Client.UI.Hud
                 if (_edit != null && Visible) { _edit.Full = full; Refresh(); }
             };
             OptHelpSettings.ScreenModeChanged += onMode;
+
+            // 창을 연 채 씬이 바뀌어(맵 이동 · 로그아웃) 창이 떨어지면 [취소]처럼 미리 듣기 값을 저장값으로 되돌림 (#23 점검 2026-12-01 — 예전엔 미리 들은 볼륨이 그대로 남았음)
+            _layer.RegisterCallback<DetachFromPanelEvent>(_ => { if (Visible) Cancel(); });
         }
 
         // ------------------------------------------------------------------ 열기 · 닫기

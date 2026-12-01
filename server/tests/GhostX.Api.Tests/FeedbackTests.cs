@@ -81,4 +81,37 @@ public class FeedbackTests : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{id}")).StatusCode);
     }
+
+    /// <summary>분류 QA / 정보공유 (031, 사용자 피드백 #42) — 분류 없이 쓰면 QA, 분류 필터, 작성자 수정으로 분류 이동, 이상한 분류 400</summary>
+    [DbFact]
+    public async Task Category_defaults_to_qa_filters_and_moves()
+    {
+        var a = await _f.RegisteredClientAsync();
+        var qa = (await (await a.PostAsJsonAsync("/feedback", new PostRequest { Title = "분류 없이 씀", Body = "예전 런처" })).Content.ReadFromJsonAsync<Created>())!.Id;
+        var info = (await (await a.PostAsJsonAsync("/feedback", new PostRequest { Title = "미션 6 여는 법", Body = "퀘스트 먼저", Category = CategoryInfo })).Content.ReadFromJsonAsync<Created>())!.Id;
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/feedback", new PostRequest { Title = "x", Body = "x", Category = 2 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync("/feedback?category=5")).StatusCode);
+
+        Assert.Equal(CategoryQa, (await a.GetFromJsonAsync<Post>($"/feedback/{qa}"))!.Category);
+        var qaList = (await a.GetFromJsonAsync<PostList>("/feedback?category=0"))!;
+        Assert.Contains(qaList.Posts, p => p.Id == qa);
+        Assert.DoesNotContain(qaList.Posts, p => p.Id == info);
+        Assert.All(qaList.Posts, p => Assert.Equal(CategoryQa, p.Category));
+        var infoList = (await a.GetFromJsonAsync<PostList>("/feedback?category=1"))!;
+        Assert.Equal(CategoryInfo, Assert.Single(infoList.Posts, p => p.Id == info).Category);
+        Assert.DoesNotContain(infoList.Posts, p => p.Id == qa);
+        var all = (await a.GetFromJsonAsync<PostList>("/feedback"))!;   // 분류 없음 = 전체 (예전 런처)
+        Assert.Contains(all.Posts, p => p.Id == qa);
+        Assert.Contains(all.Posts, p => p.Id == info);
+
+        // 수정: 분류 안 보내면 그대로, 보내면 이동
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/feedback/{info}", new PostRequest { Title = "미션 6 여는 법", Body = "고침" })).StatusCode);
+        Assert.Equal(CategoryInfo, (await a.GetFromJsonAsync<Post>($"/feedback/{info}"))!.Category);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/feedback/{info}", new PostRequest { Title = "미션 6 여는 법", Body = "고침", Category = CategoryQa })).StatusCode);
+        Assert.Equal(CategoryQa, (await a.GetFromJsonAsync<Post>($"/feedback/{info}"))!.Category);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/feedback/{info}", new PostRequest { Title = "x", Body = "x", Category = -1 })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{qa}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{info}")).StatusCode);
+    }
 }

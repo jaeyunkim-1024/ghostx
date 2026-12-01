@@ -69,6 +69,33 @@ class AdminServerApplicationTests {
 						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
 					)
 					s.execute("TRUNCATE TABLE invite_code")
+					// 공지사항 (migration 031 과 같은 정의 — #40 관리 화면 테스트용)
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS notice (
+							notice_id BIGINT NOT NULL AUTO_INCREMENT, title VARCHAR(100) NOT NULL, body TEXT NOT NULL,
+							pinned TINYINT NOT NULL DEFAULT 0, visible TINYINT NOT NULL DEFAULT 1, admin_login VARCHAR(32) NOT NULL,
+							updated_admin VARCHAR(32) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL,
+							PRIMARY KEY (notice_id), KEY ix_notice_list (visible, pinned, notice_id)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
+					s.execute("TRUNCATE TABLE notice")
+					// 피드백 게시판 (migration 024 · 028 · 031 열 — FK 없이, #42 분류 테스트용)
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS feedback_post (
+							post_id BIGINT NOT NULL AUTO_INCREMENT, account_id BIGINT NOT NULL, title VARCHAR(100) NOT NULL, body TEXT NOT NULL,
+							created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL,
+							status TINYINT NOT NULL DEFAULT 0, status_updated_at DATETIME NULL, status_admin VARCHAR(32) NULL,
+							category TINYINT NOT NULL DEFAULT 0, PRIMARY KEY (post_id)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS feedback_comment (
+							comment_id BIGINT NOT NULL AUTO_INCREMENT, post_id BIGINT NOT NULL, account_id BIGINT NULL, admin_login VARCHAR(32) NULL,
+							body VARCHAR(1000) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, PRIMARY KEY (comment_id)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
+					s.execute("TRUNCATE TABLE feedback_post")
+					s.execute("TRUNCATE TABLE feedback_comment")
 					val hasInviteCol = s.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'account' AND column_name = 'invite_code'")
 						.use { rs -> rs.next(); rs.getInt(1) > 0 }
 					if (!hasInviteCol) s.execute("ALTER TABLE account ADD COLUMN invite_code VARCHAR(32) NULL")
@@ -317,6 +344,72 @@ class AdminServerApplicationTests {
 		val exp = c.call("PATCH", "/admin/invites/GX-TEST-1", """{"maxUses":3,"expiresAt":"2020-01-01T00:00:00"}""")
 		assertContains(exp.body(), "기한 지남")
 		assertContains(c.call("PATCH", "/admin/invites/GX-TEST-1", """{"clearExpires":true}""").body(), "\"usable\":true")
+	}
+
+	@Test
+	fun `notice crud pin hide and command log`() {
+		// #40 (2026-12-01): 공지 작성 · 수정 · 고정 · 숨김 · 삭제 — DB 직접 + 명령 기록 NOTICE_*
+		val c = loggedIn()
+		val r = c.call("POST", "/admin/notices", """{"title":"  점검 안내 ","body":"오늘 밤 점검합니다.","pinned":true}""")
+		assertEquals(200, r.statusCode(), r.body())
+		assertContains(r.body(), "\"title\":\"점검 안내\"")
+		assertContains(r.body(), "\"pinned\":true")
+		assertContains(r.body(), "\"visible\":true")
+		assertContains(r.body(), "\"adminLogin\":\"admin\"")
+		assertEquals("NOTICE_CREATE", lastCommand()["type"])
+		assertEquals(1, lastCommand()["status"])
+		val id = jdbc.sql("SELECT MAX(notice_id) FROM notice").query(Long::class.java).single()
+
+		assertEquals(400, c.call("POST", "/admin/notices", """{"title":" ","body":"x"}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/notices", """{"title":"x","body":""}""").statusCode())
+		assertEquals(400, c.call("POST", "/admin/notices", """{"title":"${"가".repeat(101)}","body":"x"}""").statusCode())
+
+		// 수정: pinned 안 주면 그대로, visible=false 면 숨김
+		val u = c.call("PUT", "/admin/notices/$id", """{"title":"점검 안내 (v2)","body":"내일로 미룹니다.","visible":false}""")
+		assertEquals(200, u.statusCode(), u.body())
+		assertContains(u.body(), "\"pinned\":true")
+		assertContains(u.body(), "\"visible\":false")
+		assertContains(u.body(), "\"updatedAdmin\":\"admin\"")
+		assertEquals("NOTICE_UPDATE", lastCommand()["type"])
+		assertEquals(0, jdbc.sql("SELECT visible FROM notice WHERE notice_id = :id").param("id", id).query(Int::class.java).single())
+		assertContains(c.call("GET", "/admin/notices?q=v2").body(), "\"noticeId\":$id")
+		assertEquals(404, c.call("PUT", "/admin/notices/999999", """{"title":"x","body":"x"}""").statusCode())
+
+		assertEquals(200, c.call("DELETE", "/admin/notices/$id").statusCode())
+		assertEquals("NOTICE_DELETE", lastCommand()["type"])
+		assertEquals(404, c.call("GET", "/admin/notices/$id").statusCode())
+		assertEquals(401, client().call("GET", "/admin/notices").statusCode())
+	}
+
+	@Test
+	fun `feedback category filter move and status only for qa`() {
+		// #42 (2026-12-01): 분류 0 QA · 1 정보공유 — 목록 필터 · 분류별 수, 정보공유 글은 상태 변경 거절, 분류 옮기기 + 명령 기록
+		val (acc, _) = seedAccount(online = false)
+		jdbc.sql("INSERT INTO feedback_post (account_id, title, body) VALUES (:a, 'qa 글', '버그')").param("a", acc).update()
+		val qa = jdbc.sql("SELECT LAST_INSERT_ID()").query(Long::class.java).single()
+		jdbc.sql("INSERT INTO feedback_post (account_id, title, body, category) VALUES (:a, 'info 글', '미션 6 여는 법', 1)").param("a", acc).update()
+		val info = jdbc.sql("SELECT LAST_INSERT_ID()").query(Long::class.java).single()
+		val c = loggedIn()
+
+		val qaList = c.call("GET", "/admin/feedback?category=0").body()
+		assertContains(qaList, "\"postId\":$qa")
+		assertTrue(!qaList.contains("\"postId\":$info"), qaList)
+		assertContains(qaList, "\"categoryCounts\":{\"0\":")
+		val infoList = c.call("GET", "/admin/feedback?category=1").body()
+		assertContains(infoList, "\"postId\":$info")
+		assertContains(infoList, "\"categoryLabel\":\"정보공유\"")
+		assertContains(c.call("GET", "/admin/feedback").body(), "\"postId\":$qa")   // 기본 = 전체
+
+		assertEquals(400, c.call("PATCH", "/admin/feedback/$info/status", """{"status":1}""").statusCode())   // 정보공유 = 상태 없음
+		assertEquals(400, c.call("PATCH", "/admin/feedback/$info/category", """{"category":1}""").statusCode())   // 이미 정보공유
+		assertEquals(400, c.call("PATCH", "/admin/feedback/$info/category", """{"category":2}""").statusCode())
+		val mv = c.call("PATCH", "/admin/feedback/$info/category", """{"category":0}""")
+		assertEquals(200, mv.statusCode(), mv.body())
+		assertEquals("FEEDBACK_CATEGORY", lastCommand()["type"])
+		assertEquals(0, jdbc.sql("SELECT category FROM feedback_post WHERE post_id = :id").param("id", info).query(Int::class.java).single())
+		val st = c.call("PATCH", "/admin/feedback/$info/status", """{"status":1}""")
+		assertEquals(200, st.statusCode(), st.body())
+		assertEquals("FEEDBACK_STATUS", lastCommand()["type"])
 	}
 
 	@Test

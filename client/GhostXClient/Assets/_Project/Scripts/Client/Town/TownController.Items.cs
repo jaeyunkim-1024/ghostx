@@ -186,6 +186,14 @@ namespace GhostX.Client.Town
                     _inv?.Refresh(S);
                     return true;
 
+                case S2C_GateTickets gt:
+                    // 열린 입장권 문 (요천교 [입장] — 접속 · 열림 · 섬 안에서 쓰러져 닫힘). 표지 · 「D 들어간다」 안내가 다시 판정 (TownController.Exits · PortalMarkers)
+                    S.GateTickets.Clear();
+                    foreach (var to in gt.Open) S.GateTickets.Add(to);
+                    S.GateTicketsVersion++;
+                    Debug.Log($"[GhostX] 열린 입장권 문: {(gt.Open.Count == 0 ? "없음" : string.Join(", ", gt.Open))}");
+                    return true;
+
                 case S2C_ItemResult r:
                     // 쓰러진 채 부활 아이템 사용이 거절됨 (아이템 없음·실패) → 원작 [아니오] 와 같은 후송 안내로
                     if (S.Dead && r.Code != ItemResultCode.Ok && Hud != null && !Hud.DeathPopupOpen) Hud.DeathItemRefused();

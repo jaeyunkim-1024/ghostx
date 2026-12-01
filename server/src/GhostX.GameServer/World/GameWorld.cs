@@ -223,7 +223,12 @@ public sealed partial class GameWorld : IHostedService
         var room = _rooms.TryGetValue(c.MapId, out var r) ? r : DefaultTown();
         room = TutorialJoinRoom(c) ?? room;   // 새 캐릭터 = 튜토리얼 방 (저장 맵 11~14, GameWorld.Tutorial.cs — C1)
         room = QuestRouteJoinRoom(room);   // 출구 없는 퀘스트 맵(1008 창고)에서 끊겼으면 그 맵으로 오는 맵으로 (GameWorld.QuestRoute.cs — FIN-A)
-        if (c.Hp <= 0 && room.Map.Kind == MapKind.Field) room = DefaultTown();   // 필드에서 쓰러진 채 끝났으면 후송과 같게 마을로 (C7)
+        if (c.Hp <= 0 && room.Map.Kind == MapKind.Field)   // 필드에서 쓰러진 채 끝났으면 후송과 같게 마을로 (C7) — 요계섬 안이면 섬 밖 700 · 차원의 문 닫힘 (GameWorld.GateTicket.cs)
+        {
+            if (RouteGateRules.TicketRegionOf(room.MapId) is { } tg && _gateTickets.TryGetValue(c.CharId, out var tset) && tset.Remove(tg.To))
+                _log.LogInformation("[입장] 차원의 문 닫힘: 캐릭터 {Char} 맵 {Map} 에서 쓰러진 채 접속 종료 — 섬 밖 {From} 으로", c.CharId, room.MapId, tg.From);
+            room = EvacuationRoom(null, room.MapId, closeTicket: false);
+        }
         var missionJoin = MissionJoinRoom(c);   // 미션 중 끊겼으면 유예 안 = 같은 진행 · 방, 지났으면 그 미션 시작 맵부터 (GameWorld.MissionRejoin.cs)
         if (missionJoin != null) room = missionJoin.Room;
         if (room.MapId != c.MapId)
@@ -258,6 +263,7 @@ public sealed partial class GameWorld : IHostedService
         if (missionJoin != null) MissionAfterJoin(p, missionJoin);   // S2C_MissionEnter (유예 복귀 First false · 새로 시작 First true)
         QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
         SceneOnJoin(p);        // 본 이벤트 장면 목록 → S2C_SceneSeenList (GameWorld.Scene.cs, QA-40)
+        SendGateTickets(p);    // 열린 입장권 문 (요천교 [입장] — GameWorld.GateTicket.cs, 프로토콜 34)
 
         if (old?.Party is { } party)
         {
@@ -360,10 +366,16 @@ public sealed partial class GameWorld : IHostedService
         }
         // 피드백 #27 (12-01 사용자 결정: flag 0 출구 전체): 원작 닫힌 문(route flag 0 — 133 → 157 주차장 B3 · 145 → 148 · 181 → 수련의 방 등)은 문 너머 구역이 목표인 퀘스트 진행 중
         // · 그 구역에서 받을 휴대폰 퀘스트가 있을 때만 열림 — 원작 클라는 닫힌 문에서 안내 · 이동 패킷이 없음(Shared RouteGateRules). 우리 클라도 안내를 안 띄워 보통은 오지 않음 → 와도 막음
-        if (!RouteGateRules.Open(_data, p.Room.MapId, to, ProgressQuests(p), p.Quests, p.Level, p.Quests.Offered, Settings.ContentPhase))
+        // 12-01: 비밀사당(212 → 236) 추가 · 대화 목표 / 보고 NPC 자리(③) · 수락 NPC 자리(②) · 요천교 입장권 문(비샤포 [입장] BP — GameWorld.GateTicket.cs)
+        if (!RouteGateRules.Open(_data, p.Room.MapId, to, ProgressQuests(p), p.Quests, p.Level, p.Quests.Offered, Settings.ContentPhase,
+                                 readyQuests: ReadyQuests(p), tickets: GateTicketsOf(p)))
         {
-            _log.LogInformation("닫힌 문 출구 거절: {Name} (캐릭터 {Char}) Lv{Lv} 맵 {From} 출구 {Code} → {To} (문 너머 구역 목표 퀘스트 진행 중 아님 · 받을 휴대폰 퀘스트 없음 — 원작 route flag 0)",
-                p.Name, p.CharId, p.Level, p.Room.MapId, code, to);
+            if (RouteGateRules.IsTicketGate(p.Room.MapId, to))
+                _log.LogInformation("입장권 문 출구 거절: {Name} (캐릭터 {Char}) 맵 {From} 출구 {Code} → {To} (차원의 문 안 열림 — NPC [입장] 에서 BP 를 내야 함)",
+                    p.Name, p.CharId, p.Room.MapId, code, to);
+            else
+                _log.LogInformation("닫힌 문 출구 거절: {Name} (캐릭터 {Char}) Lv{Lv} 맵 {From} 출구 {Code} → {To} (문 너머 구역 목표 · 만날 NPC 퀘스트 진행 중 아님 · 받을 퀘스트 없음 — 원작 route flag 0)",
+                    p.Name, p.CharId, p.Level, p.Room.MapId, code, to);
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
@@ -407,6 +419,7 @@ public sealed partial class GameWorld : IHostedService
                 SceneGrant(p, $"맵 {p.Room.MapId} 도착");   // 맵 입장 · 첫 입장 · 무대 맵 장면 (GameWorld.SafeState.cs)
                 p.Room.Broadcast(new S2C_EntitySpawn { Entity = p.ToInfo() }, except: p);
                 SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
+                MissionFlowOnArrive(p);   // 피드백 #31: 이어 하는 미션 퀘스트가 출구로 닿지 않는 방에 있으면 옮김 (GameWorld.MissionFlow.cs)
                 break;
             case C2S_Move m:
                 if (p.MissionLeaving) break;   // 미션 클리어 뒤 자동 나가기 중 이동 무시 (사용자 결정 2026-11-30)
@@ -590,7 +603,9 @@ public sealed partial class GameWorld : IHostedService
     {
         // 2026-11-28 MAPUI 부터 마을이면 어디서든 받음 (그때는 '던전 바로가기' 때문 — QA 12 로 버튼은 없앴지만 미션 [시작] · 파티원 모임 판정은 그대로 둠).
         // 예전엔 시티맵 출구(4000) 사각형 + 1.5m 또는 maps.csv portal 반경 7m 안에서만 받았음. 원작 입장은 시티맵 출구 → 시티맵 → 미션 창 (23-원작_UI_창.md §3-2·4-1)
-        return !p.Room.IsInstance && p.Room.Map.Kind == MapKind.Town;
+        // 피드백 #1 (12-01): 필드에도 원작 시티맵 출구(4000+ — 101 · 131 · 135 · 220 등 21맵)가 있고 클라는 거기서도 시티맵 → 미션 창 [시작]을 염(C7 문서) →
+        // 마을만 받으면 필드에서 연 [시작]이 「던전 포털 가까이에서 입장할 수 있습니다」로 늘 거절됐음. 원작은 같은 시티맵 창이라 필드에서도 [시작]을 보냄(0x7677) → 필드도 받음
+        return !p.Room.IsInstance && (p.Room.Map.Kind == MapKind.Town || p.Room.Map.Kind == MapKind.Field);
     }
 
     /// <summary>
@@ -655,6 +670,8 @@ public sealed partial class GameWorld : IHostedService
     void OnMove(Player p, C2S_Move m)
     {
         if (!p.Ready || p.Dead) return;
+        // 피드백 #37: 사다리 잡음 = 상태만 (자리는 안 옮김 — 사다리를 놓을 때 클라가 실제 자리를 보냄). Climb 동안 공격 · 스킬 거절 (GameWorld.Combat OnUseSkill)
+        if (m.State == MoveState.Climb) { p.State = MoveState.Climb; p.Dirty = true; return; }
         var now = DateTime.UtcNow;
         var elapsed = Math.Min((now - p.LastMoveAt).TotalSeconds, MaxMoveElapsed);
         var dx = m.X - p.X; var dz = m.Z - p.Z;

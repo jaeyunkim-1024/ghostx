@@ -17,7 +17,7 @@ public sealed partial class GameWorld
     void OnEmote(Player p, C2S_Emote e)
     {
         if (!p.Ready || p.Dead || e.No < 1 || e.No > 4) return;
-        if (p.State == MoveState.Jump || p.State == MoveState.Jump2 || p.State == MoveState.Dash) return;   // 원작: 대기 · 달리기 상태에서만 (0x431266)
+        if (p.State == MoveState.Jump || p.State == MoveState.Jump2 || p.State == MoveState.Dash || p.State == MoveState.Climb) return;   // 원작: 대기 · 달리기 상태에서만 (0x431266)
         p.Room.Broadcast(new S2C_Emote { EntityId = p.CharId, No = e.No });
     }
 }

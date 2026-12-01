@@ -34,6 +34,24 @@ namespace GhostX.Client.Town
         /// <summary>delay 초 뒤 현재 위치를 한 번 보냄 (입장 위치를 걷는 영역 안으로 옮겼을 때 — 서버 이동 검증 여유가 쌓이도록 조금 기다림)</summary>
         public void QueueSync(float delay) => _syncTimer = delay;
 
+        /// <summary>마지막으로 보낸 자리 · 발 높이 (서버가 받아 둔 값 — SendClimbState)</summary>
+        float _sentX, _sentZ, _sentY;
+        bool _sentAny;
+
+        /// <summary>
+        /// 피드백 #37: 사다리를 잡을 때 서버에 상태 Climb 만 알림 (TownController.Ladder). 사다리 중엔 이 컴포넌트가 이동을 안 보내므로(ExternalMove)
+        /// 자리는 마지막으로 보낸 값 그대로(서버 이동 검증 통과) — 사다리를 놓으면 QueueSync 가 실제 자리 · 대기/달리기 상태를 보내 Climb 을 풂.
+        /// 서버는 Climb 동안 기본 공격 · 스킬을 거절(SkillFailReason.Climbing — 원작 상태 9 · 0xb).
+        /// </summary>
+        public void SendClimbState()
+        {
+            if (NetPump.Instance == null) return;
+            var p = transform.position;
+            float x = _sentAny ? _sentX : p.x, z = _sentAny ? _sentZ : p.z, y = _sentAny ? _sentY : p.y;
+            _sentState = MoveState.Climb;
+            NetPump.Instance.Send(new C2S_Move { Seq = ++_seq, X = x, Z = z, Dir = _sentDir, State = MoveState.Climb, Y = y });
+        }
+
         // ---- 점프 남발 요괴병기 말풍선 (원작 +0x1fe8 — 33-2단_점프.md §4-1, 중국판 exe)
         //   점프할 때마다(1단 · 2단 각각) +4 (0x4221d6~0x4221e8), 매 프레임 dt 만큼 줄어 0 에서 멈춤 (0x4149d5~0x414a0c),
         //   40 을 넘으면 말풍선 상황 0xd = list_armsay 40009 (seq 1·2 반반) 를 하고 0 으로 (0x414b77~0x414b9c → 0x4145f0 → 0x413f00(3, 0xd)).
@@ -291,10 +309,12 @@ namespace GhostX.Client.Town
             _dirtySinceSend = false;
             var p = transform.position;
             _sentDir = CharacterView.RotationToDir(transform.rotation);
+            float y = Mathf.Max(_feetNow, p.y);   // 발 높이 (서버 keepout 높이 규칙 — QA-T)
+            _sentX = p.x; _sentZ = p.z; _sentY = y; _sentAny = true;
             NetPump.Instance.Send(new C2S_Move
             {
                 Seq = ++_seq, X = p.x, Z = p.z, Dir = _sentDir, State = state,
-                Y = Mathf.Max(_feetNow, p.y),   // 발 높이 (서버 keepout 높이 규칙 — QA-T)
+                Y = y,
             });
         }
 

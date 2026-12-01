@@ -30,6 +30,7 @@ import java.time.LocalDateTime
  *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
  *   bp.mult              처치 BP 배율 (0~100)
  *   bp.{몬스터}.min/max   해당 몬스터 처치 BP 최소·최대 (정수 0~1,000,000). 2026-11-25 결정: PvP 없음, BP = 사냥
+ *   yocheon.entry.bp     요천교 입장 BP — 비샤포 [입장] 차원의 문 700 → 701 (정수 0~1,000,000, 없으면 500. 2026-12-01)
  *   content.phase        콘텐츠 단계 1 · 2 (없으면 1 = 1차 공통 + 한국판). 2 = 2차 중국판 전용 퀘스트 · 미션까지 열림
  */
 @RestController
@@ -81,12 +82,16 @@ class OverrideController(
 			if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
 			return
 		}
+		if (key == "yocheon.entry.bp") {   // 요천교 입장 BP (비샤포 [입장] 차원의 문) — 게임 서버 RuntimeSettings.YocheonEntryBp, 기본 500 (2026-12-01 사용자 결정)
+			if (v < 0 || v > 1_000_000 || v != Math.floor(v)) badRequest("요천교 입장 BP 는 0~1,000,000 정수입니다 (0 = 무료).")
+			return
+		}
 		if (key == "content.phase") {
 			if (v != 1.0 && v != 2.0) badRequest("콘텐츠 단계는 1(1차: 공통 + 한국판) 또는 2(2차: 중국판 전용까지)입니다.")
 			return
 		}
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
+			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
 		val (kind, target, group, bound) = m.destructured
 		when {

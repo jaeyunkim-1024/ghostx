@@ -53,7 +53,7 @@ public sealed class LauncherApi
         Send<LoginResult>(HttpMethod.Post, "auth/login", new { email, password }, ct);
 
     // ---- 피드백 게시판 (전시 피드백 W7 — server/src/GhostX.Api/FeedbackEndpoints.cs, 로그인 토큰 필요) ----
-    public sealed class FeedbackSummary { public long Id { get; set; } public string Title { get; set; } = ""; public string Author { get; set; } = ""; public int Comments { get; set; } /** 처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028) */ public int Status { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } }
+    public sealed class FeedbackSummary { public long Id { get; set; } public string Title { get; set; } = ""; public string Author { get; set; } = ""; public int Comments { get; set; } /** 분류 0 QA · 1 정보공유 (031) */ public int Category { get; set; } /** 처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028) */ public int Status { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } }
     public sealed class FeedbackList { public int Page { get; set; } public int PageSize { get; set; } public int Total { get; set; } public List<FeedbackSummary> Posts { get; set; } = new(); }
     public sealed class FeedbackComment { public long Id { get; set; } public string Body { get; set; } = ""; public string Author { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } public bool Mine { get; set; } /** 관리자 댓글 (거절 사유 등 — 028) */ public bool Admin { get; set; } }
     public sealed class FeedbackPost
@@ -62,6 +62,8 @@ public sealed class LauncherApi
         public string Title { get; set; } = "";
         public string Body { get; set; } = "";
         public string Author { get; set; } = "";
+        /// <summary>분류 0 QA · 1 정보공유 (031)</summary>
+        public int Category { get; set; }
         /// <summary>처리 상태 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 (028)</summary>
         public int Status { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -72,14 +74,22 @@ public sealed class LauncherApi
     public sealed class Created { public long Id { get; set; } }
     public sealed class Empty { }
 
-    public Task<Result<FeedbackList>> FeedbackListAsync(string token, int page, CancellationToken ct = default) => Send<FeedbackList>(HttpMethod.Get, $"feedback?page={page}", null, ct, token);
+    public Task<Result<FeedbackList>> FeedbackListAsync(string token, int page, int category, CancellationToken ct = default) => Send<FeedbackList>(HttpMethod.Get, $"feedback?page={page}&category={category}", null, ct, token);
     public Task<Result<FeedbackPost>> FeedbackGetAsync(string token, long id, CancellationToken ct = default) => Send<FeedbackPost>(HttpMethod.Get, $"feedback/{id}", null, ct, token);
-    public Task<Result<Created>> FeedbackCreateAsync(string token, string title, string body, CancellationToken ct = default) => Send<Created>(HttpMethod.Post, "feedback", new { title, body }, ct, token);
-    public Task<Result<Empty>> FeedbackUpdateAsync(string token, long id, string title, string body, CancellationToken ct = default) => Send<Empty>(HttpMethod.Put, $"feedback/{id}", new { title, body }, ct, token);
+    public Task<Result<Created>> FeedbackCreateAsync(string token, string title, string body, int category, CancellationToken ct = default) => Send<Created>(HttpMethod.Post, "feedback", new { title, body, category }, ct, token);
+    public Task<Result<Empty>> FeedbackUpdateAsync(string token, long id, string title, string body, int category, CancellationToken ct = default) => Send<Empty>(HttpMethod.Put, $"feedback/{id}", new { title, body, category }, ct, token);
     public Task<Result<Empty>> FeedbackDeleteAsync(string token, long id, CancellationToken ct = default) => Send<Empty>(HttpMethod.Delete, $"feedback/{id}", null, ct, token);
     public Task<Result<Created>> CommentCreateAsync(string token, long postId, string body, CancellationToken ct = default) => Send<Created>(HttpMethod.Post, $"feedback/{postId}/comments", new { body }, ct, token);
     public Task<Result<Empty>> CommentUpdateAsync(string token, long id, string body, CancellationToken ct = default) => Send<Empty>(HttpMethod.Put, $"feedback/comments/{id}", new { body }, ct, token);
     public Task<Result<Empty>> CommentDeleteAsync(string token, long id, CancellationToken ct = default) => Send<Empty>(HttpMethod.Delete, $"feedback/comments/{id}", null, ct, token);
+
+    // ---- 공지사항 (#40 — server/src/GhostX.Api/NoticeEndpoints.cs, 로그인 토큰 필요 · 읽기 전용, 쓰기는 관리자 웹) ----
+    public sealed class NoticeSummary { public long Id { get; set; } public string Title { get; set; } = ""; public string Author { get; set; } = ""; public bool Pinned { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } }
+    public sealed class NoticeList { public int Page { get; set; } public int PageSize { get; set; } public int Total { get; set; } public List<NoticeSummary> Notices { get; set; } = new(); }
+    public sealed class Notice { public long Id { get; set; } public string Title { get; set; } = ""; public string Body { get; set; } = ""; public string Author { get; set; } = ""; public bool Pinned { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } }
+
+    public Task<Result<NoticeList>> NoticeListAsync(string token, int page, CancellationToken ct = default) => Send<NoticeList>(HttpMethod.Get, $"notices?page={page}", null, ct, token);
+    public Task<Result<Notice>> NoticeGetAsync(string token, long id, CancellationToken ct = default) => Send<Notice>(HttpMethod.Get, $"notices/{id}", null, ct, token);
 
     async Task<Result<T>> Send<T>(HttpMethod method, string path, object? body, CancellationToken ct, string? token = null)
     {

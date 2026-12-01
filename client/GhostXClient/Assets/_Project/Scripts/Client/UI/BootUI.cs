@@ -92,6 +92,7 @@ namespace GhostX.Client.UI
 
         void Update()
         {
+            ApplyVideoVolume();
             // 설정 창 ESC = [취소] (게임 안 TownController.Option 과 같음)
             if (_option != null && _option.Visible && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
@@ -147,8 +148,20 @@ namespace GhostX.Client.UI
             _vp.isLooping = loop;
             _vp.url = path;
             _videoDone = loop ? null : done;
+            ApplyVideoVolume();
             _vp.Play();
             return true;
+        }
+
+        /// <summary>
+        /// 동영상 소리 = 배경음 막대를 따름 (#23 2026-12-01). 원작 0x44e021~0x44e03b: BinkSetVolume(트랙 0, 32768 × 배경음 옵션 [0x88f3e8]) — 32768 = Bink 보통 음량(원본 그대로).
+        /// 예전엔 Direct 출력 음량 1.0 고정이라 설정 창 막대를 무시했음. 막대 &lt; 1 일 때 Bink(DirectSound) 의 실제 감쇠 곡선은 미확인 → 막대 값 그대로 곱함(추정)
+        /// </summary>
+        void ApplyVideoVolume()
+        {
+            if (_vp == null) return;
+            float v = GhostX.Client.Audio.GxAudio.BgmVolume;
+            if (_vp.GetDirectAudioVolume(0) != v) _vp.SetDirectAudioVolume(0, v);
         }
 
         void FinishVideo()

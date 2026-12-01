@@ -510,6 +510,7 @@ public sealed partial class GameWorld
             case C2S_StorageContract x: OnStorageContract(p, x); return true;
             case C2S_StorageMove x: OnStorageMove(p, x); return true;
             case C2S_NpcExpand x: OnNpcExpand(p, x); return true;
+            case C2S_GateTicket x: OnGateTicket(p, x); return true;   // [입장] 요천교 BP 입장 (GameWorld.GateTicket.cs)
         }
         return false;
     }

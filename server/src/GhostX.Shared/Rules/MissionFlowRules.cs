@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using GhostX.Shared.Data;
+using GhostX.Shared.Net;
 
 namespace GhostX.Shared.Rules
 {
@@ -127,6 +128,41 @@ namespace GhostX.Shared.Rules
         public static int MoveTarget(GameData d, MissionDef m, int here, QuestDef q, MissionFlowStage stage)
         {
             var need = QuestTargets(d, m, q, stage);
+            if (need.Count == 0 || need.Contains(here)) return 0;
+            var reach = Reachable(m, here);
+            if (need.Any(reach.Contains)) return 0;
+            int to = EntryFor(m, need[0]);
+            return to == here ? 0 : to;
+        }
+
+        /// <summary>
+        /// 피드백 #31 (2026-12-01): 방에 도착했을 때(미션 [시작] · 다시 시작 · 출구 · 흐름 이동 · 재접속) 이 미션 줄기 퀘스트(missioncode = 미션)가 필요로 하는 방이
+        /// 지금 방에서 출구로 하나도 닿지 않으면 옮길 방 (0 = 안 옮김). 퀘스트 단계가 바뀔 때만 보던 MoveTarget 의 빈틈 — 미션을 포기하고 다시 시작하면
+        /// 끊긴 방(60110)에 필요한 퀘스트(122)를 들고 시작 맵에서 출발해 막다른 보스 방(1011)에 갇혔음. 원작 0x582 = 「마지막으로 끝낸 퀘스트 다음부터 이어 함」(30 문서 §13 · §14),
+        /// 이어 하는 방으로 옮기는 서버 규칙은 클라에 없음(**추정** — C2 문서 §2-2).
+        /// 필요한 방: 진행 중 퀘스트 = 목표 방(Accepted), 달성 = 완료 NPC 방(Achieved). 진행 중 · 달성이 하나도 없으면 지금 받을 수 있는(CanAccept) 줄기 퀘스트의 받는 방.
+        /// 하나라도 지금 방이거나 출구로 닿으면 안 옮김 (걸어서 감) — 처음 시작 · 보통 진행은 늘 0.
+        /// 보는 방은 미션 입장 방(entryRoom — [시작] · 다시 시작 · 유예 지난 재접속)뿐. 그 밖 방(걸어 다니는 중 · 막다른 보스 방에서 파티를 돕는 중)은 예전 그대로 안 옮김.
+        /// </summary>
+        public static int ArrivalTarget(GameData d, MissionDef m, int here, int level, QuestRules.IQuestBook book, bool entryRoom)
+        {
+            if (!entryRoom) return 0;
+            var need = new List<int>();
+            bool active = false;
+            foreach (var q in d.Quests.Values.Where(x => x.Mission == m.Id).OrderBy(x => x.Id))
+            {
+                var st = book.StateOf(q.Id);
+                if (st == QuestState.Progress) { active = true; need.AddRange(QuestTargets(d, m, q, MissionFlowStage.Accepted)); }
+                else if (st == QuestState.Ready) { active = true; need.AddRange(QuestTargets(d, m, q, MissionFlowStage.Achieved)); }
+            }
+            if (!active)
+                foreach (var q in d.Quests.Values.Where(x => x.Mission == m.Id).OrderBy(x => x.Id))
+                {
+                    if (QuestRules.CanAccept(d, q, level, book) != QuestAcceptResult.Ok) continue;
+                    if (m.MapOf(q.ActivateMap) != null) need.Add(q.ActivateMap);
+                    if (!q.AcceptPhone && m.MapOf(NpcMap(d, q.AcceptNpc)) != null) need.Add(NpcMap(d, q.AcceptNpc));
+                }
+            need = need.Where(x => x != 0 && m.MapOf(x) != null).Distinct().ToList();
             if (need.Count == 0 || need.Contains(here)) return 0;
             var reach = Reachable(m, here);
             if (need.Any(reach.Contains)) return 0;

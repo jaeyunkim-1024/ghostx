@@ -10,14 +10,14 @@ namespace GhostX.Client.Town
     /// <summary>
     /// QA-55 (2026-11-30 메인 결정 — 사용자 "공격 모션이 끝나고 나서야 상호작용, 반박자 느림" · 원칙 "통신 기다리지 말고 이벤트 기반"):
     /// 내 공격의 원작 타격 시각(sap atk — 기본 공격 연타 · 점프 · 대쉬 공격 · 스킬 Hits)에 서버 판정과 같은 범위 규칙(Shared BasicAttackRules —
-    /// 앞 180° · 계열 반지름 + 여유, 대쉬 연타 WINDMILL 360°, 스킬 직선 InLine · 원 · 단일)으로 맞을 몬스터를 클라가 골라
+    /// 앞 180° · 계열 반지름 + 여유 · 몸 겹침, 대쉬 연타 WINDMILL 360°, 스킬 = SkillAreaRules — 피드백 #35)으로 맞을 몬스터를 클라가 골라
     /// <b>피격 동작 · 몸 번쩍임 · 히트 이펙트 · 피격음을 서버 왕복 없이 바로</b> 재생(예측). 데미지 숫자 · HP · 처치 · 띄우기 · 치명은 서버 결과(S2C_DamageBatch)가 권위 —
     /// 서버가 안 맞았다고 하면 숫자 없음(이미 낸 연출은 그대로), 같은 타는 (몬스터, 스킬 번호)로 짝지어 다시 재생하지 않음(OnHit → ConsumePredictedHit).
     /// 끊긴 스킬(QA-54 — 0.5초 뒤 다른 행동)의 남은 예측은 버림(서버도 남은 타격 취소). 프로토콜 변경 없음(클라 단독 연출).
     /// </summary>
     public sealed partial class TownController
     {
-        enum PredictShape : byte { Fan, Circle, Line, Single, Held }
+        enum PredictShape : byte { Fan, Skill, Held }
 
         sealed class PendingPredict
         {
@@ -25,8 +25,10 @@ namespace GhostX.Client.Town
             public int SkillId;
             public short Dir;
             public PredictShape Shape;
-            public float Range, Width, Arc;
+            public float Range, Arc;
             public long Target;
+            /// <summary>Skill = 이 스킬의 판정 모양 (SkillAreaRules — 서버 GameWorld.SkillTargets 와 같음)</summary>
+            public SkillDef Def;
             /// <summary>스킬 · 대쉬 연타 · 잡고 치기 — 그 동작이 끊기면(지금 동작 스킬 번호가 다르면) 버림</summary>
             public bool Cancelable;
         }
@@ -86,20 +88,18 @@ namespace GhostX.Client.Town
             return s >= 0 ? (float)s : original;
         }
 
-        /// <summary>요괴병기 스킬 — 원작 타격 시각(skills.csv hits = sap atk)마다, 스킬 모양대로. 타격 시각이 없는 스킬은 서버도 시전 즉시 판정</summary>
+        /// <summary>요괴병기 스킬 — 원작 타격 시각(skills.csv hits = sap atk)마다, 스킬 범위 안 전부(SkillAreaRules — 피드백 #35). 타격 시각이 없는 스킬은 서버도 시전 즉시 판정</summary>
         void PredictSkillHits(SkillDef sk, long target)
         {
             if (_meView == null || sk == null) return;
-            var shape = sk.Shape == SkillShape.Line ? PredictShape.Line : sk.Shape == SkillShape.Circle ? PredictShape.Circle : PredictShape.Single;
-            float range = sk.Shape == SkillShape.Circle ? sk.Radius + BasicAttackRules.RangeSlack : sk.Range + (shape == PredictShape.Single ? BasicAttackRules.RangeSlack : 0f);
             var dir = MyDir();
             if (sk.Hits.Count == 0)
             {
-                _predictQueue.Add(new PendingPredict { At = Time.time, SkillId = sk.Id, Dir = dir, Shape = shape, Range = range, Width = sk.Radius, Target = target });
+                _predictQueue.Add(new PendingPredict { At = Time.time, SkillId = sk.Id, Dir = dir, Shape = PredictShape.Skill, Def = sk, Target = target });
                 return;
             }
             foreach (var at in sk.Hits)
-                _predictQueue.Add(new PendingPredict { At = Time.time + at, SkillId = sk.Id, Dir = dir, Shape = shape, Range = range, Width = sk.Radius, Target = target, Cancelable = true });
+                _predictQueue.Add(new PendingPredict { At = Time.time + at, SkillId = sk.Id, Dir = dir, Shape = PredictShape.Skill, Def = sk, Target = target, Cancelable = true });
         }
 
         /// <summary>매 프레임 (TownController.Combat.Update)</summary>
@@ -135,31 +135,18 @@ namespace GhostX.Client.Town
             switch (p.Shape)
             {
                 case PredictShape.Fan:
-                    foreach (var i in BasicAttackRules.Pick(_predictPos, me.x, me.z, p.Dir, p.Range, p.Arc, BasicAttackRules.MaxTargets(ClientData.Data.Tuning)))
+                {
+                    var t = ClientData.Data.Tuning;
+                    foreach (var i in BasicAttackRules.Pick(_predictPos, me.x, me.z, p.Dir, p.Range, p.Arc, BasicAttackRules.MaxTargets(t), BasicAttackRules.Overlap(t)))
                         PlayPredicted(_predictMobs[i], p.SkillId, now);
                     break;
-                case PredictShape.Circle:
-                    for (int i = 0; i < _predictMobs.Count; i++)
-                        if (BasicAttackRules.InFan(me.x, me.z, 0, _predictPos[i].X, _predictPos[i].Z, p.Range, 360f)) PlayPredicted(_predictMobs[i], p.SkillId, now);
-                    break;
-                case PredictShape.Line:
-                    for (int i = 0; i < _predictMobs.Count; i++)
-                        if (BasicAttackRules.InLine(me.x, me.z, p.Dir, _predictPos[i].X, _predictPos[i].Z, p.Range, p.Width)) PlayPredicted(_predictMobs[i], p.SkillId, now);
-                    break;
-                case PredictShape.Single:
-                {
-                    // 서버와 같음: 고른 대상이 살아 있고 사거리 안이면 그것, 아니면 사거리 안 가장 가까운 몬스터
-                    int pick = -1; float best = float.MaxValue;
-                    for (int i = 0; i < _predictMobs.Count; i++)
-                    {
-                        float dx = _predictPos[i].X - me.x, dz = _predictPos[i].Z - me.z, d = Mathf.Sqrt(dx * dx + dz * dz);
-                        if (d > p.Range) continue;
-                        if (_predictMobs[i].Id == p.Target) { pick = i; break; }
-                        if (d < best) { best = d; pick = i; }
-                    }
-                    if (pick >= 0) PlayPredicted(_predictMobs[pick], p.SkillId, now);
-                    break;
                 }
+                case PredictShape.Skill:
+                    // 서버 GameWorld.SkillTargets 와 같은 수학 — 도는 동작 = 둘레 원 · single = 앞 반원 · line = 앞 직선, 범위 안 전부 + 몸 겹침 (피드백 #35)
+                    if (p.Def == null) break;
+                    foreach (var i in SkillAreaRules.Pick(p.Def, _predictPos, me.x, me.z, p.Dir, ClientData.Data.Tuning))
+                        PlayPredicted(_predictMobs[i], p.SkillId, now);
+                    break;
                 case PredictShape.Held:
                     if (_others.TryGetValue(p.Target, out var held) && held != null && !held.Dead && held.View != null) PlayPredicted(held, p.SkillId, now);
                     break;

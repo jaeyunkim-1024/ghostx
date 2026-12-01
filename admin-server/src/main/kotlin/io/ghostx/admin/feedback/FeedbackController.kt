@@ -28,47 +28,77 @@ class FeedbackController(private val jdbc: JdbcClient, private val commands: Ser
 	data class FeedbackRow(
 		val postId: Long, val title: String, val accountId: Long, val author: String, val status: Int, val statusLabel: String,
 		val comments: Long, val createdAt: LocalDateTime, val updatedAt: LocalDateTime?, val statusUpdatedAt: LocalDateTime?, val statusAdmin: String?,
+		/** 분류 0 QA · 1 정보공유 (031, #42) */
+		val category: Int, val categoryLabel: String,
 	)
 	data class FeedbackComment(val commentId: Long, val author: String, val admin: Boolean, val body: String, val createdAt: LocalDateTime, val updatedAt: LocalDateTime?)
 	data class FeedbackDetail(val post: FeedbackRow, val body: String, val comments: List<FeedbackComment>)
-	data class Page<T>(val items: List<T>, val total: Long, val page: Int, val size: Int, val counts: Map<Int, Long>)
+	/** counts = 상태별 글 수 (고른 분류 안), categoryCounts = 분류별 글 수 (전체) */
+	data class Page<T>(val items: List<T>, val total: Long, val page: Int, val size: Int, val counts: Map<Int, Long>, val categoryCounts: Map<Int, Long>)
 	/** status 0~3. 거절(3)이면 comment(거절 사유) 필수 — 관리자 댓글로 달림. 다른 상태에서 comment 를 주면 그것도 관리자 댓글로 달림 */
 	data class StatusRequest(val status: Int, val comment: String? = null)
+	/** 분류 옮기기 (회원이 잘못 고른 분류를 관리자가 바로잡음) */
+	data class CategoryRequest(val category: Int)
 
 	private val select = """
-		SELECT p.post_id, p.title, p.account_id, a.name, p.status, p.created_at, p.updated_at, p.status_updated_at, p.status_admin,
+		SELECT p.post_id, p.title, p.account_id, a.name, p.status, p.category, p.created_at, p.updated_at, p.status_updated_at, p.status_admin,
 		       (SELECT COUNT(*) FROM feedback_comment fc WHERE fc.post_id = p.post_id) AS comment_count
 		FROM feedback_post p JOIN account a ON a.account_id = p.account_id
 	""".trimIndent()
 
 	private fun map(rs: java.sql.ResultSet, @Suppress("UNUSED_PARAMETER") n: Int): FeedbackRow {
 		val st = rs.getInt("status")
+		val cat = rs.getInt("category")
 		return FeedbackRow(
 			rs.getLong("post_id"), rs.getString("title"), rs.getLong("account_id"), rs.getString("name"), st, label(st),
 			rs.getLong("comment_count"), rs.getObject("created_at", LocalDateTime::class.java), rs.getObject("updated_at", LocalDateTime::class.java),
-			rs.getObject("status_updated_at", LocalDateTime::class.java), rs.getString("status_admin"),
+			rs.getObject("status_updated_at", LocalDateTime::class.java), rs.getString("status_admin"), cat, categoryLabel(cat),
 		)
 	}
 
-	/** 목록 — q = 제목 · 본문 · 작성자 검색, status = -1 전체 / 0~3 그 상태만. counts = 상태별 글 수 (검색과 무관, 전체) */
+	/**
+	 * 목록 — q = 제목 · 본문 · 작성자 검색, status = -1 전체 / 0~3 그 상태만, category = -1 전체 / 0 QA / 1 정보공유.
+	 * counts = 상태별 글 수 (검색과 무관, 고른 분류 안), categoryCounts = 분류별 글 수 (전체)
+	 */
 	@GetMapping
 	fun list(
 		@RequestParam(defaultValue = "") q: String,
 		@RequestParam(defaultValue = "-1") status: Int,
+		@RequestParam(defaultValue = "-1") category: Int,
 		@RequestParam(defaultValue = "0") page: Int,
 		@RequestParam(defaultValue = "50") size: Int,
 	): Page<FeedbackRow> {
 		val s = size.coerceIn(1, 200); val p = page.coerceAtLeast(0)
 		val like = "%${q.trim()}%"
-		val where = "WHERE (p.title LIKE :q OR p.body LIKE :q OR a.name LIKE :q) AND (:st < 0 OR p.status = :st)"
+		val where = "WHERE (p.title LIKE :q OR p.body LIKE :q OR a.name LIKE :q) AND (:st < 0 OR p.status = :st) AND (:cat < 0 OR p.category = :cat)"
 		val total = jdbc.sql("SELECT COUNT(*) FROM feedback_post p JOIN account a ON a.account_id = p.account_id $where")
-			.param("q", like).param("st", status).query(Long::class.java).single()
+			.param("q", like).param("st", status).param("cat", category).query(Long::class.java).single()
 		val items = jdbc.sql("$select $where ORDER BY p.post_id DESC LIMIT :limit OFFSET :offset")
-			.param("q", like).param("st", status).param("limit", s).param("offset", p * s).query(::map).list()
+			.param("q", like).param("st", status).param("cat", category).param("limit", s).param("offset", p * s).query(::map).list()
 		val counts = STATUS.indices.associateWith { 0L }.toMutableMap()
-		jdbc.sql("SELECT status, COUNT(*) FROM feedback_post GROUP BY status").query { rs, _ -> rs.getInt(1) to rs.getLong(2) }.list()
+		jdbc.sql("SELECT status, COUNT(*) FROM feedback_post WHERE (:cat < 0 OR category = :cat) GROUP BY status").param("cat", category)
+			.query { rs, _ -> rs.getInt(1) to rs.getLong(2) }.list()
 			.forEach { (k, v) -> counts[k] = v }
-		return Page(items, total, p, s, counts)
+		val categoryCounts = CATEGORY.indices.associateWith { 0L }.toMutableMap()
+		jdbc.sql("SELECT category, COUNT(*) FROM feedback_post GROUP BY category").query { rs, _ -> rs.getInt(1) to rs.getLong(2) }.list()
+			.forEach { (k, v) -> categoryCounts[k] = v }
+		return Page(items, total, p, s, counts, categoryCounts)
+	}
+
+	/** 분류 옮기기 — QA ↔ 정보공유. 처리 상태 값은 그대로 둠 (정보공유에선 안 보일 뿐, QA 로 되돌리면 다시 보임) */
+	@PatchMapping("/{id}/category")
+	@Transactional
+	fun updateCategory(@PathVariable id: Long, @RequestBody req: CategoryRequest, principal: Principal?): FeedbackDetail {
+		val cur = find(id)
+		if (req.category !in CATEGORY.indices) badRequest("분류는 0 QA · 1 정보공유 중 하나입니다.")
+		if (req.category == cur.category) badRequest("이미 '${categoryLabel(cur.category)}' 분류입니다.")
+		val admin = principal?.name ?: badRequest("관리자 로그인이 필요합니다.")
+		jdbc.sql("UPDATE feedback_post SET category = :c WHERE post_id = :id").param("c", req.category).param("id", id).update()
+		commands.logDirect(
+			CommandType.FEEDBACK_CATEGORY, cur.accountId, null, mapOf("postId" to id, "from" to cur.category, "to" to req.category),
+			"피드백 #$id '${cur.title}': 분류 ${categoryLabel(cur.category)} → ${categoryLabel(req.category)}", admin,
+		)
+		return get(id)
 	}
 
 	@GetMapping("/{id}")
@@ -91,6 +121,8 @@ class FeedbackController(private val jdbc: JdbcClient, private val commands: Ser
 	@Transactional
 	fun updateStatus(@PathVariable id: Long, @RequestBody req: StatusRequest, principal: Principal?): FeedbackDetail {
 		val cur = find(id)
+		// 처리 상태는 QA 에만 의미 (#42) — 정보공유 글은 런처에 상태 칩이 없으므로 바꾸지 않음 (잘못 분류된 글이면 먼저 QA 로 옮김)
+		if (cur.category != CATEGORY_QA) badRequest("정보공유 글에는 처리 상태가 없습니다. QA 글이면 먼저 분류를 QA 로 옮겨 주세요.")
 		if (req.status !in STATUS.indices) badRequest("상태는 0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절 중 하나입니다.")
 		val comment = req.comment?.trim().orEmpty()
 		if (req.status == REJECTED && comment.isEmpty()) badRequest("거절할 때는 거절 사유(댓글)를 입력해야 합니다.")
@@ -120,5 +152,9 @@ class FeedbackController(private val jdbc: JdbcClient, private val commands: Ser
 		/** = 런처 API FeedbackEndpoints.CommentMax */
 		const val COMMENT_MAX = 1000
 		fun label(st: Int) = STATUS.getOrElse(st) { "알 수 없음($st)" }
+		/** = 런처 API FeedbackEndpoints.CategoryLabels (031) */
+		val CATEGORY = listOf("QA", "정보공유")
+		const val CATEGORY_QA = 0
+		fun categoryLabel(c: Int) = CATEGORY.getOrElse(c) { "알 수 없음($c)" }
 	}
 }

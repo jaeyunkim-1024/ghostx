@@ -87,7 +87,8 @@ app.MapGet("/health", async (GxDb db) =>
 });
 AuthEndpoints.Map(app);
 CharacterEndpoints.Map(app);
-FeedbackEndpoints.Map(app);   // 런처 피드백 게시판 (전시 피드백 W7, 마이그레이션 024)
+FeedbackEndpoints.Map(app);   // 런처 피드백 게시판 (전시 피드백 W7, 마이그레이션 024 · 분류 031)
+NoticeEndpoints.Map(app);     // 런처 공지사항 읽기 (사용자 피드백 #40, 마이그레이션 031 — 쓰기는 관리자 서버)
 
 app.Run();
 return 0;

@@ -193,4 +193,39 @@ namespace GhostX.Shared.Net
         public sbyte Code { get; set; }
         public long Gold { get; set; }
     }
+
+    // ------------------------------------------------------------------ 입장권 문 ([입장] — 비샤포 16 차원의 문, 700 → 701 요천교. 프로토콜 34, 2026-12-01 사용자 결정 BP 입장)
+    // 원작 [입장] 패킷 · 비용 · 결과 문구는 한국판 exe 보호로 못 봄(중국판엔 기능 없음) → 리메이크 패킷. 문 열림 자체는 원작 서버 → 클라 문 열기(0x585110, 04 문서 §7-1)와 같은 뜻
+
+    /// <summary>[입장]. Buy = false: 비용 · 지금 열림만 물음(확인 창용, BP 안 씀) / true: BP 를 내고 문을 엶</summary>
+    [MemoryPackable]
+    public partial class C2S_GateTicket
+    {
+        public int NpcId { get; set; }
+        public int Code { get; set; }
+        public bool Buy { get; set; }
+    }
+
+    /// <summary>
+    /// Code: 0 성공(Buy false = 물음 답) · AlreadyOpen 이미 열림(BP 안 씀) · NoBp BP 부족(원작 상점 −11 "BP가 모자랍니다." s_02063 과 같은 값) · 그 밖 NpcFnCode.
+    /// Cost = 지금 비용(BP, 운영값), Bp = 남은 BP, ToMap = 여는 문의 도착 맵
+    /// </summary>
+    [MemoryPackable]
+    public partial class S2C_GateTicketResult
+    {
+        public const sbyte AlreadyOpen = 1, NoBp = -11;
+        public sbyte Code { get; set; }
+        public bool Buy { get; set; }
+        public int NpcId { get; set; }
+        public int ToMap { get; set; }
+        public long Cost { get; set; }
+        public long Bp { get; set; }
+    }
+
+    /// <summary>지금 그 캐릭터에게 열린 입장권 문 (도착 맵 번호들) — 접속 · 열림 · 닫힘(섬 안에서 쓰러져 후송) 때 서버가 보냄. 클라 표지 · 「D 들어간다」 안내 판정(RouteGateRules.Open tickets)</summary>
+    [MemoryPackable]
+    public partial class S2C_GateTickets
+    {
+        public List<int> Open { get; set; } = new List<int>();
+    }
 }

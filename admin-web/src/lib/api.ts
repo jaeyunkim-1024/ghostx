@@ -21,10 +21,23 @@ export type Page<T> = { items: T[]; total: number; page: number; size: number };
 export type FeedbackRow = {
   postId: number; title: string; accountId: number; author: string; status: number; statusLabel: string;
   comments: number; createdAt: string; updatedAt?: string | null; statusUpdatedAt?: string | null; statusAdmin?: string | null;
+  /** 분류 0 QA · 1 정보공유 (031 · #42) */
+  category: number; categoryLabel: string;
 };
 export type FeedbackComment = { commentId: number; author: string; admin: boolean; body: string; createdAt: string; updatedAt?: string | null };
 export type FeedbackDetail = { post: FeedbackRow; body: string; comments: FeedbackComment[] };
-export type FeedbackPage = Page<FeedbackRow> & { counts: Record<string, number> };
+export type FeedbackPage = Page<FeedbackRow> & { counts: Record<string, number>; categoryCounts: Record<string, number> };
+/** 피드백 분류 (031 — 런처 탭 이름과 같음). 처리 상태는 QA 에만 */
+export const FEEDBACK_CATEGORY = ["QA", "정보공유"] as const;
+export const FEEDBACK_QA = 0;
+/** 공지사항 (031 · NoticeController, #40) — openapi.json 재생성 전이라 직접 적음 */
+export type NoticeRow = {
+  noticeId: number; title: string; pinned: boolean; visible: boolean; adminLogin: string; updatedAdmin?: string | null;
+  createdAt: string; updatedAt?: string | null;
+};
+export type NoticeDetail = { notice: NoticeRow; body: string };
+export const NOTICE_TITLE_MAX = 100;
+export const NOTICE_BODY_MAX = 8000;
 /** 명예칭호 (CharacterController /titles · titles.csv) — openapi.json 재생성 전이라 직접 적음 */
 export type TitleDef = { id: number; name: string; unique: boolean; ability: string; explain: string };
 export type OwnedTitle = { titleId: number; name?: string | null; standby: boolean; expiresAt?: string | null; createdAt: string };
@@ -78,6 +91,10 @@ export const COMMAND_TYPE: Record<string, string> = {
   INVITE_CREATE: "초대 코드 발급",
   INVITE_UPDATE: "초대 코드 수정",
   FEEDBACK_STATUS: "피드백 상태 변경",
+  FEEDBACK_CATEGORY: "피드백 분류 이동",
+  NOTICE_CREATE: "공지 작성",
+  NOTICE_UPDATE: "공지 수정",
+  NOTICE_DELETE: "공지 삭제",
   TITLE_GRANT: "명예칭호 지급",
   TITLE_REMOVE: "명예칭호 회수",
   TITLE_EQUIP: "명예칭호 장착",

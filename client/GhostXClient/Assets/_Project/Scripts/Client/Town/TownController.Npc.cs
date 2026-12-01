@@ -67,7 +67,10 @@ namespace GhostX.Client.Town
                     Debug.Log($"[GhostX] 상점 구입 요청: NPC {npc} 선택지 {code} 아이템 {item} ×{count}");
                     _pump.Send(new C2S_ShopBuy { NpcId = npc, Code = code, ItemId = item, Count = count });
                 },
+                // 의류 상점 입어보기 창 (사용자 결정 12-01, 피드백 #33 — 원작에 없던 기능): 내 캐릭터 모델 + 의상 카탈로그
+                Preview = new ShopCostumePreview(Hud.UiRoot, MalePrefab, FemalePrefab, ToonShader, CostumeCatalog),
             };
+            Hud.TypingSources.Add(() => _shop != null && _shop.Visible && _shop.Typing);   // 상점 검색칸 · 개수 창 입력 중 게임 키 잠금 (피드백 #33)
             if (_me != null)
             {
                 var prev = _me.InputBlocked;

@@ -80,6 +80,21 @@ namespace GhostX.Client.UI
             return go;
         }
 
+        /// <summary>
+        /// 이미 만든 물체(예: CharacterView 캐릭터 — 의상을 갈아입혀야 해서 프리팹 복제로는 안 됨)를 무대에 들임. 원래 크기 그대로, 발(물체 원점)을
+        /// 화면 x(0~1) · 아래에서 baseY(m) 자리에 둠 (게임 캐릭터는 원점 = 발, 바인드 포즈 경계 상자로 맞추면 동작 중 자세와 어긋나서 쓰지 않음).
+        /// 툰 재질은 부른 쪽이 이미 입혔다고 봄 (CharacterView.Create 가 입힘). 다 쓰면 Remove 또는 Dispose 가 지움 (상점 입어보기 — 피드백 #33)
+        /// </summary>
+        public void Adopt(GameObject go, float x01, float yaw = 180f, float baseY = 0f)
+        {
+            if (go == null) return;
+            go.transform.SetParent(Root, false);
+            float halfW = Cam.orthographicSize * Cam.aspect;
+            go.transform.localPosition = new Vector3((x01 * 2f - 1f) * halfW, baseY, 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            if (!_owned.Contains(go)) _owned.Add(go);
+        }
+
         public void Remove(GameObject go)
         {
             if (go == null) return;

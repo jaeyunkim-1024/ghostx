@@ -155,7 +155,7 @@ public sealed partial class GameWorld
 
     void OnQuestAccept(Player p, C2S_QuestAccept m)
     {
-        EndPhoneSafe(p, "퀘스트 수락 요청 (전화 창 끝)");
+        EndPhoneRing(p, "퀘스트 수락 요청");   // 전화 대화창 보호(SafeKind.Phone)는 수락 뒤 대사가 끝나 창이 닫힐 때까지 유지 (피드백 #39 12-01)
         var book = p.Quests;
         if (!book.Loaded || book.Busy || p.Dead) { QuestAcceptReply(p, QuestAcceptResult.Busy, m.QuestId); return; }
         if (!_data.Quests.TryGetValue(m.QuestId, out var q)) { QuestAcceptReply(p, QuestAcceptResult.NoQuest, m.QuestId); return; }
@@ -201,6 +201,7 @@ public sealed partial class GameWorld
             book.Offered.Remove(qid);
             QuestAcceptReply(p, QuestAcceptResult.Ok, qid, e);
             _log.LogInformation("퀘스트 수락: {Name} (캐릭터 {Char}) {Quest} {Title}{Ready}", p.Name, charId, qid, q.Title, e.State == QuestState.Ready ? " — 수락 즉시 달성" : "");
+            if (e.State == QuestState.Ready) GrantPhoneReport(p, q);   // 보고 전화 대화창 보호 인정 (GameWorld.SafeState.cs, 피드백 #39)
             if (e.State == QuestState.Ready && q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
             else MissionFlowAfterQuest(p, q, e.State == QuestState.Ready ? MissionFlowStage.Achieved : MissionFlowStage.Accepted);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         });
@@ -245,6 +246,7 @@ public sealed partial class GameWorld
         if (done)
         {
             _log.LogInformation("퀘스트 달성: {Name} (캐릭터 {Char}) {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
+            GrantPhoneReport(p, q);   // 보고 전화(QA-48) 대화창 보호 인정 (GameWorld.SafeState.cs, 피드백 #39)
             if (q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
             else MissionFlowAfterQuest(p, q, MissionFlowStage.Achieved);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         }
@@ -647,7 +649,7 @@ public sealed partial class GameWorld
             book.Offered.Add(q.Id);
             SaveQuestOffered(p, q.Id);
             p.Session.Send(new S2C_QuestPhoneCall { QuestId = q.Id });
-            BeginPhoneSafe(p, q.Id);   // 전화 창 동안 몬스터 상호작용 없음 (GameWorld.SafeState.cs)
+            BeginPhoneRing(p, q.Id);   // 전화 울림 ~ 전화 대화창이 닫힐 때까지 몬스터 상호작용 없음 (GameWorld.SafeState.cs)
             _log.LogInformation("휴대폰 퀘스트 전화: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
         }
     }

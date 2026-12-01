@@ -556,6 +556,7 @@ namespace GhostX.Client.View
         {
             if (_dead) return;
             if (Climbing) return;   // 사다리 동작 중 (EndClimb · PlayClimbTop 이 끝냄 — QA-T)
+            if (s == MoveState.Climb) s = MoveState.Idle;   // 피드백 #37: 남의 사다리 상태(서버 알림) — 남 캐릭터 사다리 동작은 아직 없음, 예전처럼 대기 동작
             if (IsTransforming)
             {
                 // 합체·해제 동작 중: 점프·달리기로 끊지 않음 (남의 캐릭터도 — 서버 상태가 먼저 와도 동작은 끝까지). 끝나면 _loopKind 로 돌아감

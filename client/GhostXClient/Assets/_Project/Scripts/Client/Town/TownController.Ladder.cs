@@ -13,7 +13,7 @@ namespace GhostX.Client.Town
     public sealed partial class TownController
     {
         readonly LadderClimb _ladder = new LadderClimb();
-        /// <summary>사다리에 매달림 · 올라서는 동작 중 = LocalPlayer 이동 · 높이를 여기서 (ExternalMove)</summary>
+        /// <summary>사다리에 매달림 · 올라서는 동작 중 = LocalPlayer 이동 · 높이를 여기서 (ExternalMove). 피드백 #37: 이 동안 A · 스킬 키 없음 (TownController.Combat TryUse)</summary>
         bool _climbing => _ladder.Busy;
         bool _ladderGuide3Shown;
 
@@ -66,11 +66,15 @@ namespace GhostX.Client.Town
             {
                 // 원작 0x415010: 땅에서 움직일 때(0x1f78)만 판정 상자를 봄 — 점프 · 잠금 · 장면 · 죽음이면 안 잡음
                 if (typing || GhostX.Client.QuestFx.Busy || S.Dead || _meView.IsDead) return;
+                // 피드백 #37: 공격 · 스킬 · 대쉬 동작 중엔 안 잡음 — 원작은 그동안 달리기 상태가 아니라 이동 플래그(0x1f78)가 안 켜짐(0x41f618 · 스킬 0x11 키 처리 없음).
+                // 스킬 이펙트 · 남은 타격이 사다리 위에서 이어지는 반쪽 상태 방지
+                if (_meView.IsAttacking) return;
                 bool moving = up || down || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed;
                 if (!_ladder.TryGrab(area.LadderList, ref x, ref y, ref z, moving, !_meView.IsJumping, mounted, down && !up ? -1 : 1, out float yaw)) return;
                 _ladderGuide3Shown = false;
                 t.SetPositionAndRotation(new Vector3(x, y, z), CharacterView.DirToRotation(yaw));   // 사다리 쪽 (원작 방향 4 · 6 · 2)
                 _meView.PlayClimb(_ladder.Dir < 0, !(up || down));
+                _me.SendClimbState();   // 피드백 #37: 서버에 사다리 상태(Climb) — 놓을 때 QueueSync 가 대기/달리기로 풂. 그동안 공격 · 스킬 서버 거절
                 Debug.Log($"[GhostX] 사다리 잡음 ({x:0.00}, {y:0.00}, {z:0.00}) · 방향 {yaw:0}°");
                 return;
             }

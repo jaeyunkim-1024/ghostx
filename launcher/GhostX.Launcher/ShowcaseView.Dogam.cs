@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace GhostX.Launcher;
 
 /// <summary>
-/// 전시 탭 「요괴병기 도감」(전시 피드백 W9) · 「재화 · 상점」(W8). 데이터 = showcase.json dogam · currency · shops (gen_showcase.py 가 data/*.csv 에서 생성 — 1차만).
+/// 전시 탭 「도감」 중 요괴병기(전시 피드백 W9 — NPC · 몬스터는 #41, ShowcaseView.DogamNpcMob.cs) · 「재화 · 상점」(W8). 데이터 = showcase.json dogam · currency · shops (gen_showcase.py 가 data/*.csv 에서 생성 — 1차만).
 /// 도감: 카드 목록(검색 · 계열 5종) → 누르면 상세(능력치 · 스킬 · 진화 · 얻는 법 · 합성 재료), 합성표와 서로 링크.
 /// 상점: 원 · BP · GP 안내 카드 + NPC 상점별 판매 목록(검색 · 상점 칩). 화면 표기 원 · BP · GP · 요괴병기.
 /// HTML 미리보기 gen_showcase_preview.py 의 BuildDogam · BuildShops 와 같은 배치 · 값.
@@ -27,13 +27,51 @@ public sealed partial class ShowcaseView
     {
         _dogamOpen = id;
         if (_pages[TabDogam] == null || _current != TabDogam) Show(TabDogam);
+        ShowDogamKind(0);
         RefreshDogam();
     }
+
+    // ---- 도감 탭 = 요괴병기 · NPC · 몬스터 (피드백 #41) — 메뉴 탭은 하나(「도감」), 위쪽 칩으로 종류를 고름
+    int _dogamKind;                                   // 0 요괴병기 · 1 NPC · 2 몬스터
+    readonly UIElement?[] _dogamKindPages = new UIElement?[3];
+    readonly List<RadioButton> _dogamKindChips = new();
+    ContentControl? _dogamKindHost;
 
     UIElement BuildDogam()
     {
         var root = new DockPanel();
-        var top = new StackPanel { Margin = new Thickness(24, 14, 24, 6) };
+        var kinds = new WrapPanel { Margin = new Thickness(24, 14, 24, 0) };
+        DockPanel.SetDock(kinds, Dock.Top);
+        _dogamKindChips.Clear();
+        var labels = new[] { $"요괴병기 {_d!.Dogam.Count}", $"NPC {_d.NpcDogam.Count}", $"몬스터 {_d.MobDogam.Count}" };
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int k = i;
+            var rb = new RadioButton { Content = labels[i], GroupName = "dkind", Style = Res<Style>("Chip"), IsChecked = k == _dogamKind };
+            rb.Checked += (_, _) => ShowDogamKind(k);
+            _dogamKindChips.Add(rb);
+            kinds.Children.Add(rb);
+        }
+        root.Children.Add(kinds);
+        _dogamKindHost = new ContentControl { Focusable = false };
+        root.Children.Add(_dogamKindHost);
+        ShowDogamKind(_dogamKind);
+        return root;
+    }
+
+    void ShowDogamKind(int k)
+    {
+        _dogamKind = k;
+        if (k < _dogamKindChips.Count && _dogamKindChips[k].IsChecked != true) { _dogamKindChips[k].IsChecked = true; return; }   // Checked → 다시 여기로
+        if (_dogamKindHost == null) return;
+        _dogamKindPages[k] ??= k switch { 0 => BuildWeaponDogam(), 1 => BuildNpcDogam(), _ => BuildMobDogam() };
+        _dogamKindHost.Content = _dogamKindPages[k];
+    }
+
+    UIElement BuildWeaponDogam()
+    {
+        var root = new DockPanel();
+        var top = new StackPanel { Margin = new Thickness(24, 6, 24, 6) };
         DockPanel.SetDock(top, Dock.Top);
         top.Children.Add(SectionTitle("YOKAI WEAPON · ENCYCLOPEDIA", "요괴병기 도감", 4));
         if (_d!.Dogam.Count == 0)

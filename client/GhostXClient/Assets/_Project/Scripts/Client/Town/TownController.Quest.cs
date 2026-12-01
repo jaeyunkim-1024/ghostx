@@ -153,6 +153,30 @@ namespace GhostX.Client.Town
             }
 
             _investPoint = FindInvestPoint(log);
+            SyncPhoneSafe();
+        }
+
+        // ------------------------------------------------------------------ 전화 대화창 보호 (피드백 #39 2026-12-01 — 전화 받고 대화창이 켜진 동안 몬스터 상호작용 없음)
+        /// <summary>서버에 알린 전화 대화 퀘스트 (0 = 없음)</summary>
+        int _phoneSafeQuest;
+
+        /// <summary>
+        /// 휴대폰 대화(NPC 0 — 수락 제안 · 수락 뒤 대사 · 거절 대사 · 보고 대화)가 열려 있는 동안 C2S_SafeState(Phone). 창이 닫히면 바로 끝 알림.
+        /// 서버는 자기가 건 전화(수락 제안 · 보고 전화)만 한 번 인정 — 휴대폰 퀘스트 창(L)에서 직접 다시 연 대화는 서버가 Warning 로그 남기고 보호 안 함
+        /// </summary>
+        void SyncPhoneSafe()
+        {
+            int want = _questDlg != null && _questDlg.Visible && _questDlg.Quest != null && _questDlg.NpcId == 0 ? _questDlg.Quest.Id : 0;
+            if (want == _phoneSafeQuest) return;
+            if (_phoneSafeQuest != 0)
+            {
+                _pump.Send(new C2S_SafeState { Kind = SafeKind.Phone, On = false, Id = _phoneSafeQuest });
+                Debug.Log($"[GhostX] 전화 대화 보호 끝 알림: 퀘스트 {_phoneSafeQuest}");
+            }
+            _phoneSafeQuest = want;
+            if (want == 0) return;
+            _pump.Send(new C2S_SafeState { Kind = SafeKind.Phone, On = true, Id = want });
+            Debug.Log($"[GhostX] 전화 대화 보호 요청: 퀘스트 {want} — 창이 닫힐 때까지 몬스터 상호작용 없음 (서버가 건 전화만 인정)");
         }
 
         // ------------------------------------------------------------------ NPC 대화창 선택지

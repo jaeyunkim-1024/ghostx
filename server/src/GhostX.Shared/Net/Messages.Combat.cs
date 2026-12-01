@@ -34,6 +34,8 @@ namespace GhostX.Shared.Net
         NotArmed = 8,
         /// <summary>점프 중(MoveState.Jump · Jump2)에는 스킬 못 씀 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 글리치 방지)</summary>
         InAir = 9,
+        /// <summary>사다리에 매달림 · 오르내리는 중(MoveState.Climb) — 원작 상태 9 · 0xb 에서 스킬 · A 키 처리 없음 (피드백 #37, 중국판 exe 0x41f181 · 0x41f6c7)</summary>
+        Climbing = 10,
     }
 
     /// <summary>서버가 스킬을 거부 (본인에게만). 클라는 모션을 끊거나 쿨타임 표시를 되돌림</summary>

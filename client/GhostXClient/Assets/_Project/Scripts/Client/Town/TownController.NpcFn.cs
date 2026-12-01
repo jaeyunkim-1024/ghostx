@@ -95,6 +95,8 @@ namespace GhostX.Client.Town
             RegisterNpcFn("soma", (npc, d) => { _dlg.Close(); OpenFnWindow(() => _somaPanel.Open(npc, d.Code)); });          // [소마분리] 기능 0xf
             RegisterNpcFn("jewel", (npc, d) => { _dlg.Close(); OpenFnWindow(() => _jewel.Open(npc, d.Code)); });             // [증폭옥생성] (한국판 전용)
             RegisterNpcFn("enhance", (npc, d) => { _dlg.Close(); OpenFnWindow(() => _enchant.Open(npc, d.Code)); });         // [아이템강화] 기능 0x10
+            // [입장] 비샤포 16 「차원의 문을 여는 데는 많은 자원이 들지」 → 비용 물음 → 확인 → BP 를 내고 700 → 701 요천교 문 열기 (12-01 사용자 결정, 04 문서 §7-5)
+            RegisterNpcFn("enter", (npc, d) => { _dlg.Close(); AskGateTicket(npc, d.Code); });
 
             // [아이템교환] %s (원작 클라가 list_exchange 줄을 선택지로 붙임, 기능 0x11) → [수락] → 0x2431
             _dlg.Exchanges = npc => ClientData.Data.ExchangesOf(npc.Id);
@@ -279,12 +281,61 @@ namespace GhostX.Client.Town
                 Debug.LogError("[GhostX] 치유 이펙트(buf_healhp) 재생 실패 → 메뉴 GhostX/Client/원작 스킬 이펙트 반입 확인");
         }
 
+        // ------------------------------------------------------------------ [입장] 입장권 문 (요천교 BP 입장)
+
+        int _gateAskCode;
+
+        /// <summary>[입장]: 서버에 비용 · 열림을 먼저 물음 (비용 = 서버 운영값 yocheon.entry.bp — 클라는 모름)</summary>
+        void AskGateTicket(NpcDef npc, int code)
+        {
+            _gateAskCode = code;
+            Debug.Log($"[GhostX] [입장] 비용 물음: NPC {npc.Name}({npc.Id}) 선택지 {code}");
+            _pump.Send(new C2S_GateTicket { NpcId = npc.Id, Code = code, Buy = false });
+        }
+
+        /// <summary>
+        /// [입장] 결과. 원작 [입장] 패킷 · 비용 · 결과 문구 자료 없음(한국판 exe 보호, 중국판에 기능 없음) → 확인 · 결과 문구는 원작 NPC 기능 문구 틀을 본뜬 리메이크 문구
+        /// (확인 = 가방 확장 s_01402 「…하는데,\n%d원이 필요합니다.\n\n…하시겠습니까?」 틀, BP 부족 = 원작 상점 s_02063 「BP가 모자랍니다.」)
+        /// </summary>
+        void OnGateTicketResult(S2C_GateTicketResult r)
+        {
+            if (S != null) { S.Bp = r.Bp; _inv?.Refresh(S); }
+            string toName = ClientData.Data.Maps.TryGetValue(r.ToMap, out var md) ? md.Name : $"맵 {r.ToMap}";
+            switch (r.Code)
+            {
+                case NpcFnCode.Ok when !r.Buy:
+                {
+                    int npc = r.NpcId, code = _gateAskCode;
+                    string cost = r.Cost > 0 ? $"{r.Cost:N0} BP가 필요합니다." : "비용이 들지 않습니다.";
+                    _fnMsg.YesNo($"{toName}{Euro(toName)} 가는 차원의 문을 여는데,\n{cost}\n\n입장하시겠습니까?",   // 원작 s_01402 와 같은 4줄 (가진 BP 는 가방 아래)
+                        () => _pump.Send(new C2S_GateTicket { NpcId = npc, Code = code, Buy = true }));
+                    return;
+                }
+                case NpcFnCode.Ok:
+                    GxAudio.Play("ui_shop_01");
+                    Debug.Log($"[GhostX] [입장] 차원의 문 열림 → {toName} ({r.Cost:N0} BP, 남은 BP {r.Bp:N0})");
+                    _fnMsg.Ok($"차원의 문이 열렸습니다.\n{toName}{Euro(toName)} 들어갈 수 있습니다.");
+                    return;
+                case S2C_GateTicketResult.AlreadyOpen:
+                    _fnMsg.Ok($"차원의 문이 이미 열려 있습니다.\n{toName}{Euro(toName)} 들어갈 수 있습니다.");
+                    return;
+                case S2C_GateTicketResult.NoBp:
+                    _fnMsg.Ok($"BP가 모자랍니다.\n(필요 {r.Cost:N0} BP · 가진 BP {r.Bp:N0})");   // 원작 상점 s_02063 + 리메이크 숫자
+                    return;
+                default:
+                    Debug.LogWarning($"[GhostX] [입장] 거절 ({NpcFnCodeText(r.Code)}): NPC {r.NpcId}");
+                    _fnMsg.Ok($"차원의 문을 열 수 없습니다. (코드 {r.Code})");
+                    return;
+            }
+        }
+
         // ------------------------------------------------------------------ 결과 메시지
 
         bool HandleNpcFn(object msg)
         {
             switch (msg)
             {
+                case S2C_GateTicketResult m: OnGateTicketResult(m); return true;
                 case S2C_StorageInfo m: OnStorageInfo(m); return true;
                 case S2C_StorageResult m: OnStorageResult(m); return true;
                 case S2C_NpcHealResult m: OnNpcHealResult(m); return true;

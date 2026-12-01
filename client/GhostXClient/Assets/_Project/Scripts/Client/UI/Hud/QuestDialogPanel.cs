@@ -34,6 +34,8 @@ namespace GhostX.Client.UI.Hud
             "ID_DLG_SPR_REWARD_SEL", "ID_DLG_TXT_REWARD_EXP", "ID_DLG_TXT_REWARD_MONEY", "ID_DLG_TXT_REWARD_ITEM", "ID_DLG_TXT_REWARD_ITEM_COMMENT",
             "ID_DLG_TXT_REWARD_EXP_VALUE", "ID_DLG_TXT_REWARD_MONEY_VALUE", "ID_DLG_TXT_REWARD_CNT1", "ID_DLG_TXT_REWARD_CNT2", "ID_DLG_TXT_REWARD_CNT3",
         };
+        /// <summary>한국판 list_item.gml 보상 표시 전용 아이템 (아이콘만): 경험치 110000040 (png 9 61) · 돈 110000030 (png 8 61) — 피드백 #38</summary>
+        public const int RewardExpIcon = 110000040, RewardMoneyIcon = 110000030;
         static readonly string[] Buttons = { "ID_DLG_BTN_PREV", "ID_DLG_BTN_NEXT", "ID_DLG_BTN_OK", "ID_DLG_BTN_ACCEPT", "ID_DLG_BTN_REFUSE" };
 
         public enum Mode { None, Offer, Accepted, Refused, Finish }
@@ -65,6 +67,8 @@ namespace GhostX.Client.UI.Hud
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
         public QuestDef Quest => _q;
+        /// <summary>대화 상대 NPC (0 = 휴대폰 전화 대화)</summary>
+        public int NpcId => _npcId;
         public Mode Current => _mode;
 
         public QuestDialogPanel(VisualElement root)
@@ -113,9 +117,12 @@ namespace GhostX.Client.UI.Hud
                 cell.RegisterCallback<PointerLeaveEvent>(_ => _tip?.Hide());
             }
             _tip = new ItemTip(root);   // 창보다 뒤에 만들어 위에 뜸 (보일 때 BringToFront)
-            // 경험치·돈 칸 그림(SPR_REWARD_EXP·MONEY)도 시트 전체 자리표시 — 원작에서 어떤 칸을 끼웠는지 못 찾음 → 비움 (값 글자는 보임)
-            _p.SetSprite("ID_DLG_SPR_REWARD_EXP", null);
-            _p.SetSprite("ID_DLG_SPR_REWARD_MONEY", null);
+            // 경험치·돈 칸 그림(SPR_REWARD_EXP·MONEY)도 아이템 칸과 같은 시트 전체 자리표시(icon_item_01 0 0 512 512) = 실행 중 아이콘을 끼우는 칸.
+            // 피드백 #38 (12-01): 한국판 list_item.gml 에 보상 표시 전용 가짜 아이템 2개가 있음 — 값 · 설명 없이 아이콘만:
+            //   110000030 「돈」 png 8 61 (금색 ₩ 동전) · 110000040 「경험치」 png 9 61 (EXP 화살표). 중국판 list_item 엔 없음(중국판 dlg.xml 도 보상 칸을 지움).
+            // → 이 두 아이콘을 칸에 끼움 (자료 확인, 끼우는 코드는 한국판 exe 보호로 미확인 — 추정). 근거 22-퀘스트_시스템.md §7-3 · 23-원작_UI_창.md
+            _p.SetSprite("ID_DLG_SPR_REWARD_EXP", InventoryPanel.ItemIcon(RewardExpIcon));
+            _p.SetSprite("ID_DLG_SPR_REWARD_MONEY", InventoryPanel.ItemIcon(RewardMoneyIcon));
             _p.SetText("ID_DLG_TXT_REWARD_EXP", "경험치 보상");
             _p.SetText("ID_DLG_TXT_REWARD_MONEY", "돈 보상");
             _p.SetText("ID_DLG_TXT_REWARD_ITEM", "아이템 보상");

@@ -36,6 +36,13 @@ public sealed partial class GameWorld
             if (e.State == QuestState.Progress) yield return e.QuestId;
     }
 
+    /// <summary>달성(보고 전, State Ready) 퀘스트 번호들 — 닫힌 문 ③ 보고 NPC 자리 판정 (12-01 비밀사당)</summary>
+    IEnumerable<int> ReadyQuests(Player p)
+    {
+        foreach (var e in p.Quests.Active.Values)
+            if (e.State == QuestState.Ready) yield return e.QuestId;
+    }
+
     /// <summary>출구가 실제로 보낼 맵: route alt 가 있으면 진행 중 퀘스트 목표가 있는 조립된 판, 없으면 원작 첫 route (WalkArea.Destination)</summary>
     int QuestRouteDestination(Player p, WalkArea.Rect exit)
     {

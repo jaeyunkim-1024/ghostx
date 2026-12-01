@@ -35,6 +35,13 @@ namespace GhostX.Client.Net
         public S2C_CharSheet Sheet;
         public S2C_TitleList Titles;
 
+        /// <summary>
+        /// 열린 입장권 문의 도착 맵 (서버 S2C_GateTickets — 비샤포 [입장] 으로 BP 를 내고 연 700 → 701 요천교, 섬 안에서 쓰러지면 닫힘).
+        /// 닫힌 문 판정 RouteGateRules.Open tickets. GateTicketsVersion = 바뀔 때마다 +1 (표지 다시 — PortalMarkers.GateVersion)
+        /// </summary>
+        public readonly HashSet<int> GateTickets = new HashSet<int>();
+        public int GateTicketsVersion;
+
         /// <summary>item_uid → 칸 (container 0 가방 / 1 장비)</summary>
         public readonly Dictionary<long, ItemSlotInfo> Items = new Dictionary<long, ItemSlotInfo>();
         /// <summary>칸마다 등급 · 노란 옵션 · 박힌 소마 (아이템 설명창 — 피드백 16, 서버에 물어 받아 둠)</summary>

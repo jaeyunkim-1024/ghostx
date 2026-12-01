@@ -24,6 +24,8 @@ enum class CommandType {
 	CHAR_DELETE, CHAR_RESTORE, ACCOUNT_DELETE, ACCOUNT_RESTORE, INVITE_CREATE, INVITE_UPDATE,
 	// 2026-11-30 — 피드백 처리 상태 (관리자 서버 직접, FeedbackController)
 	FEEDBACK_STATUS,
+	// 2026-12-01 — 런처 공지사항 작성 · 수정 · 삭제 (#40, 관리자 서버 직접, NoticeController) · 피드백 분류 이동 (#42, FeedbackController)
+	NOTICE_CREATE, NOTICE_UPDATE, NOTICE_DELETE, FEEDBACK_CATEGORY,
 	// 2026-11-30 — 명예칭호 지급 · 회수 · 장착 (게임 서버 GameWorld.AdminTitles.cs: 접속 중 = 메모리 + DB, 오프라인 = DB)
 	TITLE_GRANT, TITLE_REMOVE, TITLE_EQUIP,
 }

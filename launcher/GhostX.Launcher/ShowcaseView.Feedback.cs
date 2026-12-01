@@ -12,10 +12,20 @@ namespace GhostX.Launcher;
 /// 로그인 전 = 안내만 (API 가 로그인한 회원에게만 열려 있어 목록도 로그인 뒤 — 사용자 말 "로그인한 회원일 경우" 기준).
 /// 화면: 목록(최신순 · 15개씩 쪽) → 읽기(댓글) · 쓰기/수정 폼 · 삭제 확인(화면 안 확인 줄). 실패는 서버 한글 문구 그대로 + launcher.log.
 /// HTML 미리보기 gen_showcase_preview.py 의 BuildFeedback 은 같은 모양의 가짜 예시(동작 없음).
+/// 분류 탭(2026-12-01 사용자 피드백 #42, 031): 「QA」(QA · 고칠 점 — 처리 상태 칩 있음) · 「정보공유」(회원끼리 정보 공유 — 처리 상태가 의미 없어 칩 숨김).
+///   목록 · 글쓰기는 지금 고른 탭 분류로, 수정 폼에서 분류를 옮길 수 있음. 기존 글은 전부 QA.
 /// </summary>
 public sealed partial class ShowcaseView
 {
     const int FbTitleMax = 100, FbBodyMax = 4000, FbCommentMax = 1000;   // 서버 FeedbackEndpoints 와 같은 값
+
+    /// <summary>분류 (서버 FeedbackEndpoints.CategoryLabels 와 같은 순서): 0 QA · 1 정보공유</summary>
+    static readonly (string Label, string Desc)[] FbCategories =
+    {
+        ("QA", "고칠 점 · 버그 · 바라는 점을 남겨 주세요. 관리자가 처리 상태(요청 · 진행 중 · 처리 완료 · 거절)를 붙입니다."),
+        ("정보공유", "공략 · 팁 · 알아낸 것을 나눠 주세요 (예: 미션 6 여는 방법). 처리 상태는 붙지 않습니다."),
+    };
+    const int FbCategoryQa = 0;
 
     readonly LauncherApi? _api;
     readonly Func<Task<string?>> _token;
@@ -23,14 +33,34 @@ public sealed partial class ShowcaseView
     StackPanel? _fb;
     ScrollViewer? _fbScroll;
     int _fbPage = 1;
+    int _fbCategory = FbCategoryQa;
 
-    /// <summary>MainWindow 가 로그인 · 로그아웃 때 부름 → 피드백 탭을 그 상태로 다시 그림</summary>
+    /// <summary>MainWindow 가 로그인 · 로그아웃 때 부름 → 피드백 · 공지사항 탭을 그 상태로 다시 그림</summary>
     public void SetSignedIn(string? name)
     {
         _signedName = name;
         _fbPage = 1;
+        _ntPage = 1;
         _pages[TabFeedback] = null;
+        _pages[TabNotice] = null;
         if (_current == TabFeedback) Rebuild(TabFeedback);
+        if (_current == TabNotice) Rebuild(TabNotice);
+    }
+
+    static string FbCategoryName(int c) => c >= 0 && c < FbCategories.Length ? FbCategories[c].Label : $"알 수 없음({c})";
+
+    /// <summary>QA · 정보공유 탭 줄 (합성표 합성/생성 칩과 같은 Chip 모양). 누르면 그 분류 1쪽</summary>
+    StackPanel FbCategoryTabs()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, -4, 0, 10) };
+        for (int i = 0; i < FbCategories.Length; i++)
+        {
+            int cat = i;
+            var rb = new RadioButton { Content = FbCategories[i].Label, GroupName = "fbcat", Style = Res<Style>("Chip"), IsChecked = _fbCategory == cat, Margin = new Thickness(0, 0, 6, 0) };
+            rb.Checked += (_, _) => { if (_fbCategory == cat) return; _fbCategory = cat; _ = FbListAsync(1); };
+            row.Children.Add(rb);
+        }
+        return row;
     }
 
     UIElement BuildFeedback()
@@ -106,12 +136,13 @@ public sealed partial class ShowcaseView
     {
         _fbPage = Math.Max(1, page);
         FbReset("FEEDBACK", "피드백");
-        var top = new DockPanel { Margin = new Thickness(0, -6, 0, 10) };
+        _fb!.Children.Add(FbCategoryTabs());
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var write = new Button { Style = Res<Style>("SPrimary"), Content = "글쓰기" };
         write.Click += (_, _) => FbForm(null);
         DockPanel.SetDock(write, Dock.Right);
         top.Children.Add(write);
-        var desc = Text("고칠 점 · 버그 · 바라는 점을 남겨 주세요. 수정 · 삭제는 쓴 사람만 할 수 있습니다.", 14, "SInk2");
+        var desc = Text(FbCategories[_fbCategory].Desc + " 수정 · 삭제는 쓴 사람만 할 수 있습니다.", 14, "SInk2");
         desc.VerticalAlignment = VerticalAlignment.Center; desc.Margin = new Thickness(0, 0, 12, 0);
         top.Children.Add(desc);
         _fb!.Children.Add(top);
@@ -120,7 +151,7 @@ public sealed partial class ShowcaseView
 
         var tok = await FbTokenAsync(_fb);
         if (tok == null) { _fb.Children.Remove(status); return; }
-        var r = await _api!.FeedbackListAsync(tok, _fbPage);
+        var r = await _api!.FeedbackListAsync(tok, _fbPage, _fbCategory);
         if (!r.Ok)
         {
             LauncherEnv.Error($"피드백 목록 실패: {r.Message}");
@@ -159,14 +190,14 @@ public sealed partial class ShowcaseView
         {
             var id = post.Id;
             var title = Cell(post.Title, 15, "SInk");
-            title.Inlines.Add(FbInlineChip(FbStatusChip(post.Status)));
+            if (post.Category == FbCategoryQa) title.Inlines.Add(FbInlineChip(FbStatusChip(post.Status)));   // 정보공유 = 처리 상태 없음 (#42)
             if (post.Comments > 0) title.Inlines.Add(new Run($"  [{post.Comments}]") { Foreground = B("SCyan") });
             if (post.Mine) title.Inlines.Add(new Run("  내 글") { Foreground = B("SLime"), FontSize = Fs(12) });
             Row(n++, new UIElement[] { Cell(id.ToString(), 13, "SMuted", TextAlignment.Center), title, Cell(post.Author, 14, "SInk2", TextAlignment.Center), Cell(post.CreatedAt.ToString("yyyy.MM.dd"), 13, "SMuted", TextAlignment.Center) },
                 null, () => _ = FbPostAsync(id));
         }
         _fb.Children.Add(table);
-        if (list.Posts.Count == 0) _fb.Children.Add(FbStatus(list.Total == 0 ? "아직 글이 없습니다. 첫 피드백을 남겨 주세요." : "이 쪽에는 글이 없습니다."));
+        if (list.Posts.Count == 0) _fb.Children.Add(FbStatus(list.Total == 0 ? $"아직 {FbCategoryName(_fbCategory)} 글이 없습니다. 첫 글을 남겨 주세요." : "이 쪽에는 글이 없습니다."));
 
         int pages = Math.Max(1, (list.Total + list.PageSize - 1) / Math.Max(1, list.PageSize));
         var pager = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
@@ -203,7 +234,8 @@ public sealed partial class ShowcaseView
         var head = new Border { BorderBrush = B("SInk"), BorderThickness = new Thickness(0, 2, 0, 1), Padding = new Thickness(4, 12, 4, 12), Background = HeadBg };
         var hs = new StackPanel();
         var htitle = Text(post.Title, 22, "SInk");
-        htitle.Inlines.Add(FbInlineChip(FbStatusChip(post.Status, 13)));
+        htitle.Inlines.Add(FbInlineChip(FbChip(FbCategoryName(post.Category), "SCyan", 13)));
+        if (post.Category == FbCategoryQa) htitle.Inlines.Add(FbInlineChip(FbStatusChip(post.Status, 13)));   // 정보공유 = 처리 상태 없음 (#42)
         hs.Children.Add(htitle);
         hs.Children.Add(Label($"{post.Author}   ·   {When(post.CreatedAt)}" + (post.UpdatedAt is { } u ? $"   ·   수정 {When(u)}" : ""), 13, "SMuted"));
         head.Child = hs;
@@ -355,7 +387,22 @@ public sealed partial class ShowcaseView
     void FbForm(LauncherApi.FeedbackPost? post)
     {
         FbReset("FEEDBACK", post == null ? "피드백 쓰기" : "피드백 수정");
-        _fb!.Children.Add(Label("제목", 14, "SInk2"));
+        // 분류 (#42): 새 글 = 지금 보던 탭, 수정 = 그 글 분류 — 여기서 옮길 수 있음
+        int category = post?.Category ?? _fbCategory;
+        _fb!.Children.Add(Label("분류", 14, "SInk2"));
+        var cats = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        var catDesc = Label(FbCategories[Math.Clamp(category, 0, FbCategories.Length - 1)].Desc, 12, "SMuted");
+        catDesc.TextWrapping = TextWrapping.Wrap; catDesc.Margin = new Thickness(0, 0, 0, 12);
+        for (int i = 0; i < FbCategories.Length; i++)
+        {
+            int cat = i;
+            var rb = new RadioButton { Content = FbCategories[i].Label, GroupName = "fbformcat", Style = Res<Style>("Chip"), IsChecked = category == cat, Margin = new Thickness(0, 0, 6, 0) };
+            rb.Checked += (_, _) => { category = cat; catDesc.Text = FbCategories[cat].Desc; };
+            cats.Children.Add(rb);
+        }
+        _fb.Children.Add(cats);
+        _fb.Children.Add(catDesc);
+        _fb.Children.Add(Label("제목", 14, "SInk2"));
         var title = new TextBox { Style = Res<Style>("SBox"), Height = 42, MaxLength = FbTitleMax, Text = post?.Title ?? "", Margin = new Thickness(0, 6, 0, 0) };
         _fb.Children.Add(title);
         var tcount = Label("", 12, "SMuted"); tcount.HorizontalAlignment = HorizontalAlignment.Right; tcount.Margin = new Thickness(0, 4, 0, 10);
@@ -386,17 +433,19 @@ public sealed partial class ShowcaseView
             if (tok == null) { ok.IsEnabled = true; msg.Text = "로그인 정보를 확인하지 못했습니다 — 다시 로그인해 주세요."; msg.Foreground = B("SError"); return; }
             if (post == null)
             {
-                var r = await _api!.FeedbackCreateAsync(tok, t1, t2);
+                var r = await _api!.FeedbackCreateAsync(tok, t1, t2, category);
                 ok.IsEnabled = true;
                 if (!r.Ok) { LauncherEnv.Error($"피드백 글 쓰기 실패: {r.Message}"); msg.Text = r.Message; msg.Foreground = B("SError"); return; }
-                LauncherEnv.Info($"피드백 글 씀: {r.Value!.Id}");
+                LauncherEnv.Info($"피드백 글 씀: {r.Value!.Id} ({FbCategoryName(category)})");
+                _fbCategory = category;   // 목록으로 돌아가면 쓴 글의 분류 탭
                 await FbPostAsync(r.Value.Id);
             }
             else
             {
-                var r = await _api!.FeedbackUpdateAsync(tok, post.Id, t1, t2);
+                var r = await _api!.FeedbackUpdateAsync(tok, post.Id, t1, t2, category);
                 ok.IsEnabled = true;
                 if (!r.Ok) { LauncherEnv.Error($"피드백 글 {post.Id} 수정 실패: {r.Message}"); msg.Text = r.Message; msg.Foreground = B("SError"); return; }
+                _fbCategory = category;
                 await FbPostAsync(post.Id);
             }
         };

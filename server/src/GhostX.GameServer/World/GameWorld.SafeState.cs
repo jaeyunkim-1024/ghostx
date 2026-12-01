@@ -1,3 +1,4 @@
+using GhostX.Shared.Data;
 using GhostX.Shared.Net;
 using GhostX.Shared.Rules;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,7 @@ namespace GhostX.GameServer.World;
 /// 보호 판정은 Player.Safe(now) 한 곳 (MissionLeaving 선례와 같은 자리 — GameWorld.Combat.cs Aggro · PickTarget · 어그로 후보 · UpdateSwing · MonsterHit · OnUseSkill · UpdateSkillHits).
 ///  - 대화: 클라 C2S_SafeState(Talk) → 같은 맵 · NPC 말 거는 거리 안일 때만, 최대 180초. 멀어짐 · 맵 이동 · 끊김 · 닫힘이면 풀림.
 ///  - 장면: 서버가 장면 계기를 보낸 뒤(SceneGrant) 30초 안 · 계기 하나에 3개까지, 장면 하나 최대 77초. 앞 장면 끝 뒤 5초 안 다음 장면도 인정.
+///  - 전화: 서버가 전화를 건 순간 울림 보호 → 클라 C2S_SafeState(Phone) 로 대화창이 닫힐 때까지 (서버가 건 전화만 · 한 번, 최대 180초 — 피드백 #39 12-01).
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -54,7 +56,17 @@ public sealed partial class GameWorld
                 return;
 
             case SafeKind.Scene:
-                if (!m.On) { EndSceneSafe(p, now, "장면 끝"); return; }
+                if (!m.On)
+                {
+                    // 지금 보호 중인 그 장면의 끝만 (피드백 #39 12-01 — 예전엔 번호를 안 봐서 다른 연출의 끝 알림이 요괴병기 진화(−1) · 조사(−3) 보호까지 풀 수 있었음)
+                    if (p.SceneSafeUntil != DateTime.MinValue && p.SceneSafeId != m.Id)
+                    {
+                        _log.LogDebug("장면 끝 알림 무시: {Name} 끝 알림 {Ended} ≠ 지금 보호 {Cur}", p.Name, SafeWhat(m.Id), SafeWhat(p.SceneSafeId));
+                        return;
+                    }
+                    EndSceneSafe(p, now, "장면 끝");
+                    return;
+                }
                 if (p.Dead) { _log.LogWarning("장면 보호 거절: {Name} 쓰러짐 (장면 {Scene})", p.Name, m.Id); return; }
                 if (m.Id == SafeStateRules.TutorialLockId)
                 {
@@ -77,6 +89,25 @@ public sealed partial class GameWorld
                 p.SceneChainUntil = DateTime.MinValue;
                 _safePlayers.Add(p);
                 _log.LogInformation("장면 보호 시작: {Name} {What} (맵 {Map}) — 최대 {Sec:F1}초 몬스터 상호작용 없음", p.Name, SafeWhat(m.Id), p.Room.MapId, sec);
+                return;
+
+            case SafeKind.Phone:
+                if (!m.On) { if (p.PhoneSafeQuest == m.Id) EndPhoneSafe(p, "전화 대화창 닫힘"); return; }
+                if (p.PhoneTalking && p.PhoneSafeQuest == m.Id) return;   // 이미 그 전화 대화로 보호 중 — 늘리지 않음 (상한 유지)
+                bool rang = p.PhoneGrants.Contains(m.Id);
+                bool known = _data.Quests.ContainsKey(m.Id) && (p.Quests.Offered.Contains(m.Id) || p.Quests.Active.ContainsKey(m.Id));
+                if (!SafeStateRules.PhoneTalkAllowed(rang, known, p.Dead || !p.Ready))
+                {
+                    _log.LogWarning("전화 보호 거절: {Name} 퀘스트 {Quest} — {Why} (맵 {Map})", p.Name, m.Id,
+                        !rang ? "서버가 건 전화가 아님(휴대폰 퀘스트 창에서 직접 다시 연 대화 · 이미 쓴 전화)" : !known ? "받을 · 진행 중 퀘스트가 아님" : "쓰러짐 · 맵 준비 전", p.Room?.MapId);
+                    return;
+                }
+                p.PhoneGrants.Remove(m.Id);   // 한 번 쓰면 끝 (닫고 다시 열면 보호 없음)
+                p.PhoneTalking = true;
+                p.PhoneSafeQuest = m.Id;
+                p.PhoneSafeUntil = now.AddSeconds(SafeStateRules.PhoneMaxSeconds);
+                _safePlayers.Add(p);
+                _log.LogInformation("전화 대화 보호 시작: {Name} 퀘스트 {Quest} (맵 {Map}) — 창이 닫힐 때까지 최대 {Sec}초 몬스터 상호작용 없음", p.Name, m.Id, p.Room?.MapId, SafeStateRules.PhoneMaxSeconds);
                 return;
 
             default:
@@ -122,26 +153,44 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// 휴대폰 퀘스트 전화 보호 (2026-11-30 사용자 캡처 — 지하수로에서 「무엇이 다른 거지」 전화 창이 뜬 채 몬스터에게 맞음).
-    /// 전화는 서버가 거는 것(S2C_QuestPhoneCall)이라 클라 알림 없이 서버가 바로 켬. 원작은 전화 창 동안 보호 없음 → 사용자 지정 개선.
-    /// 풀림: 그 퀘스트 수락 · 내 공격/스킬 요청(창을 닫고 싸우는 것으로 봄) · 맵 이동 · 끊김 · 상한 PhoneSafeSeconds.
+    /// 휴대폰 퀘스트 전화 보호 (2026-11-30 사용자 캡처 — 지하수로에서 「무엇이 다른 거지」 전화 창이 뜬 채 몬스터에게 맞음 · 12-01 피드백 #39 「전화 받고 대화창 켜져 있을 때 아직 상호작용」).
+    /// 원작은 전화 창 동안 보호 없음 → 사용자 지정 개선. 두 단계:
+    ///  1) 울림: 서버가 S2C_QuestPhoneCall 을 보내는 순간 바로 (PhoneRingSeconds 30초 — 내 공격/스킬 요청이면 풀림, 창을 안 열고 싸우는 것)
+    ///  2) 대화창: 클라 C2S_SafeState(Phone, 퀘스트) — 서버가 건 전화(수락 제안 · 보고 전화)만, 창이 닫힐 때까지(수락 뒤 대사 · 거절 대사 포함) 최대 PhoneMaxSeconds.
+    ///     이 동안 공격 · 스킬 요청은 거절만 하고 보호는 그대로 (예전엔 수락 요청 · 공격 요청에서 풀려 수락 뒤 대사를 읽는 동안 맞았음).
+    /// 풀림: 창 닫힘 알림 · 맵 이동 · 끊김 · 상한.
     /// </summary>
-    const double PhoneSafeSeconds = 30;
-
-    void BeginPhoneSafe(Player p, int questId)
+    void BeginPhoneRing(Player p, int questId)
     {
-        p.PhoneSafeUntil = DateTime.UtcNow.AddSeconds(PhoneSafeSeconds);
+        p.PhoneGrants.Add(questId);
+        if (p.PhoneTalking) return;   // 이미 다른 전화 대화창 보호 중 — 그 창이 닫힌 뒤 이 전화 대화창이 열리면 인정
+        p.PhoneSafeUntil = DateTime.UtcNow.AddSeconds(SafeStateRules.PhoneRingSeconds);
         p.PhoneSafeQuest = questId;
         _safePlayers.Add(p);
-        _log.LogInformation("전화 보호 시작: {Name} 퀘스트 {Quest} — 최대 {Sec}초 몬스터 상호작용 없음", p.Name, questId, PhoneSafeSeconds);
+        _log.LogInformation("전화 보호 시작: {Name} 퀘스트 {Quest} (전화 울림) — 대화창 알림까지 최대 {Sec}초 몬스터 상호작용 없음", p.Name, questId, SafeStateRules.PhoneRingSeconds);
+    }
+
+    /// <summary>보고 전화 (QA-48 — FinishPhone 달성 1초 뒤 클라가 보고 대화를 엶): 대화창 보호만 인정 (달성 순간은 아직 조작 중이라 울림 보호는 안 켬)</summary>
+    void GrantPhoneReport(Player p, QuestDef q)
+    {
+        if (!SafeStateRules.PhoneReportRings(q.FinishPhone, q.FinishAuto)) return;
+        p.PhoneGrants.Add(q.Id);
+        _log.LogDebug("보고 전화 대화창 보호 인정: {Name} 퀘스트 {Quest}", p.Name, q.Id);
     }
 
     void EndPhoneSafe(Player p, string reason)
     {
         if (p.PhoneSafeUntil == DateTime.MinValue) return;
         p.PhoneSafeUntil = DateTime.MinValue;
-        _log.LogInformation("전화 보호 끝: {Name} 퀘스트 {Quest} — {Reason}", p.Name, p.PhoneSafeQuest, reason);
+        _log.LogInformation("전화 보호 끝: {Name} 퀘스트 {Quest} ({Stage}) — {Reason}", p.Name, p.PhoneSafeQuest, p.PhoneTalking ? "대화창" : "울림", reason);
         p.PhoneSafeQuest = 0;
+        p.PhoneTalking = false;
+    }
+
+    /// <summary>울림 단계만 끝냄 (내 공격 · 스킬 요청 · 수락 요청). 대화창 단계는 창이 닫힐 때까지 유지</summary>
+    void EndPhoneRing(Player p, string reason)
+    {
+        if (!p.PhoneTalking) EndPhoneSafe(p, reason);
     }
 
     void EndTalkSafe(Player p, string reason)
@@ -163,6 +212,7 @@ public sealed partial class GameWorld
     /// <summary>방을 떠남(맵 이동 · 끊김 — RemoveFromRoom): 보호 모두 풂</summary>
     void SafeOnLeaveRoom(Player p)
     {
+        p.PhoneGrants.Clear();   // 전화 대화는 맵을 떠나면 클라도 버림 (TownController 가 새로 생김)
         if (!_safePlayers.Remove(p)) return;
         EndTalkSafe(p, "맵 이동 · 접속 끊김");
         EndPhoneSafe(p, "맵 이동 · 접속 끊김");
@@ -187,7 +237,11 @@ public sealed partial class GameWorld
                 _log.LogWarning("장면 보호 끝: {Name} 장면 {Scene} — 상한이 지남 (장면 끝 알림 없음)", p.Name, p.SceneSafeId);
                 p.SceneSafeUntil = DateTime.MinValue;
             }
-            if (p.PhoneSafeUntil != DateTime.MinValue && now >= p.PhoneSafeUntil) EndPhoneSafe(p, $"상한 {PhoneSafeSeconds}초가 지남");
+            if (p.PhoneSafeUntil != DateTime.MinValue && now >= p.PhoneSafeUntil)
+            {
+                if (p.PhoneTalking) _log.LogWarning("전화 보호 끝: {Name} 퀘스트 {Quest} — 대화창 상한 {Sec}초가 지남 (창은 열려 있어도 몬스터 상호작용 다시 생김)", p.Name, p.PhoneSafeQuest, SafeStateRules.PhoneMaxSeconds);
+                EndPhoneSafe(p, p.PhoneTalking ? "대화창 상한" : $"울림 상한 {SafeStateRules.PhoneRingSeconds}초 (대화창 알림 없음)");
+            }
             if (p.TalkSafeUntil == DateTime.MinValue && p.SceneSafeUntil == DateTime.MinValue && p.PhoneSafeUntil == DateTime.MinValue) _safePlayers.Remove(p);
         }
     }

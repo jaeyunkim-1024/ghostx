@@ -15,12 +15,14 @@ public class Feedback27RouteGateTests
     static GameData Load() => s_data ??= GameData.LoadFromDirectory(Path.Combine(Root(), "data"));
     static string Root() => (TestRepo.Root() ?? throw new DirectoryNotFoundException("리포 data/ 폴더를 찾지 못함")).FullName;
 
-    /// <summary>근거 없어 열림 유지한 flag 0 출구 (04 문서 §7-4 「근거 없음 — 사용자 확인 필요」 · 원작 다른 여는 방식)</summary>
-    static readonly (int From, int To, string Why)[] KeptOpen =
-    {
-        (212, 236, "비밀사당 — 목표 퀘스트 없음, 메라(NPC 31) 퀘스트 수락 · 보고 자리"),
-        (700, 701, "요천교 — 원작 = NPC 비샤포 [입장] 차원의 문(유료), 리메이크 미구현"),
-    };
+    /// <summary>
+    /// 근거 없어 열림 유지한 flag 0 출구 (04 문서 §7-4 「근거 없음 — 사용자 확인 필요」). 12-01 사용자 결정으로 비어 있음:
+    /// 212 → 236 비밀사당 = 퀘스트 문(대화 · 보고 · 수락 NPC 자리), 700 → 701 요천교 = 입장권 문(비샤포 [입장] BP)
+    /// </summary>
+    static readonly (int From, int To, string Why)[] KeptOpen = { };
+
+    /// <summary>열린 입장권 문 전부 (값을 냈다고 침 — 진행 막힘 검사용: 입장권 문은 BP 만 있으면 언제든 열 수 있음)</summary>
+    static HashSet<int> AllTickets() => RouteGateRules.TicketGates.Select(t => t.To).ToHashSet();
 
     [Fact]
     public void Sewer_to_parking_opens_only_with_quest_targeting_parking()
@@ -54,9 +56,82 @@ public class Feedback27RouteGateTests
         // 근거 없어 열림 유지 (표에 없음)
         foreach (var k in KeptOpen)
         {
-            Assert.False(RouteGateRules.IsQuestGate(k.From, k.To));
+            Assert.False(RouteGateRules.IsClosedGate(k.From, k.To));
             Assert.True(RouteGateRules.Open(d, k.From, k.To, new int[0]));
         }
+        // 요계섬 안쪽 길(flag 1)은 늘 열림 — 입장권은 700 → 701 문 하나
+        Assert.True(RouteGateRules.Open(d, 701, 700, new int[0]));
+        Assert.True(RouteGateRules.Open(d, 701, 702, new int[0]));
+        Assert.True(RouteGateRules.Open(d, 703, 704, new int[0]));
+    }
+
+    // ------------------------------------------------------------------ 요천교 입장권 문 (12-01 사용자 결정 — 비샤포 [입장] BP)
+
+    [Fact]
+    public void Yocheon_gate_opens_only_with_paid_ticket()
+    {
+        var d = Load();
+        Assert.True(RouteGateRules.IsTicketGate(700, 701));
+        Assert.True(RouteGateRules.IsClosedGate(700, 701));
+        Assert.False(RouteGateRules.IsQuestGate(700, 701));
+        // 비샤포 16 [입장] = npc_dialogs kind enter (원작 interface/16.xml dlg_1) · 비샤포 자리 = 700
+        var gate = RouteGateRules.TicketOfNpc(16);
+        Assert.NotNull(gate);
+        Assert.Equal((700, 701), (gate!.From, gate.To));
+        Assert.Equal(700, d.Npcs[16].MapId);
+        Assert.Contains(d.Npcs[16].Dialogs, x => x.Kind == "enter" && x.VisibleAt(50));
+        Assert.Null(RouteGateRules.TicketOfNpc(10));   // 제노바 = 입장권 없음
+        // 표 없음 → 닫힘. 퀘스트로는 안 열림 (1248 「요계의 섬 내부 정찰」 조사 지점 701 이라도 — 원작 유료 입장)
+        Assert.False(RouteGateRules.Open(d, 700, 701, new int[0]));
+        Assert.True(RouteGateRules.QuestTargetsMap(d, d.Quests[1248], 701));
+        Assert.False(RouteGateRules.Open(d, 700, 701, new[] { 1248 }, new Book(), 50, new HashSet<int>(), 1, readyQuests: new[] { 1248 }));
+        Assert.False(RouteGateRules.Open(d, 700, 701, new[] { 1248 }, tickets: new HashSet<int>()));
+        // 값을 낸 표(도착 맵 701) → 열림
+        Assert.True(RouteGateRules.Open(d, 700, 701, new int[0], tickets: new HashSet<int> { 701 }));
+        Assert.True(RouteGateRules.Open(d, 700, 701, new int[0], new Book(), 1, new HashSet<int>(), 1, tickets: new HashSet<int> { 701 }));
+    }
+
+    [Fact]
+    public void Yocheon_region_is_island_inside()
+    {
+        // 섬 안(701~704)에서 쓰러져 후송되면 섬 밖 700 으로 · 문 닫힘 (비샤포 대사). 700 · 다른 맵은 해당 없음
+        foreach (var m in new[] { 701, 702, 703, 704 })
+            Assert.Equal(700, RouteGateRules.TicketRegionOf(m)?.From);
+        Assert.Null(RouteGateRules.TicketRegionOf(700));
+        Assert.Null(RouteGateRules.TicketRegionOf(120));
+        Assert.Equal(new[] { 701, 702, 703, 704 }, RouteGateRules.Region(700, 701));
+    }
+
+    // ------------------------------------------------------------------ 비밀사당 (12-01 사용자 결정 — 대화 · 보고 · 수락 NPC 자리)
+
+    [Fact]
+    public void Secret_shrine_opens_for_talk_and_report_npc()
+    {
+        var d = Load();
+        Assert.True(RouteGateRules.IsQuestGate(212, 236));
+        Assert.Equal(236, d.Npcs[31].MapId);   // 메라
+        // 퀘스트 없음 → 닫힘
+        Assert.False(RouteGateRules.Open(d, 212, 236, new int[0]));
+        // 773 「데이즈를 조사하라!」 · 1115 「잠 못 드는 밤」 = 대화 목표(3) 메라 31 → 진행 중 · 달성(보고 전) 모두 열림
+        foreach (var id in new[] { 773, 1115 })
+        {
+            Assert.Contains(d.Quests[id].Objectives, o => o.Type == 3 && o.Code == 31);
+            Assert.False(RouteGateRules.QuestTargetsMap(d, d.Quests[id], 236));   // 예전 판정(몬스터 · 지정 맵 · 조사)으로는 0 이었음
+            Assert.True(RouteGateRules.QuestMeetsNpcIn(d, d.Quests[id], 236));
+            Assert.True(RouteGateRules.Open(d, 212, 236, new[] { id }));
+            Assert.True(RouteGateRules.Open(d, 212, 236, new int[0], readyQuests: new[] { id }));
+        }
+        // 782 「나에게 마음을 연 이유」: 메라가 236 에서 줌 · 보고도 메라 → 받을 수 있을 때(선행 781 완료) 열림 · 달성 뒤 보고하러 갈 때 열림
+        var q782 = d.Quests[782];
+        Assert.Equal(31, q782.AcceptNpc);
+        Assert.Equal(31, q782.FinishNpc);
+        Assert.Equal(236, RouteGateRules.AcceptPlace(d, q782));
+        var book = new Book { DoneAll = true, Except = { 782 } };
+        Assert.True(RouteGateRules.Open(d, 212, 236, new int[0], book, q782.ReqLevel, new HashSet<int>(), 1));
+        Assert.False(RouteGateRules.Open(d, 212, 236, new int[0], book, q782.ReqLevel - 1, new HashSet<int>(), 1));   // 레벨 부족 → 못 받음 → 닫힘
+        Assert.True(RouteGateRules.Open(d, 212, 236, new int[0], readyQuests: new[] { 782 }));
+        // 다 끝냄(완료) → 닫힘
+        Assert.False(RouteGateRules.Open(d, 212, 236, new int[0], new Book { DoneAll = true }, 99, new HashSet<int>(), 1));
     }
 
     [Theory]
@@ -204,11 +279,20 @@ public class Feedback27RouteGateTests
             // 문 너머 구역 = 도착 맵 + 이 문만 닫았을 때 못 가게 되는 맵
             var lost = all.Except(Reach(g, (a, b) => a == from && b == to)).ToHashSet();
             if (assembled) lost.Add(to);
-            bool hasQuest = assembled && p1.Any(q => lost.Any(m => RouteGateRules.QuestTargetsMap(d, q, m)) || (q.AcceptPhone && lost.Contains(q.ActivateMap)));
+            // 문 너머 구역에 볼일이 있는 퀘스트: 목표 맵 · 만날 NPC(대화 목표 · 보고) · 받는 자리(휴대폰 받는 맵 · 수락 NPC) — RouteGateRules ① ② ③
+            bool hasQuest = assembled && p1.Any(q => lost.Any(m => RouteGateRules.QuestTargetsMap(d, q, m) || RouteGateRules.QuestMeetsNpcIn(d, q, m))
+                                                     || lost.Contains(RouteGateRules.AcceptPlace(d, q)));
             bool gated = RouteGateRules.IsQuestGate(from, to);
-            if (KeptOpen.Any(k => k.From == from && k.To == to))
+            if (RouteGateRules.IsTicketGate(from, to))
             {
-                // 원작이 퀘스트 말고 다른 방식으로 여는 문(700 → 701 비샤포 [입장]) · 근거 없는 문 — 표에 넣지 않음
+                // 입장권 문(700 → 701 비샤포 [입장]) — 퀘스트 표에 넣지 않고, 구역은 그래프와 같아야 함 (섬 안 후송 판정)
+                if (gated) errors.Add($"{from} → {to}: 입장권 문인데 QuestGates 에도 있음");
+                if (!RouteGateRules.Region(from, to).ToHashSet().SetEquals(lost))
+                    errors.Add($"{from} → {to}: 입장권 구역 {string.Join(",", RouteGateRules.Region(from, to))} ≠ 그래프 {string.Join(",", lost.OrderBy(x => x))}");
+            }
+            else if (KeptOpen.Any(k => k.From == from && k.To == to))
+            {
+                // 근거 없는 문 — 표에 넣지 않음
                 if (gated) errors.Add($"{from} → {to}: 열림 유지 목록인데 QuestGates 에 있음");
             }
             else if (hasQuest)
@@ -236,29 +320,47 @@ public class Feedback27RouteGateTests
         var d = Load();
         var g = BuildGraph(d);
         var all = Reach(g, (_, _) => false);
-        var closedAll = Reach(g, (a, b) => RouteGateRules.IsQuestGate(a, b));
+        var tickets = AllTickets();   // 입장권 문(요천교)은 BP 를 내면 언제든 열림
         var errors = new List<string>();
         foreach (var q in d.Quests.Values.Where(q => q.Phase == 1))
         {
-            // ① 진행 중: 목표 맵 모두 갈 수 있어야 함 (이 퀘스트 하나만 진행 중이어도)
-            var withQ = Reach(g, (a, b) => !RouteGateRules.Open(d, a, b, new[] { q.Id }));
+            // ① 진행 중: 목표 맵 · 대화 목표 NPC · 보고 NPC 자리 모두 갈 수 있어야 함 (이 퀘스트 하나만 진행 중이어도)
+            var withQ = Reach(g, (a, b) => !RouteGateRules.Open(d, a, b, new[] { q.Id }, tickets: tickets));
             foreach (var m in all)
-                if (!withQ.Contains(m) && RouteGateRules.QuestTargetsMap(d, q, m))
-                    errors.Add($"퀘스트 {q.Id} {q.Title}: 목표 맵 {m} 에 못 감");
-            // ② 휴대폰 퀘스트 받는 맵: 받을 수 있는 때(선행 완료 · 진행 중 조건 · 레벨) 갈 수 있어야 함. 기간 한정 시즌 이벤트(q.Event)는 원래 안 줌
-            if (q.AcceptPhone && !q.Event && all.Contains(q.ActivateMap))
+                if (!withQ.Contains(m) && (RouteGateRules.QuestTargetsMap(d, q, m) || RouteGateRules.QuestMeetsNpcIn(d, q, m)))
+                    errors.Add($"퀘스트 {q.Id} {q.Title}: 목표 · 만날 NPC 맵 {m} 에 못 감 (진행 중)");
+            // ③ 달성(보고 전): 보고 NPC 자리에 갈 수 있어야 함
+            var ready = Reach(g, (a, b) => !RouteGateRules.Open(d, a, b, new int[0], readyQuests: new[] { q.Id }, tickets: tickets));
+            foreach (var m in all)
+                if (!ready.Contains(m) && RouteGateRules.QuestMeetsNpcIn(d, q, m, talkObjectives: false))
+                    errors.Add($"퀘스트 {q.Id} {q.Title}: 보고 NPC 맵 {m} 에 못 감 (달성)");
+            // ② 받는 자리(휴대폰 받는 맵 · 수락 NPC 자리): 받을 수 있는 때(선행 완료 · 진행 중 조건 · 레벨) 갈 수 있어야 함. 기간 한정 시즌 이벤트(q.Event)는 원래 안 줌
+            int place = RouteGateRules.AcceptPlace(d, q);
+            if (!q.Event && all.Contains(place))
             {
                 var book = new Book { DoneAll = true, Except = { q.Id } };
                 if (q.ProQuest != 0) book.Progress.Add(q.ProQuest);
-                var phone = Reach(g, (a, b) => !RouteGateRules.Open(d, a, b, new int[0], book, Math.Max(q.ReqLevel, 1), new HashSet<int>(), 1));
-                if (!phone.Contains(q.ActivateMap)) errors.Add($"휴대폰 퀘스트 {q.Id} {q.Title}: 받는 맵 {q.ActivateMap} 에 못 감");
+                var acc = Reach(g, (a, b) => !RouteGateRules.Open(d, a, b, new int[0], book, Math.Max(q.ReqLevel, 1), new HashSet<int>(), 1, tickets: tickets));
+                if (!acc.Contains(place)) errors.Add($"퀘스트 {q.Id} {q.Title}: 받는 자리 {place} 에 못 감 ({(q.AcceptPhone ? "휴대폰" : $"NPC {q.AcceptNpc}")})");
             }
-            // ③ 수락 · 보고 NPC 자리: 퀘스트 없이도(닫힌 문 모두 닫힘) 갈 수 있어야 함
-            foreach (var npcId in new[] { q.AcceptPhone ? 0 : q.AcceptNpc, q.FinishPhone || q.FinishAuto ? 0 : q.FinishNpc })
-                if (npcId > 0 && d.Npcs.TryGetValue(npcId, out var npc) && g.Shared.Contains(npc.MapId) && !closedAll.Contains(npc.MapId))
-                    errors.Add($"퀘스트 {q.Id} {q.Title}: NPC {npcId} {npc.Name} 자리 {npc.MapId} 에 못 감");
         }
         Assert.True(errors.Count == 0, string.Join("\n", errors.Distinct()));
+    }
+
+    /// <summary>12-01 조건 추가(② 수락 NPC 자리 · ③ 대화 · 보고 NPC 자리)로 새로 여는 퀘스트 = 비밀사당 9개뿐 (나머지 문은 그대로 — 1차 데이터 기준)</summary>
+    [Fact]
+    public void Npc_condition_only_adds_secret_shrine_quests()
+    {
+        var d = Load();
+        foreach (var gt in RouteGateRules.QuestGates)
+        {
+            var added = d.Quests.Values.Where(q => q.Phase == 1
+                    && !gt.Region.Any(m => RouteGateRules.QuestTargetsMap(d, q, m)) && !(q.AcceptPhone && gt.Region.Contains(q.ActivateMap))
+                    && (gt.Region.Any(m => RouteGateRules.QuestMeetsNpcIn(d, q, m)) || (!q.AcceptPhone && gt.Region.Contains(RouteGateRules.AcceptPlace(d, q)))))
+                .Select(q => q.Id).OrderBy(x => x).ToArray();
+            if (gt.From == 212 && gt.To == 236) Assert.Equal(new[] { 773, 782, 791, 1115, 1116, 1126, 1157, 1210, 1215 }, added);
+            else Assert.True(added.Length == 0, $"{gt.From} → {gt.To}: 새 조건으로 여는 퀘스트 {string.Join(",", added)}");
+        }
     }
 
     /// <summary>시험용 퀘스트 기록: DoneAll 이면 Except 빼고 모두 완료, Progress 만 진행 중</summary>

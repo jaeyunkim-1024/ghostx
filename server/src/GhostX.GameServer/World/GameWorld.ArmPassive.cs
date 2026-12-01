@@ -171,6 +171,8 @@ public sealed partial class GameWorld
             var x = _armDots[i];
             var m = x.Target;
             if (!m.Alive || m.Hp <= 0 || x.Src.Room != x.Room || m.Room != x.Room || x.Src.Dead) { _armDots.RemoveAt(i); continue; }
+            // 시전자가 대화 · 장면 · 전화 · 진화 보호 중이면 남은 지속 피해 취소 (예약 다단 타격 취소와 같은 규칙 — 그동안 몬스터 상호작용 없음, 피드백 #39 12-01)
+            if (x.Src.Safe(now)) { _armDots.RemoveAt(i); continue; }
             if (now < x.NextAt) continue;
             x.NextAt = x.NextAt.AddSeconds(1);
             if (--x.TicksLeft <= 0) _armDots.RemoveAt(i);

@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         if (_cfgError != null) LauncherEnv.Error(_cfgError);
         if (_cfg != null) _api = LauncherApi.Create(_cfg.ApiBase);
 
-        _showcase = new ShowcaseView(ShowcaseHost, NavBar, _api, FeedbackTokenAsync);
+        _showcase = new ShowcaseView(ShowcaseHost, NavBar, _api, FeedbackTokenAsync) { ReleaseSource = _cfg?.ReleaseSource };   // 「릴리즈 노트」 탭 (#40) = 같은 GitHub 릴리스
         _healthTimer.Tick += async (_, _) => await RefreshHealthAsync();
         _codeTimer.Tick += (_, _) => TickCodeCooldown();
         Loaded += async (_, _) => await OnLoadedAsync();

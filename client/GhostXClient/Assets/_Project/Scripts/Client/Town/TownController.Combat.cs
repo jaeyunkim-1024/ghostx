@@ -85,8 +85,9 @@ namespace GhostX.Client.Town
             return s.Shape == GhostX.Shared.Data.SkillShape.Circle ? s.Radius : s.Range;
         }
 
+        /// <summary>둘레 원 판정 스킬(원 · 원작 동작이 한 바퀴 이상 도는 스킬 — 피드백 #35 SkillAreaRules) — 대상 쪽으로 돌 필요 없음</summary>
         bool IsCircle(int skillId) =>
-            ClientData.Data.Skills.TryGetValue(skillId, out var s) && s.Shape == GhostX.Shared.Data.SkillShape.Circle;
+            ClientData.Data.Skills.TryGetValue(skillId, out var s) && GhostX.Shared.Rules.SkillAreaRules.AreaOf(s) == GhostX.Shared.Rules.SkillArea.Circle;
 
         void Update()
         {
@@ -115,6 +116,7 @@ namespace GhostX.Client.Town
             if (_evolveScene != null) return;   // 진화 장면 중 (TownController.WeaponExp.cs)
             if (MissionLeaving) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // 미션 클리어 뒤 자동 나가기 중 공격 · 스킬 · 대상 선택 잠금 (TownController.Mission, 사용자 결정 2026-11-30)
             if (NpcTalkActive) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // NPC · 퀘스트 대화 중 공격 · 스킬 잠금 (서버도 거절 — GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
+            if (_questDlg != null && _questDlg.Visible) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // 휴대폰 전화 대화창도 (피드백 #39 12-01 — 창이 열린 채 공격이 나가 몬스터에 피해 · 전화 보호가 풀렸음)
             if (GhostX.Client.QuestFx.Busy) { _attackBufferedAt = -10f; return; }   // 이벤트 장면 · 조사 성공 카메라 중 입력 잠금 (원작 0x4316e0(1), TownController.QuestFx.cs)
             // 합체·해제 동작 중: 공격·스킬·대상 클릭·예약된 A 모두 무시 (사용자 규칙 2026-11-25, 원작 상태 0x1d)
             if (_meView != null && _meView.IsTransforming) { _attackBufferedAt = -10f; return; }
@@ -216,6 +218,9 @@ namespace GhostX.Client.Town
             if (!ClientData.Data.Skills.TryGetValue(skillId, out var sk)) return;
             // 요괴병기 합체(Tab) 전에는 공격·스킬 키에 아무 반응 없음 (사용자 결정 2026-11-25)
             if (!_meView.Armed) return;
+            // 피드백 #37: 사다리에 매달림 · 오르내림 · 올라서기 중엔 A · 스킬 키 없음 — 원작(중국판 exe) 0x41f181~0x41f198 · 0x41f6c7~0x41f6df: 상태 9(CA_HANG) · 0xb(CA_CLIMB*)면
+            // 스킬 키(0x420020) · A 처리를 건너뜀, 올라서기(0xa)는 키 처리 전체를 건너뜀(0x41eaaa) — 문구 · 소리 없음. 동작 · 이펙트 · 예측을 내기 전에 막음 (서버도 Climbing 거절)
+            if (_climbing) { _attackBufferedAt = -10f; return; }
             // 스킬 동작 중에는 다른 스킬·기본 공격 입력 무시 (확인: 중국판 exe 0x41eec9 — 상태 0x11(스킬)이면 키 처리 전체를 건너뜀.
             // 예외: 일부 스킬의 A 후속타(0x41f990, combo 플래그 + 스킬 번호별) — 미구현)
             if (_meView.IsSkillCasting) { _attackBufferedAt = -10f; return; }
@@ -236,7 +241,7 @@ namespace GhostX.Client.Town
             }
             if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("GP 부족 상태 입니다."); return; }   // 원작 문장 그대로 (list_armsay.xml)
 
-            // 원작식 액션: 대상이 없어도 휘두른다. 고른 대상이 사거리 안이면 그쪽, 아니면 서버가 사거리 안 가장 가까운 몬스터(없으면 헛손질)
+            // 원작식 액션: 대상이 없어도 휘두른다. 고른 대상이 사거리 안이면 그쪽을 바라봄 — 판정은 서버가 범위 안 전부(피드백 #35 — 원작 0xbcd · 0xc1f 패킷에 대상 없음, 없으면 헛손질)
             long target = 0;
             if (!IsCircle(skillId) && _targetId != 0 && _others.TryGetValue(_targetId, out var t)
                 && !t.Dead && t.Kind == EntityKind.Monster && InRange(t, skillId))
@@ -500,7 +505,7 @@ namespace GhostX.Client.Town
                     bool basicCd = f.SkillId == BasicAttack && f.Reason == SkillFailReason.Cooldown;
                     if (!basicCd) _readyAt.Remove(f.SkillId);   // 거부됐으니 쿨타임 표시 되돌림 (연타 간격 거부는 그대로 둬야 누르고 있을 때 연속 거부가 안 남)
                     if (GhostX.Shared.Rules.DashAttackRules.Is(f.SkillId)) { Debug.LogWarning($"[GhostX] 대쉬 공격 {f.SkillId} 서버 거절: {f.Reason}"); if (f.SkillId == GhostX.Shared.Rules.DashAttackRules.SeizeAtk || f.SkillId == GhostX.Shared.Rules.DashAttackRules.Throw) _meView?.SetSeize(0, 0f); break; }   // QA-27 (원작도 거절 안내 문구 없음)
-                    if (!basicCd && f.Reason != SkillFailReason.NotArmed) Hud?.AddNotice(FailText(f.Reason));
+                    if (!basicCd && f.Reason != SkillFailReason.NotArmed && f.Reason != SkillFailReason.Climbing) Hud?.AddNotice(FailText(f.Reason));   // 사다리 중 = 원작도 문구 없음 (피드백 #37)
                     if (f.Reason == SkillFailReason.NoTarget || f.Reason == SkillFailReason.Dead) _autoAttack = false;
                     break;
             }

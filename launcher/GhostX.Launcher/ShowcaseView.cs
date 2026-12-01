@@ -29,8 +29,9 @@ public sealed partial class ShowcaseView
     readonly Grid _host;
     readonly Showcase? _d;
     readonly string? _error;
-    static readonly string[] TabNames = { "홈", "요괴병기 도감", "요괴병기 합성표", "대략적인 스토리", "재화 · 상점", "실행 사양", "피드백" };
+    static readonly string[] TabNames = { "홈", "도감", "요괴병기 합성표", "대략적인 스토리", "재화 · 상점", "실행 사양", "피드백", "공지사항", "릴리즈 노트" };
     const int TabDogam = 1, TabCombine = 2, TabStory = 3, TabShops = 4, TabSpecs = 5, TabFeedback = 6;
+    const int TabNotice = 7, TabRelease = 8;   // #40 (2026-12-01) — ShowcaseView.Notice.cs · ShowcaseView.Releases.cs
     readonly UIElement?[] _pages = new UIElement?[TabNames.Length];
     readonly List<RadioButton> _tabs = new();
     int _current = -1;
@@ -42,7 +43,7 @@ public sealed partial class ShowcaseView
     string _family = "";
     bool _createMode;
 
-    public ShowcaseView(Grid host, StackPanel nav, LauncherApi? api, Func<Task<string?>> token)
+    public ShowcaseView(Grid host, Panel nav, LauncherApi? api, Func<Task<string?>> token)
     {
         _host = host;
         _api = api;
@@ -72,6 +73,8 @@ public sealed partial class ShowcaseView
             TabStory => BuildStory(),
             TabShops => BuildShops(),
             TabFeedback => BuildFeedback(),
+            TabNotice => BuildNotice(),
+            TabRelease => BuildReleases(),
             _ => BuildSpecs(),
         };
         _current = i;

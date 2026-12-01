@@ -11,9 +11,9 @@
     (없는 글자는 인게임처럼 Pretendard, 영문 장식 글꼴 없음 — 전시 피드백 W5) (외부 CDN 없음 → 더블클릭으로 열림).
   - 오른쪽 로그인 패널은 모양만(입력 · 버튼 동작 없음) — 전시 영역과의 경계 · 어울림을 같이 보려고 둠.
   - 주소 뒤 #tab=2&s=50&q=블루&mode=create&fam=대검 로 탭 · 스크롤(%) · 검색 · 합성/생성 · 계열을 바로 고름 (캡처 · 비교용).
-    도감 상세 = #tab=1&w=10002, 상점 = #tab=4&shop=2 (상점 순번, -1 = 전체), 피드백 = #tab=6&fb=post|form|out (기본 목록).
+    도감 상세 = #tab=1&w=10002 · NPC #tab=1&kind=1&n=10 · 몬스터 #tab=1&kind=2&m=1 (#41), 상점 = #tab=4&shop=2 (상점 순번, -1 = 전체), 피드백 = #tab=6&fb=post|form|out (기본 목록).
   - 글자 크기 = 템플릿 숫자(예전 기준) × FS 1.25 (전시 피드백 W6 — 런처 ShowcaseView.FontScale 과 같은 값 · 같은 반올림).
-  - 탭 7개: 홈 · 요괴병기 도감(W9) · 요괴병기 합성표 · 대략적인 스토리 · 재화 · 상점(W8) · 실행 사양 · 피드백(W7 — 가짜 예시 글, 동작 없음).
+  - 탭 7개: 홈 · 도감(요괴병기 W9 · NPC · 몬스터 #41) · 요괴병기 합성표 · 대략적인 스토리 · 재화 · 상점(W8) · 실행 사양 · 피드백(W7 — 가짜 예시 글, 동작 없음).
 ShowcaseView.cs 의 화면을 바꾸면 이 파일의 같은 부분도 같이 고칠 것 (각 함수 이름을 C# 과 같게 둠).
 """
 import json
@@ -253,6 +253,15 @@ img { display: block; }
 .skills { display: flex; flex-wrap: wrap; }
 .skill { width: 380px; display: flex; align-items: center; margin: 0 8px 8px 0; }
 .gets { display: grid; grid-template-columns: 170px 1fr; }
+/* 도감 NPC · 몬스터 (#41) — ShowcaseView.DogamNpcMob.cs */
+.dkhost { flex: 1; min-height: 0; }
+.dkhost .cmb .top { margin-top: 6px; }
+.dcard .ln { font-size: 12px; line-height: 16px; white-space: normal; }
+.nopic { font-size: 12px; color: var(--CSMuted); }
+.badge { display: inline-block; border: 1px solid; background: var(--CSSub); padding: 2px 8px 3px; margin: 0 6px 6px 0; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.badges { display: flex; flex-wrap: wrap; }
+.nplaces { display: grid; grid-template-columns: 190px 1fr; }
+.mvars { display: grid; grid-template-columns: 90px 120px 1fr; }
 
 /* 재화 · 상점 (W8) */
 .ccard { border: 1px solid var(--CSLine); padding: 12px 16px 14px; margin-bottom: 10px; background: var(--CSPage); }
@@ -325,7 +334,7 @@ img { display: block; }
 const D = JSON.parse(document.getElementById('data').textContent);
 const A = '@ASSET@/';
 // 원작과 다른 점 탭은 전시 피드백 W2 로 삭제, 도감(W9) · 재화 · 상점(W8) · 피드백(W7) 추가
-const TABS = ['홈', '요괴병기 도감', '요괴병기 합성표', '대략적인 스토리', '재화 · 상점', '실행 사양', '피드백'];
+const TABS = ['홈', '도감', '요괴병기 합성표', '대략적인 스토리', '재화 · 상점', '실행 사양', '피드백', '공지사항', '릴리즈 노트'];   // = ShowcaseView.TabNames (#40 · #41)
 const TAB_DOGAM = 1, TAB_COMBINE = 2, TAB_STORY = 3, TAB_SHOPS = 4, TAB_SPECS = 5, TAB_FEEDBACK = 6;
 const FS = @FS@;   // 전시 글자 배율 (W6) = ShowcaseView.FontScale
 function fs(n) { return Math.round(n * FS); }
@@ -552,9 +561,29 @@ function BuildSpecs() {
 // ================================================================ 요괴병기 도감 (W9) — ShowcaseView.Dogam.cs 와 같은 배치
 const dg = { query: '', family: 0, open: null };
 let dogamBody = null, dogamCount = null;
-function OpenDogam(id) { dg.open = String(id); Show(TAB_DOGAM); RefreshDogam(); }
+function OpenDogam(id) { dg.open = String(id); Show(TAB_DOGAM); ShowDogamKind(0); RefreshDogam(); }
 function OpenCombine(q, create) { st.query = q; st.create = create; st.family = 0; if (pages[TAB_COMBINE]) { pages[TAB_COMBINE].remove(); pages[TAB_COMBINE] = null; } Show(TAB_COMBINE); }
+// 도감 탭 = 요괴병기 · NPC · 몬스터 (#41) — 메뉴 탭은 하나, 위쪽 칩으로 종류를 고름 (ShowcaseView.Dogam.cs BuildDogam)
+let dogamKind = 0, dogamKindHost = null, dogamKindChips = [];
+const dogamKindPages = [null, null, null];
 function BuildDogam() {
+  const root = el('div', 'cmb'), kinds = css(el('div', 'fams'), 'margin:14px 24px 0;flex:none');
+  dogamKindChips = [`요괴병기 ${(D.dogam || []).length}`, `NPC ${(D.npc_dogam || []).length}`, `몬스터 ${(D.mob_dogam || []).length}`]
+    .map((l, k) => chip(l, k === dogamKind, () => ShowDogamKind(k), 'dkind'));
+  dogamKindChips.forEach(c => add(kinds, c));
+  add(root, kinds);
+  dogamKindHost = el('div', 'dkhost'); add(root, dogamKindHost);
+  ShowDogamKind(dogamKind);
+  return root;
+}
+function ShowDogamKind(k) {
+  dogamKind = k;
+  dogamKindChips.forEach((c, i) => c.classList.toggle('on', i === k));
+  if (!dogamKindHost) return;
+  if (!dogamKindPages[k]) dogamKindPages[k] = [BuildWeaponDogam, BuildNpcDogam, BuildMobDogam][k]();
+  dogamKindHost.innerHTML = ''; add(dogamKindHost, dogamKindPages[k]);
+}
+function BuildWeaponDogam() {
   const root = el('div', 'cmb'), top = el('div', 'top');
   add(top, SectionTitle('YOKAI WEAPON · ENCYCLOPEDIA', '요괴병기 도감', 4));
   if (!(D.dogam || []).length) { const m = '전시 데이터에 요괴병기 도감(dogam)이 없습니다 — gen_showcase.py 로 다시 만드세요.'; console.error(m); add(top, Text(m, 14, 'CSError')); add(root, top); return root; }
@@ -636,6 +665,156 @@ function DogamDetail(e) {
     add(p, SubHead('합성 재료로'));
     e.used_in.forEach(u => add(p, Text(`${e.name} ＋ ${u.with} → ${u.result}`, 14, 'CSInk')));
     add(p, css(LinkBtn('합성표에서 보기 ›', () => OpenCombine(e.name, false)), 'margin-top:4px'));
+  }
+  return p;
+}
+
+// ================================================================ 도감 NPC · 몬스터 (#41) — ShowcaseView.DogamNpcMob.cs 와 같은 배치
+function DogamPic(icon, size) { return icon ? Img(icon, size, size) : el('div', 'nopic', '그림 없음'); }
+function DogamTop(kicker, title, intro, hint, query, onSearch, allLabel, chips, chosen, group, onPick) {
+  const top = el('div', 'top');
+  add(top, SectionTitle(kicker, title, 4));
+  const bar = css(el('div', 'toolbar'), 'margin-top:0'), count = el('span', 'count');
+  add(bar, css(Text(intro, 14, 'CSInk2'), 'white-space:nowrap'), SearchBox(hint, query, onSearch), count);
+  add(top, bar);
+  const w = el('div', 'fams');
+  add(w, chip(allLabel, !chosen, () => onPick(''), group));
+  chips.forEach(c => add(w, chip(c, chosen === c, () => onPick(c), group)));
+  add(top, w);
+  return [top, count];
+}
+function DogamEmpty(kicker, title, key) {
+  const root = el('div', 'cmb'), top = el('div', 'top'), m = `전시 데이터에 ${title}(${key})이 없습니다 — gen_showcase.py 로 다시 만드세요.`;
+  console.error(m); add(top, SectionTitle(kicker, title, 4), Text(m, 14, 'CSError')); add(root, top); return root;
+}
+function DogamCardFrame(icon, name, lines, open) {
+  const c = el('div', 'dcard'), pf = el('div', 'pf'); add(pf, DogamPic(icon, 80));
+  add(c, pf, css(Text(name, 15, 'CSInk'), 'margin-top:8px'));
+  lines.forEach(([t, b]) => { if (t) add(c, css(el('div', 'ln t', t), `color:var(--${b});font-size:${fs(12)}px;line-height:normal`)); });
+  c.onclick = open; return c;
+}
+function Badge(t, b = 'CSCyan') { return css(el('span', 'badge', t), `color:var(--${b});border-color:var(--${b})`); }
+function Badges(ts, b) { const w = el('div', 'badges'); ts.forEach(t => add(w, Badge(t, b))); return w; }
+function Lines(ls) { const s = el('div'); ls.forEach(l => add(s, css(Text('· ' + l, 14, 'CSInk'), 'margin-bottom:3px'))); return s; }
+function DogamHead(icon, kicker, name, desc, badge) {
+  const head = el('div', 'dhead'), pf = el('div', 'pf'); add(pf, DogamPic(icon, 128)); add(head, pf);
+  const r = el('div'), nm = css(el('div'), 'display:flex;align-items:center');
+  add(nm, css(Text(name, 28, 'CSInk'), 'white-space:nowrap')); if (badge) add(nm, css(Badge(badge, 'CSMagenta'), 'margin:6px 0 0 12px'));
+  add(r, Kicker(kicker), nm); if (desc) add(r, css(Text(desc, 14, 'CSInk2'), 'margin-top:6px'));
+  add(head, r); return head;
+}
+function OpenShopOf(npc) {
+  const i = D.shops.findIndex(s => s.npc == npc); if (i < 0) { console.error(`상점 탭에 NPC ${npc} 상점이 없음`); return; }
+  sh.index = i; sh.query = ''; if (pages[TAB_SHOPS]) { pages[TAB_SHOPS].remove(); pages[TAB_SHOPS] = null; } Show(TAB_SHOPS);
+}
+
+const nd = { query: '', fn: '', open: null };
+let npcBody = null, npcCount = null;
+function BuildNpcDogam() {
+  if (!(D.npc_dogam || []).length) return DogamEmpty('NPC · ENCYCLOPEDIA', 'NPC 도감', 'npc_dogam');
+  const root = el('div', 'cmb'), fns = [...new Set(D.npc_dogam.flatMap(e => e.fn))];
+  const [top, cnt] = DogamTop('NPC · ENCYCLOPEDIA', 'NPC 도감', `1차 NPC ${D.npc_dogam.length}명 — 카드를 누르면 있는 곳 · 기능 · 인사말`, '이름 · 맵 · 기능으로 찾기', nd.query,
+    q => { nd.query = q; nd.open = null; RefreshNpcDogam(); }, '전체 기능', fns, nd.fn, 'nfn', f => { nd.fn = f; nd.open = null; RefreshNpcDogam(); });
+  npcCount = cnt; add(root, top);
+  npcBody = el('div', 'list scroll'); add(root, npcBody);
+  RefreshNpcDogam(); return root;
+}
+function NpcMatch(e) {
+  const q = nd.query.toLowerCase();
+  return (!nd.fn || e.fn.includes(nd.fn)) && (!q || [e.name].concat(e.fn, e.places.map(p => p.map), e.missions).some(n => String(n).toLowerCase().includes(q)));
+}
+function RefreshNpcDogam() {
+  if (!npcBody) return;
+  npcBody.innerHTML = ''; npcBody.scrollTop = 0;
+  const open = nd.open ? D.npc_dogam.find(e => String(e.id) === nd.open) : null;
+  if (open) { add(npcBody, NpcDetail(open)); return; }
+  nd.open = null;
+  const list = D.npc_dogam.filter(NpcMatch); npcCount.textContent = `${list.length}명`;
+  const wrap = el('div', 'dwrap');
+  list.forEach(e => {
+    const where = e.places.length ? e.places[0].map + (e.places.length > 1 ? ` 외 ${e.places.length - 1}곳` : '') : e.missions.length ? `미션 ${e.missions.length}곳` : '';
+    const fn = e.fn.length ? e.fn.slice(0, 3).join(' · ') + (e.fn.length > 3 ? ' …' : '') : '';
+    add(wrap, DogamCardFrame(e.icon, e.name, [[where, 'CSMuted'], [fn, 'CSCyan']], () => { nd.open = String(e.id); RefreshNpcDogam(); }));
+  });
+  if (!list.length) add(wrap, Text('찾는 조건에 맞는 NPC 가 없습니다.', 15, 'CSMuted'));
+  add(npcBody, wrap);
+}
+function NpcDetail(e) {
+  const p = css(el('div'), 'margin:2px 24px 28px');
+  add(p, css(LinkBtn('← 목록으로', () => { nd.open = null; RefreshNpcDogam(); }), 'margin-bottom:10px'));
+  add(p, DogamHead(e.icon, 'NPC' + (e.places.length ? '  ·  ' + e.places[0].map : ''), e.name, e.desc));
+  if (e.desc) add(p, css(Label('위 글 = 원작 NPC 인사말 (○○ = 내 캐릭터 이름)', 12, 'CSMuted'), 'margin:6px 0 0 150px'));
+  if (e.places.length) {
+    add(p, SubHead('있는 곳 · 기능'));
+    const g = el('div', 'nplaces');
+    e.places.forEach(pl => {
+      add(g, css(Text(pl.map, 15, 'CSInk'), 'margin:0 8px 10px 0'));
+      const cell = css(el('div'), 'margin-bottom:10px');
+      add(cell, pl.fn.length ? Badges(pl.fn) : Text('대화 · 퀘스트', 14, 'CSMuted'));
+      if (pl.shop) add(cell, LinkBtn('상점 판매 목록 보기 ›', () => OpenShopOf(pl.shop)));
+      add(g, cell);
+    });
+    add(p, g, Text('기능 = 원작 NPC 대화 선택지 머리말 ([상점] · [창고] 등) 그대로.', 12, 'CSMuted'));
+  }
+  if (e.quest_count) add(p, SubHead(`주는 퀘스트 ${e.quest_count}개`), Text(e.quests.join(' · ') + (e.quest_count > e.quests.length ? ` 외 ${e.quest_count - e.quests.length}개` : ''), 14, 'CSInk'));
+  if (e.missions.length) add(p, SubHead('미션에서 만남'), Lines(e.missions));
+  return p;
+}
+
+const md = { query: '', kind: '', open: null };
+let mobBody = null, mobCount = null;
+function LvText(a, b) { return a === b ? `Lv ${a}` : `Lv ${a}~${b}`; }
+function BpText(a, b) { return a === b ? `${a} BP` : `${a}~${b} BP`; }
+function BuildMobDogam() {
+  if (!(D.mob_dogam || []).length) return DogamEmpty('MONSTER · ENCYCLOPEDIA', '몬스터 도감', 'mob_dogam');
+  const root = el('div', 'cmb');
+  const [top, cnt] = DogamTop('MONSTER · ENCYCLOPEDIA', '몬스터 도감', `1차 몬스터 ${D.mob_dogam.length}종 — 카드를 누르면 나오는 곳 · 드롭 · BP`, '이름 · 맵 · 드롭 아이템으로 찾기', md.query,
+    q => { md.query = q; md.open = null; RefreshMobDogam(); }, '전체', ['일반', '보스'], md.kind, 'mkind', k => { md.kind = k; md.open = null; RefreshMobDogam(); });
+  mobCount = cnt; add(root, top);
+  mobBody = el('div', 'list scroll'); add(root, mobBody);
+  RefreshMobDogam(); return root;
+}
+function MobMatch(e) {
+  const q = md.query.toLowerCase();
+  return (!md.kind || (md.kind === '보스') === !!e.boss) && (!q || [e.name].concat(e.places, e.drops).some(n => String(n).toLowerCase().includes(q)));
+}
+function RefreshMobDogam() {
+  if (!mobBody) return;
+  mobBody.innerHTML = ''; mobBody.scrollTop = 0;
+  const open = md.open ? D.mob_dogam.find(e => String(e.id) === md.open) : null;
+  if (open) { add(mobBody, MobDetail(open)); return; }
+  md.open = null;
+  const list = D.mob_dogam.filter(MobMatch); mobCount.textContent = `${list.length}종`;
+  const wrap = el('div', 'dwrap');
+  list.forEach(e => {
+    const where = e.places.length ? e.places[0] + (e.places.length > 1 ? ` 외 ${e.places.length - 1}곳` : '') : '';
+    add(wrap, DogamCardFrame(e.icon, e.name, [[LvText(e.lv_min, e.lv_max) + (e.boss ? ' · 보스' : ''), e.boss ? 'CSMagenta' : 'CSInk2'], [where, 'CSMuted']],
+      () => { md.open = String(e.id); RefreshMobDogam(); }));
+  });
+  if (!list.length) add(wrap, Text('찾는 조건에 맞는 몬스터가 없습니다.', 15, 'CSMuted'));
+  add(mobBody, wrap);
+}
+function MobDetail(e) {
+  const p = css(el('div'), 'margin:2px 24px 28px');
+  add(p, css(LinkBtn('← 목록으로', () => { md.open = null; RefreshMobDogam(); }), 'margin-bottom:10px'));
+  add(p, DogamHead(e.icon, 'MONSTER  ·  ' + (e.boss ? '보스' : '일반'), e.name, '', e.boss ? '보스' : null));
+  add(p, SubHead('레벨 · BP'));
+  const stats = el('div', 'stats');
+  const box = (l, v, b = 'CSInk') => { const s = el('div', 'stat'); add(s, Label(l, 12, 'CSMuted'), Label(v, 20, b)); add(stats, s); };
+  box('레벨', LvText(e.lv_min, e.lv_max), 'CSLime'); box('처치 BP', BpText(e.bp_min, e.bp_max), 'CSCyan'); box('종류', e.boss ? '보스' : '일반', e.boss ? 'CSMagenta' : 'CSInk');
+  add(p, stats, Text('처치 BP = 잡을 때마다 이 범위 안에서 랜덤 (몬스터별 기본값).', 12, 'CSMuted'));
+  if (e.places.length) add(p, SubHead(`나오는 곳 ${e.places.length}곳`), Lines(e.places));
+  if (e.variants.length > 1) {
+    add(p, SubHead(`같은 이름 ${e.variants.length}종류`));
+    const g = el('div', 'mvars');
+    e.variants.forEach(v => add(g, css(Text(`Lv ${v.level}` + (v.boss ? ' 보스' : ''), 14, v.boss ? 'CSMagenta' : 'CSLime'), 'margin:0 8px 8px 0'),
+      css(Text(BpText(v.bp_min, v.bp_max), 14, 'CSCyan'), 'margin:0 8px 8px 0'), css(Text(v.places.join(' · '), 14, 'CSInk'), 'margin-bottom:8px')));
+    add(p, g);
+  }
+  if (e.drops.length) {
+    add(p, SubHead('드롭'), Badges(e.drops, 'CSInk2'));
+    if (e.drop_more) add(p, Text(`외 ${e.drop_more}가지`, 13, 'CSMuted'));
+    add(p, Text('원작 드롭표에 있는 아이템 (대표 아이템 먼저). 나오는 확률은 싣지 않습니다.', 12, 'CSMuted'));
   }
   return p;
 }
@@ -758,7 +937,11 @@ function FbForm() {
 }
 
 // ================================================================ 탭
-const builders = [BuildHome, BuildDogam, BuildCombine, BuildStory, BuildShops, BuildSpecs, BuildFeedback];
+// 공지사항 · 릴리즈 노트 (#40) — 런처는 로그인 뒤 API(/notices) · GitHub Releases 에서 받음 → 미리보기엔 데이터 없음, 메뉴 자리만 맞춤
+function BuildNoticeStub(en, ko, note) { const root = el('div'); add(root, SectionTitle(en, ko, 4), css(Text(note, 14, 'CSMuted'), 'margin-top:8px')); return root; }
+const BuildNotice = () => BuildNoticeStub('NOTICE', '공지사항', '미리보기 없음 — 런처에서 로그인하면 관리자가 쓴 공지(고정 먼저 · 최신순)가 보입니다 (ShowcaseView.Notice.cs).');
+const BuildReleases = () => BuildNoticeStub('RELEASE NOTES', '릴리즈 노트', '미리보기 없음 — 런처가 GitHub Releases 에서 판별 변경 내용을 받아 보여 줍니다 (ShowcaseView.Releases.cs).');
+const builders = [BuildHome, BuildDogam, BuildCombine, BuildStory, BuildShops, BuildSpecs, BuildFeedback, BuildNotice, BuildReleases];
 const tabEls = TABS.map((name, i) => { const t = el('div', 'tab', name); t.onclick = () => Show(i); add(nav, t); return t; });
 function Show(i) {
   tabEls.forEach((t, k) => t.classList.toggle('on', k === i));
@@ -773,6 +956,9 @@ if (hp.get('q')) st.query = hp.get('q');
 if (hp.get('mode') === 'create') st.create = true;
 if (hp.get('fam')) { const f = D.families.find(x => x.name === hp.get('fam')); if (f) st.family = f.id; }
 if (hp.get('w')) dg.open = hp.get('w');
+if (hp.get('kind')) dogamKind = Math.max(0, Math.min(2, parseInt(hp.get('kind'), 10) || 0));   // 도감 종류 (#41)
+if (hp.get('n')) nd.open = hp.get('n');
+if (hp.get('m')) md.open = hp.get('m');
 if (hp.get('shop')) sh.index = parseInt(hp.get('shop'), 10);
 const pg = Show(Math.max(0, Math.min(TABS.length - 1, parseInt(hp.get('tab') || '0', 10) || 0)));
 if (hp.get('fb') === 'post') FbPost(FB_SAMPLE[0]); else if (hp.get('fb') === 'form') FbForm(); else if (hp.get('fb') === 'out') FbOut();

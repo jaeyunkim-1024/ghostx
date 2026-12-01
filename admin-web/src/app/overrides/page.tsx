@@ -19,6 +19,7 @@ const KINDS = [
   { k: "gold.mult", label: "돈(원) 배율", range: "0~100", mon: false },
   { k: "bp.mult", label: "처치 BP 배율", range: "0~100", mon: false },
   { k: "bp.mon", label: "몬스터 처치 BP 최소 · 최대", range: "0~1,000,000 정수", mon: true },
+  { k: "yocheon.entry.bp", label: "요천교 입장 BP (비샤포 [입장] 차원의 문 · 기본 500)", range: "0~1,000,000 정수 · 0 = 무료", mon: false },
   { k: "content.phase", label: "콘텐츠 단계", range: "1 또는 2", mon: false },
 ] as const;
 type KindKey = (typeof KINDS)[number]["k"];

@@ -87,6 +87,9 @@ namespace GhostX.Client.Town
         int _next;
         public bool Done { get; private set; }
         public Action OnFinished;
+        /// <summary>진화 장면이 돌고 있는지 (원작 8888 도 이벤트 장면 — GxAudio.SceneMode: 3D 소리를 거리 없이 2D 로, 원작 0x548df8)</summary>
+        public static bool Playing => s_active != null && !s_active.Done && s_active._root != null;   // 맵을 떠나 장면 개체가 지워져도 false
+        static EvolveScene s_active;
 
         /// <summary>장면의 「나」 (의상 겉모습을 입히려고 — 2026-11-30)</summary>
         public GhostX.Client.View.CharacterView Me => _me;
@@ -95,6 +98,7 @@ namespace GhostX.Client.Town
                            GameObject male, GameObject female, Shader toon, ModelCatalog weapons)
         {
             _say1 = say1; _say2 = say2;
+            s_active = this;
             _root = new GameObject("EvolveScene 8888").transform;
             _root.position = new Vector3(0f, StageY, 0f);
 
@@ -292,6 +296,7 @@ namespace GhostX.Client.Town
         {
             if (Done) return;
             Done = true;
+            if (s_active == this) s_active = null;
             foreach (var f in _fx) if (f != null) UnityEngine.Object.Destroy(f.gameObject);
             _screen.RemoveFromHierarchy();
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);

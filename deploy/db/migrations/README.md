@@ -27,4 +27,5 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 | `028_feedback_status.sql` | 피드백 처리 상태(관리자 메뉴 「피드백」): feedback_post.status(0 요청 · 1 진행 중 · 2 처리 완료 · 3 거절) · status_updated_at · status_admin, feedback_comment 관리자 댓글(account_id NULL · admin_login) — 거절 사유 자동 댓글 |
 | `029_soma_option_to_cloth.sql` | 피드백 16: 옷에 박은 소마의 등급 · 노란 옵션(character_item_option)을 옷 줄로 — 그 전에 결합해 소마 줄만 남은 것을 결합 기록(item_log 61)으로 찾아 옮기고 주인 없는 소마 줄은 지움. 이후는 게임 서버가 결합 · 분리 때 옮김 |
 | `030_exp_k25.sql` | 피드백 19(사용자 결정 11-30): 경험치 배수 k 15 → 25 — character.exp(레벨 안 값) × 25/15 내림, 레벨 · 레벨 안 진행 비율 유지 (exp.csv · monsters.csv exp 도 같은 배율로 재생성) |
+| `031_notice_feedback_category.sql` | 런처 「공지사항」(#40): notice(제목 · 본문 · pinned 고정 · visible 게시/숨김 · admin_login 작성 관리자 · updated_admin · 작성/수정 시각) — 관리자 웹 작성, API `/notices`. 피드백 분류(#42): feedback_post.category 0 QA · 1 정보공유(기존 글 전부 0) |
 | `027_character_scene.sql` | QA-40: 캐릭터가 이미 본 이벤트 장면 character_scene(char_id · scene_id · seen_at) — 원작 서버가 보내던 장면(맵 첫 입장 트리거)을 캐릭터마다 한 번만 |

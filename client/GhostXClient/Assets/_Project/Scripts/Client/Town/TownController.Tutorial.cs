@@ -182,7 +182,7 @@ namespace GhostX.Client.Town
                 src.Play();
                 _tutLoops[name] = src;
             }
-            src.volume = vol * GxAudio.SfxVolume;
+            src.volume = GxAudio.Gain(vol * GxAudio.SfxVolume);   // 원작 0x5490f0 (× 효과음 옵션) → Miles 음량 곡선 (#23)
         }
 
         /// <summary>조건 이벤트 하나. 끝났으면 true (원작 0x57884d~0x579ad9 코드별)</summary>

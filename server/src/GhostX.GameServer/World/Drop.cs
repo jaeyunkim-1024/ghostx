@@ -63,7 +63,7 @@ public sealed class Drop
 
 /// <summary>
 /// 운영값 (관리자 대시보드 live_override → W14 가 읽어 넣음). 키 규칙은 관리자 트랙과 같음:
-/// drop.mult, drop.{몬스터}.g{그룹}, quest.drop.mult(퀘스트 목표 드롭), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
+/// drop.mult, drop.{몬스터}.g{그룹}, quest.drop.mult(퀘스트 목표 드롭), yocheon.entry.bp(요천교 입장 BP), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
 /// 로직 스레드에서만 읽고 쓴다.
 /// </summary>
 public sealed class RuntimeSettings
@@ -90,10 +90,18 @@ public sealed class RuntimeSettings
     /// </summary>
     public int ContentPhase { get; set; } = 1;
 
+    /// <summary>
+    /// 요천교 입장 BP — 비샤포(16) [입장] 차원의 문 700 → 701 (사용자 결정 2026-12-01 「유료 입장이니까 BP 를 써서」). 원작 비용 자료 없음(한국판 exe 보호 · 중국판에 기능 없음).
+    /// 기본 = YocheonEntryBpDefault (요계섬 몬스터 처치 BP 5~11, 평균 8 × 약 60마리 = 미션 한 판 사냥분 — 04 문서 §7-5). 운영값 yocheon.entry.bp (0~1,000,000 정수, 0 = 무료)
+    /// </summary>
+    public long YocheonEntryBp { get; set; } = YocheonEntryBpDefault;
+    public const long YocheonEntryBpDefault = 500;
+
     public void Reset()
     {
         CharStat.Clear();
         ContentPhase = 1;
+        YocheonEntryBp = YocheonEntryBpDefault;
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
         DropGroupChance.Clear();
         RespawnSeconds.Clear();
@@ -113,6 +121,9 @@ public sealed class RuntimeSettings
             case "respawn.mult": RespawnMult = v; return true;
             case "bp.mult": BpMult = v; return true;
             case "quest.drop.mult": QuestDropMult = v; return true;
+            case "yocheon.entry.bp":   // 요천교 입장 BP (2026-12-01) — 0~1,000,000 정수
+                if (value < 0 || value > 1_000_000 || value != Math.Floor(value)) return false;
+                YocheonEntryBp = (long)value; return true;
             case "content.phase":   // 1 또는 2 만 (QUEST)
                 if (value != 1 && value != 2) return false;
                 ContentPhase = (int)value; return true;

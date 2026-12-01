@@ -1,5 +1,7 @@
 # 스킬 (설계 06 §6-2). 데미지 raw = ATK × coef + flat (타격이 여러 번이면 한 타 = 전체 ÷ 타격 수)
-# shape: single = 단일(range 안 대상 1), circle = 원형(radius, 시전자 기준 / 몬스터 스킬은 대상 위치 기준), line = 전방 직선(길이 range, 폭 radius)
+# shape: single = (요괴병기 스킬) 캐릭터 앞 반원(반지름 range, 각도 tuning basic.arc_deg), circle = 원형(radius, 시전자 기준 / 몬스터 스킬은 대상 위치 기준), line = 전방 직선(길이 range, 폭 radius)
+#   피드백 #35 (2026-12-01): 요괴병기 스킬은 모양 안 몬스터 전부(tuning skill.max_targets 0 — 원작 스킬 패킷 0xc1f 에 대상 목록 없음), 원작 동작이 한 바퀴 이상 도는 스킬은 shape 와 상관없이 둘레 원(반지름 range),
+#   몸 겹침(basic.overlap_cm) 안은 방향과 상관없이 — Shared SkillAreaRules. 예전 single = "range 안 가장 가까운 1마리"
 # cast = 시전 전 대기(초). 보스 내려찍기는 1.5초 전 바닥 표시
 # user: player / monster
 # 3001 기본 공격의 cooldown(간격)·range 는 장착 무기 계열(families.csv attack_interval/attack_range)이 덮어씀. 여기 값 = 세검 기준

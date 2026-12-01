@@ -13,13 +13,15 @@ namespace GhostX.Shared.Rules
     public static class BasicAttackRules
     {
         /// <summary>
-        /// 캐릭터(px,pz · 방향 dirDeg — 0 = +Z, 시계 방향) 앞 부채꼴(전체 각 arcDeg, 반지름 range) 안인가. 몸이 겹친(거의 같은 자리) 대상은 방향과 상관없이 안.
-        /// arcDeg ≥ 360 이면 원.
+        /// 캐릭터(px,pz · 방향 dirDeg — 0 = +Z, 시계 방향) 앞 부채꼴(전체 각 arcDeg, 반지름 range) 안인가. arcDeg ≥ 360 이면 원.
+        /// 몸이 겹친 대상(중심 거리 ≤ overlap — tuning basic.overlap_cm, 피드백 #35)은 방향과 상관없이 안: 몬스터와 몸이 겹치면 중심이 캐릭터 옆 · 뒤로 넘어가
+        /// 앞 반원에서 빠지던 것(예전엔 거의 같은 자리 1cm 만 봐줌).
         /// </summary>
-        public static bool InFan(float px, float pz, float dirDeg, float tx, float tz, float range, float arcDeg)
+        public static bool InFan(float px, float pz, float dirDeg, float tx, float tz, float range, float arcDeg, float overlap = 0f)
         {
             float dx = tx - px, dz = tz - pz;
             float d2 = dx * dx + dz * dz;
+            if (d2 <= overlap * overlap) return true;
             if (d2 > range * range) return false;
             if (arcDeg >= 360f || d2 < 1e-4f) return true;
             double rad = dirDeg * Math.PI / 180.0;
@@ -28,15 +30,15 @@ namespace GhostX.Shared.Rules
         }
 
         /// <summary>
-        /// 범위 안 대상 번호(목록 인덱스) — 가까운 순, maxTargets &gt; 0 이면 그만큼만 (0 = 범위 안 전부).
+        /// 범위 안 대상 번호(목록 인덱스) — 가까운 순, maxTargets &gt; 0 이면 그만큼만 (0 = 범위 안 전부). overlap = 몸 겹침 거리(InFan)
         /// </summary>
-        public static List<int> Pick(IReadOnlyList<(float X, float Z)> targets, float px, float pz, float dirDeg, float range, float arcDeg, int maxTargets)
+        public static List<int> Pick(IReadOnlyList<(float X, float Z)> targets, float px, float pz, float dirDeg, float range, float arcDeg, int maxTargets, float overlap = 0f)
         {
             var hits = new List<(int I, float D2)>();
             for (int i = 0; i < targets.Count; i++)
             {
                 var t = targets[i];
-                if (!InFan(px, pz, dirDeg, t.X, t.Z, range, arcDeg)) continue;
+                if (!InFan(px, pz, dirDeg, t.X, t.Z, range, arcDeg, overlap)) continue;
                 float dx = t.X - px, dz = t.Z - pz;
                 hits.Add((i, dx * dx + dz * dz));
             }
@@ -75,17 +77,24 @@ namespace GhostX.Shared.Rules
             return s < 0 ? -1 : (int)Math.Round(s * 1000.0);
         }
 
-        /// <summary>전방 직선 스킬 판정 (길이 len, 폭 width, dir 0 = +Z 시계) — 서버 LineTargets · 클라 타격 예측 공용</summary>
-        public static bool InLine(float px, float pz, float dirDeg, float tx, float tz, float len, float width)
+        /// <summary>전방 직선 스킬 판정 (길이 len, 폭 width, dir 0 = +Z 시계) — 서버 · 클라 타격 예측 공용 (SkillAreaRules). 몸이 겹친 대상(≤ overlap)은 방향과 상관없이 안</summary>
+        public static bool InLine(float px, float pz, float dirDeg, float tx, float tz, float len, float width, float overlap = 0f)
         {
             double rad = dirDeg * Math.PI / 180.0;
             double fx = Math.Sin(rad), fz = Math.Cos(rad);
             double dx = tx - px, dz = tz - pz;
+            if (dx * dx + dz * dz <= (double)overlap * overlap) return true;
             double along = dx * fx + dz * fz, side = Math.Abs(dx * fz - dz * fx);
             return along >= -0.5 && along <= len + RangeSlack && side <= width * 0.5 + RangeSlack;
         }
 
         /// <summary>tuning.csv basic.max_targets (0 = 범위 안 전부)</summary>
         public static int MaxTargets(TuningDef t) => t.BasicMaxTargets;
+
+        /// <summary>
+        /// 몸 겹침 거리(m) = tuning.csv basic.overlap_cm ÷ 100 (피드백 #35 2026-12-01 — 원작 숫자 없음: 리메이크 몸 반지름 0.5(CharacterView.Radius) × 2 = 두 몸이 닿는 거리).
+        /// 이 안의 몬스터는 기본 공격 · 스킬 모두 방향과 상관없이 맞음
+        /// </summary>
+        public static float Overlap(TuningDef t) => Math.Max(0, t.BasicOverlapCm) / 100f;
     }
 }
