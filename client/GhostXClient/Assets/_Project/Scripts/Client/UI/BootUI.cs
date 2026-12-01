@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using GhostX.Client.Net;
 using GhostX.Shared.Api;
+using GhostX.Client.UI.Hud;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -33,6 +34,8 @@ namespace GhostX.Client.UI
         Label _status, _message;
         bool _busy;
         string _accountName = "";
+
+        OptionPanel _option;   // 원작 설정 창 (시작화면 [옵션], 피드백 #25)
 
         VideoPlayer _vp;
         RenderTexture _rt;
@@ -89,6 +92,12 @@ namespace GhostX.Client.UI
 
         void Update()
         {
+            // 설정 창 ESC = [취소] (게임 안 TownController.Option 과 같음)
+            if (_option != null && _option.Visible && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                _option.Cancel();
+                return;
+            }
             // 동영상 건너뛰기: 클릭·ESC·Enter·Space (원작 동작은 미확인 — 추정)
             if (_videoDone == null) return;
             var kb = Keyboard.current; var ms = Mouse.current;
@@ -170,6 +179,7 @@ namespace GhostX.Client.UI
         {
             _stage.Clear();
             CloseCenter();
+            _option?.Cancel();   // 화면이 바뀌면 설정 창은 저장 없이 닫음
             _message = null;
             LobbyStage.Current?.Clear();
         }
@@ -213,12 +223,15 @@ namespace GhostX.Client.UI
 
         void Quit() => ScreenFade.QuitFaded("시작화면 [종료]");   // QA 53: 페이드아웃 → 종료
 
-        /// <summary>원작 옵션 창(option.xml)은 아직 없음 — 알림만</summary>
+        /// <summary>
+        /// 시작화면 [옵션] = 게임 안 ESC 메뉴 [옵션] 과 같은 원작 설정 창(option.xml, OptionPanel) — 피드백 #25 (예전엔 "아직 만들지 않았습니다" 알림만 떠 옵션이 안 들어가졌음).
+        /// [확인] = 저장 + 적용, [취소] · 닫기 · ESC = 저장 없이 닫기. 창 자료가 없으면 OptionPanel 이 Error 로그를 남김
+        /// </summary>
         void ShowOptions()
         {
-            var p = NewPanel("옵션", 360);
-            p.Add(UiKit.Line("옵션 창은 아직 만들지 않았습니다.", UiKit.Dim));
-            p.Add(UiKit.Btn("닫기", CloseCenter));
+            CloseCenter();
+            if (_option == null) _option = new OptionPanel(_root);
+            _option.Open();
         }
 
         /// <summary>동영상 메뉴: intro.bik 전체 재생, 클릭·ESC 로 건너뜀, 끝나면 시작화면</summary>
@@ -239,6 +252,7 @@ namespace GhostX.Client.UI
         IEnumerator ToCharSelect()
         {
             CloseCenter();
+            _option?.Cancel();
             foreach (var c in _stage.Children().ToList()) if (c != _video) c.style.display = DisplayStyle.None;
             if (_video == null) ShowVideoLayer();
             PlayVideo("ghostx_gstar", true, null);

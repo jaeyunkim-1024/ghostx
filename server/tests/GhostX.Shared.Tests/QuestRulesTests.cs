@@ -33,6 +33,18 @@ public class QuestRulesTests
         public bool HasTimed(GameData d) => States.Keys.Any(k => d.Quests.TryGetValue(k, out var q) && q.TimeLimit > 0);
     }
 
+    /// <summary>사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 (받은 퀘스트면 상태 구분 없음)</summary>
+    [Theory]
+    [InlineData(QuestState.Progress, true)]
+    [InlineData(QuestState.Ready, true)]
+    [InlineData(QuestState.Failed, true)]
+    [InlineData(QuestState.Available, false)]   // 전화 온 기록 = 아직 안 받음
+    [InlineData(QuestState.None, false)]
+    public void Give_up_is_allowed_in_any_accepted_state(QuestState state, bool expected)
+    {
+        Assert.Equal(expected, QuestRules.CanGiveUp(state));
+    }
+
     [Fact]
     public void All_original_quests_are_converted_1st_KR_1080_and_2nd_CN()
     {

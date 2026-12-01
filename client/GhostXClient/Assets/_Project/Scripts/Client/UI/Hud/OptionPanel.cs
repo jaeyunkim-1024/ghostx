@@ -7,7 +7,7 @@ namespace GhostX.Client.UI.Hud
 {
     /// <summary>
     /// 원작 설정 창 option.xml (ID_PARTITION_OPTION 31000, 가운데 (−252,−346), 제목 그림 "게임설정") — 23-원작_UI_창.md §7.
-    /// 여는 곳: ESC 시스템 메뉴 [옵션] 55005 (SysMenuPanel). 값 · 적용 = OptHelpSettings.
+    /// 여는 곳: ESC 시스템 메뉴 [옵션] 55005 (SysMenuPanel) · 시작화면 [옵션] 단추 (BootUI, 피드백 #25). 값 · 적용 = OptHelpSettings.
     /// - 그래픽: 화면 품질(안티엘리어싱) · 그림자 설정 · 시야거리 설정 · 해상도 설정 = 콤보(누를 때마다 다음 값, 원작 0x79c070),
     ///   화면 최대화 · 텍스쳐 품질 · 실루엣 표현 = 체크 (그림 petbank_01 201,111 14×28 — 윗줄 = 체크 표시, 아랫줄 = 빈 칸: 그림으로 확인)
     /// - 사운드: 배경음 · 효과음 막대(scrollbar 0~1, 손잡이 petbank_01 217,111 13×13 × 상태 4) + 값 "%.2f"
@@ -89,7 +89,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!_p.Loaded) { Debug.LogError("[GhostX] 설정 창 자료가 없어 열지 못함 (option.xml)"); return; }
             _edit = OptHelpSettings.Current.Clone();
-            _edit.Camera = GhostX.Client.Town.FollowCamera.OriginalMode;   // ` 키로 바꾼 지금 모드
+            _edit.Camera = OptHelpSettings.LiveCamera;   // ` 키로 바꾼 지금 모드 (시작화면에선 저장값 — 피드백 #25)
             _openCamera = _edit.Camera;
             _layer.BringToFront();
             _layer.style.display = DisplayStyle.Flex;

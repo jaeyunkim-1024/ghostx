@@ -20,7 +20,7 @@ namespace GhostX.Client.Town
     /// - 진행창(progressquest.xml, OriginalHud.Quest): §7-1 규칙 — 제목 "(달성/보이는 수)", 제목 색 4종, 목표 줄 dlgOrder + (현재/목표) · (완료) · "임무완료! ○○에게 보고한다/연락한다" · 시간 초과, 미션 필터, 받을 수 있는 퀘스트 안내.
     /// - 알림(§7-7): 수락 s_01609 + dlgAcceptSys · 달성 s_01554(하늘색, ui_eft_05) + finish/MSG 말풍선 · 완료 s_01610 + dlgFinishSys + 보상 s_01951~01954 · 포기 s_01611(빨강) · 시간 초과 s_01555.
     ///   처치·수집마다의 "(현재/목표)" 채팅·머리 위 알림은 띄우지 않음 (사용자 규칙 — 진행창 숫자만).
-    /// - 휴대폰: 전화(S2C_QuestPhoneCall) → 수락 대화(NPC 0), 휴대폰 퀘스트 창(L) — 목표 · 보상 · 남은 시간 · 포기(실패만) · 연락(휴대폰 보고).
+    /// - 휴대폰: 전화(S2C_QuestPhoneCall) → 수락 대화(NPC 0), 휴대폰 퀘스트 창(L) — 목표 · 보상 · 남은 시간 · 포기(사용자 결정 12-01 피드백 #32: 원작 실패만 → 언제든) · 연락(휴대폰 보고).
     /// - 시간 제한 시계 quest_time.xml (395,126 · 20pt 굵게 HH:MM:SS) · NPC 머리 위 퀘스트 표시 = 원작 입체 글자 "!"·"?"(NpcQuestMark, 중국판 exe 0x5379f0 · 0x537dc0 — QA-41) · 조사 「D 조사한다」.
     /// - 연출은 QuestFx (M2): OnAccepted · OnReady(조사 목표 퀘스트가 진행 중이 될 때) · OnSuccess(조사 성공, 지점 code) · OnFinished · OnQuestRemoved · SetGuide(미션 메인 안내 상태).
     /// </summary>

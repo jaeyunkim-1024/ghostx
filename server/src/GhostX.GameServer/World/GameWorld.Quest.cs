@@ -565,8 +565,11 @@ public sealed partial class GameWorld
         var book = p.Quests;
         void Reply(QuestGiveUpResult r) => p.Session.Send(new S2C_QuestGiveUpResult { Result = (sbyte)r, QuestId = m.QuestId });
         // 원작: 실패(상태 5)한 퀘스트만 포기 가능 (s_00595 "실패한 퀘스트만 포기가 가능합니다." · 서버 −8)
-        if (!book.Loaded || book.Busy || !book.Active.TryGetValue(m.QuestId, out var e) || e.State != QuestState.Failed) { Reply(QuestGiveUpResult.NotAllowed); return; }
+        // 사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 (진행 · 달성 · 실패 구분 없음, QuestRules.CanGiveUp)
+        if (!book.Loaded || book.Busy || !book.Active.TryGetValue(m.QuestId, out var e) || !QuestRules.CanGiveUp(e.State)) { Reply(QuestGiveUpResult.NotAllowed); return; }
         long charId = p.CharId; int qid = m.QuestId;
+        string before = QuestRules.StateKo(e.State);
+        var room = p.Room;   // 미션 클리어 퀘스트 포기 뒤 다시 판정할 방 (DB 끝날 때 이미 옮겼을 수 있어 요청 때 방)
         // 휴대폰 퀘스트는 포기해도 "전화 온 퀘스트"(상태 2)로 남김 → 전화가 다시 오지 않고 휴대폰 퀘스트 창에서 다시 받음
         bool keepOffered = _data.Quests.TryGetValue(qid, out var gq) && gq.AcceptPhone;
         book.Busy = true;
@@ -585,7 +588,8 @@ public sealed partial class GameWorld
             book.Active.Remove(qid);
             if (keepOffered) book.Offered.Add(qid);
             Reply(QuestGiveUpResult.Ok);
-            _log.LogInformation("퀘스트 포기: {Name} (캐릭터 {Char}) {Quest}", p.Name, charId, qid);
+            _log.LogInformation("퀘스트 포기: {Name} (캐릭터 {Char}) {Quest} (포기 전 상태 {State})", p.Name, charId, qid, before);
+            RecheckMissionClearAfterGiveUp(room, qid);   // 클리어 퀘스트를 포기해 보스 처치 뒤 기다리던 미션이 멈추지 않게 (GameWorld.MissionBoss.cs)
         });
     }
 

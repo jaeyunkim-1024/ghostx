@@ -61,6 +61,28 @@ namespace GhostX.Shared.Rules
         /// <summary>조사 지점 거리 (m). <b>원작 클라에 없음</b> → NPC 말 거는 거리(talk_range 3 m, 추정)와 같게 (22 §3-4)</summary>
         public const float InvestigateRange = 3f;
 
+        // ------------------------------------------------------------------ 포기
+
+        /// <summary>
+        /// 휴대폰 퀘스트 창 [포기] 가능 여부 (서버 판정 + 클라 단추 공용).
+        /// 원작은 실패(상태 5)한 퀘스트만 (s_00595 "실패한 퀘스트만 포기가 가능합니다.", 22 §4-9).
+        /// <b>사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능</b> — 받은 퀘스트(진행 3 · 달성 4 · 실패 5)면 상태 구분 없이 포기.
+        /// 전화 온 기록(2) · 기록 없음(0)은 받은 퀘스트가 아니라 포기 대상 아님.
+        /// </summary>
+        public static bool CanGiveUp(QuestState state) =>
+            state == QuestState.Progress || state == QuestState.Ready || state == QuestState.Failed;
+
+        /// <summary>로그용 상태 이름 (한글)</summary>
+        public static string StateKo(QuestState state) => state switch
+        {
+            QuestState.None => "없음",
+            QuestState.Available => "전화 옴",
+            QuestState.Progress => "진행",
+            QuestState.Ready => "달성",
+            QuestState.Failed => "실패",
+            _ => $"알 수 없음({(int)state})",
+        };
+
         // ------------------------------------------------------------------ 완료 비트셋
 
         public static bool IsDone(byte[] bits, int quest)

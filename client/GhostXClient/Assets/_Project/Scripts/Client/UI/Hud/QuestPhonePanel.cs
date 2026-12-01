@@ -15,7 +15,8 @@ namespace GhostX.Client.UI.Hud
     /// 휴대폰 퀘스트 창 (원작 phone_quest.xml 8190). 근거 22-퀘스트_시스템.md §7-2 · §4-9.
     /// - 목록 LST_QUEST (31,101~271,241): 묶음 머리 "일반퀘스트"(s_00592) · "미션N. 미션이름"(s_00593), 그 아래 진행 중 퀘스트 제목 (색 = 진행창 규칙 0x70c4ed).
     /// - 고른 퀘스트: 목표 3줄 TXT_ORDER1~3 (dlgOrder + (현재/목표)), 보상 HIS_REWARD "경험치 %d"(s_00596) · "돈 %d"(s_00597) + 아이템 칸 SPR_ITEM1~3,
-    ///   남은 시간 TXT_TIME(시간 제한 퀘스트만), [포기] BTN_GIVEUP = 실패(상태 5)만 "[ 제목 ]\n이 퀘스트를 포기하시겠습니까?"(s_00594), 아니면 "실패한 퀘스트만 포기가 가능합니다."(s_00595),
+    ///   남은 시간 TXT_TIME(시간 제한 퀘스트만), [포기] BTN_GIVEUP = "[ 제목 ]\n이 퀘스트를 포기하시겠습니까?"(s_00594) 확인 뒤 포기. 원작은 실패(상태 5)만, 아니면 "실패한 퀘스트만 포기가 가능합니다."(s_00595)
+    ///   → 사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 (진행 · 달성 · 실패 모두, QuestRules.CanGiveUp),
     ///   [연락] BTN_CALL = finish/phone=1 이고 달성(4)일 때 휴대폰 보고 (추정 — 한국판 phone_quest.xml 에만 있는 단추).
     /// - BTN_STAGEMAP = 원작 그림 「진행창」 → 퀘스트 진행창 켜고 끄기(OnStageMap, 중국판 0x480d2e), BTN_REPEAT = 「다시듣기」 → 고른 퀘스트 dlgQuest 를
     ///   상세 창(QuestDetailPanel, phone_questdetail.xml)으로 (OnRepeat, 중국판 0x498840). 근거 22 문서 §13 (PARTYQ 2026-11-29).
@@ -283,7 +284,9 @@ namespace GhostX.Client.UI.Hud
         {
             GxAudio.Play("ui_btn_01");
             if (_sel == 0 || !ClientData.Data.Quests.TryGetValue(_sel, out var q)) return;
-            if (_log().State(_sel) != QuestState.Failed) { OnNotice?.Invoke("실패한 퀘스트만 포기가 가능합니다."); return; }   // s_00595
+            // 원작은 실패(상태 5)만 — 아니면 "실패한 퀘스트만 포기가 가능합니다."(s_00595).
+            // 사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 (진행 · 달성 · 실패 구분 없음, 서버와 같은 QuestRules.CanGiveUp)
+            if (!QuestRules.CanGiveUp(_log().State(_sel))) { OnNotice?.Invoke("퀘스트 포기가 불가능합니다."); return; }   // 받은 퀘스트가 아님 (s_01959)
             int id = _sel;
             _confirm.Ask($"[ {QuestRules.Plain(q.Title)} ]\n이 퀘스트를 포기하시겠습니까?", () => OnGiveUp?.Invoke(id));   // s_00594
         }

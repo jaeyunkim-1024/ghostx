@@ -273,6 +273,9 @@ namespace GhostX.Client.Town
         /// <summary>설정 창(OPTHELP)의 카메라 줄: 모드를 바로 고름 — 다음 LateUpdate 에 ` 키와 같은 규칙(저장 거리 0 · 1017/1021 막힘 · 새 카메라)으로 바꿈</summary>
         public static void RequestOriginalMode(int mode) => s_modeRequest = Mathf.Clamp(mode, 0, 2);
 
+        /// <summary>아직 적용 안 된 요청이 있으면 그 모드, 없으면 지금 모드 (피드백 #25: 시작화면 설정 창 — 카메라가 없는 씬에선 요청이 마을 들어갈 때까지 남음)</summary>
+        public static int PendingOrCurrentMode => s_modeRequest >= 0 ? s_modeRequest : OriginalMode;
+
         void SetOriginalMode(int mode)
         {
             if (mode == OriginalMode) return;

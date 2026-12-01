@@ -38,6 +38,28 @@ public sealed partial class GameWorld
         else _log.LogInformation("미션 {Mission} 보스 {Boss}({Id}) 처치 — 아직 클리어 아님: {Why}", run.Def.Id, m.Def.Name, m.Def.Id, why);
     }
 
+    /// <summary>
+    /// 퀘스트 포기 뒤 (GameWorld.Quest.cs OnQuestGiveUp). 사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 — 그래서 진행 · 달성 중인
+    /// 클리어 퀘스트(okquest)도 미션 안에서 포기될 수 있음. 보스는 이미 잡았는데 그 완료를 기다리던 진행(OnBossKilled 의 MissionWaitsOkQuest)이 멈추지 않게,
+    /// 남은 okquest 진행자가 없으면 이 진행에서 잡은 보스로 보스 처치 클리어를 다시 판정 (okquest 없는 진행과 같은 규칙).
+    /// </summary>
+    void RecheckMissionClearAfterGiveUp(Room room, int questId)
+    {
+        if (MissionOf(room) is not { } run || run.Over || run.Def.OkQuest != questId) return;
+        if (MissionWaitsOkQuest(room)) return;   // 다른 파티원이 아직 클리어 퀘스트 진행 중 → 그 완료가 클리어
+        if (!_missionBossKills.TryGetValue(run.Id, out var kills) || kills.Count == 0) return;   // 아직 보스 처치 전 → 앞으로 보스 처치로 클리어
+        foreach (var id in kills)
+        {
+            if (!_data.Monsters.TryGetValue(id, out var boss)) { _log.LogError("미션 {Mission} 잡은 보스 {Id} 가 monsters 에 없음 — 포기 뒤 클리어 판정에서 뺌", run.Def.Id, id); continue; }
+            if (!MissionBossClears(run, boss, kills, out _)) continue;
+            _log.LogInformation("미션 {Mission} 클리어 퀘스트 {Quest} 포기 — 진행자가 없어 이미 잡은 보스 {Boss}({Id}) 로 클리어", run.Def.Id, questId, boss.Name, id);
+            _missionBossKills.Remove(run.Id);
+            OnDungeonCleared(room);
+            return;
+        }
+        _log.LogInformation("미션 {Mission} 클리어 퀘스트 {Quest} 포기 — 진행자 없음, 남은 보스를 잡으면 클리어", run.Def.Id, questId);
+    }
+
     /// <summary>okquest 진행자가 없을 때 이 보스 처치로 미션을 클리어할지 (요약은 위 클래스 설명)</summary>
     bool MissionBossClears(MissionRun run, MonsterDef boss, HashSet<int> kills, out string why)
     {

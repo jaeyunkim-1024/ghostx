@@ -123,7 +123,8 @@ namespace GhostX.Client.UI.Hud
             GxAudio.SfxVolume = v.Sound;
             GhostX.Client.Town.TownHud.OptTagsShown = v.Tag;
             QualitySettings.globalTextureMipmapLimit = v.Texture ? 0 : 1;
-            if (GhostX.Client.Town.FollowCamera.OriginalMode != v.Camera) GhostX.Client.Town.FollowCamera.RequestOriginalMode(v.Camera);
+            // 같은 모드면 FollowCamera 가 바로 무시 — 늘 요청해야 시작화면(카메라 없는 씬)에서 [취소] 때 남은 요청도 되돌림 (피드백 #25)
+            GhostX.Client.Town.FollowCamera.RequestOriginalMode(v.Camera);
             ApplyFrameRate(v);
             ApplyGraphics(v);
         }
@@ -196,6 +197,11 @@ namespace GhostX.Client.UI.Hud
             var m = Current.Camera;
             if (m != 0 && GhostX.Client.Town.FollowCamera.OriginalMode != m) GhostX.Client.Town.FollowCamera.RequestOriginalMode(m);
         }
+
+        /// <summary>
+        /// 설정 창이 보여 줄 지금 카메라 모드. 마을에 한 번도 안 들어갔으면(시작화면 — 피드백 #25) 저장값, 아니면 FollowCamera 모드(` 키로 바꾼 것 · 남은 요청 포함)
+        /// </summary>
+        public static int LiveCamera => s_cameraApplied ? GhostX.Client.Town.FollowCamera.PendingOrCurrentMode : Current.Camera;
 
         static void Hook()
         {
