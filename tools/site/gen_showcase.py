@@ -447,7 +447,7 @@ def main():
     currency = currency_block(shops)
     print(f'도감 {len(dogam)}종 · 상점 {len(shops)}곳 (품목 {sum(len(s["items"]) for s in shops)}줄)')
     npc_dogam, _ = npc_dogam_block(ctx, shops)     # NPC 도감 (피드백 #41)
-    mob_dogam, _ = mob_dogam_block(ctx)            # 몬스터 도감 (피드백 #41)
+    mob_dogam, _, drop_items = mob_dogam_block(ctx)   # 몬스터 도감 (피드백 #41) · 아이템 드롭 찾기 (#30)
     convert_renders()
 
     hero = json.loads(json.dumps(HERO))
@@ -468,6 +468,7 @@ def main():
         'dogam': dogam,           # 요괴병기 도감 탭 (전시 피드백 W9)
         'npc_dogam': npc_dogam,   # 도감 탭 NPC (피드백 #41)
         'mob_dogam': mob_dogam,   # 도감 탭 몬스터 (피드백 #41)
+        'drop_items': drop_items, # 도감 탭 아이템 — 아이템 → 떨어뜨리는 몬스터 · 나오는 곳 (#30, 확률 없음)
         'currency': currency,     # 재화 · 상점 탭 위쪽 — 원 · BP · GP (전시 피드백 W8)
         'shops': shops,           # 재화 · 상점 탭 — NPC 상점별 판매 목록 (전시 피드백 W8)
         'specs': specs_block(),   # 실행 사양 탭 (QA 3-1 #2)
@@ -707,7 +708,7 @@ def currency_block(shops):
 #        docs/showcase/icons/{npc,mob}/<model>.png (요괴병기 도감 아이콘과 같은 배포 — 런처 exe 리소스). 그림이 없으면 icon "" → 화면 「그림 없음」 (몰래 대체 안 함).
 # 모델 = npcs.csv · mission_npcs.csv · monsters.csv model 열 (리메이크 ID → 원작 모델 번호 — 생성기가 이미 출처 표를 거친 값).
 # 1차만: NPC = npcs.csv origin KR (상점 탭과 같은 기준) · 몬스터 = monsters.csv phase 1 이고 spawns.csv 에 자리가 있는 것 (서버는 spawns.csv 로만 배치).
-# 드롭은 원작 드롭표(drops.csv)의 아이템 이름만 — 확률 · 서버 운영 배율은 넣지 않음. BP = monsters.csv bp_min~bp_max (몬스터별 기본값).
+# 드롭은 원작 드롭표(drops.csv)의 아이템 이름만 (전부, #30) — 확률 · 서버 운영 배율(live_override)은 넣지 않음. BP = monsters.csv bp_min~bp_max (몬스터별 기본값).
 GALLERY = os.path.normpath(os.path.join(REPO, '..', '..', '02.Content', '00.Blender'))
 RENDER_OUT = 128
 RENDER_JOBS = []        # (원본 webp, 출력 png)
@@ -716,7 +717,6 @@ NPC_FN_LABEL = {        # npc_dialogs.csv kind → 원작 선택지 머리말 (�
     'bagexpand': '가방확장', 'heal': '치유', 'enhance': '아이템강화', 'soma': '소마분리', 'jewel': '증폭옥생성', 'enter': '입장',
     'market': '마켓', 'marketreg': '마켓등록', 'title': '명예칭호', 'crewnew': '크루창설', 'crewinfo': '크루정보', 'gift': '선물 패키지'}
 DROP_KIND_ORDER = ['weapon', 'seed', 'gear', 'armor', 'accessory', 'costume', 'cube', 'soul', 'material', 'consumable', 'revive', 'etc']
-DROP_SHOW = 12
 
 
 def gallery_thumbs(cat):
@@ -813,7 +813,7 @@ def npc_dogam_block(ctx, shops):
         lst = fns.setdefault(r['npc'], [])
         if '아이템교환' not in lst:
             lst.append('아이템교환')
-    mnpc_model, mnpc_missions = {}, {}
+    mnpc_model, mnpc_missions, mnpc_maps = {}, {}, {}
     for r in rd('mission_npcs.csv'):
         if r['mission'] not in missions:
             continue
@@ -821,6 +821,10 @@ def npc_dogam_block(ctx, shops):
         if r['model']:
             mnpc_model.setdefault(base, r['model'])
         mnpc_missions.setdefault(base, set()).add(r['mission'])
+        if r['map'] in maps:              # 미션 안에서 서 있는 맵 (#30 — NPC 가 어디 있는지)
+            lst = mnpc_maps.setdefault((base, r['mission']), [])
+            if maps[r['map']] not in lst:
+                lst.append(maps[r['map']])
 
     groups, order = {}, []
     for n in npcs:
@@ -863,7 +867,9 @@ def npc_dogam_block(ctx, shops):
         qt = list(dict.fromkeys(f'「{q["title"]}」' for q in qs))
         out.append({
             'id': int(g[0]['id']), 'name': name, 'icon': icon, 'desc': _clean_dlg(gr['text'], name) if gr else '',
-            'places': places, 'fn': fn_all, 'missions': [f'미션 {m} 「{missions[m]["title"]}」' for m in mis],
+            'places': places, 'fn': fn_all,
+            'missions': [f'미션 {m} 「{missions[m]["title"]}」' + (' · ' + ' · '.join(ml) if (ml := sorted({x for i in ids for x in mnpc_maps.get((i, m), [])})) else '')
+                         for m in mis],
             'quests': qt[:6], 'quest_count': len(qt),
         })
     left = [o['name'] for o in out if '[' in o['desc']]
@@ -912,20 +918,50 @@ def mob_dogam_block(ctx):
             groups[m['name']] = []
             order.append(m['name'])
         groups[m['name']].append(m)
+    def kind_rank(it):
+        return DROP_KIND_ORDER.index(it['type']) if it['type'] in DROP_KIND_ORDER else len(DROP_KIND_ORDER)
+
+    def drop_names(mid):
+        """이 몬스터(번호 하나)의 1차 드롭 아이템 이름 — 종류 순(요괴병기 · 시드 · 장비 … 재료 · 소비), 같은 종류는 드롭표 순"""
+        nonlocal no_item
+        dl = []
+        for iid in drops.get(mid, []):
+            it = item_phase1(iid)
+            if it is None:
+                if not (items.get(iid) or arm_items.get(iid)):
+                    no_item += 1
+                continue
+            dl.append((kind_rank(it), it['name']))
+        return list(dict.fromkeys(n for _, n in sorted(dl, key=lambda t: t[0])))
+
+    # 아이템 → 떨어뜨리는 몬스터 역조회 (#30). 같은 이름 · 종류 아이템(남녀 · 등급 번호만 다른 것)은 한 줄로 묶음.
+    # 몬스터는 이름 + 레벨 + 나오는 곳으로 구분 (앨리오 Lv 12 · 징벌의 앨리오 Lv 13 · 미궁의 앨리오 Lv 11 …)
+    rev, rev_order = {}, []
     out, no_pic = [], []
     for name in order:
         g = groups[name]
         mids = sorted({mid for m in g for mid in where[m['id']]}, key=place_key)
-        dl = []
+        names = list(dict.fromkeys(n for m in g for n in drop_names(m['id'])))
+        if len(g) > 1:     # 묶음 전체 순서도 종류 순으로 (번호별 목록을 이어 붙이면 섞임)
+            rank = {}
+            for m in g:
+                for iid in drops.get(m['id'], []):
+                    it = item_phase1(iid)
+                    if it is not None:
+                        rank.setdefault(it['name'], kind_rank(it))
+            names.sort(key=lambda n: rank.get(n, len(DROP_KIND_ORDER)))
         for m in g:
             for iid in drops.get(m['id'], []):
                 it = item_phase1(iid)
                 if it is None:
-                    if not (items.get(iid) or arm_items.get(iid)):
-                        no_item += 1
                     continue
-                dl.append((DROP_KIND_ORDER.index(it['type']) if it['type'] in DROP_KIND_ORDER else len(DROP_KIND_ORDER), it['name']))
-        names = list(dict.fromkeys(n for _, n in sorted(dl, key=lambda t: t[0])))
+                key = (it['name'], KIND_NAMES.get(it['type'], it['type']))
+                if key not in rev:
+                    rev[key] = {'id': int(iid), 'name': key[0], 'kind': key[1], 'rank': kind_rank(it), 'from': []}
+                    rev_order.append(key)
+                if not any(f['mid'] == m['id'] for f in rev[key]['from']):
+                    rev[key]['from'].append({'mid': m['id'], 'mob': int(g[0]['id']), 'name': name, 'level': int(m['level']), 'boss': m['boss'] == '1',
+                                             'places': [_map_place(mid, maps, missions) for mid in sorted(where[m['id']], key=place_key)]})
         models = {}
         for m in g:
             if m['model'].strip():
@@ -939,16 +975,24 @@ def mob_dogam_block(ctx):
             'lv_min': min(int(m['level']) for m in g), 'lv_max': max(int(m['level']) for m in g),
             'bp_min': min(int(m['bp_min']) for m in g), 'bp_max': max(int(m['bp_max']) for m in g),
             'places': [_map_place(mid, maps, missions) for mid in mids],
-            'drops': names[:DROP_SHOW], 'drop_more': max(0, len(names) - DROP_SHOW), 'variants': [],
+            'drops': names, 'drop_more': 0, 'variants': [],     # 드롭 전부 (#30 — 예전 12개 자르기는 재료가 뒤로 밀려 안 보였음)
         }
-        if len(g) > 1:
-            e['variants'] = [{'level': int(m['level']), 'boss': m['boss'] == '1', 'bp_min': int(m['bp_min']), 'bp_max': int(m['bp_max']),
-                              'places': [_map_place(mid, maps, missions) for mid in sorted(where[m['id']], key=place_key)]} for m in g]
+        if len(g) > 1:     # 같은 이름 여러 번호 = 번호마다 레벨 · 나오는 곳 · 드롭이 다를 수 있음 → 번호별 드롭도 실음
+            e['variants'] = [{'id': int(m['id']), 'level': int(m['level']), 'boss': m['boss'] == '1', 'bp_min': int(m['bp_min']), 'bp_max': int(m['bp_max']),
+                              'places': [_map_place(mid, maps, missions) for mid in sorted(where[m['id']], key=place_key)],
+                              'drops': drop_names(m['id'])} for m in g]
         out.append(e)
+    drop_items = []
+    for key in sorted(rev_order, key=lambda k: (rev[k]['rank'], k[0])):
+        r = rev[key]
+        r['from'].sort(key=lambda f: (f['level'], f['name'], int(f['mid'])))
+        drop_items.append({'id': r['id'], 'name': r['name'], 'kind': r['kind'],
+                           'from': [{k: v for k, v in f.items() if k != 'mid'} for f in r['from']]})
     print(f'  몬스터 도감 {len(out)}종(1차 몬스터 {len(mons) - unplaced}마리 종류를 이름으로 묶음) · 그림 없음 {len(no_pic)}'
           + (f' ({", ".join(no_pic)})' if no_pic else '') + f' · 배치(spawns.csv) 없는 1차 몬스터 {unplaced}마리 뺌'
           + (f' · 드롭표에 있으나 아이템 표에 없는 줄 {no_item}' if no_item else ''))
-    return out, no_pic
+    print(f'  아이템 드롭 찾기 {len(drop_items)}가지 (나오는 1차 몬스터가 떨어뜨리는 1차 아이템, 같은 이름 · 종류는 한 줄)')
+    return out, no_pic, drop_items
 # ---------------------------------------------------------------- 손으로 쓴 문구 (근거: 메모리 · 08 · 09 결정 문서 · 15-요기석 문서 · feedback_checklist)
 # 화면 표기: 돈 = 원, 기력 = GP, 요괴병기 ("펫" 금지). 사실만.
 COPYRIGHT = '우주최강개발자 밤새서배포함 김재윤 만듬.'          # 사용자 문구 그대로 (전시 피드백 W4) — README 맨 아래와 같음

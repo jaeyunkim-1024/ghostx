@@ -8,7 +8,7 @@ namespace GhostX.Launcher;
 /// 전시 탭 「도감」 — NPC · 몬스터 (피드백 #41, 2026-12-01). 요괴병기 도감(ShowcaseView.Dogam.cs)과 같은 구성: 목록(검색 · 분류 칩) → 카드 → 상세.
 /// 데이터 = showcase.json npc_dogam · mob_dogam (tools/site/gen_showcase.py npc_dogam_block · mob_dogam_block — data/*.csv, 1차만).
 /// 그림 = 변환 모델 렌더(docs/showcase/icons/npc · mob). 렌더가 없는 항목은 「그림 없음」 그대로 (다른 그림으로 대체 안 함).
-/// 데이터가 없는 칸(있는 곳 · 기능 · 인사말 · 드롭 등)은 머리째 숨김. 드롭은 아이템 이름만 (확률 · 운영 배율은 공개 안 함).
+/// 데이터가 없는 칸(있는 곳 · 기능 · 인사말 · 드롭 등)은 머리째 숨김. 드롭은 아이템 이름만 전부 (확률 · 운영 배율은 공개 안 함). 아이템 → 몬스터 역조회는 ShowcaseView.DogamItem.cs (#30).
 /// HTML 미리보기 gen_showcase_preview.py 의 BuildNpcDogam · BuildMobDogam 과 같은 배치 · 값.
 /// </summary>
 public sealed partial class ShowcaseView
@@ -338,13 +338,36 @@ public sealed partial class ShowcaseView
             p.Children.Add(g);
         }
 
-        if (e.Drops.Count > 0)
+        // ---- 드롭 (#30): 같은 이름이라도 번호(레벨 · 나오는 곳)마다 드롭이 다르면 번호별로 나눠 보임
+        bool split = e.Variants.Count > 1 && e.Variants.Any(v => !v.Drops.SequenceEqual(e.Variants[0].Drops));
+        if (split)
         {
-            p.Children.Add(SubHead("드롭"));
-            p.Children.Add(Badges(e.Drops, "SInk2"));
-            if (e.DropMore > 0) p.Children.Add(Text($"외 {e.DropMore}가지", 13, "SMuted"));
-            p.Children.Add(Text("원작 드롭표에 있는 아이템 (대표 아이템 먼저). 나오는 확률은 싣지 않습니다.", 12, "SMuted"));
+            p.Children.Add(SubHead($"드롭 {e.Drops.Count}가지 — 레벨 · 나오는 곳마다 다름"));
+            foreach (var v in e.Variants)
+            {
+                var h = Text($"Lv {v.Level}" + (v.Boss ? " 보스" : "") + (v.Places.Count > 0 ? "  ·  " + string.Join(" · ", v.Places) : ""), 14, v.Boss ? "SMagenta" : "SLime");
+                h.Margin = new Thickness(0, 4, 0, 6);
+                p.Children.Add(h);
+                if (v.Drops.Count > 0) p.Children.Add(Badges(v.Drops, "SInk2"));
+                else p.Children.Add(Text("드롭 없음", 14, "SMuted"));
+            }
         }
+        else if (e.Drops.Count > 0)
+        {
+            p.Children.Add(SubHead($"드롭 {e.Drops.Count}가지"));
+            p.Children.Add(Badges(e.Drops, "SInk2"));
+        }
+        if (e.Drops.Count > 0)   // 드롭이 없으면 머리째 숨김 (다른 칸과 같은 규칙)
+            p.Children.Add(Text("원작 드롭표에 있는 아이템 전부 (요괴병기 · GX-Seed · 장비 먼저, 재료 · 기타는 뒤). 나오는 확률은 싣지 않습니다.", 12, "SMuted"));
         return p;
+    }
+
+    /// <summary>도감 탭 몬스터 상세 열기 (아이템 드롭 찾기 → 몬스터, #30)</summary>
+    void OpenMobDogam(string id)
+    {
+        if (_d!.MobDogam.All(m => m.Id != id)) { LauncherEnv.Error($"몬스터 도감에 몬스터 {id} 항목이 없음 — showcase.json drop_items · mob_dogam 이 서로 맞지 않습니다 (gen_showcase.py 로 다시 만드세요)"); return; }
+        _mobOpen = id;
+        ShowDogamKind(2);
+        RefreshMobDogam();
     }
 }

@@ -33,6 +33,8 @@ public sealed class Showcase
     /// <summary>도감 탭 NPC · 몬스터 (피드백 #41) — 1차만, 그림 = 변환 모델 렌더 (icon "" = 그림 없음)</summary>
     [JsonPropertyName("npc_dogam")] public List<NpcEntry> NpcDogam { get; set; } = new();
     [JsonPropertyName("mob_dogam")] public List<MobEntry> MobDogam { get; set; } = new();
+    /// <summary>도감 탭 아이템 (#30) — 나오는 1차 몬스터가 떨어뜨리는 1차 아이템 → 떨어뜨리는 몬스터(이름 · 레벨 · 나오는 곳). 확률은 싣지 않음</summary>
+    [JsonPropertyName("drop_items")] public List<DropItem> DropItems { get; set; } = new();
 
     // ---- NPC · 몬스터 도감 (#41)
     public sealed class NpcPlace
@@ -56,11 +58,32 @@ public sealed class Showcase
     }
     public sealed class MobVariant
     {
+        /// <summary>몬스터 번호 (같은 이름 여러 번호 중 이 줄)</summary>
+        public string Id { get; set; } = "";
         public int Level { get; set; }
         public bool Boss { get; set; }
         [JsonPropertyName("bp_min")] public int BpMin { get; set; }
         [JsonPropertyName("bp_max")] public int BpMax { get; set; }
         public List<string> Places { get; set; } = new();
+        /// <summary>이 번호 몬스터의 드롭 아이템 이름 (#30)</summary>
+        public List<string> Drops { get; set; } = new();
+    }
+    // ---- 아이템 드롭 찾기 (#30)
+    public sealed class DropFrom
+    {
+        /// <summary>몬스터 도감 항목 id (MobEntry.Id — 누르면 그 몬스터 상세)</summary>
+        public string Mob { get; set; } = "";
+        public string Name { get; set; } = "";
+        public int Level { get; set; }
+        public bool Boss { get; set; }
+        public List<string> Places { get; set; } = new();
+    }
+    public sealed class DropItem
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public List<DropFrom> From { get; set; } = new();
     }
     public sealed class MobEntry
     {

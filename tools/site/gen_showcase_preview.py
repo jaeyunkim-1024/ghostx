@@ -262,6 +262,9 @@ img { display: block; }
 .badges { display: flex; flex-wrap: wrap; }
 .nplaces { display: grid; grid-template-columns: 190px 1fr; }
 .mvars { display: grid; grid-template-columns: 90px 120px 1fr; }
+.irow { display: grid; grid-template-columns: 250px 1fr; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--CSLine); background: var(--CSPage); cursor: pointer; }
+.irow:hover { border-color: var(--CSCyan); }
+.ifrom { display: grid; grid-template-columns: 220px 90px 1fr; }
 
 /* 재화 · 상점 (W8) */
 .ccard { border: 1px solid var(--CSLine); padding: 12px 16px 14px; margin-bottom: 10px; background: var(--CSPage); }
@@ -565,10 +568,10 @@ function OpenDogam(id) { dg.open = String(id); Show(TAB_DOGAM); ShowDogamKind(0)
 function OpenCombine(q, create) { st.query = q; st.create = create; st.family = 0; if (pages[TAB_COMBINE]) { pages[TAB_COMBINE].remove(); pages[TAB_COMBINE] = null; } Show(TAB_COMBINE); }
 // 도감 탭 = 요괴병기 · NPC · 몬스터 (#41) — 메뉴 탭은 하나, 위쪽 칩으로 종류를 고름 (ShowcaseView.Dogam.cs BuildDogam)
 let dogamKind = 0, dogamKindHost = null, dogamKindChips = [];
-const dogamKindPages = [null, null, null];
+const dogamKindPages = [null, null, null, null];
 function BuildDogam() {
   const root = el('div', 'cmb'), kinds = css(el('div', 'fams'), 'margin:14px 24px 0;flex:none');
-  dogamKindChips = [`요괴병기 ${(D.dogam || []).length}`, `NPC ${(D.npc_dogam || []).length}`, `몬스터 ${(D.mob_dogam || []).length}`]
+  dogamKindChips = [`요괴병기 ${(D.dogam || []).length}`, `NPC ${(D.npc_dogam || []).length}`, `몬스터 ${(D.mob_dogam || []).length}`, `아이템 ${(D.drop_items || []).length}`]
     .map((l, k) => chip(l, k === dogamKind, () => ShowDogamKind(k), 'dkind'));
   dogamKindChips.forEach(c => add(kinds, c));
   add(root, kinds);
@@ -580,7 +583,7 @@ function ShowDogamKind(k) {
   dogamKind = k;
   dogamKindChips.forEach((c, i) => c.classList.toggle('on', i === k));
   if (!dogamKindHost) return;
-  if (!dogamKindPages[k]) dogamKindPages[k] = [BuildWeaponDogam, BuildNpcDogam, BuildMobDogam][k]();
+  if (!dogamKindPages[k]) dogamKindPages[k] = [BuildWeaponDogam, BuildNpcDogam, BuildMobDogam, BuildItemDogam][k]();
   dogamKindHost.innerHTML = ''; add(dogamKindHost, dogamKindPages[k]);
 }
 function BuildWeaponDogam() {
@@ -811,11 +814,68 @@ function MobDetail(e) {
       css(Text(BpText(v.bp_min, v.bp_max), 14, 'CSCyan'), 'margin:0 8px 8px 0'), css(Text(v.places.join(' · '), 14, 'CSInk'), 'margin-bottom:8px')));
     add(p, g);
   }
-  if (e.drops.length) {
-    add(p, SubHead('드롭'), Badges(e.drops, 'CSInk2'));
-    if (e.drop_more) add(p, Text(`외 ${e.drop_more}가지`, 13, 'CSMuted'));
-    add(p, Text('원작 드롭표에 있는 아이템 (대표 아이템 먼저). 나오는 확률은 싣지 않습니다.', 12, 'CSMuted'));
-  }
+  // 드롭 (#30): 같은 이름이라도 번호마다 드롭이 다르면 번호별로
+  const vd = v => (v.drops || []).join(String.fromCharCode(1));
+  if (e.variants.length > 1 && e.variants.some(v => vd(v) !== vd(e.variants[0]))) {
+    add(p, SubHead(`드롭 ${e.drops.length}가지 — 레벨 · 나오는 곳마다 다름`));
+    e.variants.forEach(v => {
+      add(p, css(Text(`Lv ${v.level}` + (v.boss ? ' 보스' : '') + (v.places.length ? '  ·  ' + v.places.join(' · ') : ''), 14, v.boss ? 'CSMagenta' : 'CSLime'), 'margin:4px 0 6px'));
+      add(p, (v.drops || []).length ? Badges(v.drops, 'CSInk2') : Text('드롭 없음', 14, 'CSMuted'));
+    });
+  } else if (e.drops.length) add(p, SubHead(`드롭 ${e.drops.length}가지`), Badges(e.drops, 'CSInk2'));
+  if (e.drops.length) add(p, Text('원작 드롭표에 있는 아이템 전부 (요괴병기 · GX-Seed · 장비 먼저, 재료 · 기타는 뒤). 나오는 확률은 싣지 않습니다.', 12, 'CSMuted'));
+  return p;
+}
+function OpenMobDogam(id) {
+  if (!D.mob_dogam.some(m => String(m.id) === String(id))) { console.error(`몬스터 도감에 몬스터 ${id} 항목이 없음`); return; }
+  md.open = String(id); ShowDogamKind(2); RefreshMobDogam();
+}
+
+// ================================================================ 아이템 드롭 찾기 (#30) — ShowcaseView.DogamItem.cs 와 같은 배치
+const idg = { query: '', kind: '', open: null };
+let itemBody = null, itemCount = null;
+const ItemKey = e => e.kind + String.fromCharCode(1) + e.name;
+const MobLv = f => `Lv ${f.level}` + (f.boss ? ' 보스' : '');
+function BuildItemDogam() {
+  if (!(D.drop_items || []).length) return DogamEmpty('ITEM · DROP', '아이템 드롭 찾기', 'drop_items');
+  const root = el('div', 'cmb'), kinds = [...new Set(D.drop_items.map(e => e.kind))];
+  const [top, cnt] = DogamTop('ITEM · DROP', '아이템 드롭 찾기', `몬스터가 떨어뜨리는 1차 아이템 ${D.drop_items.length}가지 — 누르면 떨어뜨리는 몬스터 · 나오는 곳`, '아이템 이름 · 몬스터 이름으로 찾기', idg.query,
+    q => { idg.query = q; idg.open = null; RefreshItemDogam(); }, '전체 종류', kinds, idg.kind, 'ikind', k => { idg.kind = k; idg.open = null; RefreshItemDogam(); });
+  itemCount = cnt; add(root, top);
+  itemBody = el('div', 'list scroll'); add(root, itemBody);
+  RefreshItemDogam(); return root;
+}
+function ItemMatch(e) {
+  const q = idg.query.toLowerCase();
+  return (!idg.kind || e.kind === idg.kind) && (!q || e.name.toLowerCase().includes(q) || e.from.some(f => f.name.toLowerCase().includes(q)));
+}
+function RefreshItemDogam() {
+  if (!itemBody) return;
+  itemBody.innerHTML = ''; itemBody.scrollTop = 0;
+  const open = idg.open ? D.drop_items.find(e => ItemKey(e) === idg.open) : null;
+  if (open) { add(itemBody, ItemDetail(open)); return; }
+  idg.open = null;
+  const list = D.drop_items.filter(ItemMatch); itemCount.textContent = `${list.length}가지`;
+  const sp = css(el('div'), 'margin:4px 24px 24px');
+  list.forEach(e => {
+    const row = el('div', 'irow'), l = css(el('div'), 'margin-right:12px'), r = el('div');
+    add(l, Text(e.name, 15, 'CSInk'), Label(`${e.kind} · 몬스터 ${e.from.length}종`, 12, 'CSMuted'));
+    e.from.slice(0, 2).forEach(f => add(r, css(Text(`${f.name}  ${MobLv(f)}` + (f.places.length ? '  ·  ' + f.places[0] + (f.places.length > 1 ? ` 외 ${f.places.length - 1}곳` : '') : ''), 14, f.boss ? 'CSMagenta' : 'CSInk2'), 'line-height:normal;margin-bottom:2px')));
+    if (e.from.length > 2) add(r, Label(`외 ${e.from.length - 2}종 — 누르면 전부`, 12, 'CSMuted'));
+    add(row, l, r); row.onclick = () => { idg.open = ItemKey(e); RefreshItemDogam(); };
+    add(sp, row);
+  });
+  if (!list.length) add(sp, Text('찾는 조건에 맞는 아이템이 없습니다. 몬스터가 떨어뜨리지 않는 아이템(상점 · 퀘스트 보상 등)은 여기 없습니다.', 15, 'CSMuted'));
+  add(itemBody, sp);
+}
+function ItemDetail(e) {
+  const p = css(el('div'), 'margin:2px 24px 28px');
+  add(p, css(LinkBtn('← 목록으로', () => { idg.open = null; RefreshItemDogam(); }), 'margin-bottom:10px'));
+  add(p, Kicker(`ITEM  ·  ${e.kind}`), Text(e.name, 28, 'CSInk'), SubHead(`떨어뜨리는 몬스터 ${e.from.length}종`));
+  const g = el('div', 'ifrom');
+  e.from.forEach(f => add(g, css(LinkBtn(`${f.name} ›`, () => OpenMobDogam(f.mob)), 'margin:0 8px 10px 0;align-self:start'),
+    css(Text(MobLv(f), 14, f.boss ? 'CSMagenta' : 'CSLime'), 'margin:0 8px 10px 0'), css(Text(f.places.length ? f.places.join(String.fromCharCode(10)) : '-', 14, 'CSInk'), 'margin-bottom:10px;white-space:pre-line')));
+  add(p, g, Text('이름이 비슷해도 레벨 · 나오는 곳이 다르면 다른 몬스터입니다 (예: 앨리오 · 징벌의 앨리오 · 미궁의 앨리오). 몬스터 이름을 누르면 몬스터 도감 상세. 나오는 확률은 싣지 않습니다.', 12, 'CSMuted'));
   return p;
 }
 
