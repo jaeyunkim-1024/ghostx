@@ -174,6 +174,7 @@ public sealed partial class GameWorld : IHostedService
         foreach (var r in _instances.Values) UpdateAutoPickup(r, DateTime.UtcNow);   // 원작 근접 자동 줍기 (상자는 던전 인스턴스만)
         // 3~6. 몬스터 AI·보스 패턴·리스폰, 자연 회복
         var now = DateTime.UtcNow;
+        if (_tick % TickHz == 0) MissionGateTick();   // #50 · #51 미션 방 원작 닫힌 문 다시 판정 · 바뀐 사람에게 전송 (GameWorld.MissionGate.cs)
         if (_tick % TickHz == 0) SafeTick(now);   // 퀘스트 대화 · 이벤트 장면 보호 상한 · 거리 (GameWorld.SafeState.cs)
         PauseTick(now);   // ESC 메뉴 멈춤: 나만 있는 인스턴스 방은 몬스터 AI 건너뜀 · 시각 미룸 (GameWorld.Pause.cs, QA 47)
         MissionHoldTick(now);   // 접속 끊김 유예만 남은 미션 진행 = 멈춤 · 시각 미룸 (GameWorld.MissionRejoin.cs)

@@ -9,7 +9,8 @@ namespace GhostX.Shared.Net
     public static partial class MessageRegistry
     {
         public const ushort MissionRecordsReq = 0x0610, MissionRecords = 0x0611, MissionStart = 0x0612, MissionResult = 0x0613,
-            MissionRankingReq = 0x0614, MissionRanking = 0x0615, MissionEnter = 0x0616, PartyRevive = 0x0617, PartyReviveResult = 0x0618;
+            MissionRankingReq = 0x0614, MissionRanking = 0x0615, MissionEnter = 0x0616, PartyRevive = 0x0617, PartyReviveResult = 0x0618,
+            MissionGates = 0x0619;
 
         static void AddMission()
         {
@@ -22,6 +23,7 @@ namespace GhostX.Shared.Net
             Add<S2C_MissionEnter>(MissionEnter);
             Add<C2S_PartyRevive>(PartyRevive);
             Add<S2C_PartyReviveResult>(PartyReviveResult);
+            Add<S2C_MissionGates>(MissionGates);
         }
     }
 
@@ -73,6 +75,18 @@ namespace GhostX.Shared.Net
         public int MissionId { get; set; }
         public int MapId { get; set; }
         public bool First { get; set; }
+    }
+
+    /// <summary>
+    /// 지금 미션 방의 닫힌 문 (GitHub #50 · #51, 프로토콜 42 — 원작 0x585110 처럼 서버가 그 캐릭터의 문 상태를 알려 줌, 04-포털_맵_표지.md §7-1 · §9).
+    /// ClosedTo = 이 방에서 아직 못 가는 같은 미션 방(도착 맵). 방에 들어갈 때 · 진행이 바뀌어 열리고 닫힘이 달라질 때 보냄.
+    /// 클라는 그 출구의 표지 · 「D 들어간다」 안내 · 이동을 안 함 (원작 닫힌 route). 판정 = 서버 Shared MissionGateRules
+    /// </summary>
+    [MemoryPackable]
+    public partial class S2C_MissionGates
+    {
+        public int MapId { get; set; }
+        public List<int> ClosedTo { get; set; } = new List<int>();
     }
 
     /// <summary>

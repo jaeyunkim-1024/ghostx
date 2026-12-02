@@ -42,6 +42,14 @@ namespace GhostX.Client.Net
         public readonly HashSet<int> GateTickets = new HashSet<int>();
         public int GateTicketsVersion;
 
+        /// <summary>
+        /// 미션 방 원작 닫힌 문 (서버 S2C_MissionGates — GitHub #50 · #51): MissionGatesMap 방에서 아직 못 가는 같은 미션 방(도착 맵).
+        /// 출구 안내 · D(TownController.Usable) · 표지(PortalMarkers)가 봄. MissionGatesVersion = 받을 때마다 +1 (표지 다시)
+        /// </summary>
+        public int MissionGatesMap = -1;
+        public readonly HashSet<int> MissionGatesClosed = new HashSet<int>();
+        public int MissionGatesVersion;
+
         /// <summary>item_uid → 칸 (container 0 가방 / 1 장비)</summary>
         public readonly Dictionary<long, ItemSlotInfo> Items = new Dictionary<long, ItemSlotInfo>();
         /// <summary>칸마다 등급 · 노란 옵션 · 박힌 소마 (아이템 설명창 — 피드백 16, 서버에 물어 받아 둠)</summary>

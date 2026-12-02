@@ -131,6 +131,7 @@ public sealed partial class GameWorld
         foreach (var p in members)
         {
             p.Session.Send(new S2C_MissionEnter { MissionId = m.Id, MapId = room.MapId, First = true });
+            MissionGateSync(p);   // #50 · #51 이 방 원작 닫힌 문 (GameWorld.MissionGate.cs)
             SendMissionOverLevelNotice(p, m);   // #16 권장 레벨 초과 안내 (GameWorld.DamageBalance.cs — 보정 없음 미션 · cap 이하는 안 보냄)
         }
     }
@@ -154,6 +155,7 @@ public sealed partial class GameWorld
             Notice("아직 갈 수 없는 곳입니다.");
             return;
         }
+        if (MissionGateClosed(p, run, p.Room.MapId, to)) { Notice("아직 갈 수 없는 곳입니다."); return; }   // #50 · #51 원작 닫힌 문 (GameWorld.MissionGate.cs)
         MoveInMission(p, run, to);
     }
 
@@ -184,6 +186,7 @@ public sealed partial class GameWorld
         try { MovePlayerTo(p, target, x, z, (short)map.Dir); }
         finally { run.Moving--; }
         p.Session.Send(new S2C_MissionEnter { MissionId = run.Def.Id, MapId = to, First = false });
+        MissionGateSync(p);   // #50 · #51 도착 방 닫힌 문
         p.Party?.Send(p.Party.ToState());
         MissionClearDeferCheck(p);   // 이슈 #33: 조사 지점 방을 떠났으면 미루던 결과 · 자동 퇴장 진행 (GameWorld.MissionClearDefer.cs)
     }
@@ -207,6 +210,7 @@ public sealed partial class GameWorld
             DropMissionHolds(run);   // 남은 유예 지움 (GameWorld.MissionRejoin.cs)
             _missionBossKills.Remove(run.Id);   // 다중 보스 판정 기록 (GameWorld.MissionBoss.cs, C4)
             _missionReplay.Remove(run.Id);   // 다시 돌기 상태 (GameWorld.MissionReplay.cs, 이슈 #2)
+            MissionGateDrop(run);   // #50 · #51 열린 문 기록 (GameWorld.MissionGate.cs)
             MissionClearDeferDrop(run);   // 이슈 #33 남은 미룸 (정상이면 나갈 때 이미 비어 있음)
             _log.LogInformation("미션 {Mission} 진행 {Run} 끝 · 클리어 {Cleared} · {Sec:F0}초", run.Def.Id, run.Id, run.Cleared, (DateTime.UtcNow - run.StartedAt).TotalSeconds);
         }

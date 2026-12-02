@@ -34,6 +34,12 @@ public sealed partial class GameWorld
         if (!_missionBossKills.TryGetValue(run.Id, out var kills)) _missionBossKills[run.Id] = kills = new HashSet<int>();
         kills.Add(m.Def.Id);
         if (MissionWaitsOkQuest(room)) return;   // 클리어 퀘스트 완료가 클리어 (원작)
+        if (MissionFirstRunner(run) is { } first)
+        {
+            _log.LogInformation("미션 {Mission} 보스 {Boss}({Id}) 처치 — {Name} 이(가) 아직 이 미션을 클리어하지 않아(첫 진행) 보스 처치로는 클리어하지 않음, 클리어 퀘스트 {Quest} 완료가 클리어 (#50)",
+                run.Def.Id, m.Def.Name, m.Def.Id, first, run.Def.OkQuest);
+            return;
+        }
         if (MissionBossClears(run, m.Def, kills, out var why))
         {
             _missionBossKills.Remove(run.Id);
@@ -51,6 +57,11 @@ public sealed partial class GameWorld
     {
         if (MissionOf(room) is not { } run || run.Over || run.Def.OkQuest != questId) return;
         if (MissionWaitsOkQuest(room)) return;   // 다른 파티원이 아직 클리어 퀘스트 진행 중 → 그 완료가 클리어
+        if (MissionFirstRunner(run) is { } first)
+        {
+            _log.LogInformation("미션 {Mission} 클리어 퀘스트 {Quest} 포기 — {Name} 이(가) 첫 진행이라 보스 처치로는 클리어하지 않음 (다시 받아 완료하면 클리어, #50)", run.Def.Id, questId, first);
+            return;
+        }
         if (MissionClearRules.ModeOf(_data, run.Def) == MissionBossClearMode.OkQuestOnly)   // 이슈 #32: 보스 처치는 클리어가 아님 → 다시 돌기 목표만 다시 판정
         {
             _log.LogInformation("미션 {Mission} 클리어 퀘스트 {Quest} 포기 — 진행자 없음, 보스 처치로는 클리어하지 않음 (다시 받아 완료하거나, 전원 클리어한 다시 돌기면 그 목표 처치)", run.Def.Id, questId);
@@ -68,6 +79,18 @@ public sealed partial class GameWorld
             return;
         }
         _log.LogInformation("미션 {Mission} 클리어 퀘스트 {Quest} 포기 — 진행자 없음, 남은 보스를 잡으면 클리어", run.Def.Id, questId);
+    }
+
+    /// <summary>
+    /// GitHub #50 (2026-12-03, 원작 클리어 = 클리어 퀘스트 완료 — 30-미션_진행.md §1): 클리어 퀘스트가 있는 미션에서 진행 안(퀘스트 기록 읽은 사람)에
+    /// 이 미션을 아직 클리어하지 않은 사람이 있으면 그 이름 — 보스 처치로 클리어하지 않음(이야기 도중 보스를 먼저 잡아 남은 이야기를 건너뛰던 것).
+    /// 전원 클리어한 다시 돌기 · 클리어 퀘스트 없는 미션은 null (예전 보스 처치 규칙 그대로)
+    /// </summary>
+    string? MissionFirstRunner(MissionRun run)
+    {
+        if (run.Def.OkQuest == 0 || !_data.Quests.ContainsKey(run.Def.OkQuest)) return null;
+        var first = run.Rooms.Values.SelectMany(r => r.Players).FirstOrDefault(x => x.Quests.Loaded && !MissionFlowRules.Cleared(run.Def, x.Quests));
+        return first?.Name;
     }
 
     /// <summary>okquest 진행자가 없을 때 이 보스 처치로 미션을 클리어할지 (Shared MissionClearRules.BossKillClears — 요약은 위 클래스 설명)</summary>

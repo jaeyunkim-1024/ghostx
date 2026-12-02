@@ -185,6 +185,7 @@ public sealed partial class GameWorld
         {
             run.StatOf(p.CharId);
             p.Session.Send(new S2C_MissionEnter { MissionId = run.Def.Id, MapId = j.Room.MapId, First = false });
+            MissionGateSync(p);   // #50 · #51 끊김 복귀 · 이어하기 — 퀘스트 기록으로 다시 계산한 닫힌 문
         }
     }
 }

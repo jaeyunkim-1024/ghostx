@@ -32,7 +32,9 @@ namespace GhostX.Client.Town
             var session = S;
             PortalMarkers.GateOpen = (from, to) => GateOpen(session, from, to);
             // 레벨이 올라 받을 퀘스트가 생겨도 다시 (RouteGateRules ②) · 입장권 문(요천교 [입장])이 열리고 닫혀도 다시
-            PortalMarkers.GateVersion = () => (QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0)) * 31 + (session != null ? session.GateTicketsVersion : 0);
+            PortalMarkers.GateVersion = () => ((QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0)) * 31 + (session != null ? session.GateTicketsVersion : 0)) * 31 + (session != null ? session.MissionGatesVersion : 0);
+            // #50 · #51: 미션 방 원작 닫힌 문 (서버 S2C_MissionGates) — 그 출구 표지 숨김
+            PortalMarkers.MissionExitClosed = (map, ev) => MissionExitClosed(session, map, ev);
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -133,7 +135,7 @@ namespace GhostX.Client.Town
         bool Usable(int code)
         {
             if (_tut) return TutorialExitUsable(code);   // 튜토리얼 출구 = 원작 스크립트 단계 (TownController.Tutorial.cs — C1)
-            if (InDungeon) return MissionNextRoom(code) != 0;
+            if (InDungeon) return MissionNextRoom(code) != 0 && !MissionExitClosed(S, _mapId, code % 1000);   // #50 · #51 닫힌 문은 안내 · D 없음 (원작 flag 0)
             if (code >= 4000) return true;
             int route = PortalMarkers.RouteTo(_mapId, code);
             int dest = route > 0 ? route : WalkArea.ExitTarget(code);
@@ -175,6 +177,18 @@ namespace GhostX.Client.Town
             var here = m?.MapOf(_mapId);
             if (here == null || !here.Exits.TryGetValue(code % 1000, out var to)) return 0;
             return m.MapOf(to) != null && d.MissionMapAssembled(to) ? to : 0;   // 4자리 보스 맵 포함
+        }
+
+        /// <summary>
+        /// 미션 방 출구(event)가 서버가 알려 준 닫힌 문인지 (S2C_MissionGates — GitHub #50 · #51, 판정 = 서버 Shared MissionGateRules).
+        /// 그 방 닫힌 문을 아직 못 받았으면 false (서버 OnMissionExit 가 다시 판정해 거절)
+        /// </summary>
+        static bool MissionExitClosed(GhostX.Client.Net.SessionState s, int map, int ev)
+        {
+            if (s == null || s.MissionGatesMap != map || s.MissionGatesClosed.Count == 0) return false;
+            var m = ClientData.Data.MissionOfMap(map);
+            var here = m?.MapOf(map);
+            return here != null && here.Exits.TryGetValue(ev, out var to) && s.MissionGatesClosed.Contains(to);
         }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>

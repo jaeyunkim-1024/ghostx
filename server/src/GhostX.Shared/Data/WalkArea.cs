@@ -34,6 +34,12 @@ namespace GhostX.Shared.Data
             public List<int> RouteAlt { get; } = new List<int>();
 
             /// <summary>
+            /// 원작 route flag (walk json exits[].route.flag — list_minimap_cfg). 0 = 처음엔 닫힌 문(서버가 그 캐릭터에게 열어 줌, 04-포털_맵_표지.md §7-1),
+            /// 1 = 열림, −1 = route 없음. 미션 방 닫힌 문 판정(GitHub #50 · #51, Shared MissionGateRules)에 씀
+            /// </summary>
+            public int RouteFlag { get; set; } = -1;
+
+            /// <summary>
             /// 원작 바닥 높이 (rangelist 다섯 번째 값 — walk json "slope", 클라 Rect2.Slope. 이름과 달리 기울기 아님, 06-카메라 §9-4).
             /// 이 칸으로 옮겨 갈 때 발 높이 조건 (QA-21, 원작 사각형 찾기 0x558e60) — 모르면 −∞ (조건 없음)
             /// </summary>

@@ -103,7 +103,7 @@ namespace GhostX.Shared.Rules
         }
 
         /// <summary>목표 한 칸이 필요로 하는 같은 미션 방을 list 에 더함 (미션 밖 방도 들어갈 수 있음 — 부르는 쪽이 m.MapOf 로 거름)</summary>
-        static void ObjectiveRooms(GameData d, MissionDef m, QuestDef q, QuestObjectiveDef o, List<int> list)
+        internal static void ObjectiveRooms(GameData d, MissionDef m, QuestDef q, QuestObjectiveDef o, List<int> list)
         {
             switch (o.Type)
             {
@@ -124,7 +124,7 @@ namespace GhostX.Shared.Rules
             return d.Quests.Values.Where(x => x.ReqQuest == q.Id && x.Id != q.Id && x.Phase == q.Phase).OrderBy(x => x.Id);
         }
 
-        static int NpcMap(GameData d, int npcId) =>
+        internal static int NpcMap(GameData d, int npcId) =>
             d.MissionNpcs.TryGetValue(npcId, out var mn) ? mn.MapId : d.Npcs.TryGetValue(npcId, out var n) ? n.MapId : 0;
 
         /// <summary>

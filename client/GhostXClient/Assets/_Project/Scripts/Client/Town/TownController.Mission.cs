@@ -141,6 +141,18 @@ namespace GhostX.Client.Town
                     else s_missionId = me.MissionId;
                     return true;
 
+                case S2C_MissionGates mg:
+                    // #50 · #51 원작 닫힌 문 (route flag 0 — 서버가 퀘스트 진행으로 엶, 04 문서 §7-1 · §9). 닫힌 문은 표지 · 「D」 안내 · 이동 없음 (TownController.Exits · PortalMarkers)
+                    {
+                        bool changed = S.MissionGatesMap != mg.MapId || S.MissionGatesClosed.Count != mg.ClosedTo.Count || !S.MissionGatesClosed.SetEquals(mg.ClosedTo);
+                        S.MissionGatesMap = mg.MapId;
+                        S.MissionGatesClosed.Clear();
+                        foreach (var to in mg.ClosedTo) S.MissionGatesClosed.Add(to);
+                        S.MissionGatesVersion++;
+                        if (changed) Debug.Log($"[GhostX] 미션 방 {mg.MapId} 닫힌 문: {(mg.ClosedTo.Count == 0 ? "없음 (모두 열림)" : string.Join(", ", mg.ClosedTo) + " 로 가는 출구")}");
+                    }
+                    return true;
+
                 case S2C_MissionResult r:
                     OnMissionResult(r);
                     return true;

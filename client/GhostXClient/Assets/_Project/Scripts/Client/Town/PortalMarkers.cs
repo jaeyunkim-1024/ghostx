@@ -53,6 +53,15 @@ namespace GhostX.Client.Town
                 if (GateOpen != null && GateOpen(r.Map, r.ToMap)) mask |= 1 << (bit & 31);
                 bit++;
             }
+            // #50 · #51 미션 방 원작 닫힌 문 (서버 S2C_MissionGates) — event 순서 비트
+            var d = ClientData.Data;
+            var here = d?.MissionOfMap(mapId)?.MapOf(mapId);
+            if (here != null && MissionExitClosed != null)
+                foreach (var ev in new SortedSet<int>(here.Exits.Keys))
+                {
+                    if (MissionExitClosed(mapId, ev)) mask |= 1 << (bit & 31);
+                    bit++;
+                }
             return mask;
         }
 
@@ -63,6 +72,11 @@ namespace GhostX.Client.Town
         public static System.Func<int, int, bool> GateOpen;
         /// <summary>퀘스트 기록 판 번호 (바뀌면 표지 다시 — 퀘스트 수락 · 달성으로 문이 열리고 닫힘)</summary>
         public static System.Func<int> GateVersion;
+        /// <summary>
+        /// 미션 방 출구(맵, event)가 원작 닫힌 문(route flag 0)이고 아직 안 열렸는지 — TownController.InitExits 가 서버 S2C_MissionGates 로 넣음 (GitHub #50 · #51).
+        /// 닫힌 문은 원작처럼 표지(화살표 · 이름) 없음 (04 문서 §7-1 · §9)
+        /// </summary>
+        public static System.Func<int, int, bool> MissionExitClosed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -119,6 +133,7 @@ namespace GhostX.Client.Town
                 // 피드백 #27: 원작 닫힌 문(133 → 157 등 RouteGateRules 표)은 열렸을 때만 표지. 판정 함수가 아직 없으면(마을 화면 전) 닫힌 것으로.
                 // 원작 0x6d1280 도 route 마다 켬/끔 → 같은 event 의 닫힌 route 는 건너뛰고 다음 route(121 → 119 닫힘 · 1001 열림)를 봄
                 if (GhostX.Shared.Rules.RouteGateRules.IsClosedGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
+                if (MissionExitClosed != null && MissionExitClosed(r.Map, r.Event)) { closed++; seen.Add(r.Event); continue; }   // #50 · #51 미션 방 닫힌 문 (규칙 출구 표지로도 안 띄움)
                 seen.Add(r.Event);
                 var pos = r.Pos;
                 // 이슈 #24 (12-02): 표지 자리가 그 출구 사각형에서 멀면(한국판 cfg 자리 ↔ 조립에 쓴 중국판 맵 판 — 미궁 10010003 · 10020003 · 10070913/4 · 10080916/7,
@@ -138,8 +153,8 @@ namespace GhostX.Client.Town
             // 이슈 #24 (12-02): 미션 방(본편 · 미궁)의 route 없는 출구 — mission_maps exits 의 규칙 출구(gen_missions.py rule_exits, C2)로 다음 방에 갈 수 있는데
             // 원작 cfg route 가 없어 화살표 · 이름이 없었음(예 악마의 발톱1 10010002 끝 문 → 악마의 발톱2 비샤포). 일반 맵 출구와 같은 화살표 + 이름을 출구 사각형 가운데에.
             // 이름 = 도착 방 maps.csv 이름 (원작 route 이름이 없어 고른 값 — 추정). 쓸 수 있는 출구(TownController.MissionNextRoom 과 같은 판정 — 조립된 방)만
-            int ruleMarks = AddMissionExitMarkers(area, seen);
-            if (_markers.Count > 0 || closed > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route{(ruleMarks > 0 ? $" + 미션 방 route 없는 출구 {ruleMarks}" : "")}){(closed > 0 ? $" · 닫힌 문 {closed}개 표지 숨김 (원작 flag 0, 열 퀘스트 진행 중 아님)" : "")}");
+            int ruleMarks = AddMissionExitMarkers(area, seen, ref closed);
+            if (_markers.Count > 0 || closed > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route{(ruleMarks > 0 ? $" + 미션 방 route 없는 출구 {ruleMarks}" : "")}){(closed > 0 ? $" · 닫힌 문 {closed}개 표지 숨김 (원작 flag 0 · 미션 방 닫힌 문, 열 퀘스트 진행 중 아님)" : "")}");
         }
 
         /// <summary>route 자리가 출구 사각형에서 이보다 멀면 사각형 가운데로 (마을 · 필드 route 는 모두 사각형 안 · 경계 근처 — 12-02 전수)</summary>
@@ -164,7 +179,7 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>미션 방의 route 없는 출구 표지 (위 이슈 #24 주석). seen = 이미 route 표지를 단 event. 단 개수를 돌려줌</summary>
-        int AddMissionExitMarkers(MapWalkArea area, HashSet<int> seen)
+        int AddMissionExitMarkers(MapWalkArea area, HashSet<int> seen, ref int closed)
         {
             var d = ClientData.Data;
             var m = d?.MissionOfMap(area.MapId);
@@ -177,6 +192,7 @@ namespace GhostX.Client.Town
                 int ev = rc.Code % 1000;
                 if (seen.Contains(ev) || !here.Exits.TryGetValue(ev, out var to) || m.MapOf(to) == null || !d.MissionMapAssembled(to)) continue;
                 seen.Add(ev);
+                if (MissionExitClosed != null && MissionExitClosed(area.MapId, ev)) { closed++; continue; }   // #50 · #51 닫힌 문 (리메이크 규칙 출구 (다) 포함)
                 string name = d.Maps.TryGetValue(to, out var md) ? md.Name : "";
                 if (name.Length == 0) Debug.LogError($"[GhostX] 맵 {area.MapId} 출구 {rc.Code} → {to}: 도착 방 이름이 maps.csv 에 없음 → 화살표만");
                 var arrow = AddMarker(area, $"Portal {ev} → {to} {name} (route 없음 · 미션 규칙 출구)", new Vector3((rc.X0 + rc.X1) * 0.5f, RouteMarkY, (rc.Z0 + rc.Z1) * 0.5f), name);
