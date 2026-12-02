@@ -16,7 +16,7 @@ namespace GhostX.GameServer.World;
 ///   ITEM_REMOVE  {itemUid, count?}                       아이템 회수(개수) · 삭제(count 없음 = 전부). item_log reason 90 (ref = cmd_id)
 ///   ITEM_ENHANCE {itemUid, enhance}                      character_item.enhance 칸 수정 (0~100)
 ///   MAIL_SEND    {text, itemId?, count?}                 우편(쪽지)으로 보상 — 보낸 사람 "관리자", 받기는 기존 쪽지 받기 그대로 (item_log 41)
-///   CHAR_MISSION {missionId}                             접속 중 캐릭터를 미션(던전) 입장 맵으로 — 혼자일 때만 (던전 = 파티 인스턴스라 오프라인 불가)
+///   CHAR_MISSION {missionId, mapId?}                     접속 중 캐릭터를 미션(던전) 맵으로 — mapId 없으면 입장 맵, 있으면 그 미션 안의 그 방 (12-03). 혼자일 때만 (던전 = 파티 인스턴스라 오프라인 불가)
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -329,8 +329,9 @@ public sealed partial class GameWorld
     // ------------------------------------------------------------------ CHAR_MISSION
 
     /// <summary>
-    /// 던전(미션) 으로 이동: 미션 입장 맵(MissionEntryMap)에 혼자 들어가는 새 인스턴스. 시티맵 [시작] 과 같은 진행(미션 결과 · 귀환 ok_map)이지만
-    /// 입장 조건(limit 퀘스트) · 던전 입구 거리는 보지 않음(관리자). 파티 중 · 이미 던전 안 · 쓰러짐 · 오프라인이면 실패.
+    /// 던전(미션) 으로 이동: mapId 가 없으면 미션 입장 맵(MissionEntryMap), 있으면 그 미션 안의 그 방(mission_maps.csv · 조립된 maps.csv 던전 맵 — 12-03 관리자 2단 선택).
+    /// 밖에서 → 그 방에 혼자 들어가는 새 인스턴스 (시티맵 [시작] 과 같은 진행: 미션 결과 · 귀환 ok_map). 입장 조건(limit 퀘스트) · 던전 입구 거리는 보지 않음(관리자).
+    /// 이미 같은 미션 진행 안이면 → 같은 진행의 그 방으로 (출구 이동과 같은 MoveInMission — 처치 기록 · 파티 유지). 다른 미션 안 · 끝난 진행 · 파티 중(밖에서) · 쓰러짐 · 오프라인이면 실패.
     /// </summary>
     void CmdMission(ServerCommandRow cmd, TaskCompletionSource<bool> done)
     {
@@ -338,13 +339,34 @@ public sealed partial class GameWorld
         var pl = Payload(cmd);
         var missionId = (int?)NumL(pl, "missionId") ?? throw Bad("payload 에 missionId 가 없습니다.");
         if (!_data.Missions.TryGetValue(missionId, out var m)) throw Bad($"미션 {missionId} 이 미션 표에 없습니다.");
-        int entry = MissionEntryMap(m);
-        if (entry == 0 || !_data.Maps.TryGetValue(entry, out var map)) throw Bad($"미션 {m.Title} 의 시작 맵이 아직 조립되지 않았습니다.");
+        var askedMap = (int?)NumL(pl, "mapId");
+        int target;
+        if (askedMap is { } am)
+        {
+            if (m.MapOf(am) == null) throw Bad($"맵 {am} 은 미션 {m.Title} 의 맵이 아닙니다 (mission_maps.csv).");
+            if (!_data.MissionMapAssembled(am)) throw Bad($"미션 {m.Title} 의 맵 {am} 은 아직 조립되지 않았습니다 (maps.csv 던전 맵 아님).");
+            target = am;
+        }
+        else
+        {
+            target = MissionEntryMap(m);
+            if (target == 0) throw Bad($"미션 {m.Title} 의 시작 맵이 아직 조립되지 않았습니다.");
+        }
+        if (!_data.Maps.TryGetValue(target, out var map)) throw Bad($"맵 {target} 이 맵 표에 없습니다.");
 
-        string? Why(Player x) =>
-            x.Room.IsInstance ? "이미 던전 안에 있습니다." :
-            x.Party != null && x.Party.Members.Count > 1 ? "파티 중입니다 — 파티를 나간 뒤 다시 하세요." :
-            x.Dead ? "쓰러져 있습니다." : null;
+        string? Why(Player x)
+        {
+            if (x.Dead) return "쓰러져 있습니다.";
+            if (x.Room.IsInstance)
+            {
+                var run = MissionOf(x.Room);
+                if (run == null || run.Def.Id != m.Id) return "다른 던전(미션) 안에 있습니다 — 나간 뒤 다시 하세요.";
+                if (run.Over) return "이미 끝난(클리어 · 실패) 미션 진행 안입니다 — 나간 뒤 다시 하세요.";
+                if (x.Room.MapId == map.Id) return $"이미 그 방({map.Name})에 있습니다.";
+                return null;   // 같은 미션 진행 안 = 그 방으로 (파티여도 같은 진행이라 괜찮음)
+            }
+            return x.Party != null && x.Party.Members.Count > 1 ? "파티 중입니다 — 파티를 나간 뒤 다시 하세요." : null;
+        }
 
         if (!_players.TryGetValue(cid, out var p)) throw Bad("접속 중인 캐릭터만 던전으로 옮길 수 있습니다 (던전은 파티 인스턴스라 오프라인 위치로 저장 안 됨).");
         if (Why(p) is { } why0) throw Bad(why0);
@@ -355,6 +377,13 @@ public sealed partial class GameWorld
         {
             if (!_players.TryGetValue(cid, out var q) || q != p) { Finish(cmd, done, false, "그 사이 접속을 끊었습니다."); return; }
             if (Why(q) is { } why) { Finish(cmd, done, false, why); return; }
+            if (MissionOf(q.Room) is { } same)
+            {
+                _log.LogInformation("관리자 미션 안 이동: {Name} → 미션 {Mission} {Title} 진행 {Run} 방 {Map}", q.Name, m.Id, m.Title, same.Id, map.Id);
+                MoveInMission(q, same, map.Id);
+                Finish(cmd, done, true, $"접속 중 — 미션 {m.Title} 진행 안에서 {map.Name} 으로 이동");
+                return;
+            }
             var room = new Room(map, ++_nextInstanceId);
             _instances[room.InstanceId] = room;
             SpawnMonsters(room, 1);

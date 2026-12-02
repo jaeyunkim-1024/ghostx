@@ -1812,6 +1812,10 @@
           "missionId": {
             "type": "integer",
             "format": "int32"
+          },
+          "mapId": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -2380,12 +2384,28 @@
           "capLevel": {
             "type": "integer",
             "format": "int32"
+          },
+          "maps": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "enterMaps": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         },
         "required": [
           "capLevel",
+          "enterMaps",
           "id",
           "level",
+          "maps",
           "phase",
           "startMap",
           "title"

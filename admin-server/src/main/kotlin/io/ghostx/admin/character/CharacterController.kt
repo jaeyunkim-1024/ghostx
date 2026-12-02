@@ -53,7 +53,8 @@ class CharacterController(
 	data class Page<T>(val items: List<T>, val total: Long, val page: Int, val size: Int)
 
 	data class MoveRequest(val mapId: Int, val x: Float? = null, val z: Float? = null)
-	data class MissionRequest(val missionId: Int)
+	/** mapId = 그 미션 안 방 (비우면 미션 입장 맵 — 12-03 미션/맵 2단 선택) */
+	data class MissionRequest(val missionId: Int, val mapId: Int? = null)
 	data class RenameRequest(val name: String)
 	data class GrantRequest(val itemId: Int, @field:Min(1) @field:Max(999) val count: Int = 1)
 	/** 주어진 칸만 바꿈. 최종 검사(경험치 필요량 · 남은 스탯 포인트 · 패시브)는 게임 서버 CHAR_EDIT */
@@ -142,13 +143,24 @@ class CharacterController(
 		return CommandAccepted(commands.enqueue(CommandType.CHAR_MOVE, c.accountId, id, payload))
 	}
 
-	/** 던전(미션) 입장 맵으로 — 접속 중 · 혼자일 때만 (던전 = 파티 인스턴스, 오프라인 위치로 저장 안 됨) */
+	/**
+	 * 던전(미션)으로 — mapId 없으면 입장 맵, 있으면 그 미션 안의 그 방 (12-03). 접속 중 · 혼자일 때만 (던전 = 파티 인스턴스, 오프라인 위치로 저장 안 됨).
+	 * 같은 미션 진행 안이면 게임 서버가 같은 진행의 그 방으로 옮김 (GameWorld.AdminCommands.cs CmdMission)
+	 */
 	@PostMapping("/{id}/mission")
 	fun mission(@PathVariable id: Long, @RequestBody req: MissionRequest): CommandAccepted {
 		val c = alive(id)
 		val m = meta.mission(req.missionId) ?: badRequest("미션 ${req.missionId} 이 data/missions.csv 에 없습니다.")
 		if (!c.online) badRequest("접속 중인 캐릭터만 던전(미션)으로 옮길 수 있습니다 — 오프라인이면 마을 · 필드로만.")
-		return CommandAccepted(commands.enqueue(CommandType.CHAR_MISSION, c.accountId, id, mapOf("missionId" to m.id)))
+		val payload = buildMap<String, Any?> {
+			put("missionId", m.id)
+			req.mapId?.let { mapId ->
+				if (mapId !in m.maps) badRequest("맵 $mapId 은 미션 ${m.title} 의 맵이 아닙니다 (data/mission_maps.csv).")
+				if (mapId !in m.enterMaps) badRequest("맵 $mapId 은 아직 조립되지 않아 들어갈 수 없습니다 (data/maps.csv 던전 맵 아님).")
+				put("mapId", mapId)
+			}
+		}
+		return CommandAccepted(commands.enqueue(CommandType.CHAR_MISSION, c.accountId, id, payload))
 	}
 
 	/** 이름 변경 — 중복은 게임 서버가 최종 확인 (여기서는 미리 걸러 줌) */

@@ -122,14 +122,25 @@ export default function CharacterPage() {
 
 type Cmd = (label: string, path: string, body: unknown) => Promise<void>;
 
-/** A1 · A7②: 마을 · 필드로 이동(오프라인도), 던전(미션)은 접속 중 · 혼자일 때만 */
+/**
+ * A1 · A7②: 마을 · 필드로 이동(오프라인도), 던전(미션)은 접속 중 · 혼자일 때만.
+ * 12-03: 기본 선택 = 이 캐릭터의 지금 위치(DB character.map_id — 게임 서버가 맵 이동 · 저장 때 씀). 마을 · 필드면 필드 칸, 미션 맵이면 미션 · 맵 칸.
+ * 미션 이동 = 2단 선택: ① 미션 → ② 그 미션 안의 맵 (data/mission_maps.csv 중 maps.csv 에 조립된 던전 맵 — GET /admin/meta missions[].enterMaps)
+ */
 function MovePanel({ meta, c, command }: { meta: MetaIndex | null; c: CharacterRow; command: Cmd }) {
   const shared = meta?.maps.filter((m) => m.kind === "town" || m.kind === "field") ?? [];
+  const missions = meta?.missions ?? [];
+  const hereShared = shared.some((m) => m.id === c.mapId);
+  const hereMission = missions.find((m) => m.maps.includes(c.mapId));
   const [mapId, setMapId] = useState<number | null>(null);
   const [missionId, setMissionId] = useState<number | null>(null);
+  const [missionMapId, setMissionMapId] = useState<number | null>(null);
   const [newName, setNewName] = useState("");
-  const pickMap = mapId ?? shared[0]?.id ?? 0;
-  const pickMission = missionId ?? meta?.missions[0]?.id ?? 0;
+  const pickMap = mapId ?? (hereShared ? c.mapId : shared[0]?.id ?? 0);
+  const pickMission = missionId ?? hereMission?.id ?? missions[0]?.id ?? 0;
+  const mission = missions.find((m) => m.id === pickMission);
+  const roomIds = mission?.enterMaps ?? [];
+  const pickRoom = missionMapId ?? (mission && mission.id === hereMission?.id && roomIds.includes(c.mapId) ? c.mapId : roomIds[0] ?? 0);
   return (
     <div className="panel">
       <div className="section-title">
@@ -149,16 +160,35 @@ function MovePanel({ meta, c, command }: { meta: MetaIndex | null; c: CharacterR
           ))}
         </select>
         <button onClick={() => command(`${mapName(meta, pickMap)}(으)로 이동`, "move", { mapId: pickMap })}>마을 · 필드로 이동</button>
+        {meta && !hereShared && <span className="muted">지금 위치 {mapName(meta, c.mapId)} 은 마을 · 필드가 아님{hereMission ? " (미션 맵 — 아래 미션 칸에 선택됨)" : ""}</span>}
       </div>
       <div className="row" style={{ marginBottom: 10 }}>
-        <select value={pickMission} onChange={(e) => setMissionId(Number(e.target.value))} style={{ minWidth: 260 }}>
-          {meta?.missions.map((m) => (
+        <select
+          value={pickMission}
+          onChange={(e) => {
+            setMissionId(Number(e.target.value));
+            setMissionMapId(null);
+          }}
+          style={{ minWidth: 260 }}
+        >
+          {missions.map((m) => (
             <option key={m.id} value={m.id}>
               {m.title} (Lv {m.level}{m.phase === 2 ? " · 2차" : ""})
             </option>
           ))}
         </select>
-        <button disabled={!c.online} onClick={() => command("던전(미션) 이동", "mission", { missionId: pickMission })}>
+        <select value={pickRoom} onChange={(e) => setMissionMapId(Number(e.target.value))} disabled={roomIds.length === 0} style={{ minWidth: 220 }}>
+          {roomIds.length === 0 && <option value={0}>들어갈 수 있는 맵 없음 (조립 전)</option>}
+          {roomIds.map((r) => (
+            <option key={r} value={r}>
+              {mapName(meta, r)} · {r}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={!c.online || roomIds.length === 0}
+          onClick={() => command(`${mission?.title ?? "미션"} ${mapName(meta, pickRoom)}(으)로 이동`, "mission", { missionId: pickMission, mapId: pickRoom })}
+        >
           던전(미션)으로 이동
         </button>
         {!c.online && <span className="muted">접속 중일 때만 (던전 = 파티 인스턴스라 오프라인 위치로 저장 안 됨)</span>}

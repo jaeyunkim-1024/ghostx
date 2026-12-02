@@ -696,6 +696,8 @@ export interface components {
         MissionRequest: {
             /** Format: int32 */
             missionId: number;
+            /** Format: int32 */
+            mapId?: number;
         };
         MailRequest: {
             text: string;
@@ -868,6 +870,8 @@ export interface components {
             level: number;
             /** Format: int32 */
             capLevel: number;
+            maps: number[];
+            enterMaps: number[];
         };
         Monster: {
             /** Format: int32 */

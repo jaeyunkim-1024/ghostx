@@ -53,8 +53,15 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 	data class MapInfo(val id: Int, val name: String, val kind: String)
 	/** 명예칭호 (titles.csv) — ability = 옵션종류:값;… · explain = 원작 얻는 조건 */
 	data class Title(val id: Int, val name: String, val unique: Boolean, val ability: String, val explain: String)
-	/** capLevel = 미션 안 능력치 제한 기준 레벨 (missions.csv cap_level — 이슈 #16, 미션 보정 화면) */
-	data class Mission(val id: Int, val title: String, val phase: Int, val startMap: Int, val level: Int, val capLevel: Int)
+	/**
+	 * capLevel = 미션 안 능력치 제한 기준 레벨 (missions.csv cap_level — 이슈 #16, 미션 보정 화면)
+	 * maps = 그 미션 안 맵(방) 번호 전부 — mission_maps.csv seq 순 (12-03 캐릭터 상세 미션/맵 2단 선택 · 현재 위치 → 미션 찾기, 게임 서버 GameData.MissionOfMap 과 같은 표)
+	 * enterMaps = maps 가운데 들어갈 수 있게 조립된 방 (maps.csv kind = dungeon — 게임 서버 GameData.MissionMapAssembled 와 같은 기준)
+	 */
+	data class Mission(
+		val id: Int, val title: String, val phase: Int, val startMap: Int, val level: Int, val capLevel: Int,
+		val maps: List<Int>, val enterMaps: List<Int>,
+	)
 	data class Meta(
 		val items: List<Item>, val monsters: List<Monster>, val maps: List<MapInfo>, val missions: List<Mission>,
 		val dataDir: String,
@@ -131,7 +138,14 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 			)
 		}
 		val maps = rows("maps.csv").map { MapInfo(it.int("id"), it["name"], it["kind"]) }
-		val missions = rows("missions.csv").map { Mission(it.int("id"), it["title"], it.intOr("phase", 1), it.intOr("start_map"), it.intOr("level"), it.intOr("cap_level")) }
+		val dungeonMaps = maps.filter { it.kind == "dungeon" }.map { it.id }.toHashSet()
+		val missionMaps = rows("mission_maps.csv").groupBy { it.int("mission_id") }
+			.mapValues { (_, rs) -> rs.sortedBy { it.int("seq") }.map { it.int("map_id") }.distinct() }
+		val missions = rows("missions.csv").map {
+			val id = it.int("id")
+			val inside = missionMaps[id] ?: emptyList()
+			Mission(id, it["title"], it.intOr("phase", 1), it.intOr("start_map"), it.intOr("level"), it.intOr("cap_level"), inside, inside.filter { m -> m in dungeonMaps })
+		}
 		val maxLevel = rows("player.csv").firstOrNull()?.intOr("max_level") ?: 0
 		val expNeed = rows("exp.csv").associate { it.int("level") to it.strOr("need").toLong() }
 		return Meta(items + armItems, monsters, maps, missions, dataDir.toString(), maxLevel, expNeed, icons.ready, icons.note)
