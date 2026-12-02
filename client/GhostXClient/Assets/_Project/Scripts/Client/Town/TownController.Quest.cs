@@ -673,26 +673,6 @@ namespace GhostX.Client.Town
             foreach (var l in lines) AddProgressLine(his, l, Color.white, rich: true);
         }
 
-        static void AddProgressLine(ScrollView his, string text, Color color, bool rich = false)
-        {
-            var l = new Label(rich ? text : text.Replace("<", "&lt;")) { pickingMode = PickingMode.Ignore, enableRichText = true };
-            l.style.fontSize = 12;   // 원작 HIS_QUEST 12pt · 줄 간격 14
-            l.style.color = color;
-            l.style.whiteSpace = WhiteSpace.Normal;
-            l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
-            l.style.minHeight = 14;
-            his.Add(l);
-        }
-
-        static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
-
-        // ------------------------------------------------------------------ NPC 머리 위 퀘스트 표시 (QA-41)
-        // 원작(중국판 exe 0x5379f0 · 0x537dc0) = 입체 글자 "!"·"?" (초록 · 진행 중 회색) + 5초 주기 커졌다 작아짐/통통 튐 — NpcQuestMark.
-        // interface/NPCRecog.png(노란 요괴병기 그림)는 원작이 불러만 놓고 그리지 않는 그림이라 쓰지 않음.
-
-        void AddRecog(NpcView nv)
-        {
-            if (nv?.View == null || _recog.ContainsKey(nv.Def.Id)) return;
         /// <summary>
         /// 진행창 제목 뒤 미션·맵 표기 (사용자 요청 2026-12-03, 리메이크 개선 — 원작 진행창엔 없음): 「 - 미션 N - '맵'」, 미션 밖이면 「 - '맵'」.
         /// 맵 = 지금 단계 목표를 해야 하는 맵 (Shared QuestPlaceRules — 남은 첫 목표의 몬스터 스폰 맵 · 지정 맵 · NPC 맵 · 조사 지점 맵, 달성 = 완료 NPC 맵),
@@ -751,6 +731,26 @@ namespace GhostX.Client.Town
             his.Add(row);
         }
 
+        static void AddProgressLine(ScrollView his, string text, Color color, bool rich = false)
+        {
+            var l = new Label(rich ? text : text.Replace("<", "&lt;")) { pickingMode = PickingMode.Ignore, enableRichText = true };
+            l.style.fontSize = 12;   // 원작 HIS_QUEST 12pt · 줄 간격 14
+            l.style.color = color;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+            l.style.minHeight = 14;
+            his.Add(l);
+        }
+
+        static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
+
+        // ------------------------------------------------------------------ NPC 머리 위 퀘스트 표시 (QA-41)
+        // 원작(중국판 exe 0x5379f0 · 0x537dc0) = 입체 글자 "!"·"?" (초록 · 진행 중 회색) + 5초 주기 커졌다 작아짐/통통 튐 — NpcQuestMark.
+        // interface/NPCRecog.png(노란 요괴병기 그림)는 원작이 불러만 놓고 그리지 않는 그림이라 쓰지 않음.
+
+        void AddRecog(NpcView nv)
+        {
+            if (nv?.View == null || _recog.ContainsKey(nv.Def.Id)) return;
             var view = nv.View;
             _recog[nv.Def.Id] = NpcQuestMark.Create(view.transform, () => view != null ? view.BodyTop : 1.7f, ToonShader);
         }
