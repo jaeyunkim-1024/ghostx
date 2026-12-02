@@ -58,7 +58,9 @@ namespace GhostX.Client.UI
         public readonly VisualElement Root;
         readonly VisualElement _row;
         readonly VisualElement _barRoot, _barFill;
-        Color _nameColor = Color.white;
+        /// <summary>플레이어 이름 글자 색 (원작 영상 0:31·2:30 흰 이름) — 보스 창 HP 숫자도 이 색 (MapUiBossInfo, 2026-12-03)</summary>
+        public static readonly Color PlayerNameColor = Color.white;
+        Color _nameColor = PlayerNameColor;
         string _lastText;
 
         public NamePlate(float barWidth)

@@ -17,6 +17,10 @@ namespace GhostX.Client.UI.Hud
     /// - 초상: list_mob png "열 행" → bossPic.png 117px 칸 (bosspic.txt = 원작 번호 → 칸, import_hud_assets.py). 행 ≥ 8 은 bossPic2(반입 안 함) → Error
     /// - DANGER: 현재 HP &lt; 최대 × 10% 일 때 알파 0→1→0, 1초 주기 (exe 0x73a5d1 · 0x73a4d0)
     /// - WARNING: 켜는 조건 못 찾음 → 숨김
+    /// - HP 숫자 「현재 / 최대」: **사용자 요청 리메이크 개선 2026-12-03** — 원작 bossinfo.xml 에 HP 숫자 칸 없음(요소 = BACK · WARNING · PRO_HP1~3 · PRO_SLOW1~3 · TXT_NAME · SPR_PIC · SPR_DANGER).
+    ///   이름 줄과 같은 줄(원작 TXT_NAME y 38~54) 왼쪽 끝 — 왼쪽 끝 = HP 막대 왼쪽 끝 x 3, 왼쪽 정렬. 이름 줄은 원작 자리 그대로(x 164~304 오른쪽 정렬).
+    ///   글자 크기 · 글꼴 · 굵기 · 외곽선 = 이름 줄과 같음(같은 창 Root 상속 + 이름 칸 인라인 값 복사), 색 = 머리 위 플레이어 이름 색 NamePlate.PlayerNameColor.
+    ///   형식 = 내 HP 표시(OriginalHud ID_USERBAR_TXT_HP)와 같이 쉼표 없는 "{현재} / {최대}"
     /// </summary>
     public sealed class MapUiBossInfo
     {
@@ -34,6 +38,9 @@ namespace GhostX.Client.UI.Hud
         /// <summary>BACK 위 끝 · 보이는 요소 아래 끝 (원작 px, partition 원점 기준 — BACK 4~131 · DANGER −12~143)</summary>
         const float BackTop = 4f, VisibleBottom = 143f;
         float _scale = 1f;
+        /// <summary>HP 숫자 칸 (원작 px) — 왼쪽 끝 = HP 막대 왼쪽 끝 3, 세로 = 이름 줄 TXT_NAME 38~54, 오른쪽 끝 = 이름 칸 왼쪽 164 (겹침 없음)</summary>
+        const float HpNumLeft = 3f, HpNumTop = 38f, HpNumRight = 164f, HpNumH = 16f;
+        Label _hpNum;
 
         readonly VisualElement _root;
         readonly OriginalPanel _p;
@@ -57,6 +64,29 @@ namespace GhostX.Client.UI.Hud
             _p.Show("ID_BOSSINFO_SPR_DANGER", false);   // HP < 10% 일 때만 (Tick)
             var name = _p.Get<Label>("ID_BOSSINFO_TXT_NAME");
             if (name != null) name.enableRichText = true;
+            // HP 숫자 (사용자 요청 리메이크 개선 2026-12-03 — 원작 칸 없음). 창 Root 안이라 창과 함께 보이고 숨음
+            _hpNum = new Label { name = "GX_BOSSINFO_TXT_HPNUM", pickingMode = PickingMode.Ignore, enableRichText = false };
+            _hpNum.style.position = Position.Absolute;
+            _hpNum.style.left = HpNumLeft; _hpNum.style.top = HpNumTop;
+            _hpNum.style.width = HpNumRight - HpNumLeft; _hpNum.style.height = HpNumH;
+            _hpNum.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _hpNum.style.whiteSpace = WhiteSpace.NoWrap;
+            _hpNum.style.overflow = Overflow.Visible;
+            _hpNum.style.marginLeft = _hpNum.style.marginRight = _hpNum.style.marginTop = _hpNum.style.marginBottom = 0;
+            _hpNum.style.paddingLeft = _hpNum.style.paddingRight = _hpNum.style.paddingTop = _hpNum.style.paddingBottom = 0;
+            if (name != null)
+            {
+                // 이름 줄과 같은 글자 (크기 14 · 글꼴 · 굵기 · 외곽선 · 그림자 — 이름 칸에 인라인으로 정한 값만 복사, 나머지는 같은 Root 상속)
+                _hpNum.style.fontSize = name.style.fontSize;
+                _hpNum.style.unityFontDefinition = name.style.unityFontDefinition;
+                _hpNum.style.unityFontStyleAndWeight = name.style.unityFontStyleAndWeight;
+                _hpNum.style.unityTextOutlineColor = name.style.unityTextOutlineColor;
+                _hpNum.style.unityTextOutlineWidth = name.style.unityTextOutlineWidth;
+                _hpNum.style.textShadow = name.style.textShadow;
+            }
+            else Debug.LogError("[GhostX] 보스 창 이름 칸(ID_BOSSINFO_TXT_NAME)이 없음 — HP 숫자 글자 크기를 맞출 기준이 없음");
+            _hpNum.style.color = NamePlate.PlayerNameColor;
+            _p.Root.Add(_hpNum);
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             Relayout();
         }
@@ -81,6 +111,7 @@ namespace GhostX.Client.UI.Hud
                 _slowFrac = hp / (float)maxHp;
             }
             _hpFrac = Mathf.Clamp01(hp / (float)maxHp);
+            if (_hpNum != null) _hpNum.text = $"{hp} / {maxHp}";   // 내 HP 표시와 같은 형식 (쉼표 없음)
             if (_slowFrac < _hpFrac) _slowFrac = _hpFrac;
             _timer = HoldSeconds;
             if (!_visible)
