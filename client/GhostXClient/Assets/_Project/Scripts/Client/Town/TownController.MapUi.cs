@@ -88,6 +88,7 @@ namespace GhostX.Client.Town
                 OnMissionPick = m => _missionInfo?.Open(m, _missionRecords.TryGetValue(m.Id, out var r) ? r : null),
                 IsLocked = m => !GhostX.Shared.Rules.MissionRules.Open(m, S != null ? S.Level : 1, q => GhostX.Client.Quest.QuestLog.Of(S).IsDone(q)),
                 LockGuide = MissionLockGuide,
+                OpenGuide = MissionOpenGuide,   // #22 열린 미션 권장 레벨
             };
             _missionInfo = new MapUiMissionInfo(root)
             {
@@ -168,6 +169,18 @@ namespace GhostX.Client.Town
             return (m.IsDungeon ? m.Title : $"MISSION {m.Id}  {m.Title}", sb.ToString());
         }
 
+        /// <summary>
+        /// 열린 미션 · 던전 권장 레벨 안내 (이슈 #22 사용자 요청 2026-12-02, 원작에 없음 — 리메이크 문구): 잠김 안내와 같은 창(원작 설명창 틀) · 같은 제목 · 같은 색 체계.
+        /// 범위 = missions.csv rec_min ~ rec_max (미션별_적정_레벨.md §1 적정 레벨, 없으면 진입 ~ 진입 + 2). 원작 미션 정보창 「Lv. %d」(진입 레벨)는 그대로
+        /// </summary>
+        (string Title, string Body) MissionOpenGuide(MissionDef m)
+        {
+            int lv = S != null ? S.Level : 1;
+            if (string.IsNullOrEmpty(m.Title)) Debug.LogError($"[GhostX] 시티맵 권장 레벨 안내: 미션 {m.Id} 제목이 missions.csv 에 없음");
+            if (m.RecMin <= 0) Debug.LogError($"[GhostX] 시티맵 권장 레벨 안내: 미션 {m.Id} 의 rec_min 이 없음 (missions.csv — gen_missions.py 다시)");
+            return (m.IsDungeon ? m.Title : $"MISSION {m.Id}  {m.Title}", $"권장 레벨 <color={LockQuest}>{m.RecLevelText}</color> (지금 Lv. {lv})");
+        }
+
         static string QuestTitle(int id)
         {
             if (ClientData.Data.Quests.TryGetValue(id, out var q) && !string.IsNullOrEmpty(q.Title)) return q.Title;
@@ -229,6 +242,7 @@ namespace GhostX.Client.Town
         {
             float dt = Time.deltaTime;
             _bossInfo?.Tick(dt);
+            if (Hud != null) Hud.TopCenterReserve = _bossInfo != null ? _bossInfo.BottomPx : 0f;   // 위 가운데 보스 창 아래로 알림 비킴 (사용자 지정 2026-12-02)
             // HP 경고: 쓰러짐 · 사망 창 · 진화 장면 중엔 안 띄움 (원작 상태 플래그 — 추정)
             _hpWarn?.Tick(S.Hp, S.MaxHp, S.Dead || (Hud != null && Hud.DeathPopupOpen) || _evolveScene != null, dt);
             var mk = Keyboard.current;

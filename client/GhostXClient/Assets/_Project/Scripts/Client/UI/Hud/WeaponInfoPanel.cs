@@ -17,17 +17,27 @@ namespace GhostX.Client.UI.Hud
     ///  - 공격력 = 요괴병기 공격 × (14·LV + 86) / 100 (exe 0x6fbeb5, 반올림)
     /// 스킬트리 단추 = 그 탭 요괴병기의 스킬 트리 창 (원작 pet_skill_tree.xml — 21-요괴병기_스킬트리.md, OnSkillTree).
     /// 스킬 칸은 기본 스킬 + 트리로 배운 2Lv·3Lv (SkillTreeRules.Effective).
-    /// 리메이크에 없는 기능(도감 단추, 요괴병기 장비 3칸)은 숨김.
+    /// 요괴병기 슬롯 3칸 PETEQUIP1~3 (틀 PBPB71~73) = 증폭옥 장착 칸 (GitHub #17, 2026-12-02 — 18-요괴병기_메뉴.md §9):
+    /// 캐릭터 공용(모든 탭에서 같은 3칸, 추천안) · 가방에서 끌어 놓기 / 가방 오른쪽 · 두 번 클릭 = 장착, 칸 오른쪽 클릭 = 해제(가방 빈 칸으로) · 칸에 올리면 설명창(ItemTip).
     /// </summary>
     public sealed class WeaponInfoPanel
     {
         // QA-27: [도감] 단추 PETVIEW 는 보임 → J 요괴병기 도감 창 (OnPetView). 중국판 exe 0x47fa38 → 0x4956e0 은 중국판 전용 HandBook.xml 을 엶 —
         //        한국판엔 handbook.xml 이 없고 도감 창은 pet_view.xml → 한국판 단추 = 도감 창 (추정, 37 문서 §8)
         public Action OnPetView;
-        static readonly string[] Hide =
-        {
-            "ID_PHONEPETINFO_SPR_PETEQUIP1", "ID_PHONEPETINFO_SPR_PETEQUIP2", "ID_PHONEPETINFO_SPR_PETEQUIP3",
-        };
+        static readonly string[] Hide = Array.Empty<string>();
+        // 증폭옥 칸 (#17): 아이콘 = 원작 PETEQUIP1~3 (46×46) · 받는 자리 = 틀 PBPB71~73 (58×53)
+        static readonly string[] JewelIcon = { "ID_PHONEPETINFO_SPR_PETEQUIP1", "ID_PHONEPETINFO_SPR_PETEQUIP2", "ID_PHONEPETINFO_SPR_PETEQUIP3" };
+        static readonly string[] JewelFrame = { "ID_PHONEPETINFO_SPR_PBPB71", "ID_PHONEPETINFO_SPR_PBPB72", "ID_PHONEPETINFO_SPR_PBPB73" };
+        /// <summary>내 캐릭터 (증폭옥 칸 · 설명창)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
+        /// <summary>증폭옥 장착 (아이템 uid, 칸 0~2 · −1 = 빈 칸 자동) → C2S_JewelEquip</summary>
+        public Action<long, sbyte> OnJewelEquip;
+        /// <summary>증폭옥 해제 (칸 0~2) → C2S_JewelUnequip (가방 빈 칸으로)</summary>
+        public Action<sbyte> OnJewelUnequip;
+        /// <summary>짧은 안내 한 줄 (HUD 알림)</summary>
+        public Action<string> OnNotice;
+        GhostX.Client.Town.ItemTip _tip;
         /// <summary>스킬트리 단추 → 지금 탭의 요괴병기 (없으면 null)</summary>
         public Action<ItemSlotInfo> OnSkillTree;
         /// <summary>지금 탭의 요괴병기 (트리 창이 같은 요괴병기를 따라가게)</summary>
@@ -54,6 +64,81 @@ namespace GhostX.Client.UI.Hud
             _p.OnClick("ID_PHONEPETINFO_BTN_PETSKILLTREE", () => OnSkillTree?.Invoke(Current));
             _p.OnClick("ID_PHONEPETINFO_BTN_PETVIEW", () => { if (OnPetView != null) OnPetView(); else Debug.LogError("[GhostX] 속성 창 [도감] 단추: 도감 창 연결 없음 (TownController.Dogam)"); });
             _p.SetText("ID_PHONEPETINFO_TXT_EXTRATYPE", "타입:");
+            _tip = new GhostX.Client.Town.ItemTip(parent);
+            for (int i = 0; i < JewelRules.Slots; i++)
+            {
+                int slot = i;
+                var frame = _p.Get(JewelFrame[i]);
+                var icon = _p.Get(JewelIcon[i]);
+                if (frame == null || icon == null) { Debug.LogError($"[GhostX] 요괴병기 속성 창 증폭옥 칸 {i + 1} 요소 없음 ({JewelFrame[i]} · {JewelIcon[i]})"); continue; }
+                icon.pickingMode = PickingMode.Ignore;
+                frame.pickingMode = PickingMode.Position;
+                frame.RegisterCallback<PointerEnterEvent>(_ => ShowJewelTip(slot, frame));
+                frame.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
+                frame.RegisterCallback<PointerDownEvent>(e =>
+                {
+                    if (e.button != 1) return;
+                    e.StopPropagation();
+                    if (JewelAt(slot) == null) return;
+                    _tip.Hide();
+                    if (OnJewelUnequip == null) { Debug.LogError("[GhostX] 증폭옥 해제 요청 처리가 연결되지 않음 (WeaponInfoPanel.OnJewelUnequip)"); return; }
+                    GhostX.Client.Audio.GxAudio.Play("ui_btn_02");
+                    OnJewelUnequip((sbyte)slot);
+                });
+            }
+        }
+
+        /// <summary>칸 0~2 의 증폭옥 (container 4, 없으면 null)</summary>
+        ItemSlotInfo JewelAt(int slot)
+        {
+            var s = Viewer?.Invoke();
+            if (s == null) return null;
+            foreach (var i in s.Items.Values) if (i.Container == JewelRules.Container && i.Slot == slot) return i;
+            return null;
+        }
+
+        void ShowJewelTip(int slot, VisualElement frame)
+        {
+            var it = JewelAt(slot);
+            if (it == null) { _tip.Hide(); return; }
+            _tip.ShowItem(it, Viewer?.Invoke(), frame.worldBound, "오른쪽 클릭: 가방으로");
+        }
+
+        void RefreshJewels()
+        {
+            for (int i = 0; i < JewelRules.Slots; i++)
+            {
+                var it = JewelAt(i);
+                var sp = it != null ? GhostX.Client.Town.InventoryPanel.ItemIcon(it.ItemId) : null;   // 없으면 ItemIcon 이 Error
+                _p.Show(JewelIcon[i], sp != null);
+                if (sp != null) _p.SetSprite(JewelIcon[i], sp);
+            }
+        }
+
+        /// <summary>
+        /// 가방에서 끌어 이 창 위에 놓음 (InventoryPanel.OnDropElsewhere 연쇄 — TownController.WeaponExp.cs). 창이 안 보이거나 창 밖이면 false.
+        /// 증폭옥: 칸 위 = 그 칸(차 있으면 바꾸기), 창 다른 곳 = 빈 칸 자동. 증폭옥이 아니면 안내만 (true — 버리기 확인 안 띄움)
+        /// </summary>
+        public bool TryDrop(ItemSlotInfo item, Vector2 pos)
+        {
+            if (!Visible || !_p.Loaded || item == null) return false;
+            if (!_p.Root.worldBound.Contains(pos) && !Array.Exists(JewelFrame, id => _p.Get(id) != null && _p.Get(id).worldBound.Contains(pos))) return false;
+            if (!JewelRules.IsJewel(ClientData.Data, item.ItemId))
+            {
+                if (OnNotice != null) OnNotice(JewelRules.Text(JewelCode.NotJewel));
+                else Debug.LogError("[GhostX] 요괴병기 속성 창 안내 연결 없음 (WeaponInfoPanel.OnNotice)");
+                return true;
+            }
+            sbyte slot = -1;
+            for (int i = 0; i < JewelRules.Slots; i++)
+            {
+                var fr = _p.Get(JewelFrame[i]);
+                if (fr != null && fr.worldBound.Contains(pos)) { slot = (sbyte)i; break; }
+            }
+            if (OnJewelEquip == null) { Debug.LogError("[GhostX] 증폭옥 장착 요청 처리가 연결되지 않음 (WeaponInfoPanel.OnJewelEquip)"); return true; }
+            GhostX.Client.Audio.GxAudio.Play("ui_btn_02");
+            OnJewelEquip(item.ItemUid, slot);
+            return true;
         }
 
         public void Layout(float w, float h, float s) => _p.Layout(w, h, s);
@@ -65,6 +150,7 @@ namespace GhostX.Client.UI.Hud
             if (!_p.Loaded) return;
             Visible = on;
             _p.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) _tip?.Hide();
             if (on) { GhostX.Client.Audio.GxAudio.Play("ui_btn_01"); Refresh(); }
         }
 
@@ -72,6 +158,7 @@ namespace GhostX.Client.UI.Hud
         public void Refresh()
         {
             if (!Visible || !_p.Loaded) return;
+            RefreshJewels();   // 증폭옥 칸 — 캐릭터 공용이라 탭 · 요괴병기와 상관없이 (#17)
             var data = ClientData.Data;
             var it = _equipped(SlotOf[_tab]);
             bool has = it != null && data.Items.TryGetValue(it.ItemId, out _);

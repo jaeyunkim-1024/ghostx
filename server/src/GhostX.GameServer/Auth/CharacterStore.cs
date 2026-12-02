@@ -51,6 +51,8 @@ public sealed class CharacterStore
         public string? ArmName { get; set; }
         /// <summary>요괴병기 스킬 트리로 배운 스킬 8칸 (migration 009, NULL = 전부 기본)</summary>
         public string? ArmSkills { get; set; }
+        /// <summary>증폭옥 내구도 쓴 횟수 (migration 033)</summary>
+        public int JewelUsed { get; set; }
     }
 
     static int[] ArmSkillsOf(ItemRow i)
@@ -75,7 +77,7 @@ public sealed class CharacterStore
         if (ch == null) return null;
 
         var items = (await c.QueryAsync<ItemRow>(
-            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance, soul AS Soul, arm_level AS ArmLevel, arm_exp AS ArmExp, arm_name AS ArmName, arm_skills AS ArmSkills FROM character_item WHERE char_id = @charId ORDER BY container, slot",
+            "SELECT item_uid AS ItemUid, item_id AS ItemId, container AS Container, slot AS Slot, count AS Count, enhance AS Enhance, soul AS Soul, arm_level AS ArmLevel, arm_exp AS ArmExp, arm_name AS ArmName, arm_skills AS ArmSkills, jewel_used AS JewelUsed FROM character_item WHERE char_id = @charId ORDER BY container, slot",
             new { charId })).ToList();
         var skills = (await c.QueryAsync<(int SkillId, int Level)>(
             "SELECT skill_id, level FROM character_skill WHERE char_id = @charId ORDER BY skill_id", new { charId })).ToList();
@@ -98,7 +100,7 @@ public sealed class CharacterStore
             {
                 ItemUid = i.ItemUid, ItemId = i.ItemId, Container = (byte)i.Container, Slot = (short)i.Slot, Count = i.Count, Enhance = (byte)i.Enhance,
                 Soul = i.Soul, ArmLevel = (short)i.ArmLevel, ArmExp = i.ArmExp, ArmName = i.ArmName ?? "",
-                ArmSkills = ArmSkillsOf(i),
+                ArmSkills = ArmSkillsOf(i), JewelUsed = i.JewelUsed,
             }).ToList(),
             Skills = skills.Select(s => new SkillInfo { SkillId = s.SkillId, Level = (byte)s.Level }).ToList(),
             Quickslots = quick.Select(q => new QuickslotInfo { Slot = (byte)q.Slot, Kind = (QuickslotKind)q.Kind, RefId = q.RefId }).ToList(),

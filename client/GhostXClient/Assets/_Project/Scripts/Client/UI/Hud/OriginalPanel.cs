@@ -22,6 +22,7 @@ namespace GhostX.Client.UI.Hud
         int _pos;
         Vector2 _pt;
         Vector2? _ptOverride;
+        int? _posOverride;
         readonly Dictionary<string, VisualElement> _els = new Dictionary<string, VisualElement>();
         readonly Dictionary<string, (VisualElement clip, float fullW)> _bars = new Dictionary<string, (VisualElement, float)>();
         readonly Dictionary<string, Action> _clicks = new Dictionary<string, Action>();
@@ -46,6 +47,14 @@ namespace GhostX.Client.UI.Hud
             if (part == null) return;
             int.TryParse(Child(part, "posoption"), out _pos);
             _pt = Vec(Child(part, "ptterm"));
+            // 원작 엔진 규칙: partition 에 posoption · ptterm 이 둘 다 없으면 partition rect 왼위(x1, y1)가 창 위치(기준점 0 왼위)
+            //   (이슈 #19 — quest_time.xml rect 395 126 = 22 문서 §4-5 시계 자리. 원작 UI xml 전수(한국판 406 · 중국판 522 · 반입 94):
+            //    이 경우에 rect 가 0 이 아닌 창 = 반입된 것 중 quest_time 하나뿐 — pvprankindi(PvP 없음) · mg*(중국판 미니게임)은 반입 안 함)
+            if (part.SelectSingleNode("posoption") == null && part.SelectSingleNode("ptterm") == null)
+            {
+                var r = Rect(Child(part, "rect"));
+                _pt = new Vector2(r.x, r.y);
+            }
             UibigInit(parent);   // 팝업 창 가독성 (UIBIG 2026-11-29): 대상 창 · 공통 글꼴 — OriginalPanel.Uibig.cs
             foreach (XmlNode n in part.ChildNodes)
             {
@@ -218,11 +227,19 @@ namespace GhostX.Client.UI.Hud
         /// <summary>원작 ptterm 대신 쓸 위치 (원작 실행 중 다른 창 때문에 옮겨지는 창 — 영상 측정값)</summary>
         public void OverridePt(Vector2? pt) => _ptOverride = pt;
 
+        /// <summary>원작 posoption(기준점 0~8) 대신 쓸 기준점 — 사용자 지정으로 원작과 다른 자리에 두는 창 (예: 보스 정보 오른위 → 위 가운데, 23 §1-1). null = 원작</summary>
+        public void OverridePos(int? pos)
+        {
+            if (pos is int p && (p < 0 || p > 8)) { Debug.LogError($"[GhostX] {Name}: 기준점 {p} 은 0~8 이 아님 — 원작 posoption 그대로 둠"); pos = null; }
+            _posOverride = pos;
+        }
+
         /// <summary>화면(패널) 크기와 배율로 위치·크기 맞춤</summary>
         public void Layout(float w, float h, float s)
         {
-            float ax = _pos % 3 == 0 ? 0f : _pos % 3 == 1 ? 0.5f : 1f;
-            float ay = _pos / 3 == 0 ? 0f : _pos / 3 == 1 ? 0.5f : 1f;
+            int pos = _posOverride ?? _pos;
+            float ax = pos % 3 == 0 ? 0f : pos % 3 == 1 ? 0.5f : 1f;
+            float ay = pos / 3 == 0 ? 0f : pos / 3 == 1 ? 0.5f : 1f;
             var pt = _ptOverride ?? _pt;
             s = UibigEff(s, h);   // 팝업 창은 WindowScale 배 (UIBIG — 기준점 둘레로 커짐, HUD · 전체 화면 창은 그대로)
             LayoutAt(ax * w + pt.x * s, ay * h + pt.y * s, s, w, h);   // 원작 자리 + 사용자가 끌어 옮긴 양 (OriginalPanel.WinDrag.cs)

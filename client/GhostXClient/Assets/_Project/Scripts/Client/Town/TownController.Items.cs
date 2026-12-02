@@ -251,6 +251,7 @@ namespace GhostX.Client.Town
             }
             S.ApplyDelta(d);
             _inv?.Refresh(S);
+            if (d.Reason == InventoryReason.Jewel) _weaponInfo?.Refresh();   // 증폭옥 칸 · 내구도 (GitHub #17)
             _cube?.InventoryChanged();
             ArmMenuInventoryChanged();   // 요괴병기 메뉴 (창고·데리고 다니는 칸·재료 개수)
         }

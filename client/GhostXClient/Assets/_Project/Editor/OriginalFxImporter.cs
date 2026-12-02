@@ -13,8 +13,8 @@ namespace GhostX.EditorTools
     /// </summary>
     public static class OriginalFxImporter
     {
-        /// <summary>반입할 원작 이펙트 (pps 이름). 합체·해제 (FIX-C)</summary>
-        public static readonly string[] Roots = { "gx_arm", "gx_disarm", "gx_ride_arm", "gx_disarm_rider" };
+        /// <summary>반입할 원작 이펙트 (pps 이름). 합체·해제 (FIX-C) · 형태 전환 comb awt / sepr dis_awt (#23 — 원작 0x41d846 · 0x41d995)</summary>
+        public static readonly string[] Roots = { "gx_arm", "gx_disarm", "gx_ride_arm", "gx_disarm_rider", "awt", "dis_awt" };
 
         const string OutAsset = "Assets/_Project/Art/OriginalFx/Resources/GhostXFx";
 

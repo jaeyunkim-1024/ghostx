@@ -36,6 +36,19 @@ namespace GhostX.Shared.Data
         /// <summary>원작 배치표 list_mapmoblist 미션 맵 몬스터 · 보스 줄 수 (미션 점수 처치율 · 보스율 분모, 09-결정_적용_수치.md M1)</summary>
         public int MobCount { get; set; }
         public int BossCount { get; set; }
+        /// <summary>
+        /// 미션 안 능력치 제한 기준 레벨 (이슈 #16 사용자 결정 2026-12-02, 원작에 없음): 미션별_적정_레벨.md §1 적정 레벨 최소값, 표에 없는 미션 · 미궁 = level + 2
+        /// (생성기 gen_missions.py). 이 레벨을 넘은 캐릭터가 이 미션 방에서 몬스터를 때리면 MissionLevelCapRules 로 제한
+        /// </summary>
+        public int CapLevel { get; set; }
+        /// <summary>
+        /// 시티맵 열린 미션 권장 레벨 안내 범위 (이슈 #22 사용자 요청 2026-12-02, 원작에 없음): 미션별_적정_레벨.md §1 적정 레벨 범위,
+        /// 표에 없는 미션 · 미궁 = level ~ level + 2 (생성기 gen_missions.py). RecMax 0 = 상한 없음 (「Lv. 40 이상」)
+        /// </summary>
+        public int RecMin { get; set; }
+        public int RecMax { get; set; }
+        /// <summary>권장 레벨 글 (이슈 #22): 「Lv. 8~10」 · 상한 없음 「Lv. 40 이상」 · 같으면 「Lv. 8」</summary>
+        public string RecLevelText => RecMax == 0 ? $"Lv. {RecMin} 이상" : RecMax == RecMin ? $"Lv. {RecMin}" : $"Lv. {RecMin}~{RecMax}";
         public string Dlg { get; set; } = "";
         /// <summary>미션 안 맵 (seq 순)</summary>
         public List<MissionMapDef> Maps { get; } = new List<MissionMapDef>();
@@ -96,6 +109,8 @@ namespace GhostX.Shared.Data
                     OkMap = r.Int("ok_map"), PerfectScore = r.Int("perfect_score"), PerfectTime = r.Int("perfect_time"),
                     PerfectNoDeath = r.Int("perfect_nodeath") != 0, Png = r.Str("png"), RewardTitle = r.Str("reward_title"),
                     Dlg = r.Str("dlg").Replace("[nl]", "\n"), MobCount = r.Int("mob_count"), BossCount = r.Int("boss_count"),
+                    CapLevel = r.Int("cap_level"),   // 이슈 #16
+                    RecMin = r.Int("rec_min"), RecMax = r.Int("rec_max"),   // 이슈 #22
                 };
                 m.NeedItems.AddRange(SplitList(r.Str("need_items")));
                 m.Rewards.AddRange(SplitList(r.Str("rewards")));
@@ -137,6 +152,14 @@ namespace GhostX.Shared.Data
                 string w = $"missions.csv 미션 {m.Id} {m.Title}";
                 if (m.Phase != 1 && m.Phase != 2) e.Add($"{w}: phase {m.Phase} (1·2)");
                 if (m.Level < 1) e.Add($"{w}: level {m.Level}");
+                // 이슈 #16 능력치 제한 기준 레벨: 진입 레벨 이상 · 진입 + 10 이하 (적정 범위 표 · level + 2 규칙에서 벗어나면 생성기 · 표 확인)
+                if (m.CapLevel < m.Level || m.CapLevel > m.Level + 10)
+                    e.Add($"{w}: cap_level {m.CapLevel} 이 진입 레벨 {m.Level} ~ {m.Level + 10} 밖 — python -I tools/data/gen_missions.py 다시 (미션별_적정_레벨.md §1)");
+                // 이슈 #22 권장 레벨 범위: 진입 ≤ rec_min ≤ cap_level, rec_max = 0(상한 없음) 또는 cap_level ≤ rec_max ≤ 진입 + 10
+                if (m.RecMin < m.Level || m.RecMin > m.CapLevel)
+                    e.Add($"{w}: rec_min {m.RecMin} 이 진입 레벨 {m.Level} ~ cap_level {m.CapLevel} 밖 — gen_missions.py 다시");
+                if (m.RecMax != 0 && (m.RecMax < m.CapLevel || m.RecMax > m.Level + 10))
+                    e.Add($"{w}: rec_max {m.RecMax} 이 cap_level {m.CapLevel} ~ 진입 + 10 ({m.Level + 10}) 밖 (0 = 상한 없음) — gen_missions.py 다시");
                 if (m.Maps.Count == 0) e.Add($"{w}: mission_maps.csv 에 맵이 없음");
                 else if (m.Maps[0].MapId != m.StartMap) e.Add($"{w}: mission_maps seq 1 ({m.Maps[0].MapId}) ≠ start_map {m.StartMap}");
                 if (m.StartMap / 10000 != m.Id) e.Add($"{w}: start_map {m.StartMap} 이 미션 번호 규칙(맵 // 10000 = 미션)에 안 맞음");
@@ -147,6 +170,20 @@ namespace GhostX.Shared.Data
             foreach (var mm in d.Missions.Values.SelectMany(x => x.Maps))
                 if (mm.MapId / 10000 != mm.MissionId && !(mm.MapId >= 1000 && mm.MapId < 10000))   // 4자리 = 미션 보스 맵 (gen_missions.py, C2 2026-11-29)
                     e.Add($"mission_maps.csv 미션 {mm.MissionId} 맵 {mm.MapId}: 미션 번호 규칙(맵 // 10000 = 미션, 또는 4자리 보스 맵)에 안 맞음");
+            // 이슈 #24 (2026-12-02): 미션 퀘스트를 달성한 방에서 보고 NPC 방까지 출구로 못 가면 퀘스트 흐름 이동(MoveTarget 달성 단계)이
+            // 조립된 방으로 옮겨 줘야 함. 아니면 「임무완료! ○○에게 보고한다」 채로 미션 포기밖에 길이 없음
+            foreach (var m in d.Missions.Values)
+                foreach (var q in d.Quests.Values.Where(x => x.Mission == m.Id && !x.FinishPhone && !x.FinishAuto))
+                {
+                    if (!d.MissionNpcs.TryGetValue(q.FinishNpc, out var fn) || m.MapOf(fn.MapId) == null || !d.MissionMapAssembled(fn.MapId)) continue;
+                    foreach (var room in Rules.MissionFlowRules.QuestTargets(d, m, q, Rules.MissionFlowStage.Accepted))
+                    {
+                        if (room == fn.MapId || !d.MissionMapAssembled(room) || Rules.MissionFlowRules.Reachable(m, room).Contains(fn.MapId)) continue;
+                        int to = Rules.MissionFlowRules.MoveTarget(d, m, room, q, Rules.MissionFlowStage.Achieved);
+                        if (to == 0 || !d.MissionMapAssembled(to))
+                            e.Add($"미션 {m.Id} 퀘스트 {q.Id} {q.Title}: 목표 방 {room} 에서 달성하면 보고 NPC {q.FinishNpc} 방 {fn.MapId} 로 출구 길이 없고 흐름 이동({to})도 조립된 방이 아님 — 보고하러 못 감 (이슈 #24)");
+                    }
+                }
             // 조립된 미션 맵(maps.csv dungeon)은 미션 표에 있어야 함 — 없으면 결과·귀환 규칙이 없음
             foreach (var map in d.Maps.Values.Where(x => x.Kind == MapKind.Dungeon && !GhostX.Shared.Rules.TutorialRules.IsTutorialMap(x.Id)))   // 튜토리얼 11~14 = 미션 아닌 혼자 방 (C1)
                 if (d.MissionOfMap(map.Id) == null) e.Add($"maps.csv 던전 맵 {map.Id}: mission_maps.csv 에 없는 맵 (미션 규칙 없음)");

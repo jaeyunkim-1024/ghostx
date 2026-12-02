@@ -33,6 +33,7 @@ public sealed partial class GameWorld
         if (!ReferenceEquals(ids, p.Equipped)) { p.Equipped.Clear(); p.Equipped.AddRange(ids); }
         var st = StatCalc.Compute(_data, p.Level, p.Equipped, ActiveWeaponLevel(p), EquipStatInput(p));   // 요괴병기 레벨 공격 배율 (GameWorld.WeaponExp.cs) · 스탯 분배 · 장비 옵션 · 세트 · 칭호 (GameWorld.Equip.cs)
         st = PassiveTreeRules.Apply(st, p.PassiveBonus);   // 캐릭터 패시브 ATK·치명 배율 (GameWorld.PassiveTree.cs)
+        st = ApplyJewelStats(p, st);   // #17 증폭옥 (GameWorld.Jewel.cs)
         p.Stats = st;
         p.MaxHp = st.MaxHp;
         p.MaxMp = st.MaxMp;
@@ -100,9 +101,12 @@ public sealed partial class GameWorld
         if (!basic && !CanUseWeaponSkill(p, sk)) { Fail(p, u, SkillFailReason.NoSkill); return; }
         // 점프 중에는 스킬 금지 — 기본 공격(점프 공격)만 (사용자 결정 2026-11-29, 공중 스킬 글리치 방지). 클라도 막지만 서버가 최종 판정
         if (!basic && (p.State == MoveState.Jump || p.State == MoveState.Jump2)) { Fail(p, u, SkillFailReason.InAir); return; }
+        // #23: 대검 총 형태엔 점프 공격이 없음 (원작 0x427d7d) · 형태 전환 스킬은 판정 없이 형태만 바꿈 (GameWorld.WeaponForm.cs)
+        if (basic && WeaponFormRules.NoJumpAttack(p.FamilyId, InWeaponForm(p)) && (p.State == MoveState.Jump || p.State == MoveState.Jump2)) { Fail(p, u, SkillFailReason.InAir); return; }
+        if (sk.Form == 9) { OnWeaponFormChange(p, u, sk, DateTime.UtcNow); return; }
 
         var now = DateTime.UtcNow;
-        var cooldown = basic ? p.Stats.AttackInterval : PassiveTreeRules.Cooldown(sk.Cooldown, p.PassiveBonus);   // 패시브 차크라 가속
+        var cooldown = basic ? WeaponFormRules.BasicInterval(p.FamilyId, InWeaponForm(p), p.Stats.AttackInterval) : PassiveTreeRules.Cooldown(sk.Cooldown, p.PassiveBonus);   // #23 총 형태 연타 0.166초   // 패시브 차크라 가속
         int mpCost = PassiveTreeRules.MpCost(sk.Mp, p.PassiveBonus);   // 패시브 차크라 회전 (GP 소비 감소)
         // 쿨타임: 지연 묶임 대비 100ms 여유 (기본 공격 연타는 클라가 간격 그대로 보냄)
         if (p.NextSkillAt.TryGetValue(sk.Id, out var next) && now < next.AddMilliseconds(-100)) { Fail(p, u, SkillFailReason.Cooldown); return; }
@@ -202,7 +206,8 @@ public sealed partial class GameWorld
     bool CanUseWeaponSkill(Player p, SkillDef sk)
     {
         // 원작: 스킬 습득 레벨은 요괴병기 레벨과 비교 (중국판 exe 0x5aba43 — 스킬 [+4] ≤ 요괴병기 칸 레벨 [+0x38c])
-        if (!sk.Usable || (!DevSkillAnyLevel && ActiveWeaponLevel(p) < sk.Level)) return false;
+        // #23: 형태에 따라 보통 스킬 ↔ 형태 전용 스킬, 형태 전환(form 9)은 늘 (원작 칸 상태 0x73ff50 — Shared WeaponFormRules). 패시브는 못 씀
+        if (!WeaponFormRules.CanUse(sk, InWeaponForm(p)) || (!DevSkillAnyLevel && ActiveWeaponLevel(p) < sk.Level)) return false;
         // 스킬 칸 = 기본(weapon_skills.csv) + 스킬 트리로 배운 2Lv·3Lv·갈래 스킬 (GameWorld.SkillTree.cs, 21 문서) — 1Lv 를 2Lv 로 올리면 1Lv 는 더 못 씀
         return Array.IndexOf(ActiveWeaponSkills(p), sk.Id) >= 0;
     }
@@ -277,6 +282,7 @@ public sealed partial class GameWorld
         if (armed && (p.WeaponItemId == 0 || p.Dead)) armed = false;
         if (p.Armed == armed) return;
         p.Armed = armed;
+        ResetWeaponForm(p);   // #23 합체는 보통 형태로 시작 · 해제하면 형태 끝 (GameWorld.WeaponForm.cs)
         OnArmTransform(p, armed, DateTime.UtcNow);   // QA-49 합체 · 해제 동작 동안 피해 없음 (GameWorld.ArmTransform.cs)
         p.Room?.Broadcast(new S2C_ArmedChanged { EntityId = p.CharId, Armed = armed });
     }
@@ -597,12 +603,14 @@ public sealed partial class GameWorld
             if (p.Safe(now)) continue;   // 미션 자동 나가기 · 퀘스트 대화 · 이벤트 장면 중 = 피해 0 · 피격 반응 없음 (패킷에 안 넣음, 사용자 결정 2026-11-30)
             if (ArmTransforming(p, now)) continue;   // QA-49: 합체 · 해제 동작 중 = 피해 · 숫자 · 피격 반응 · 패시브 없음 (패킷에 안 넣음 — 클라는 서버 결과대로)
             (hurt ??= new()).Add(p);
-            var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, _rng);
+            var (vMin, vMax) = DamageVarianceRules.Mob(_data.Tuning);   // #25 몬스터 → 플레이어 편차 80 ~ 100% (일반 공격 · 보스 패턴 모두 여기)
+            var hit = CombatFormula.Roll(m.Def.Atk, coef, flat, p.Stats.Def, m.Def.Level, p.Level, MonsterCritRate, MonsterCritMul, vMin, vMax, _rng);
             // 방어율 (원작 스탯 인 · 옵션 14 — 28 문서 §5-2, 단위 · 상한 char_stats.csv 결정 필요): 데미지 × (1 − 방어율)
             if (p.Stats.DefRate > 0f) hit = new HitResult(Math.Max(1, (int)Math.Round(hit.Damage * (1.0 - p.Stats.DefRate), MidpointRounding.AwayFromZero)), hit.Crit);
             if (ArmPassiveBlock(p, m, now)) hit = new HitResult(0, false);   // 요괴병기 패시브 호신강기 · 반탄강기 · 금강벽 (GameWorld.ArmPassive.cs)
             hit = TutorialClampHit(p, hit);   // 튜토리얼에서는 HP 1 아래로 안 내려감 (GameWorld.Tutorial.cs — C1)
             p.Hp = Math.Max(0, p.Hp - hit.Damage);
+            if (hit.Damage > 0) JewelOnHurt(p);   // #17 증폭옥 내구도 (GameWorld.Jewel.cs)
             p.LastCombatAt = now;
             batch.Hits.Add(new DamageHit { TargetId = p.CharId, Damage = hit.Damage, Crit = hit.Crit, Hp = p.Hp, MaxHp = p.MaxHp });
             if (p.Hp == 0) died.Add(p);

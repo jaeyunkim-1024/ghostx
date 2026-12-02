@@ -142,6 +142,12 @@ namespace GhostX.Client.Town
         void TickItemToasts()
         {
             if (_itemToastCol == null || _itemToasts.Count == 0) return;
+            // 위 가운데 보스 정보 창(사용자 지정 2026-12-02)이 떠 있고 17% 자리와 겹치면 그 아래로 비켜남, 닫히면 17% 로 돌아옴
+            float h = _root.resolvedStyle.height;
+            if (TopCenterReserve > 0f && !float.IsNaN(h) && TopCenterReserve + TopCenterGap > h * ItemToastTopPercent / 100f)
+                _itemToastCol.style.top = TopCenterReserve + TopCenterGap;
+            else
+                _itemToastCol.style.top = Length.Percent(ItemToastTopPercent);
             float dt = Mathf.Min(Time.unscaledDeltaTime, ToastMaxStep);
             for (int i = _itemToasts.Count - 1; i >= 0; i--)
             {

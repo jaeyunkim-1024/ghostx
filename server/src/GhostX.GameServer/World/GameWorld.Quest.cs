@@ -639,18 +639,34 @@ public sealed partial class GameWorld
             book.PhoneArrivedAt = now;
         }
         if (!PhoneQuests().TryGetValue(p.Room.MapId, out var list)) return;
+        int fullQuest = 0;
         foreach (var q in list)
         {
             // 한 번 건 전화는 다시 걸지 않음 (사용자 지정 2026-11-28 — 원작 재통화 규칙은 클라에 없음, 22 §4-3).
             // 기록 = character_quest 상태 2(원작 "수락 가능") 줄 → 다시 접속해도 유지. 거절해도 NPC 대화 · 휴대폰 퀘스트 창에서 다시 받음
             if (q.Phase > Settings.ContentPhase) continue;   // 콘텐츠 단계 밖(2차) 퀘스트는 전화 안 함
             if (book.Offered.Contains(q.Id) || (now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
-            if (QuestRules.CanAccept(_data, q, p.Level, book) != QuestAcceptResult.Ok) continue;
+            var can = QuestRules.CanAccept(_data, q, p.Level, book);
+            if (can == QuestAcceptResult.ListFull)
+            {
+                // 이슈 #21: 목록이 꽉 차 전화를 못 거는 때 — 원작 "전화 옴(퀘스트, 결과)" 결과 −16 → 클라 「퀘스트 목록이 가득찼습니다.」(s_01961, 22 §4-3).
+                // 반복 알림 금지(추천 12-02): 퀘스트마다 접속 중 한 번(저장 안 함 — 다시 접속하면 한 번 더), 같은 때 여러 개면 알림 하나.
+                // 전화(Offered)는 기록하지 않음 → 목록에 자리가 나면 원래대로 전화가 옴
+                if (book.PhoneFullNotified.Add(q.Id) && fullQuest == 0) fullQuest = q.Id;
+                continue;
+            }
+            if (can != QuestAcceptResult.Ok) continue;
             book.Offered.Add(q.Id);
             SaveQuestOffered(p, q.Id);
             p.Session.Send(new S2C_QuestPhoneCall { QuestId = q.Id });
             BeginPhoneRing(p, q.Id);   // 전화 울림 ~ 전화 대화창이 닫힐 때까지 몬스터 상호작용 없음 (GameWorld.SafeState.cs)
             _log.LogInformation("휴대폰 퀘스트 전화: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
+        }
+        if (fullQuest != 0)
+        {
+            // 프로토콜 변경 없이 기존 수락 결과(−16)로 알림 — 클라는 수락 요청 없이 온 −16 을 전화 목록 가득(s_01961)으로 띄움
+            _log.LogInformation("휴대폰 퀘스트 전화 못 함(목록 가득 {Max}개): {Name} (캐릭터 {Char}) 퀘스트 {Quest}", QuestRules.MaxActive, p.Name, p.CharId, fullQuest);
+            p.Session.Send(new S2C_QuestAcceptResult { Result = (sbyte)QuestAcceptResult.ListFull, QuestId = fullQuest });
         }
     }
 
@@ -705,6 +721,8 @@ public sealed class QuestBook : QuestRules.IQuestBook
     public DateTime PhoneArrivedAt { get; set; }
     /// <summary>휴대폰으로 이미 제안한 퀘스트 (DB character_quest 상태 2 줄 — 다시 전화하지 않음, 거절했어도 다시 받을 수 있음)</summary>
     public HashSet<int> Offered { get; } = new();
+    /// <summary>목록이 꽉 차 전화를 못 건다고 이미 알린 휴대폰 퀘스트 (접속 중만, 저장 안 함 — 이슈 #21 반복 알림 금지)</summary>
+    public HashSet<int> PhoneFullNotified { get; } = new();
     /// <summary>조사 중인 (퀘스트, code)</summary>
     public (int Quest, int Code)? Investigating { get; set; }
 

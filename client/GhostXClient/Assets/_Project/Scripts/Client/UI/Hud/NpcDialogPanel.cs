@@ -42,6 +42,9 @@ namespace GhostX.Client.UI.Hud
         /// </summary>
         public Func<NpcDef, IList<NpcExchangeDef>> Exchanges;
         public Action<NpcDef, NpcExchangeDef> OnExchange;
+        /// <summary>내 캐릭터 — 교환 보상 칸 설명창(가방과 같은 ItemTip, GitHub #18). TownController.NpcFn.cs 가 채움</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
+        GhostX.Client.Town.ItemTip _tip;
         NpcExchangeDef _exch;
         VisualElement _exIcon;
         Label _exCount;
@@ -116,6 +119,16 @@ namespace GhostX.Client.UI.Hud
                 _exCount = new Label { pickingMode = PickingMode.Ignore };
                 _exCount.style.position = Position.Absolute; _exCount.style.right = 2; _exCount.style.bottom = 0; _exCount.style.fontSize = 12; _exCount.style.color = Color.white;
                 exSlot.Add(_exIcon); exSlot.Add(_exCount);
+                // 보상 칸에 올리면 가방과 같은 설명창 (GitHub #18 — 예전 tooltip 이름 글자 대신)
+                _tip = new GhostX.Client.Town.ItemTip(root);
+                exSlot.pickingMode = PickingMode.Position;
+                exSlot.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    var x = _exch;
+                    if (x == null || x.Reward == 0) { _tip.Hide(); return; }
+                    _tip.ShowItem(new GhostX.Shared.Net.ItemSlotInfo { ItemId = x.Reward, Count = Math.Max(1, x.RewardCount) }, Viewer?.Invoke(), exSlot.worldBound);
+                });
+                exSlot.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
             }
             _p.OnClick("ID_DLG_BTN_CHOICE_UP", () => Scroll(-1));
             _p.OnClick("ID_DLG_BTN_CHOICE_DN", () => Scroll(+1));
@@ -179,6 +192,7 @@ namespace GhostX.Client.UI.Hud
         public void Close()
         {
             if (!Visible) return;
+            _tip?.Hide();
             _layer.style.display = DisplayStyle.None;
             _talk = null;
             OnClosed?.Invoke();
@@ -252,7 +266,6 @@ namespace GhostX.Client.UI.Hud
             {
                 var sp = GhostX.Client.Town.InventoryPanel.ItemIcon(x.Reward);   // 가방과 같은 아이콘 한 곳 (없으면 Error)
                 _exIcon.style.backgroundImage = sp != null ? new StyleBackground(sp) : new StyleBackground(StyleKeyword.None);
-                _exIcon.tooltip = ClientData.Data.Items.TryGetValue(x.Reward, out var d) ? d.Name : $"아이템 {x.Reward}";
                 _exCount.text = x.RewardCount > 1 ? x.RewardCount.ToString() : "";
             }
         }
@@ -260,6 +273,7 @@ namespace GhostX.Client.UI.Hud
         void HideExchange()
         {
             _exch = null;
+            _tip?.Hide();
             foreach (var id in new[] { "ID_DLG_SPR_EXCHANGEITEM", "ID_DLG_BTN_ACCEPT", "ID_DLG_BTN_REFUSE" }) _p.Show(id, false);
         }
 

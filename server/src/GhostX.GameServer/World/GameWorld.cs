@@ -418,6 +418,7 @@ public sealed partial class GameWorld : IHostedService
                 }
                 SceneGrant(p, $"맵 {p.Room.MapId} 도착");   // 맵 입장 · 첫 입장 · 무대 맵 장면 (GameWorld.SafeState.cs)
                 p.Room.Broadcast(new S2C_EntitySpawn { Entity = p.ToInfo() }, except: p);
+                WeaponFormOnMapReady(p);   // #23 요괴병기 형태(활 · 총)를 나 · 방 사람들 화면에 맞춤 (GameWorld.WeaponForm.cs)
                 SendRoomDrops(p);   // 바닥 상자는 다른 사람에게도 보임 (원작 통보 모드 1 = 남이 주움)
                 MissionFlowOnArrive(p);   // 피드백 #31: 이어 하는 미션 퀘스트가 출구로 닿지 않는 방에 있으면 옮김 (GameWorld.MissionFlow.cs)
                 break;

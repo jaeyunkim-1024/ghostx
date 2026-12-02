@@ -9,7 +9,9 @@ namespace GhostX.Client.View
     /// <summary>대기·달리기는 반복, 나머지는 한 번 재생 (사망은 마지막 자세 유지)</summary>
     public enum AnimKind { Idle, Run, Attack, Attack2, Attack3, Hit, Die, JumpUp, Fall, Land, JumpAttack, ArmedIdle, ArmedRun, Summon, Unsummon, Combo2, Combo3, Combo4, JumpCombo2, JumpCombo3, Hit2, Hit3, Hit4, MountHit1, MountHit2, MountHit3, MountHit4, ArmedReady, Fall2, Land2, MonWarMode, MonSign1, MonSign2, MonSign3, MonSign4, MonSign5, MonAtk2, MonAtk3, MonAtk4, MonAtk5, MonKb,
         JumpUp2, MountJumpUp, MountJumpUp2, MountFall, MountFall2, MountLand, MountLand2,
-        Dash, Emote1, Emote2, Emote3, Emote4, MountEmote1, MountEmote2, MountEmote3, MountEmote4 }
+        Dash, Emote1, Emote2, Emote3, Emote4, MountEmote1, MountEmote2, MountEmote3, MountEmote4,
+        /// <summary>연타 5타 — 대검 총 형태 CA_X_B_ATK_5 만 (#23, CharacterView.WeaponForm 이 형태 클립으로 바꿈)</summary>
+        Combo5 }
 
     /// <summary>
     /// 원작 glb 클립 이름에서 동작을 고른다 (룩뎁 LookdevAnimPlayer 와 같은 규칙, 런타임 공용).
@@ -56,6 +58,7 @@ namespace GhostX.Client.View
             { AnimKind.Combo2,  new[] { "X_ATK_2" } },
             { AnimKind.Combo3,  new[] { "X_ATK_3" } },
             { AnimKind.Combo4,  new[] { "X_ATK_4" } },
+            { AnimKind.Combo5,  new[] { "X_ATK_5" } },
             // 점프 공격 연타 2~3타 (원작 CA_X_JATK_2~3, 1타는 JumpAttack)
             { AnimKind.JumpCombo2, new[] { "X_JATK_2" } },
             { AnimKind.JumpCombo3, new[] { "X_JATK_3" } },
@@ -131,6 +134,7 @@ namespace GhostX.Client.View
             { AnimKind.Combo2, AnimKind.Attack },
             { AnimKind.Combo3, AnimKind.Attack },
             { AnimKind.Combo4, AnimKind.Attack },
+            { AnimKind.Combo5, AnimKind.Attack },
             { AnimKind.JumpCombo2, AnimKind.JumpAttack },
             { AnimKind.JumpCombo3, AnimKind.JumpAttack },
             { AnimKind.MonWarMode, AnimKind.Idle },

@@ -1364,9 +1364,16 @@ namespace GhostX.Client.Town
         //   채팅창에는 남기지 않음. 관리자 배너 자체(_banner)는 그대로 두고 따로 쌓음: 배너가 떠 있으면 그 바로 아래부터.
         //   여러 개가 연달아 오면 아래로 쌓이고(최대 ToastMax 줄, 넘치면 가장 오래된 줄부터 지움) 각 줄이 제 시간에 흐려지며 사라짐.
         //   드롭 줍기 알림은 이슈 #13(2026-12-02)부터 아이콘 줄 — ItemToast (TownHud.ItemToast.cs, 위 17%).
+        //   2026-12-02 사용자 지정: 채팅에 뜨던 색 있는 진행 안내(퀘스트 달성 · accept_sys/finish_sys 하늘 · 포기 빨강 · 던전 이동 · 「새로운 맵이 열렸습니다.」 노랑)도 여기 — 흰 줄은 채팅 유지, 원작 문구 · 색 그대로
         public const float ToastMapSeconds = 2.5f, ToastPickupSeconds = 1.5f;
         /// <summary>맵 이동 = 관리자 배너와 같은 34</summary>
         public const int ToastMapFont = 34;
+        /// <summary>
+        /// 색 있는 퀘스트 안내(달성 · accept_sys/finish_sys · 포기, 사용자 지정 2026-12-02 — 채팅 대신 여기):
+        /// 맵 이동과 같은 자리 · 모양, 제목이 길어 글자는 조금 작게 · 조금 오래
+        /// </summary>
+        public const float ToastQuestSeconds = 3f;
+        public const int ToastQuestFont = 28;
         const int ToastMax = 5;
         const float ToastFadeIn = 0.15f, ToastFadeOut = 0.5f;
         /// <summary>로딩 뒤 첫 프레임처럼 한 프레임이 길어도 알림이 바로 사라지지 않게 한 프레임에 줄이는 시간 상한</summary>
@@ -1408,11 +1415,22 @@ namespace GhostX.Client.Town
         {
             if (_toastCol == null) return;
             // 관리자 · 레벨 업 배너가 떠 있으면 겹치지 않게 그 아래, 아니면 배너와 같은 자리(위 28%)
+            float top;
             if (_banner != null && _banner.style.display.value == DisplayStyle.Flex && !float.IsNaN(_banner.layout.yMax) && _banner.layout.height > 0f)
-                _toastCol.style.top = _banner.layout.yMax + 4f;
+                top = _banner.layout.yMax + 4f;
             else
-                _toastCol.style.top = Length.Percent(28);
+                top = _root.resolvedStyle.height * 0.28f;
+            // 위 가운데 보스 정보 창(사용자 지정 2026-12-02)이 떠 있으면 그 아래로 비켜남 (작은 화면 — 1080 이상에선 28% 가 이미 아래)
+            if (TopCenterReserve > 0f) top = Mathf.Max(top, TopCenterReserve + TopCenterGap);
+            _toastCol.style.top = float.IsNaN(top) ? Length.Percent(28) : top;
         }
+
+        /// <summary>
+        /// 위 가운데에 떠 있는 원작 창의 아래 끝(화면 px) — 보스 정보 창(MapUiBossInfo.BottomPx, 사용자 지정 2026-12-02 위 가운데로 옮김).
+        /// 0 = 없음. TownController.MapUi 가 매 프레임 넣음. 일시 알림(Toast · ItemToast)은 겹치지 않게 이 아래로 (알림 쪽을 옮김 — 코디네이터 지시 12-02)
+        /// </summary>
+        public float TopCenterReserve { get; set; }
+        const float TopCenterGap = 6f;
 
         void TickToasts()
         {

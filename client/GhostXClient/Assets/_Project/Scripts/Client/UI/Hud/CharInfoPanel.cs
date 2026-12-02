@@ -361,9 +361,11 @@ namespace GhostX.Client.UI.Hud
                 _info.SetBar($"ID_PHONEINFO_PRO_{StatCtl[i]}2", have ? (float)t / max : 0f);
                 _info.Show($"ID_PHONEINFO_BTN_{StatCtl[i]}PLUS", have && sh.Points > 0);
             }
-            _info.SetText("ID_PHONEINFO_TXT_NUM10", have ? sh.PhysAtk.ToString() : "");
+            // #25 (2026-12-02 사용자 확정): 물리공격 · 요력공격 = 「최소~최대」 = 서버 값 × 플레이어 데미지 랜덤 범위 (Shared DamageVarianceRules).
+            // 범위는 클라 StreamingAssets tuning.csv(combat.player_var_*) — 서버 운영값(live_override)을 받는 메시지가 없어 운영값으로 바꾸면 화면은 tuning.csv 기본 범위 그대로
+            _info.SetText("ID_PHONEINFO_TXT_NUM10", have ? DamageVarianceRules.DisplayText(sh.PhysAtk, ClientData.Data.Tuning) : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM11", have ? sh.PhysDef.ToString() : "");
-            _info.SetText("ID_PHONEINFO_TXT_NUM12", have ? sh.MagAtk.ToString() : "");
+            _info.SetText("ID_PHONEINFO_TXT_NUM12", have ? DamageVarianceRules.DisplayText(sh.MagAtk, ClientData.Data.Tuning) : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM13", have ? sh.MagDef.ToString() : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM14", have ? $"{sh.CritPermille / 10}%" : "");
             _info.SetText("ID_PHONEINFO_TXT_NUM15", have ? $"{sh.DefRatePermille / 10}%" : "");

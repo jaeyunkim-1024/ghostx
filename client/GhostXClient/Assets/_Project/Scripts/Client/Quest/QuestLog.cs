@@ -79,7 +79,7 @@ namespace GhostX.Client.Quest
         {
             var list = new List<QuestDef>();
             foreach (var id in Offered)
-                if (d.Quests.TryGetValue(id, out var q) && InPhase(q) && QuestRules.CanAccept(d, q, level, this) == QuestAcceptResult.Ok) list.Add(q);
+                if (d.Quests.TryGetValue(id, out var q) && InPhase(q) && Listed(QuestRules.CanAccept(d, q, level, this))) list.Add(q);
             list.Sort((a, b) => a.Id.CompareTo(b.Id));
             return list;
         }
@@ -119,6 +119,13 @@ namespace GhostX.Client.Quest
 
         // ------------------------------------------------------------------ NPC 퀘스트 목록 (원작 0x486020: 상태 2 받을 수 있음 · 4 보고)
 
+        /// <summary>
+        /// 목록 · 머리 위 「!」 · 진행창 안내 · 휴대폰 「전화 온 퀘스트」에 보일 수락 판정 (이슈 #21, 2026-12-02):
+        /// 받을 수 있음(Ok) + 다른 조건은 다 맞고 동시 진행 목록만 꽉 참(ListFull −16). 꽉 찬 퀘스트를 숨기면 원작 −16 문구
+        /// 「퀘스트 목록이 꽉 찼습니다.」(s_01938)를 볼 일이 없어 퀘스트가 조용히 사라진 것처럼 보였음 → 보여 주고, 수락하면 서버가 −16 으로 거절(문구 = AcceptText)
+        /// </summary>
+        public static bool Listed(QuestAcceptResult r) => r == QuestAcceptResult.Ok || r == QuestAcceptResult.ListFull;
+
         /// <summary>이 NPC 에게서 지금 받을 수 있는 퀘스트 (NPC 수락 · 받는 맵 · 수락 조건 모두 맞음). 휴대폰 퀘스트는 전화로만</summary>
         public List<QuestDef> Offers(GameData d, NpcDef npc, int mapId, int level)
         {
@@ -130,7 +137,7 @@ namespace GhostX.Client.Quest
                 if (!QuestRules.NpcMatches(q.AcceptNpc, npc.Id, mapId)) continue;
                 // 휴대폰 퀘스트는 전화가 온 뒤(거절했어도) 전화 건 NPC 에게서 다시 받음 (어느 맵에 서 있든), 일반 퀘스트는 받는 맵(activate_map)에서
                 if (q.AcceptPhone ? !Offered.Contains(q.Id) : q.ActivateMap != mapId) continue;
-                if (QuestRules.CanAccept(d, q, level, this) != QuestAcceptResult.Ok) continue;
+                if (!Listed(QuestRules.CanAccept(d, q, level, this))) continue;
                 list.Add(q);
             }
             list.Sort((a, b) => a.Id.CompareTo(b.Id));

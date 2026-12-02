@@ -350,7 +350,7 @@ public sealed partial class GameWorld
         if (Why(p) is { } why0) throw Bad(why0);
 
         var delay = Math.Max(0, _opt.AdminMoveCountdownSeconds);
-        if (delay > 0) p.Session.Send(new S2C_ServerNotice { Text = $"{delay}초 후 {m.Title}(으)로 이동합니다.", CountdownSeconds = delay });
+        if (delay > 0) p.Session.Send(new S2C_ServerNotice { Text = $"{delay}초 후 '{m.Title}'(으)로 이동합니다.", CountdownSeconds = delay });
         Schedule(TimeSpan.FromSeconds(delay), () =>
         {
             if (!_players.TryGetValue(cid, out var q) || q != p) { Finish(cmd, done, false, "그 사이 접속을 끊었습니다."); return; }

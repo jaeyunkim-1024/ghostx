@@ -23,7 +23,7 @@ public class RulesTests
         for (int trial = 0; trial < 200; trial++)
         {
             hp = 60; hits = 0;
-            while (hp > 0) { hp -= CombatFormula.Roll(15, 1.0, 0, 2, 1, 1, 0.05, 1.5, rng).Damage; hits++; }
+            while (hp > 0) { hp -= CombatFormula.Roll(15, 1.0, 0, 2, 1, 1, 0.05, 1.5, 0.8, 1.2, rng).Damage; hits++; }
             counts.Add(hits);
         }
         Assert.InRange(counts.Average(), 3.8, 5.0);
@@ -45,18 +45,18 @@ public class RulesTests
         var rng = new Random(7);
         for (int i = 0; i < 500; i++)
         {
-            var h = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 0, 1.5, rng);
-            Assert.InRange(h.Damage, 90, 110);
+            var h = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 0, 1.5, 0.8, 1.2, rng);   // #25 플레이어 범위 80 ~ 120%
+            Assert.InRange(h.Damage, 80, 120);
             Assert.False(h.Crit);
         }
-        var always = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 1.0, 1.5, new Random(1));
+        var always = CombatFormula.Roll(100, 1, 0, 0, 1, 1, 1.0, 1.5, 0.8, 1.2, new Random(1));
         Assert.True(always.Crit);
-        Assert.InRange(always.Damage, 135, 165);
+        Assert.InRange(always.Damage, 120, 180);
 
         Assert.Equal(1.3, CombatFormula.LevelFactor(30, 1));
         Assert.Equal(0.5, CombatFormula.LevelFactor(1, 30));
         Assert.Equal(1.05, CombatFormula.LevelFactor(6, 5), 6);
-        Assert.Equal(1, CombatFormula.Roll(1, 0.01, 0, 10000, 1, 30, 0, 1, new Random(1)).Damage);
+        Assert.Equal(1, CombatFormula.Roll(1, 0.01, 0, 10000, 1, 30, 0, 1, 0.8, 1.2, new Random(1)).Damage);
     }
 
     [Fact]

@@ -8,9 +8,12 @@
   - master/map_minimap.csv — 미션 안 맵 (번호 ≥ 10000 이고 번호 // 10000 = 미션 번호, 22 문서 §3-3 규칙) 과 이름
   - master/map_xml.csv — 원작 맵 xml 이 있는지
   - data/map_routes.csv — 원작 출구 표지 (event = 출구 코드 % 1000 → tomap). 미션 안 방 연결 순서
+  - 01.Rebuild/00.설계/미션별_적정_레벨.md §1 기준표 — cap_level (이슈 #16, 적정 레벨 최소값 · 없으면 level + 2)
+      · rec_min · rec_max (이슈 #22, 적정 레벨 범위 · 없으면 level ~ level + 2)
 출력:
   - data/missions.csv      id,title,phase,origin,start_map,level,limit_quest,start_quest,ok_quest,ok_map,
-                           perfect_score,perfect_time,perfect_nodeath,png,need_items,rewards,reward_counts,reward_title,dlg
+                           perfect_score,perfect_time,perfect_nodeath,png,need_items,rewards,reward_counts,reward_title,dlg,
+                           mob_count,boss_count,cap_level,rec_min,rec_max
   - data/mission_maps.csv  mission_id,seq,map_id,name,xml,link,exits
 근거: 01.Rebuild/03.원작_동작_분석/23-원작_UI_창.md §4 · 22-퀘스트_시스템.md §8 · 05-던전_입장_흐름.md · 30-미션_진행.md
 """
@@ -150,9 +153,68 @@ def missions():
         rows.append(r)
     rows.sort(key=lambda r: (r[2], r[0]))
     mobs, bosses = mob_counts()
+    caps = cap_table()
     for r in rows:
-        r.extend([mobs.get(r[0], 0), bosses.get(r[0], 0)])
+        r.extend([mobs.get(r[0], 0), bosses.get(r[0], 0), cap_level(r, caps), *rec_range(r, caps)])
     return rows
+
+
+# 이슈 #16 (사용자 결정 2026-12-02): 미션 안 능력치 제한 기준 레벨 cap_level
+#   = 01.Rebuild/00.설계/미션별_적정_레벨.md §1 기준표의 「적정 레벨」 최소값 (미션 3 「8~10」 → 8 · 미션 22 「40 이상」 → 40)
+#   · 표에 없는 미션 · 미궁 = 진입 레벨(level) + 2. 원작에 없는 사용자 지정 기능 — 서버 MissionLevelCapRules (Shared)
+CAP_DOC = os.path.join(WS, '01.Rebuild', '00.설계', '미션별_적정_레벨.md')
+CAP_DEFAULT_PLUS = 2
+
+
+def cap_table():
+    """미션별_적정_레벨.md §1 기준표 → {미션 번호: (이름, 진입 레벨, 적정 최소)}. 표가 없거나 줄을 못 읽으면 멈춤 (몰래 기본값으로 대체 금지)"""
+    if not os.path.exists(CAP_DOC):
+        fail(f'적정 레벨 기준표 문서가 없음: {CAP_DOC}')
+    out, inside = {}, False
+    for line in open(CAP_DOC, encoding='utf-8-sig'):
+        if line.startswith('## '):
+            inside = line.startswith('## 1.')
+            continue
+        if not inside or not line.startswith('|'):
+            continue
+        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        if len(cells) < 4 or not cells[0].isdigit():
+            continue   # 머리줄 · 구분줄 · 프롤로그(튜토리얼, 미션 아님)
+        m = re.fullmatch(r'(\d+)\s*(?:~\s*(\d+)|(이상))?', cells[3])
+        if not m or not cells[2].isdigit():
+            fail(f'적정 레벨 기준표 미션 {cells[0]}: 진입 "{cells[2]}" · 적정 "{cells[3]}" 를 숫자로 못 읽음 ("a~b" · "a 이상" · "a")')
+        lo = int(m.group(1))
+        hi = int(m.group(2)) if m.group(2) else 0 if m.group(3) else lo   # 0 = 상한 없음 ("40 이상")
+        if hi and hi < lo:
+            fail(f'적정 레벨 기준표 미션 {cells[0]}: 적정 "{cells[3]}" 상한이 하한보다 작음')
+        out[int(cells[0])] = (cells[1], int(cells[2]), lo, hi)
+    if not out:
+        fail(f'적정 레벨 기준표(§1)를 {CAP_DOC} 에서 못 찾음')
+    return out
+
+
+def cap_level(r, caps):
+    """r = missions.csv 한 줄 (id, title, phase, origin, start_map, level, …). 표에 있으면 적정 최소, 없으면 level + 2.
+    표의 이름 · 진입 레벨이 missions.csv 와 다르면 멈춤 (다른 미션 값을 잘못 붙이지 않게)"""
+    key, title, level = r[0], r[1], r[5]
+    if key not in caps:
+        return level + CAP_DEFAULT_PLUS
+    name, entry, lo, _ = caps[key]
+    if name != title or entry != level:
+        fail(f'적정 레벨 기준표 미션 {key} 「{name}」 진입 {entry} ≠ missions.csv 「{title}」 level {level}')
+    if lo < level:
+        fail(f'적정 레벨 기준표 미션 {key}: 적정 최소 {lo} < 진입 레벨 {level}')
+    return lo
+
+
+def rec_range(r, caps):
+    """이슈 #22 (사용자 요청 2026-12-02): 시티맵 열린 미션 권장 레벨 = 기준표 「적정 레벨」 범위 (rec_min, rec_max — rec_max 0 = 상한 없음 「이상」).
+    표에 없는 미션 · 미궁 = 진입 레벨 ~ 진입 + 2 (#16 cap 규칙과 같은 기준). 이름 · 진입 대조는 cap_level 이 이미 함"""
+    key, level = r[0], r[5]
+    if key not in caps:
+        return [level, level + CAP_DEFAULT_PLUS]
+    _, _, lo, hi = caps[key]
+    return [lo, hi]
 
 
 def mission_maps(rows):
@@ -296,9 +358,11 @@ def main():
         'need_items = 입장 필요 아이템(원작 item_1~3, 0 뺌) · rewards = PERFECT CLEAR 보상(원작 rewardItem_1~3 "번호 옵션…" 원문, ";" 구분) · reward_counts = 원작 rewardCnt (칸별 개수, 빈 값 = 1)',
         'reward_title = 보상칭호 · dlg = 미션 설명 ([nl] = 줄바꿈)',
         'mob_count · boss_count = 원작 배치표 list_mapmoblist(중국판) 미션 맵 몬스터 · 보스 줄 수 — 미션 점수 처치율 · 보스율 분모 (09-결정_적용_수치.md M1)',
+        'cap_level = 미션 안 능력치 제한 기준 레벨 (이슈 #16 사용자 결정 12-02, 원작에 없음) — 01.Rebuild/00.설계/미션별_적정_레벨.md §1 적정 레벨 최소값, 표에 없는 미션 · 미궁 = level + 2',
+        'rec_min · rec_max = 시티맵 열린 미션 권장 레벨 안내 (이슈 #22 사용자 요청 12-02, 원작에 없음) — 같은 표 적정 레벨 범위 (rec_max 0 = 상한 없음 「이상」), 표에 없으면 level ~ level + 2',
     ], ['id', 'title', 'phase', 'origin', 'start_map', 'level', 'limit_quest', 'start_quest', 'ok_quest', 'ok_map',
         'perfect_score', 'perfect_time', 'perfect_nodeath', 'png', 'need_items', 'rewards', 'reward_counts', 'reward_title', 'dlg',
-        'mob_count', 'boss_count'], rows)
+        'mob_count', 'boss_count', 'cap_level', 'rec_min', 'rec_max'], rows)
     maps = mission_maps(rows)
     write('mission_maps.csv', [
         '미션 안 맵(방) 순서. tools/data/gen_missions.py 로 만듦 — 손으로 고치지 말 것. 근거 01.Rebuild/03.원작_동작_분석/30-미션_진행.md §2',

@@ -91,6 +91,8 @@ namespace GhostX.Shared.Net
         // 0x037x 가방 창 끌어 옮기기 (Messages.Bag.cs — 31-가방_창.md)
         public const ushort BagMove = 0x0370;
         public const ushort BagSort = 0x0371;   // 가방 정렬 (게시판 #54 · GitHub #15, 원작 중국판 [정리] 0x241f)
+        public const ushort JewelEquip = 0x0372;     // 증폭옥 → G 창 요괴병기 슬롯 (GitHub #17, 프로토콜 37)
+        public const ushort JewelUnequip = 0x0373;   // 요괴병기 슬롯 증폭옥 → 가방
 
         // 0x04xx 파티
         public const ushort PartyInvite = 0x0401;
@@ -142,6 +144,7 @@ namespace GhostX.Shared.Net
         public const ushort GateTicket = 0x0726;
         public const ushort GateTicketResult = 0x0727;
         public const ushort GateTickets = 0x0728;
+        public const ushort StorageSort = 0x0729;   // 창고 정렬 (GitHub #18, 프로토콜 37 — 결과 S2C_StorageResult OpSort)
 
         // 0x7Fxx 운영 알림
         public const ushort ServerNotice = 0x7F01;
@@ -218,6 +221,8 @@ namespace GhostX.Shared.Net
             Add<C2S_DiscardItem>(DiscardItem);
             Add<C2S_BagMove>(BagMove);
             Add<C2S_BagSort>(BagSort);
+            Add<C2S_JewelEquip>(JewelEquip);
+            Add<C2S_JewelUnequip>(JewelUnequip);
             Add<C2S_SetQuickslot>(SetQuickslot);
             Add<S2C_EquipChanged>(EquipChanged);
             Add<C2S_SetArmed>(SetArmed);
@@ -270,6 +275,7 @@ namespace GhostX.Shared.Net
             Add<C2S_GateTicket>(GateTicket);
             Add<S2C_GateTicketResult>(GateTicketResult);
             Add<S2C_GateTickets>(GateTickets);
+            Add<C2S_StorageSort>(StorageSort);
 
             AddSocial();   // 0x0510~ 귓속말 · 0x08xx 거래·친구·쪽지·마켓·크루 (Messages.Social.cs)
             AddMission();   // 0x0610~0x063F 미션 · 파티원 부활 (Messages.Mission.cs)

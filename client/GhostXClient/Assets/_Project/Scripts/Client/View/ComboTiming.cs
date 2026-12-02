@@ -81,6 +81,32 @@ namespace GhostX.Client.View
             new[] { new Hit(0.767f, 0.133f, 0.267f), new Hit(0.767f, 0.166f, 0.200f), new Hit(0.700f, 0.267f, 0f) },
         };
 
+        // ---------------- 형태 전환 연타 (#23 · 게시판 #61, 2026-12-02). 원작 0x4181a0 가 형태(요괴병기 상태 0xb)면 CA_X_ATK_n → CA_X_2_ATK_n / CA_X_B_ATK_n,
+        // 이도 점프 공격 → CA_X_2_JATK_n (0x427d48), 대검 총 형태는 점프 공격 없음 (0x427d7d). 값 = 남녀 glb 클립 길이 × 한국판 sap 비율 (확인)
+        static readonly Hit[] MaleDualForm = { new Hit(1.033f, 0.233f, 0.334f, 0.033f, 0.133f), new Hit(1.300f, 0.500f, 0.699f, 0.333f, 0.500f), new Hit(1.367f, 0.834f, 0f, 0.067f, 0.200f) };
+        static readonly Hit[] FemaleDualForm = { new Hit(1.033f, 0.233f, 0.334f, 0.033f, 0.233f), new Hit(1.300f, 0.500f, 0.699f, 0.333f, 0.500f), new Hit(1.367f, 0.700f, 0f, 0.033f, 0.200f) };
+        static readonly Hit[] DualFormAir = { new Hit(0.700f, 0.267f, 0.367f), new Hit(1.033f, 0.267f, 0f) };   // 남녀 같음
+        static readonly Hit[] MaleGunForm = { new Hit(0.533f, 0.067f, 0.166f), new Hit(0.567f, 0.067f, 0.200f, 0.033f, 0.200f), new Hit(0.767f, 0.300f, 0.433f, 0.033f, 0.267f), new Hit(0.567f, 0.067f, 0.200f), new Hit(1.633f, 0.467f, 0f, 0.033f, 0.433f) };
+        static readonly Hit[] FemaleGunForm = { new Hit(0.533f, 0.067f, 0.166f), new Hit(0.533f, 0.067f, 0.200f, 0.033f, 0.200f), new Hit(0.767f, 0.300f, 0.433f, 0.033f, 0.267f), new Hit(0.567f, 0.033f, 0.200f), new Hit(1.633f, 0.467f, 0f, 0.033f, 0.433f) };
+
+        static Hit[] FormOf(int family, bool air, bool female)
+        {
+            if (family == 2) return air ? DualFormAir : female ? FemaleDualForm : MaleDualForm;
+            if (family == 3) return air ? null : female ? FemaleGunForm : MaleGunForm;
+            return null;
+        }
+
+        /// <summary>형태 연타 수 (이도 땅 3 · 점프 2, 대검 총 땅 5 · 점프 0)</summary>
+        public static int CountForm(int family, bool air = false, bool female = false) => FormOf(family, air, female)?.Length ?? 0;
+
+        /// <summary>형태 연타 step 타 (1부터). 표에 없으면(대검 총 형태 점프) 보통 표</summary>
+        public static Hit GetForm(int family, int step, bool air = false, bool female = false)
+        {
+            var t = FormOf(family, air, female);
+            if (t == null) return Get(family, step, air, female);
+            return t[UnityEngine.Mathf.Clamp(step, 1, t.Length) - 1];
+        }
+
         static Hit[] Of(int family, bool air, bool female)
         {
             if (family < 1 || family >= MaleGround.Length) return null;

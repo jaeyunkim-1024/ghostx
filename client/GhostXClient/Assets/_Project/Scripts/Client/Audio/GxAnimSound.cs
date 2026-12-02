@@ -57,7 +57,8 @@ namespace GhostX.Client.Audio
             var data = ClientData.Data;
             if (data != null)
                 foreach (var sk in data.Skills.Values)
-                    if (!string.IsNullOrEmpty(sk.Anim))
+                    // 형태 전환(form 9 — CA_X_2_COMBINE · CA_X_B_COMBINE)은 소리를 동작이 아니라 형태 전환 함수가 ask_<계열>_0_1 / _0_0 로 직접 냄 (원작 0x433240 → CharacterView.PlayWeaponFormChange)
+                    if (!string.IsNullOrEmpty(sk.Anim) && sk.Form != 9)
                     {
                         var a = sk.Anim.ToUpperInvariant();
                         // 같은 동작을 여러 스킬이 쓰면 -1 (시전한 스킬 ID 로 고름 — OnStart)

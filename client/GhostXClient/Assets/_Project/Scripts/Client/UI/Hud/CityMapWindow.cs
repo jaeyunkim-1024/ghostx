@@ -49,6 +49,11 @@ namespace GhostX.Client.UI.Hud
         public Func<MissionDef, bool> IsLocked;
         /// <summary>잠긴 미션의 열림 조건 안내 (제목, 본문 — 리치 텍스트). TownController.MapUi.MissionLockGuide</summary>
         public Func<MissionDef, (string Title, string Body)> LockGuide;
+        /// <summary>
+        /// 열린 미션의 권장 레벨 안내 (이슈 #22 사용자 요청 2026-12-02, 원작에 없음): 잠긴 미션과 같은 창 · 같은 상호작용 — 마우스를 올리면 안내,
+        /// 누르면 원래대로 미션 정보 창(안내는 닫음). TownController.MapUi.MissionOpenGuide
+        /// </summary>
+        public Func<MissionDef, (string Title, string Body)> OpenGuide;
 
         readonly ItemTip _tip;
         readonly Dictionary<Label, Color> _txtColor = new Dictionary<Label, Color>();
@@ -160,15 +165,19 @@ namespace GhostX.Client.UI.Hud
             return n;
         }
 
-        /// <summary>잠긴 미션 단추에 마우스를 올리거나 눌렀을 때 열림 조건 안내 (열린 미션이면 안 띄움)</summary>
+        /// <summary>
+        /// 미션 단추에 마우스를 올렸을 때 안내: 잠긴 미션 = 열림 조건(누를 때도), 열린 미션 = 권장 레벨 (#22 — 같은 설명창 틀)
+        /// </summary>
         void ShowLockTip(int slot)
         {
             var m = MissionAt(slot);
-            if (!Visible || _cur == null || !Locked(m)) { _tip?.Hide(); return; }
-            if (LockGuide == null) { Debug.LogError($"[GhostX] 시티맵: 잠긴 미션 {m.Id} 안내 함수(LockGuide)가 연결 안 됨 → 안내 못 띄움"); return; }
+            if (!Visible || _cur == null || m == null) { _tip?.Hide(); return; }
+            bool locked = Locked(m);
+            var guide = locked ? LockGuide : OpenGuide;
+            if (guide == null) { Debug.LogError($"[GhostX] 시티맵: 미션 {m.Id} {(locked ? "잠김 안내(LockGuide)" : "권장 레벨 안내(OpenGuide)")} 함수가 연결 안 됨 → 안내 못 띄움"); return; }
             var btn = _cur.Get($"ID_ZONE_BTN_MSN{slot}");
             if (btn == null) return;
-            var (title, body) = LockGuide(m);
+            var (title, body) = guide(m);
             _tip.ShowText(title, body, btn.worldBound);
         }
 
@@ -224,6 +233,7 @@ namespace GhostX.Client.UI.Hud
             var m = MissionAt(slot);
             if (m == null) return;
             if (Locked(m)) { ShowLockTip(slot); return; }   // 잠김: 미션 정보 창 대신 열림 조건 (서버도 OnMissionStart 에서 거절)
+            _tip?.Hide();   // #22 열린 미션: 권장 레벨 안내를 닫고 원래대로 미션 정보 창
             OnMissionPick?.Invoke(m);
         }
 

@@ -67,7 +67,8 @@ namespace GhostX.Shared.Data
             {
                 string w = $"skills.csv 스킬 {s.Id}";
                 if (s.Coef < 0 || s.Flat < 0 || s.Mp < 0 || s.Cooldown < 0 || s.Cast < 0) e.Add($"{w}: 음수 값");
-                if (!s.Usable) continue;   // 형태 전용·패시브·형태 전환은 판정 값 없음 (아직 못 씀)
+                if (!s.Usable) continue;   // 패시브 · 형태 전환 자체는 판정 값 없음 (형태 전용 스킬은 #23 부터 씀 → 판정 값 검사)
+                if (s.Form == 1 && !Rules.WeaponFormRules.FormOnlyId(s.Id)) e.Add($"{w}: form 1(형태 전용)인데 원작 번호 규칙(번호 % 1000만 ≥ 10만)과 안 맞음");
                 if (s.Shape == SkillShape.Single && s.Range <= 0) e.Add($"{w}: single 인데 range ≤ 0");
                 if (s.Shape == SkillShape.Circle && s.Radius <= 0) e.Add($"{w}: circle 인데 radius ≤ 0");
                 if (s.Shape == SkillShape.Line && (s.Range <= 0 || s.Radius <= 0)) e.Add($"{w}: line 인데 range·radius(폭) ≤ 0");

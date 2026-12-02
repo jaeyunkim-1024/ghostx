@@ -120,10 +120,78 @@ namespace GhostX.Client.Town
                 // 원작 0x6d1280 도 route 마다 켬/끔 → 같은 event 의 닫힌 route 는 건너뛰고 다음 route(121 → 119 닫힘 · 1001 열림)를 봄
                 if (GhostX.Shared.Rules.RouteGateRules.IsClosedGate(r.Map, r.ToMap) && (GateOpen == null || !GateOpen(r.Map, r.ToMap))) { closed++; continue; }
                 seen.Add(r.Event);
-                var root = new GameObject($"Portal {r.Event} → {r.ToMap} {r.Name}").transform;
+                var pos = r.Pos;
+                // 이슈 #24 (12-02): 표지 자리가 그 출구 사각형에서 멀면(한국판 cfg 자리 ↔ 조립에 쓴 중국판 맵 판 — 미궁 10010003 · 10020003 · 10070913/4 · 10080916/7,
+                // 25~130m 떨어져 문 앞에 표지가 없었음) 그 출구 사각형 가운데에 띄움. 원작 cfg 와 맵 판이 같은 맵(마을 · 필드 등)은 그대로
+                if (ExitCenterIfFar(area, r.Event, pos, out var fixedPos))
+                {
+                    Debug.Log($"[GhostX] 맵 {area.MapId} 출구 {r.Event} 「{r.Name}」 표지: route 자리 ({pos.x:0.#}, {pos.z:0.#}) 가 출구 사각형에서 {FarLimit}m 넘게 떨어짐 (원작 cfg 판 ↔ 맵 판 차이) → 출구 가운데 ({fixedPos.x:0.#}, {fixedPos.z:0.#})");
+                    pos = fixedPos;
+                }
+                var arrow = AddMarker(area, $"Portal {r.Event} → {r.ToMap} {r.Name}", pos, r.Name);
+                _markers.Add(arrow.parent);
+                _arrows.Add(arrow);
+            }
+            // 이슈 #24 (12-02): 미션 방(본편 · 미궁)의 route 없는 출구 — mission_maps exits 의 규칙 출구(gen_missions.py rule_exits, C2)로 다음 방에 갈 수 있는데
+            // 원작 cfg route 가 없어 화살표 · 이름이 없었음(예 악마의 발톱1 10010002 끝 문 → 악마의 발톱2 비샤포). 일반 맵 출구와 같은 화살표 + 이름을 출구 사각형 가운데에.
+            // 이름 = 도착 방 maps.csv 이름 (원작 route 이름이 없어 고른 값 — 추정). 쓸 수 있는 출구(TownController.MissionNextRoom 과 같은 판정 — 조립된 방)만
+            int ruleMarks = AddMissionExitMarkers(area, seen);
+            if (_markers.Count > 0 || closed > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route{(ruleMarks > 0 ? $" + 미션 방 route 없는 출구 {ruleMarks}" : "")}){(closed > 0 ? $" · 닫힌 문 {closed}개 표지 숨김 (원작 flag 0, 열 퀘스트 진행 중 아님)" : "")}");
+        }
+
+        /// <summary>route 자리가 출구 사각형에서 이보다 멀면 사각형 가운데로 (마을 · 필드 route 는 모두 사각형 안 · 경계 근처 — 12-02 전수)</summary>
+        const float FarLimit = 3f;
+        /// <summary>route 없는 출구 표지 높이 = 원작 route y (모든 route 가 1.2)</summary>
+        const float RouteMarkY = 1.2f;
+
+        /// <summary>그 event 의 출구 사각형이 있고 route 자리가 가장 가까운 사각형에서 FarLimit 넘게 떨어져 있으면 그 사각형 가운데(높이는 route y 그대로)</summary>
+        static bool ExitCenterIfFar(MapWalkArea area, int ev, Vector3 routePos, out Vector3 center)
+        {
+            center = routePos;
+            float best = float.MaxValue;
+            foreach (var rc in area.Rects)
+            {
+                if (rc.Code == 0 || rc.Code % 1000 != ev) continue;
+                float dx = Mathf.Max(rc.X0 - routePos.x, 0f, routePos.x - rc.X1);
+                float dz = Mathf.Max(rc.Z0 - routePos.z, 0f, routePos.z - rc.Z1);
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d < best) { best = d; center = new Vector3((rc.X0 + rc.X1) * 0.5f, routePos.y, (rc.Z0 + rc.Z1) * 0.5f); }
+            }
+            return best != float.MaxValue && best > FarLimit;
+        }
+
+        /// <summary>미션 방의 route 없는 출구 표지 (위 이슈 #24 주석). seen = 이미 route 표지를 단 event. 단 개수를 돌려줌</summary>
+        int AddMissionExitMarkers(MapWalkArea area, HashSet<int> seen)
+        {
+            var d = ClientData.Data;
+            var m = d?.MissionOfMap(area.MapId);
+            var here = m?.MapOf(area.MapId);
+            if (here == null) return 0;
+            int n = 0;
+            foreach (var rc in area.Rects)
+            {
+                if (rc.Code == 0) continue;
+                int ev = rc.Code % 1000;
+                if (seen.Contains(ev) || !here.Exits.TryGetValue(ev, out var to) || m.MapOf(to) == null || !d.MissionMapAssembled(to)) continue;
+                seen.Add(ev);
+                string name = d.Maps.TryGetValue(to, out var md) ? md.Name : "";
+                if (name.Length == 0) Debug.LogError($"[GhostX] 맵 {area.MapId} 출구 {rc.Code} → {to}: 도착 방 이름이 maps.csv 에 없음 → 화살표만");
+                var arrow = AddMarker(area, $"Portal {ev} → {to} {name} (route 없음 · 미션 규칙 출구)", new Vector3((rc.X0 + rc.X1) * 0.5f, RouteMarkY, (rc.Z0 + rc.Z1) * 0.5f), name);
+                _markers.Add(arrow.parent);
+                _arrows.Add(arrow);
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>표지 하나 (화살표 + 이름). pos.y = 바닥 기준 높이. 돌려주는 것 = 화살표 (부모 = 표지 뿌리)</summary>
+        static Transform AddMarker(MapWalkArea area, string label, Vector3 pos, string name)
+        {
+            {
+                var root = new GameObject(label).transform;
                 root.SetParent(area.transform, true);
                 // route y(1.2) 는 월드 높이가 아니라 바닥 기준 높이 — 쇼핑타운 바닥은 y −4.3 이라 그대로 쓰면 5.5m 위 화면 밖에 뜸
-                root.position = new Vector3(r.Pos.x, GroundHeight.Sample(r.Pos.x, r.Pos.z, 0f) + r.Pos.y, r.Pos.z);
+                root.position = new Vector3(pos.x, GroundHeight.Sample(pos.x, pos.z, 0f) + pos.y, pos.z);
                 root.rotation = Quaternion.identity;
 
                 var arrow = new GameObject("map_mark (mark2)");
@@ -140,13 +208,10 @@ namespace GhostX.Client.Town
 
                 // 이름: 월드 공간 3D 글자 — 깊이 판정으로 앞 캐릭터·물체에 가려짐 (원작 영상 krgsaUzze2w 0:31 확인).
                 // 예전 화면 UI 층 글자는 캐릭터 앞을 뚫고 보였음 (사용자 지적 2026-11-26)
-                if (!string.IsNullOrEmpty(r.Name))
-                    WorldText.Create(root, new Vector3(0f, NameHeight, 0f), r.Name, NameColor, NameWorldHeight, bold: true, NameOutline);
-
-                _markers.Add(root);
-                _arrows.Add(arrow.transform);
+                if (!string.IsNullOrEmpty(name))
+                    WorldText.Create(root, new Vector3(0f, NameHeight, 0f), name, NameColor, NameWorldHeight, bold: true, NameOutline);
+                return arrow.transform;
             }
-            if (_markers.Count > 0 || closed > 0) Debug.Log($"[GhostX] 맵 {area.MapId} 출구 표지 {_markers.Count}개 (list_minimap_cfg route){(closed > 0 ? $" · 닫힌 문 {closed}개 표지 숨김 (원작 flag 0, 열 퀘스트 진행 중 아님)" : "")}");
         }
 
         /// <summary>

@@ -23,6 +23,9 @@ namespace GhostX.Client.View
             /// <summary>모델 원본 판 (KR = 00.원본모델/glb/ARMS, CN = 02.중국판원본모델/glb/ARMS)</summary>
             public string ModelSrc;
             public string Xp, Xa, Xb, Xc;
+            /// <summary>부착 표(list_armsinfo) · 원작 exe 요괴병기 번호 표를 찾을 때 쓰는 판 · 원작 번호 (arm_assets.csv attach_src · attach_id — 원작 에셋 조회 규칙)</summary>
+            public string AttachSrc;
+            public int AttachId;
             /// <summary>초상 시트 키 (pet_list1~2 = 한국판, cn_pet_list1~5 = 중국판). 빈 값 = 원작에 초상 없음</summary>
             public string PortraitSheet;
             public int PortraitCol, PortraitRow;
@@ -65,6 +68,8 @@ namespace GhostX.Client.View
                     ModelSrc = r.Str("model_src"),
                     Xp = r.Str("xp"), Xa = r.Str("xa"), Xb = r.Str("xb"), Xc = r.Str("xc"),
                     PortraitSheet = r.Str("portrait_sheet"),
+                    AttachSrc = r.Str("attach_src"),
+                    AttachId = int.TryParse(r.Str("attach_id"), out var aid) ? aid : 0,
                 };
                 if (e.PortraitSheet.Length > 0)
                 {

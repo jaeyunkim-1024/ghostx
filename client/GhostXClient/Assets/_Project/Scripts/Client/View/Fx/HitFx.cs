@@ -31,7 +31,10 @@ namespace GhostX.Client.View.Fx
             if (v == null || step <= 0) return;
             int fam = v.WeaponFamily;
             if (fam <= 0 || fam == 4) return;   // 맨손·탑승: 원작 파일 없음 (atk_4_* 없음)
-            var name = $"atk_{fam}_{(air ? 30 + step : step)}_sl";
+            // #23 형태 전환 중(이도 활 · 대검 총): 원작 0x429df0 이 타 번호 +10 → 땅 atk_2_11~13 · atk_3_11~15, 이도 형태 점프 = 상태 0x14 +20 더해 atk_2_51~52 (확인: 한국판 파일).
+            // 대검은 버프 0x13(19001~19003)이면 +100/200/300 을 더 더하지만 리메이크에 그 버프가 없어 기본 이펙트
+            int no = v.InWeaponForm ? (air ? 50 + step : 10 + step) : (air ? 30 + step : step);
+            var name = $"atk_{fam}_{no}_sl";
             if (!s_swingFiles.Contains(name)) return;   // 원작에도 이 타의 휘두름 이펙트가 없음 (예: 세검 점프 4타) → 원작도 안 보임
             if (OriginalFx.LoadActor(name) == null)
             {

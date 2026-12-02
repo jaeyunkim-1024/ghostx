@@ -75,32 +75,49 @@ namespace GhostX.Client.Audio
 
         void Awake()
         {
-            _bgmA = NewSource("BGM", true);
+            _bgmA = NewFadeSource("BGM 0", true);
+            _bgmSrc.Add(_bgmA);
             for (int i = 0; i < 24; i++) _pool.Add(NewSource("SFX " + i, false));
             LoadManifest();
-            SceneManager.sceneLoaded += (_, _) => AttachLimiters();   // 이슈 #10: 새 씬 카메라의 AudioListener 에 바로 리미터
-            AttachLimiters();
+            // 이슈 #26: 듣는 귀(AudioListener) + 출력 리미터는 이 영구 오브젝트에 하나만 — 씬 카메라 리스너는 끔
+            var lgo = new GameObject("리스너 (출력 리미터)");
+            lgo.transform.SetParent(transform, false);
+            _listener = lgo.AddComponent<AudioListener>();
+            _limiter = lgo.AddComponent<GxAudioLimiter>();
+            SceneManager.sceneLoaded += (s, _) => KeepOneListener(s.name);
+            KeepOneListener(SceneManager.GetActiveScene().name);
         }
 
-        // ------------------------------------------------------------------ 출력 리미터 (이슈 #10, 2026-12-02)
+        // ------------------------------------------------------------------ 듣는 귀 · 출력 리미터 (이슈 #10 · #26, 2026-12-02)
 
+        AudioListener _listener;
+        GxAudioLimiter _limiter;
         float _limMin = 1f, _nextLimLog;
 
         /// <summary>
-        /// 켜진 AudioListener 마다 GxAudioLimiter(최종 출력 −1 dBFS 리미터)를 붙임. 소리 크기 · Gain 곡선 · pan 은 그대로,
-        /// 겹친 합이 넘칠 때만 눌러 찢어짐을 막음(사용자 결정 12-02: 머독 음량 원작 유지 + 클리핑 방지만). 리스너가 없으면 Unity 도 소리를 못 냄 → 붙일 곳 없음.
+        /// 리스너는 이 영구 오브젝트([GhostX] Audio, DontDestroyOnLoad)의 것 하나만 켜 두고, 씬 카메라마다 있는 AudioListener 는 끔.
+        /// #26 원인 (2026-12-02, 맵 이동마다 파열음): 예전엔 씬 카메라 리스너마다 GxAudioLimiter(최종 출력 리미터, #10)를 붙였는데,
+        /// 맵을 옮기면(씬 단일 로드) 옛 카메라 · 리스너 · 리미터가 없어지고 새 씬 카메라에 새 리미터가 붙음 → 리미터가 늦춰 두던 3 ms 가 버려지고,
+        /// 새 리미터는 늦춘 칸이 비어 3 ms 동안 0 을 낸 뒤 소리를 냄 = 계속 나던 곡 · 반복음 · 효과음이 「소리 → 0 → 소리」로 두 번 끊김(딸깍 · 파열음).
+        /// 리스너가 바뀌는 순간 자체도 Unity 출력 사슬이 바뀌는 때라 리미터를 한 곳에 계속 두는 게 맞음.
+        /// 모든 소리는 2D(spatialBlend 0 — 거리 감쇠는 원작 0x548dc0 처럼 음량으로 직접, 씬에 AudioSource 없음)라 리스너 위치는 소리에 영향 없음.
+        /// 씬이 불릴 때와 0.5초마다(장면 무대 맵 등 씬 안에서 카메라가 새로 켜진 경우) 확인.
         /// </summary>
-        void AttachLimiters()
+        void KeepOneListener(string scene)
         {
+            if (_listener == null) return;
+            if (!_listener.enabled) _listener.enabled = true;
+            int off = 0;
             foreach (var l in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
-                if (l.GetComponent<GxAudioLimiter>() == null) l.gameObject.AddComponent<GxAudioLimiter>();
+                if (l != _listener && l.enabled) { l.enabled = false; off++; }
+            if (off > 0)
+                Debug.Log($"[GhostX] 소리: 씬 {scene} 카메라 리스너 {off}개 끔 — 소리 관리자 리스너 하나로 출력 (맵 이동 때 출력 리미터가 끊기지 않게, 이슈 #26)");
         }
 
         /// <summary>리미터가 1 dB 넘게 누른 적이 있으면 3초에 한 번 Console 기록 (어느 순간 겹쳤는지 Play 에서 대조용 — 화면 알림 아님)</summary>
         void LogLimiter()
         {
-            foreach (var lim in FindObjectsByType<GxAudioLimiter>(FindObjectsSortMode.None))
-                _limMin = Mathf.Min(_limMin, lim.TakeMinGain());
+            if (_limiter != null) _limMin = Mathf.Min(_limMin, _limiter.TakeMinGain());
             if (Time.unscaledTime < _nextLimLog || _limMin >= 0.891f) return;
             _nextLimLog = Time.unscaledTime + 3f;
             Debug.Log($"[GhostX] 소리 리미터: 겹친 소리 합이 문턱(−1 dBFS)을 넘어 최대 {-20f * Mathf.Log10(Mathf.Max(_limMin, 1e-4f)):0.0} dB 눌렀음 (찢어짐 방지 — 소리 크기 자체는 원작 그대로, 이슈 #10)");
@@ -116,6 +133,93 @@ namespace GhostX.Client.Audio
             s.loop = loop;
             s.spatialBlend = 0f;   // 거리 감쇠는 볼륨으로 직접 (원작 0x548dc0 도 Miles quick 2D 재생 + 거리 계단 음량)
             return s;
+        }
+
+        // ------------------------------------------------------------------ 끊김 딸깍 방지 (이슈 #26)
+
+        /// <summary>곡 · 반복음 소스 (GxDeclick 달림 — 끊을 때 15 ms 줄인 뒤 멈춤)</summary>
+        AudioSource NewFadeSource(string n, bool loop)
+        {
+            var s = NewSource(n, loop);
+            s.gameObject.AddComponent<GxDeclick>();
+            return s;
+        }
+
+        readonly List<AudioSource> _bgmSrc = new List<AudioSource>();
+        readonly List<AudioSource> _loopSrc = new List<AudioSource>();
+        readonly List<(AudioSource src, float until)> _stopping = new List<(AudioSource, float)>();
+        readonly List<(Object host, AudioSource src)> _hostLoops = new List<(Object, AudioSource)>();
+
+        /// <summary>
+        /// 소리를 바로 Stop 하지 않고 GxDeclick 으로 15 ms 줄인 뒤 멈춤(다 줄면 TickStopping 이 Stop).
+        /// 오디오가 멈춰 있어(창 비활성 등) 줄이기가 안 끝나면 0.25초 뒤 그냥 Stop.
+        /// </summary>
+        void SoftStop(AudioSource s)
+        {
+            if (s == null) return;
+            if (!s.isPlaying) { s.Stop(); return; }
+            var d = s.GetComponent<GxDeclick>();
+            if (d == null) { Debug.LogError($"[GhostX] 소리: {s.name} 에 끊김 방지(GxDeclick)가 없어 바로 멈춤 — 딸깍 날 수 있음 (이슈 #26)"); s.Stop(); return; }
+            foreach (var x in _stopping) if (x.src == s) return;
+            d.FadeOut();
+            _stopping.Add((s, Time.unscaledTime + 0.25f));
+        }
+
+        void TickStopping()
+        {
+            for (int i = _stopping.Count - 1; i >= 0; i--)
+            {
+                var (s, until) = _stopping[i];
+                if (s == null) { _stopping.RemoveAt(i); continue; }
+                var d = s.GetComponent<GxDeclick>();
+                if ((d != null && d.Silent) || !s.isPlaying || Time.unscaledTime > until)
+                {
+                    s.Stop();
+                    s.clip = null;
+                    d?.Restore();
+                    _stopping.RemoveAt(i);
+                }
+            }
+        }
+
+        bool IsStopping(AudioSource s)
+        {
+            foreach (var x in _stopping) if (x.src == s) return true;
+            return false;
+        }
+
+        /// <summary>안 쓰는(재생 중도 줄이는 중도 아닌) 소스, 없으면 새로</summary>
+        AudioSource FreeFadeSource(List<AudioSource> list, string label, bool loop)
+        {
+            foreach (var s in list) if (s != null && !s.isPlaying && !IsStopping(s)) { s.loop = loop; return s; }
+            var n = NewFadeSource($"{label} {list.Count}", loop);
+            list.Add(n);
+            return n;
+        }
+
+        /// <summary>
+        /// 씬 물체(host)에 딸린 반복 효과음 (튜토리얼 사이렌 · 헬기 등). 소스는 이 영구 오브젝트 쪽에 두고, host 가 없어지면(씬이 바뀜)
+        /// 15 ms 줄여 끔 — 예전처럼 host 에 AudioSource 를 달면 씬이 내려가는 순간 소리가 잘려 딸깍 남(#26). 음량은 부르는 쪽이 volume 으로.
+        /// </summary>
+        public static AudioSource HostLoop(Object host, AudioClip clip)
+        {
+            if (s_i == null || host == null || clip == null) return null;
+            var s = s_i.FreeFadeSource(s_i._loopSrc, "반복음", true);
+            s.clip = clip;
+            s.time = 0f;
+            s_i._hostLoops.Add((host, s));
+            return s;
+        }
+
+        void TickHostLoops()
+        {
+            for (int i = _hostLoops.Count - 1; i >= 0; i--)
+            {
+                var (host, s) = _hostLoops[i];
+                if (host != null && s != null && (s.isPlaying || s.clip != null)) continue;
+                if (host == null) SoftStop(s);
+                _hostLoops.RemoveAt(i);
+            }
         }
 
         static void LoadManifest()
@@ -292,10 +396,22 @@ namespace GhostX.Client.Audio
             var clip = name == null ? null : Clip(name, true);
             s_i._bgmName = name;
             s_i._bgmTrackVol = trackVol;
-            s_i._bgmA.Stop();
-            if (clip != null) { s_i._bgmA.clip = clip; s_i._bgmA.time = 0f; s_i._bgmA.Play(); }
-            else s_i._bgmA.clip = null;
+            // #26: 옛 곡은 바로 Stop 하지 않고 15 ms 줄여 끔(딸깍 방지), 새 곡은 다른 소스에서 바로 처음부터 — 원작처럼 겹쳐 넘기기 없음
+            s_i.SoftStop(s_i._bgmA);
+            if (clip != null)
+            {
+                var s = s_i.FreeFadeSource(s_i._bgmSrc, "BGM", true);
+                s.clip = clip;
+                s.time = 0f;
+                s.volume = s_i.BgmSourceVolume();   // 첫 블록부터 맞는 음량
+                s.Play();
+                s_i._bgmA = s;
+            }
+            else s_i._bgmA = null;
         }
+
+        /// <summary>원작 0x5490f0: 곡 볼륨 × 배경음 옵션, 1 넘으면 1 → Miles 곡선(Gain). 시작화면 intro 영상 중엔 0</summary>
+        float BgmSourceVolume() => Gain(Mathf.Min(1f, _bgmTrackVol * BgmVolume)) * (MovieWithSoundPlaying() ? 0f : 1f);
 
         MapWalkArea _bgmArea;
 
@@ -307,12 +423,14 @@ namespace GhostX.Client.Audio
         /// </summary>
         void ApplyMapLoop(int mapId)
         {
-            if (_mapLoop != null && _mapLoop.isPlaying) _mapLoop.Stop();
+            SoftStop(_mapLoop);   // #26: 바로 Stop 하면 딸깍 → 15 ms 줄여 끔
+            _mapLoop = null;
             if (!s_mapLoop.TryGetValue(mapId, out var lp)) return;
             var clip = Clip(lp.name, true);
             if (clip == null) return;
-            if (_mapLoop == null) _mapLoop = NewSource("맵 반복음", true);
+            _mapLoop = FreeFadeSource(_loopSrc, "맵 반복음", true);
             _mapLoop.clip = clip;
+            _mapLoop.time = 0f;
             _mapLoop.volume = Gain(Mathf.Min(1f, lp.vol * BgmVolume));
             _mapLoop.Play();
             Debug.Log($"[GhostX] 맵 {mapId}: 곡 위에 {lp.name} 반복음 ×{lp.vol} (원작 0x5567d6 · 0x556807)");
@@ -348,9 +466,8 @@ namespace GhostX.Client.Audio
             }
             // 그 밖(씬 불러오는 중 · 장면 무대 맵 교체로 맵 루트가 잠깐 꺼짐)은 지금 곡 유지
 
-            // 시작화면 '동영상'(intro, 소리 있음) 재생 중에는 BGM 을 끔 (추정: 영상 소리와 겹치지 않게)
-            float duck = MovieWithSoundPlaying() ? 0f : 1f;
-            _bgmA.volume = Gain(Mathf.Min(1f, _bgmTrackVol * BgmVolume)) * duck;   // 원작 0x5490f0: 곡 볼륨 × 배경음 옵션, 1 넘으면 1 → Miles 곡선(Gain)
+            // 시작화면 '동영상'(intro, 소리 있음) 재생 중에는 BGM 을 끔 (추정: 영상 소리와 겹치지 않게) — BgmSourceVolume 안
+            if (_bgmA != null && !IsStopping(_bgmA)) _bgmA.volume = BgmSourceVolume();
         }
 
         float _nextMovieCheck; bool _movie;
@@ -369,9 +486,11 @@ namespace GhostX.Client.Audio
         void Update()
         {
             UpdateBgm();
+            TickStopping();
+            TickHostLoops();
             if (Time.unscaledTime < _nextScan) return;
             _nextScan = Time.unscaledTime + 0.5f;
-            AttachLimiters();   // 이슈 #10 — 씬 안에서 카메라가 바뀐 경우
+            KeepOneListener(SceneManager.GetActiveScene().name);   // 이슈 #26 — 씬 안에서 카메라(리스너)가 새로 켜진 경우 (씬 로드 때는 sceneLoaded 에서)
             LogLimiter();
             // 캐릭터·몬스터 효과음: 새로 생긴 CharacterView 에 GxAnimSound 를 붙임 (CharacterView 는 고치지 않음)
             foreach (var v in FindObjectsByType<CharacterView>(FindObjectsSortMode.None))

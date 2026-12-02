@@ -149,6 +149,8 @@ namespace GhostX.EditorTools
         public sealed class MapXml
         {
             public int MapId;
+            /// <summary>실제로 읽은 원작 xml 파일 이름 (미션 맵은 map_&lt;id % 1000&gt;.xml — FindSource)</summary>
+            public string SourceFile;
             public List<MapObject> Objects = new List<MapObject>();
             public List<MapWalkArea.Rect2> Rects = new List<MapWalkArea.Rect2>();   // 원작 좌표
             public List<MapWalkArea.Box> Keepouts = new List<MapWalkArea.Box>();    // 원작 좌표
@@ -177,7 +179,7 @@ namespace GhostX.EditorTools
         public static MapXml Parse(int mapId, string xmlPath)
         {
             var text = Encoding.ASCII.GetString(File.ReadAllBytes(xmlPath));
-            var map = new MapXml { MapId = mapId };
+            var map = new MapXml { MapId = mapId, SourceFile = Path.GetFileName(xmlPath) };
 
             var objs = Regex.Matches(Section(text, "objectlist"),
                 @"<object><path>(.*?)</path><location>(.*?)</location><rotation>(.*?)</rotation><scale>(.*?)</scale><size>(.*?)</size>",
@@ -471,6 +473,9 @@ namespace GhostX.EditorTools
                     objGo[o.Index] = go;
                 }
             }
+            // 이슈 #20 ①: map_103 계열 지하철 승강장 선로 구덩이 어두운 바닥판 (원작에 없는 그래픽 개선 — 콜라이더 없음, z-fighting 분리 · 검사 포함)
+            var trackFloor = TrackPitFloor.Add(map, models, placedList.Where(p => p.o.Name.Equals(TrackPitFloor.TextureModel, StringComparison.OrdinalIgnoreCase) && p.o.Alpha >= 0.999f)
+                                                                     .Select(p => p.go).FirstOrDefault());
             // QA-26: 원작 tpglist 판정 개체 → 이동 판정 자료 (z-fighting 분리 전 원작 자리 — export_map_walk.tpg_judge 와 같은 값)
             TpgJudge(map, walk, objGo);
             HideBlankSlopeJudges(map, objGo);
@@ -489,11 +494,14 @@ namespace GhostX.EditorTools
             var sdir = $"{MapRoot}/Sight/map_{map.MapId}";
             if (AssetDatabase.IsValidFolder(sdir)) AssetDatabase.DeleteAsset(sdir);
             int sightNo = 0;
+            var trackFloorMr = trackFloor != null ? trackFloor.GetComponent<MeshRenderer>() : null;
+            if (trackFloorMr != null) trackFloorMr.enabled = false;   // 선로 바닥판은 콜라이더 없음 (이름표 시야 판정도 안 붙임 — 맵 바닥 y 0 아래라 가릴 것도 없음)
             var sight = GhostX.Client.Town.NplateSight.AddColliders(root, m =>
             {
                 LookdevSceneBuilder.EnsureFolder(sdir);
                 AssetDatabase.CreateAsset(m, $"{sdir}/{sightNo++:D3}.asset");
             });
+            if (trackFloorMr != null) trackFloorMr.enabled = true;
             Debug.Log($"[GhostX] map_{map.MapId}: 이름표 시야 판정 — 메시 {sight.Made}개 · 양면 재질 뒷면 콜라이더 {sight.TwoSided}개 · 바닥 콜라이더 같이 씀 {sight.Reused}개");
             foreach (var go in hiddenList) go.SetActive(false);
             if (hiddenObjs.Count > 0)

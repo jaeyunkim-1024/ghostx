@@ -834,6 +834,8 @@ export interface components {
             startMap: number;
             /** Format: int32 */
             level: number;
+            /** Format: int32 */
+            capLevel: number;
         };
         Monster: {
             /** Format: int32 */

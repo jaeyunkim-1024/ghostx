@@ -134,6 +134,7 @@ namespace GhostX.Client.Town
                         _missionTitle?.Play(me.MissionId);
                         s_clearScenePending = 0;
                         // 입장 장면 없음: 원작 0x49b0e0 표(미션 1 → es9 상인들 감사 인사)는 클리어 장면 → OnMissionResult · PlayPendingClearScene (QA-FLOW #33)
+                        // #16 권장 레벨 초과 안내는 서버가 판단해 바로 뒤에 S2C_SystemNotice 로 보냄 (MissionOverLevelNotice)
                     }
                     else s_missionId = me.MissionId;
                     return true;
@@ -155,6 +156,20 @@ namespace GhostX.Client.Town
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 이슈 #16 (사용자 결정 2026-12-02, 원작에 없음): 서버가 미션 시작(S2C_MissionEnter First 직후 — 진입마다 1회, 방 이동 · 끊김 복귀는 안 보냄) 때
+        /// 제한 대상(cap_level 초과 · 관리자 「보정 있음」 미션)에게만 S2C_SystemNotice(노랑, 문장 = Shared MissionLevelCapRules.NoticeText)를 보냄.
+        /// 그 문장이면 sysmsg 칸 대신 맵 이동 알림(이슈 #1 · 피드백 #45)과 같은 TownHud.Toast · 관리자 알림 노랑으로 — 그 아래에 쌓임. 프로토콜 변경 없음.
+        /// 처리했으면 true (TownController.cs S2C_SystemNotice)
+        /// </summary>
+        bool MissionOverLevelNotice(S2C_SystemNotice n)
+        {
+            if (n.Text != GhostX.Shared.Rules.MissionLevelCapRules.NoticeText) return false;
+            Debug.Log($"[GhostX] 미션 {s_missionId} 권장 레벨 초과 안내 (서버 판단) — 능력치 제한");
+            Hud?.Toast(n.Text, MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);
+            return true;
         }
 
         static string PartyReviveText(PartyReviveCode c) => c switch

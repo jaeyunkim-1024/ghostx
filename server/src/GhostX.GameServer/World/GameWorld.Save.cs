@@ -26,6 +26,7 @@ public sealed partial class GameWorld
     /// <summary>지금 상태를 저장 큐에 (위치는 마을일 때만). 플레이 시간은 마지막으로 더한 뒤의 몫만</summary>
     void SaveCharacter(Player p)
     {
+        FlushJewelWear(p);   // #17 증폭옥 내구도 (GameWorld.Jewel.cs)
         var now = DateTime.UtcNow;
         var played = (int)Math.Floor((now - p.PlayAccountedAt).TotalSeconds);
         if (played > 0) p.PlayAccountedAt = p.PlayAccountedAt.AddSeconds(played);   // 남은 소수점은 다음 번에

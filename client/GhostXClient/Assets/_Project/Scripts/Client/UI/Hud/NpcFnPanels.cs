@@ -25,6 +25,10 @@ namespace GhostX.Client.UI.Hud
         public int Code { get; protected set; }
         public bool Visible => Layer.style.display == DisplayStyle.Flex;
         public Action OnClosed;
+        /// <summary>내 캐릭터 — 아이템 설명창(ItemTip)의 성별 · 레벨 빨강 · 칸 옵션 (GitHub #18, TownController.NpcFn.cs 가 채움)</summary>
+        public Func<GhostX.Client.Net.SessionState> Viewer;
+        /// <summary>아이템 설명창 = 가방과 같은 ItemTip (GitHub #18 — 예전 tooltip 이름 글자 대신)</summary>
+        protected readonly GhostX.Client.Town.ItemTip Tip;
 
         protected NpcXmlWindow(VisualElement root, string xml, ICollection<string> hide = null)
         {
@@ -36,8 +40,28 @@ namespace GhostX.Client.UI.Hud
             root.Add(Layer);
             P = new OriginalPanel(Layer, xml, hide);
             if (!P.Loaded) Debug.LogError($"[GhostX] 원작 창({xml}) 을 만들지 못함 → python -I tools/ui/import_hud_assets.py 로 반입 후 다시");
+            Tip = new GhostX.Client.Town.ItemTip(root);
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
         }
+
+        /// <summary>
+        /// 칸 e 에 마우스를 올리면 아이템 설명창 (가방과 같은 ItemTip). 칸의 아이템은 item() 이 그때 돌려줌 (없으면 숨김).
+        /// extra = 맨 아래 조작 안내 (예: 창고 "오른쪽 클릭: 가방으로")
+        /// </summary>
+        protected void HookTip(VisualElement e, Func<ItemSlotInfo> item, string extra = null)
+        {
+            if (e == null) return;
+            if (e.pickingMode == PickingMode.Ignore) e.pickingMode = PickingMode.Position;   // 원작 그림 칸은 기본 Ignore — 올림 이벤트를 받게
+            e.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                var it = item();
+                if (it == null || it.ItemId == 0) { Tip.Hide(); return; }
+                Tip.ShowItem(it, Viewer?.Invoke(), e.worldBound, extra);
+            });
+            e.RegisterCallback<PointerLeaveEvent>(_ => Tip.Hide());
+        }
+
+        readonly HashSet<VisualElement> _tipHooked = new HashSet<VisualElement>();
 
         protected OriginalPanel Extra(string xml, ICollection<string> hide = null)
         {
@@ -63,13 +87,15 @@ namespace GhostX.Client.UI.Hud
         /// 칸에 원작 아이템 아이콘 — 가방과 같은 한 곳(InventoryPanel.ItemIcon: 리메이크 전용 시험 아이템 = 원작 겉모습, 요괴병기 = 원작 초상).
         /// 아이콘이 없으면 ItemIcon 이 Error 를 남기고, 칸엔 이름 글자(원작 그림이 없을 때만)
         /// </summary>
-        protected static void SetIcon(OriginalPanel p, string id, int itemId)
+        protected void SetIcon(OriginalPanel p, string id, int itemId, ItemSlotInfo slotItem = null)
         {
             var e = p.Get(id);
             if (e == null) return;
             var sp = itemId != 0 ? GhostX.Client.Town.InventoryPanel.ItemIcon(itemId) : null;
             p.SetSprite(id, sp);
-            e.tooltip = itemId != 0 ? NameOf(itemId) : "";
+            // 설명창 (GitHub #18): 칸 아이템(가방 칸이면 그 칸 — 옵션 · 강화 포함, 아니면 아이템 번호만)
+            e.userData = itemId != 0 ? (slotItem != null && slotItem.ItemId == itemId ? slotItem : new ItemSlotInfo { ItemId = itemId, Count = 1 }) : null;
+            if (_tipHooked.Add(e)) HookTip(e, () => e.userData as ItemSlotInfo);
             var nm = e.Q<Label>("npcfn-name");
             if (nm == null)
             {
@@ -95,6 +121,7 @@ namespace GhostX.Client.UI.Hud
         public void Close()
         {
             if (!Visible) return;
+            Tip.Hide();
             Layer.style.display = DisplayStyle.None;
             OnClose();
             OnClosed?.Invoke();
@@ -157,17 +184,35 @@ namespace GhostX.Client.UI.Hud
                     cnt.style.unityTextOutlineColor = Color.black; cnt.style.unityTextOutlineWidth = 1f;
                     cell.Add(cnt);
                     int idx = r * Cols + c;
+                    HookTip(cell, () => ItemAt(_page * PerPage + idx), "오른쪽 클릭: 가방으로");   // 가방과 같은 설명창 (GitHub #18)
                     cell.RegisterCallback<PointerDownEvent>(e =>
                     {
                         e.StopPropagation();
                         var it = ItemAt(_page * PerPage + idx);
-                        if (it != null && e.button == 1) { GxAudio.Play("ui_btn_01"); OnTakeOut?.Invoke(it.ItemUid); }
+                        if (it != null && e.button == 1) { Tip.Hide(); GxAudio.Play("ui_btn_01"); OnTakeOut?.Invoke(it.ItemUid); }
                     });
                     P.Root.Add(cell);
                     _cells.Add(cell);
                 }
             for (int t = 1; t <= 3; t++) { int tt = t - 1; P.OnClick($"ID_BANK_BTN_TAB{t}", () => { GxAudio.Play("ui_btn_01"); _page = tt; Refresh(); }); }
             P.OnClick("ID_BANK_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); Close(); });
+            // 정렬 단추 2개 (GitHub #18 · 게시판 #56): 가방 창과 같은 알약 단추 · 같은 규칙(Rules.BagSortMode). 원작 한국판 bank.xml 엔 없음 —
+            // 창 아래 오른쪽 (창 344×441 — 가방 창처럼 창 밑에 붙임, 오른쪽 끝 = 창 오른쪽 − 6)
+            const float right = BankW - 6f, y = BankH + 2f;
+            var w = GhostX.Client.Town.InventoryPanel.SortBtnWidth;
+            GhostX.Client.Town.InventoryPanel.SortButton(P, right - 2 * w - 4f, y, "종류별 정렬", "bank-sort-1", () => Tip.Hide(), () => RequestSort(BagSortMode.Kind));
+            GhostX.Client.Town.InventoryPanel.SortButton(P, right - w, y, "수량순 정렬", "bank-sort-2", () => Tip.Hide(), () => RequestSort(BagSortMode.Count));
+        }
+
+        /// <summary>원작 bank.xml 창 크기 (ID_BANK_SPR_BACK)</summary>
+        const float BankW = 344f, BankH = 441f;
+        /// <summary>창고 정렬 요청 (Rules.BagSortMode) → C2S_StorageSort (TownController.NpcFn.cs)</summary>
+        public Action<BagSortMode> OnSort;
+
+        void RequestSort(BagSortMode mode)
+        {
+            if (OnSort == null) { Debug.LogError("[GhostX] 창고 정렬 요청 처리가 연결되지 않음 (StoragePanel.OnSort)"); return; }
+            OnSort(mode);
         }
 
         ItemSlotInfo ItemAt(int slot) => _items.FirstOrDefault(i => i.Slot == slot);
@@ -211,7 +256,6 @@ namespace GhostX.Client.UI.Hud
                 _cells[i].style.backgroundColor = it != null && sp == null ? new Color(bg.r, bg.g, bg.b, 0.9f) : new Color(0, 0, 0, 0);
                 _cells[i].Q<Label>("nm").text = it != null && sp == null ? NameOf(it.ItemId) : "";
                 _cells[i].Q<Label>("cnt").text = it != null && it.Count > 1 ? it.Count.ToString() : "";
-                _cells[i].tooltip = it != null ? $"{NameOf(it.ItemId)}{(it.Count > 1 ? $" ×{it.Count}" : "")}  (오른쪽 클릭: 가방으로)" : "";
                 _cells[i].style.display = slot < _slots ? DisplayStyle.Flex : DisplayStyle.None;
             }
             for (int r = 0; r < Rows; r++) P.Show($"ID_BANK_SPR_LOCKSLOT{r + 1}", _page * PerPage + r * Cols >= _slots);
@@ -282,7 +326,7 @@ namespace GhostX.Client.UI.Hud
         void SetCloth(ItemSlotInfo cloth)
         {
             _cloth = cloth; _soma = 0;
-            SetIcon(P, "ID_ITEMSOMA_SPR_SLOTITEM", cloth?.ItemId ?? 0);
+            SetIcon(P, "ID_ITEMSOMA_SPR_SLOTITEM", cloth?.ItemId ?? 0, cloth);
             SetIcon(P, "ID_ITEMSOMA_SPR_SLOTSOMA", 0);
             SetIcon(P, "ID_ITEMSOMA_SPR_SLOTATTACH1", 0);
             P.SetText("ID_ITEMSOMA_TXT_PRICE", "");
@@ -485,7 +529,7 @@ namespace GhostX.Client.UI.Hud
             if (!Visible) return;
             P.Show("ID_ITEMENCHANT_BTN_ENCHANT", _mode == 0);
             P.Show("ID_ITEMENCHANT_BTN_DETACH", _mode == 1);
-            SetIcon(P, "ID_ITEMENCHANT_SPR_SLOTITEM", _item?.ItemId ?? 0);
+            SetIcon(P, "ID_ITEMENCHANT_SPR_SLOTITEM", _item?.ItemId ?? 0, _item);
             SetIcon(P, "ID_ITEMENCHANT_SPR_SLOTSOMA", _rimae?.ItemId ?? 0);
             for (int i = 0; i < 3; i++)
             {

@@ -135,7 +135,7 @@ namespace GhostX.Shared.Data
         public string Anim { get; set; } = "";
         /// <summary>시전 시작부터 타격 시각(초, 원작 sap atk 이벤트). 비면 즉시 한 번</summary>
         public List<float> Hits { get; } = new List<float>();
-        /// <summary>0 보통 · 1 두 번째 형태 전용 · 8 패시브·버프 · 9 형태 전환 — 0 만 키로 씀</summary>
+        /// <summary>0 보통 · 1 두 번째 형태 전용 · 8 패시브·버프 · 9 형태 전환 — 키로 쓰는 규칙 = Rules.WeaponFormRules.CanUse (#23)</summary>
         public int Form { get; set; }
         /// <summary>원작 atktype (판정 분류 근거)</summary>
         public int AtkType { get; set; }
@@ -147,7 +147,11 @@ namespace GhostX.Shared.Data
         /// </summary>
         public int KnockHeight { get; set; }
         public int KnockMs { get; set; }
-        public bool Usable => Form == 0;
+        /// <summary>
+        /// 판정 있는 공격 스킬 (보통 0 · 형태 전용 1). 지금 형태에서 키로 쓸 수 있는지는 Rules.WeaponFormRules.CanUse (#23 — 예전엔 0 만이라
+        /// 레드윙 섬전궁 · 매그넘 머신건 같은 형태 전용 스킬과 형태 전환 자체를 못 썼음). 형태 전환(9)은 판정 없음 · 패시브(8)는 키로 안 씀
+        /// </summary>
+        public bool Usable => Form == 0 || Form == 1;
     }
 
     /// <summary>items.csv</summary>

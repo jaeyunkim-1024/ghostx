@@ -63,6 +63,10 @@ ZERO_SCALE = 1e-4      # 원작 크기 0 축(map_132 w_wall_05 · w_wall_09 의 
                        # 개체 로컬로 바꿀 수 없어(역행렬 없음) 앞뒷면이 그대로 겹침. 927 iz_stair_01 원작 1.4e-4 와 같은 납작한 판 (MapAssembler.Parse 와 같음)
 # 스킨 메시(원작 애니 개체 a_level_01 · b_sealmr_01 · 문 · 스크린 …): 정점 = Σ 가중치 × (뼈 월드 행렬 × 바인드 역행렬) — 쉬는 자세 (MapZFight.Collect 와 같음)
 # ====================================================================
+# 선로 바닥판 (이슈 #20 ①, 사용자 결정 12-02) — Editor/TrackPitFloor.cs 와 같은 값. map_103.xml 을 쓰는 맵에 조립 때 더하는 원작에 없는 판
+# (위를 보는 사각형 한 장, 콜라이더 없음). 린트도 조립 결과와 같게 이 판을 넣고 검사한다
+TRACK_FLOOR = {"maps": (103, 50103, 51103, 60103, 80103), "xml": "map_103.xml",
+               "x0": -155.0, "x1": 25.0, "z0": -23.2, "z1": -3.5, "y": -1.0}
 DETAIL = False
 HIDDEN_DIRS = [(sx, sy, sz) for sy in (1, -1) for sx in (1, -1) for sz in (1, -1)]
 INCLUDE_HIDDEN = True  # 원작 투명도 0 개체(MapAssembler "Hidden", 퀘스트 연출이 켬)도 검사·분리 — --no-hidden 이면 예전처럼 뺌 (2026-11-28 QFX)
@@ -434,6 +438,23 @@ def build_scene(objs, glb_dir):
         o["hidden"] = o["alpha"] <= 0.001
         if o["hidden"] and (not INCLUDE_HIDDEN or o.get("missing_png")):
             continue
+        if o.get("quad"):
+            # 선로 바닥판 (TRACK_FLOOR — 월드 좌표 그대로, 위를 보는 면)
+            tf = TRACK_FLOOR
+            a, b = np.array([tf["x0"], tf["y"], tf["z0"]]), np.array([tf["x0"], tf["y"], tf["z1"]])
+            c, d = np.array([tf["x1"], tf["y"], tf["z1"]]), np.array([tf["x1"], tf["y"], tf["z0"]])
+            for i, (p0, p1, p2) in enumerate(((a, b, c), (a, c, d))):
+                t = Tri()
+                t.obj, t.prim, t.ti = o["index"], 0, i
+                t.v = np.array([p0, p1, p2], dtype=float)
+                t.n = np.array([0.0, 1.0, 0.0])
+                t.uv = None
+                t.two = False
+                t.sprite = False
+                t.hidden = False
+                t.aabb = (t.v.min(axis=0), t.v.max(axis=0))
+                tris.append(t)
+            continue
         m = obj_matrix(o)
         if o["sprite"]:
             prims = [(np.array([[[0.5, 0, 0], [0.5, 1, 0], [-0.5, 0, 0]], [[-0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]]]),
@@ -764,6 +785,12 @@ def lint_map(mid, raw_dir, glb_dir, fixed, detail):
         return None
     objs = parse_map(xp)
     prepare(objs, xp, raw_dir, glb_dir)
+    if mid in TRACK_FLOOR["maps"]:
+        if os.path.basename(xp).lower() != TRACK_FLOOR["xml"]:
+            print(f"오류: map_{mid} 선로 바닥판은 {TRACK_FLOOR['xml']} 기준인데 읽은 xml 이 {os.path.basename(xp)} (TrackPitFloor.cs 와 같이 판을 안 넣음)")
+        else:
+            objs.append({"index": len(objs), "name": "선로바닥", "quad": True, "sprite": False, "alpha": 1.0,
+                         "floor": False, "ground": False})   # MapAssembler 가 맨 뒤(9001)에 둠 → 분리 순서도 맨 뒤
     names = {o["index"]: o["name"] for o in objs}
     tris, missing = build_scene(objs, glb_dir)
     before = find_pairs(tris)

@@ -44,6 +44,18 @@ namespace GhostX.Client.Town
                 // 요괴병기 속성 창: G (원작 keyinfo) · 휴대폰 메뉴 PETINFO
                 _weaponInfo = new WeaponInfoPanel(Hud.UiRoot, slot => S?.Equipped(slot)) { OnPetView = ToggleDogam };   // [도감] 단추 = J 도감 창 (QA-27)
                 orig.OnPetInfo = () => _weaponInfo.Toggle();   // 단추 등록은 OriginalHud 한 곳 (예전엔 "아직 없습니다" 알림도 같이 떴음)
+                // 요괴병기 슬롯 = 증폭옥 3칸 (GitHub #17 — GameWorld.Jewel.cs): 가방에서 끌어 놓기 · 오른쪽/두 번 클릭 = 장착, 칸 오른쪽 클릭 = 해제
+                _weaponInfo.Viewer = () => S;
+                _weaponInfo.OnNotice = t => Hud?.AddNotice(t);
+                _weaponInfo.OnJewelEquip = (uid, slot) => { Debug.Log($"[GhostX] 증폭옥 장착 요청: 아이템 {uid} 칸 {(slot < 0 ? "빈 칸" : (slot + 1).ToString())}"); _pump.Send(new C2S_JewelEquip { ItemUid = uid, Slot = slot }); };
+                _weaponInfo.OnJewelUnequip = slot => { Debug.Log($"[GhostX] 증폭옥 해제 요청: 칸 {slot + 1}"); _pump.Send(new C2S_JewelUnequip { Slot = slot }); };
+                if (_inv != null)
+                {
+                    var prevDrop = _inv.OnDropElsewhere;
+                    _inv.OnDropElsewhere = (item, pos) => (prevDrop != null && prevDrop(item, pos)) || _weaponInfo.TryDrop(item, pos);
+                    _inv.OnJewelEquip = uid => _weaponInfo.OnJewelEquip(uid, -1);
+                }
+                else Debug.LogError("[GhostX] 가방 창이 없어 증폭옥 장착(끌어 놓기 · 오른쪽 클릭)을 연결하지 못함");
             }
             else if (Hud != null) Debug.LogError("[GhostX] 원작 HUD 가 없어 요괴병기 LV·경험치 고리·속성 창을 못 그림");
             InitSkillTree();   // 요괴병기 스킬 트리 (TownController.SkillTree.cs) — 속성 창 [스킬트리] 단추

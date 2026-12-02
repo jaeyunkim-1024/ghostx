@@ -159,7 +159,7 @@ public sealed partial class GameWorld
 
         var delay = Math.Max(0, _opt.AdminMoveCountdownSeconds);
         if (delay > 0)
-            p.Session.Send(new S2C_ServerNotice { Text = $"{delay}초 후 {room.Map.Name}(으)로 이동합니다.", CountdownSeconds = delay });
+            p.Session.Send(new S2C_ServerNotice { Text = $"{delay}초 후 '{room.Map.Name}'(으)로 이동합니다.", CountdownSeconds = delay });
         Schedule(TimeSpan.FromSeconds(delay), () =>
         {
             if (!_players.TryGetValue(cid, out var q) || q != p) { Offline(); return; }   // 그 사이 나갔으면 DB 만

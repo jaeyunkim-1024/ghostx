@@ -268,7 +268,12 @@ namespace GhostX.Client.UI.Hud
             inst.ResolveSceneRefs();
             RenderProfileApplier.ApplyShaderGlobals(d, inst);
             RenderProfileApplier.ApplyLight(d, inst.mainLight);
-            if (inst.applyCamera && Application.isPlaying) RenderProfileApplier.ApplyCamera(d, inst.targetCamera != null ? inst.targetCamera : cam, setFov: false);
+            if (inst.applyCamera && Application.isPlaying)
+            {
+                var target = inst.targetCamera != null ? inst.targetCamera : cam;
+                RenderProfileApplier.ApplyCamera(d, target, setFov: false);
+                GhostX.Client.Town.TownController.ReapplyMapBackground(target);   // 맵 안이면 원작 bgcolor 유지 (이슈 #20 ② — ApplyCamera 가 룩뎁 바탕으로 덮음)
+            }
         }
     }
 }

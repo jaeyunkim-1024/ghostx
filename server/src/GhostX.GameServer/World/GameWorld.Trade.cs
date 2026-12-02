@@ -120,7 +120,7 @@ public sealed partial class GameWorld
         {
             if (!p.Items.TryGetValue(m.ItemUid, out var it) || it.Container != 0 || m.Count < 1 || m.Count > it.Count)
             { TradeResult(p, TradeCode.Untradeable); return; }
-            if (!SocialRules.Tradeable(_data.Items.TryGetValue(it.ItemId, out var d) ? d : null)) { TradeResult(p, TradeCode.Untradeable); return; }   // s_00147
+            if (!SocialRules.Tradeable(_data.Items.TryGetValue(it.ItemId, out var d) ? d : null) || it.JewelUsed > 0) { TradeResult(p, TradeCode.Untradeable); return; }   // s_00147
             if (s.Items.Any(kv => kv.Key != m.Slot && kv.Value.Uid == m.ItemUid)) { TradeResult(p, TradeCode.Untradeable); return; }   // 같은 칸 두 번 (복제 방지)
             s.Items[m.Slot] = (m.ItemUid, m.Count);
         }

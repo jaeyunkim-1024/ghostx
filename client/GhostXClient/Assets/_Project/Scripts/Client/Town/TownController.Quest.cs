@@ -37,6 +37,8 @@ namespace GhostX.Client.Town
         int _recogDrawn = -1, _recogLevel = -1;
         readonly Dictionary<int, NpcQuestMark> _recog = new Dictionary<int, NpcQuestMark>();
         readonly Queue<int> _phoneCalls = new Queue<int>();
+        /// <summary>수락 요청을 보내고 답을 기다리는 퀘스트 (요청 없이 온 수락 결과 −16 = 휴대폰 전화 목록 가득 — 이슈 #21)</summary>
+        readonly HashSet<int> _acceptAsked = new HashSet<int>();
         /// <summary>미션 메인 퀘스트 완료 뒤 자동으로 열 다음 퀘스트 (원작 autoQstFlg, 0x4977aa · 0x4860a4)</summary>
         int _autoNextQuest;
         /// <summary>가까운 조사 지점 (없으면 null) · 조사 중이면 끝나는 시각</summary>
@@ -56,6 +58,7 @@ namespace GhostX.Client.Town
                 OnAccept = (q, npc) =>
                 {
                     Debug.Log($"[GhostX] 퀘스트 수락 요청: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npc})");
+                    _acceptAsked.Add(q.Id);   // 이 결과는 내 수락 요청의 답 (요청 없이 온 −16 = 휴대폰 전화 목록 가득, 이슈 #21)
                     _pump.Send(new C2S_QuestAccept { QuestId = q.Id, NpcId = npc });
                 },
                 OnComplete = (q, npc, picks) =>
@@ -149,7 +152,7 @@ namespace GhostX.Client.Town
                 ClientData.Data.Quests.TryGetValue(_autoNextQuest, out var nq) && QuestRules.NpcMatches(nq.AcceptNpc, _dlg.Npc.Id, _mapId))
             {
                 _autoNextQuest = 0;
-                if (QuestRules.CanAccept(ClientData.Data, nq, S.Level, log) == QuestAcceptResult.Ok) { _dlg.Close(); _questDlg.OpenOffer(nq, _dlg.Npc.Id); }
+                if (QuestLog.Listed(QuestRules.CanAccept(ClientData.Data, nq, S.Level, log))) { _dlg.Close(); _questDlg.OpenOffer(nq, _dlg.Npc.Id); }   // 목록 꽉 참도 열고 수락 때 서버 −16 (이슈 #21)
             }
 
             _investPoint = FindInvestPoint(log);
@@ -268,6 +271,15 @@ namespace GhostX.Client.Town
                 case S2C_QuestAcceptResult a:
                 {
                     d.Quests.TryGetValue(a.QuestId, out var q);
+                    bool asked = _acceptAsked.Remove(a.QuestId);
+                    if (!asked && a.Result == (sbyte)QuestAcceptResult.ListFull)
+                    {
+                        // 이슈 #21: 휴대폰 퀘스트 전화가 올 때인데 목록이 꽉 참 — 원작 "전화 옴(퀘스트, 결과)" 결과 −16 → s_01961 (22 §4-3).
+                        // 서버가 퀘스트마다 접속 중 한 번, 같은 때 여러 개면 하나만 보냄 (GameWorld.Quest.cs CheckPhoneQuests)
+                        Debug.Log($"[GhostX] 휴대폰 퀘스트 {a.QuestId} 전화 못 받음 — 퀘스트 목록 가득");
+                        CubeSystemMessage("퀘스트 목록이 가득찼습니다.", Color.white);   // s_01961
+                        return true;
+                    }
                     if (a.Result != 0)
                     {
                         Debug.LogWarning($"[GhostX] 퀘스트 수락 거절 ({a.Result}): {a.QuestId}");
@@ -278,8 +290,8 @@ namespace GhostX.Client.Town
                     if (q == null) { Debug.LogError($"[GhostX] 수락한 퀘스트 {a.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
                     log.Set(a.Progress);
                     Debug.Log($"[GhostX] 퀘스트 수락: {q.Id} {QuestRules.Plain(q.Title)}");
-                    QuestTitleChat(q, " 퀘스트를 수락하였습니다.", Color.white);   // s_01609 (+ 메인스토리 태그)
-                    foreach (var pg in q.Pages("accept_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
+                    QuestTitleChat(q, " 퀘스트를 수락하였습니다.", Color.white);   // s_01609 (+ 메인스토리 태그) — 흰 줄이라 채팅 유지 (사용자 정정 12-02)
+                    foreach (var pg in q.Pages("accept_sys")) QuestNotice(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
                     _questDlg.PlayerName = S.Name;
                     _questDlg.ShowAccepted(q);
                     QuestFx.OnAccepted(q.Id);
@@ -325,8 +337,9 @@ namespace GhostX.Client.Town
                     if (q == null) { Debug.LogError($"[GhostX] 완료한 퀘스트 {c.QuestId} 의 정의가 quests.csv 에 없음"); return true; }
                     Debug.Log($"[GhostX] 퀘스트 완료: {q.Id} {QuestRules.Plain(q.Title)} · 경험치 {c.Exp} · {c.Money}원 · 아이템 {c.Items.Count}");
                     GhostX.Client.Audio.GxAudio.Play("ui_eft_19");   // 원작 완료 소리 (22 §4-6)
-                    QuestTitleChat(q, " 퀘스트를 완료하였습니다.", Color.white);   // s_01610 (+ 메인스토리 태그)
-                    foreach (var pg in q.Pages("finish_sys")) QuestChat(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
+                    QuestTitleChat(q, " 퀘스트를 완료하였습니다.", Color.white);   // s_01610 (+ 메인스토리 태그) — 흰 줄이라 채팅 유지 (사용자 정정 12-02)
+                    foreach (var pg in q.Pages("finish_sys")) QuestNotice(QuestRules.Plain(QuestRules.Format(pg.Text, S.Name)), QuestSky);
+                    // 보상 3종(s_01951~01954)은 흰 줄 → 채팅 유지 (사용자 정정 12-02: 색 있는 안내만 화면 위로)
                     if (c.Exp > 0) QuestChat($"{c.Exp} 의 경험치를 받았습니다.", Color.white);   // s_01951
                     if (c.Money > 0) QuestChat($"{c.Money} 원을 받았습니다.", Color.white);       // s_01952
                     foreach (var it in c.Items)
@@ -354,7 +367,7 @@ namespace GhostX.Client.Town
                     log.Remove(g.QuestId);
                     var title = d.Quests.TryGetValue(g.QuestId, out var q) ? QuestRules.Plain(q.Title) : g.QuestId.ToString();
                     if (q != null && q.AcceptPhone) log.AddOffered(g.QuestId);   // 서버도 상태 2 로 남김 — 다시 받기는 휴대폰 퀘스트 창
-                    QuestChat($"{title} 퀘스트를 포기하였습니다.", QuestRed);   // s_01611 (빨강)
+                    QuestNotice($"{QuestName(title)} 퀘스트를 포기하였습니다.", QuestRed);   // s_01611 (빨강)
                     QuestFx.OnQuestRemoved(g.QuestId);
                     return true;
                 }
@@ -379,7 +392,7 @@ namespace GhostX.Client.Town
                     if (d.Quests.TryGetValue(ir.QuestId, out var q))
                     {
                         var o = q.Objectives.Find(x => x.Type == 4 && x.Code == ir.Code);
-                        QuestChat($"{QuestRules.Plain(q.Title)} : {(o != null ? o.Name : "")}", Color.white);   // 원작 조사 성공 채팅 "제목 : 목표이름" (§7-7)
+                        QuestChat($"{QuestName(QuestRules.Plain(q.Title))} : {(o != null ? o.Name : "")}", Color.white);   // 원작 조사 성공 채팅 "제목 : 목표이름" (§7-7) — 흰 줄이라 채팅 유지
                     }
                     QuestFx.OnSuccess(ir.QuestId, ir.Code);   // 성공한 조사 지점 (조사 지점이 여럿인 퀘스트)
                     return true;
@@ -408,7 +421,7 @@ namespace GhostX.Client.Town
         {
             Debug.Log($"[GhostX] 퀘스트 달성: {q.Id} {QuestRules.Plain(q.Title)}");
             GhostX.Client.Audio.GxAudio.Play("ui_eft_05");
-            QuestChat($"{QuestRules.Plain(q.Title)} 퀘스트 조건이 충족되었습니다.", QuestSky);   // s_01554
+            QuestNotice($"{QuestName(QuestRules.Plain(q.Title))} 퀘스트 조건이 충족되었습니다.", QuestSky);   // s_01554
             if (!string.IsNullOrEmpty(q.FinishMsg)) _loot?.ArmSay(QuestRules.Plain(QuestRules.Format(q.FinishMsg, S.Name)));   // 내 이름표 옆 말풍선 (LootFx 공용 칸)
             if (q.MissionMain) QuestFx.SetGuide(q.Id, 4);
             // QA-48: finish/phone=1 → 달성 순간 휴대폰이 울림 (원작 0x48754e: +0x5c4 = 1 → 휴대폰 개체 0x4b0ea0(퀘스트) · 0x4b0340(1.0초, 4)) — 수락 전화와 같은 개체 · 1초 뒤 보고 대화(NPC 0 = 휴대폰)
@@ -425,10 +438,23 @@ namespace GhostX.Client.Town
             else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {text}");
         }
 
-        /// <summary>퀘스트 제목이 든 채팅 — 메인스토리면 제목 앞 [메인스토리] 색 태그 (STORY). rest = 제목 뒤 원작 문장(서식 없는 글)</summary>
+        /// <summary>
+        /// 색 있는 퀘스트 안내 (하늘색 달성 s_01554 · accept_sys/finish_sys, 빨강 포기 s_01611) — 사용자 지정 2026-12-02(정정: 색 있는 안내만, 흰 줄은 채팅):
+        /// 채팅창 대신 맵 이동 알림과 같은 화면 가운데 위 일시 알림(TownHud.Toast, 쌓임 · 흐려짐 그대로). 문구 · 색은 원작(22 §7-7) 그대로, 위치만 다름
+        /// </summary>
+        void QuestNotice(string text, Color color)
+        {
+            if (Hud != null) Hud.Toast(text, color, TownHud.ToastQuestSeconds, TownHud.ToastQuestFont);
+            else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {text}");
+        }
+
+        /// <summary>퀘스트 이름 = 고유명사 → 작은따옴표 (사용자 지정 2026-12-02, 맵 이름과 같은 규칙)</summary>
+        static string QuestName(string plainTitle) => $"'{plainTitle}'";
+
+        /// <summary>퀘스트 제목이 든 채팅 (흰 줄) — 메인스토리면 제목 앞 [메인스토리] 색 태그 (STORY). rest = 제목 뒤 원작 문장(서식 없는 글)</summary>
         void QuestTitleChat(QuestDef q, string rest, Color color)
         {
-            string plain = QuestRules.Plain(q.Title);
+            string plain = QuestName(QuestRules.Plain(q.Title));
             if (!q.Story) { QuestChat(plain + rest, color); return; }
             if (Hud != null) Hud.AddQuestChatRich(StoryQuestLabel.Rich(q, plain) + StoryQuestLabel.Esc(rest), color);
             else Debug.LogError($"[GhostX] HUD 가 없어 퀘스트 알림을 못 띄움: {plain}{rest}");
@@ -546,7 +572,7 @@ namespace GhostX.Client.Town
             foreach (var q in list)
             {
                 if (!q.GuideListed || q.Daily || !log.InPhase(q)) continue;
-                if (QuestRules.CanAccept(d, q, S.Level, log) != QuestAcceptResult.Ok) continue;
+                if (!QuestLog.Listed(QuestRules.CanAccept(d, q, S.Level, log))) continue;   // 목록 꽉 참도 안내 (이슈 #21 — 숨기면 「더 이상 받을 수 있는 퀘스트가 없습니다」로 잘못 보임)
                 // 이슈 #3 (2026-12-02): 이미 전화가 온(서버 상태 2 — 퀘스트마다 한 번, 22 §12) 휴대폰 퀘스트는 다시 전화가 안 오고 전화 건 NPC 대화 ·
                 // 휴대폰 퀘스트 창에서 받음(QuestLog.Offers) → 「전화를 기다린다」 대신 원작 NPC 문장(s_00563)으로, 맵 = 그 NPC 가 선 맵 (예 54 → 화이트오로라 기지의 트위너)
                 bool phone = q.AcceptPhone && !log.Offered.Contains(q.Id);

@@ -40,7 +40,10 @@ namespace GhostX.Shared.Rules
         /// <summary>지속 피해 횟수 (1초마다, 최소 1)</summary>
         public static int DotTicks(float duration) => Math.Max(1, (int)Math.Round(duration, MidpointRounding.AwayFromZero));
 
-        /// <summary>지속 피해 총량 기대 식: ATK × value% + flat → 몬스터 방어 · 레벨 보정은 CombatFormula 와 같음(치명 없음). 한 번 = 총량 ÷ 횟수 (최소 1)</summary>
-        public static int DotPerTick(int total, int ticks) => Math.Max(1, total / Math.Max(1, ticks));
+        /// <summary>
+        /// 지속 피해 총량 기대 식: ATK × value% + flat → 몬스터 방어 · 레벨 보정은 CombatFormula 와 같음(치명 없음). 한 번 기대값 = 총량 ÷ 횟수.
+        /// #25 (2026-12-02): 틱마다 CombatFormula.RollScaled 로 플레이어 편차를 굴리고 반올림 · 최소 1 (예전 = 시작 때 한 번 굴린 총량 ÷ 횟수 고정)
+        /// </summary>
+        public static double DotPerTickExpected(double total, int ticks) => total / Math.Max(1, ticks);
     }
 }

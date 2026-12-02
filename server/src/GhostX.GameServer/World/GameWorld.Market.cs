@@ -123,7 +123,7 @@ public sealed partial class GameWorld
         if (!s.MarketContract) { MarketResult(p, MarketOp.Push, MarketCode.NotContracted); return; }
         if (p.InvBusy) { MarketResult(p, MarketOp.Push, MarketCode.Busy); return; }
         if (!p.Items.TryGetValue(uid, out var it) || it.Container != 0 || count < 1 || count > it.Count) { MarketResult(p, MarketOp.Push, MarketCode.BadSlot); return; }   // s_01351
-        if (!SocialRules.Tradeable(_data.Items.TryGetValue(it.ItemId, out var d) ? d : null)) { MarketResult(p, MarketOp.Push, MarketCode.Untradeable); return; }   // s_01353
+        if (!SocialRules.Tradeable(_data.Items.TryGetValue(it.ItemId, out var d) ? d : null) || it.JewelUsed > 0) { MarketResult(p, MarketOp.Push, MarketCode.Untradeable); return; }   // s_01353
         long charId = p.CharId; int itemId = it.ItemId, have = it.Count; byte enhance = it.Enhance; int soul = it.Soul;
         p.InvBusy = true;
         RunDb(p, "market_push", async (c, tx) =>

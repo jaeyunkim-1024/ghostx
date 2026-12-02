@@ -45,7 +45,7 @@ public sealed partial class GameWorld
         {
             if (!p.Items.TryGetValue(m.ItemUid, out item) || item.Container != 0 || m.Count < 1 || m.Count > item.Count)
             { MailResult(p, MailOp.Send, MailCode.BadItem); return; }                                  // s_01998
-            if (!SocialRules.Tradeable(_data.Items.TryGetValue(item.ItemId, out var d) ? d : null))
+            if (!SocialRules.Tradeable(_data.Items.TryGetValue(item.ItemId, out var d) ? d : null) || item.JewelUsed > 0)   // 쓴 증폭옥은 내구도를 못 옮겨 막음 (#17 추천안)
             { MailResult(p, MailOp.Send, MailCode.NotAttachable); return; }                            // s_01999
             count = m.Count;
             fee = SocialRules.MailAttachFee;

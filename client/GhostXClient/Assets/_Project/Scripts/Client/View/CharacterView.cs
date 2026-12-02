@@ -419,6 +419,8 @@ namespace GhostX.Client.View
                 if (!_picksUnarmedJump.TryGetValue(k, out var u)) { u = AnimClipPicker.PickFor(_anim, k, UnarmedJumpFamily); _picksUnarmedJump[k] = u; }
                 return u;
             }
+            var form = FormPicks(k);   // #23 형태 전환 중(이도 활 · 대검 총) 대기 · 달리기 · 전투 대기 · 연타 = CA_X_2_* / CA_X_B_* (CharacterView.WeaponForm.cs)
+            if (form != null) return form;
             if (!_picks.TryGetValue(k, out var l)) { l = AnimClipPicker.PickFor(_anim, k, Mathf.Max(0, WeaponFamily)); _picks[k] = l; }
             return l;
         }
@@ -688,13 +690,14 @@ namespace GhostX.Client.View
         const float LastHitRestartFade = 0.1f;
 
         static AnimKind ComboKind(int step) =>
-            step == 2 ? AnimKind.Combo2 : step == 3 ? AnimKind.Combo3 : step == 4 ? AnimKind.Combo4 : AnimKind.Attack;
+            step == 2 ? AnimKind.Combo2 : step == 3 ? AnimKind.Combo3 : step == 4 ? AnimKind.Combo4 : step == 5 ? AnimKind.Combo5 : AnimKind.Attack;
 
         /// <summary>이 계열 세트에 실제로 있는 연타 수 (1~4)</summary>
         public int ComboLength
         {
             get
             {
+                if (InWeaponForm) return Mathf.Max(1, ComboTiming.CountForm(WeaponFamily, female: IsFemaleSet));   // #23 형태 연타 (이도 3 · 대검 총 5)
                 if (_comboLen > 0) return _comboLen;
                 _comboLen = 1;
                 for (int n = 2; n <= 4; n++)
@@ -843,23 +846,25 @@ namespace GhostX.Client.View
             if (IsJumping)
             {
                 BeginAirHold();
-                int na = ComboTiming.Count(fam, air: true, female: IsFemaleSet);
+                bool airForm = InWeaponForm && ComboTiming.CountForm(fam, air: true, female: IsFemaleSet) > 0;   // #23 이도 형태 점프 CA_X_2_JATK_1~2
+                int na = airForm ? ComboTiming.CountForm(fam, air: true, female: IsFemaleSet) : ComboTiming.Count(fam, air: true, female: IsFemaleSet);
                 if (Time.time - _airLastAt > _airLastLen || _airStep >= na) _airStep = 0;
                 _airStep++;
-                var ah = ComboTiming.Get(fam, _airStep, air: true, female: IsFemaleSet);
+                var ah = airForm ? ComboTiming.GetForm(fam, _airStep, air: true, female: IsFemaleSet) : ComboTiming.Get(fam, _airStep, air: true, female: IsFemaleSet);
                 _airLastAt = Time.time;
                 PlayOnce(AirComboKind(_airStep));
                 _airLastLen = _oneShotLeft > 0f ? _oneShotLeft : ah.Len;
                 _comboStep = 0;   // 땅 연타는 처음부터
                 return (_airStep, ah);
             }
-            int n = Mathf.Min(ComboLength, ComboTiming.Count(fam, female: IsFemaleSet));
+            bool groundForm = InWeaponForm;   // #23 형태 연타 표 (ComboTiming.GetForm)
+            int n = groundForm ? ComboLength : Mathf.Min(ComboLength, ComboTiming.Count(fam, female: IsFemaleSet));
             // QA #19 (사용자 개선 2026-11-29): 마지막 타의 휘두르기가 끝나면(ComboTiming.Hit.Restart) 남은 클립을 끊고 바로 1타.
             // 원작은 마지막 타 클립 끝(0x422ed0 이 단계 0x1f10 = 0)까지 A 무시 — 끊는 보간이 원작에 없어 달리기 캔슬과 같은 0.1초 (추정)
             if (_attacking && !_skillCasting && _comboStep >= n && _oneShotLeft > 0f && Time.time - _comboLastAt <= _comboLastLen) _cancelFadeNext = LastHitRestartFade;
             if (Time.time - _comboLastAt > _comboLastLen || _comboStep >= n) _comboStep = 0;
             _comboStep++;
-            var hit = ComboTiming.Get(fam, _comboStep, female: IsFemaleSet);
+            var hit = groundForm ? ComboTiming.GetForm(fam, _comboStep, female: IsFemaleSet) : ComboTiming.Get(fam, _comboStep, female: IsFemaleSet);
             if (_comboStep >= n) hit = new ComboTiming.Hit(hit.Len, hit.Atk, 0f, hit.Run, hit.Stop);   // 이 계열 세트의 마지막 타
             _comboLastAt = Time.time;
             PlayOnce(ComboKind(_comboStep));
@@ -1309,6 +1314,7 @@ namespace GhostX.Client.View
         public void SetWeapon(int familyId, int weaponItemId, ModelCatalog weapons)
         {
             if (familyId == WeaponFamily && weaponItemId == WeaponItemId) return;
+            ResetWeaponForm(restoreAttach: false);   // #23 무기가 바뀌면 형태 끝 (부품은 아래에서 새로 만듦)
             bool familyChanged = familyId != WeaponFamily;
             WeaponFamily = familyId;
             WeaponItemId = weaponItemId;
@@ -1317,6 +1323,7 @@ namespace GhostX.Client.View
             {
                 _picks.Clear();   // 동작 세트가 계열을 따라 바뀜 (c1000<계열>)
                 _picksUnarmedJump.Clear();
+                _picksForm.Clear();
                 _comboLen = -1; _comboStep = 0;
                 if (!_dead && !IsJumping && _oneShotLeft <= 0f) PlayK(_loopKind);
             }
@@ -1451,6 +1458,7 @@ namespace GhostX.Client.View
             if (Kind != EntityKind.Player) return;
             if (armed && WeaponFamily <= 0) armed = false;
             if (Armed == armed) return;
+            ResetWeaponForm(restoreAttach: true);   // #23 합체 = 보통 형태에서 시작, 해제 = 형태 끝 (원작 tran_arm → 요괴병기 상태 1, 0x41d588)
             Armed = armed;
             _combatReady = false;   // 합체·해제는 전투 대기를 끝냄
             _petHideAt = _weaponHideAt = _weaponShowAt = -1f;
@@ -1557,6 +1565,7 @@ namespace GhostX.Client.View
         void UpdateArmed()
         {
             UpdateWeaponGrow();
+            UpdateWeaponForm();   // #23 형태 전환 comb · sepr 이벤트 (CharacterView.WeaponForm.cs)
             if (_petHideAt >= 0f && Time.time >= _petHideAt) { _petHideAt = -1f; if (_pet != null && Armed) _pet.SetActive(false); }
             if (_weaponHideAt >= 0f && Time.time >= _weaponHideAt) { _weaponHideAt = -1f; if (!Armed) SetWeaponPartsVisible(false); }
             if (_pet == null || !_pet.activeSelf || Armed) return;

@@ -31,4 +31,24 @@ namespace GhostX.Shared.Net
     {
         public byte Mode { get; set; }
     }
+
+    /// <summary>
+    /// 증폭옥 → G 창 요괴병기 슬롯 (원작 한국판 phone_petinfo.xml PETEQUIP1~3, GitHub #17 · 프로토콜 37). 원작 패킷 = 자료 없음(한국판 exe 보호) → 리메이크 메시지.
+    /// 가방 증폭옥을 칸 Slot(0~2, −1 = 빈 칸 자동)에 넣음. 그 칸에 다른 증폭옥이 있으면 서로 바꿈(빠진 것은 넣은 증폭옥이 있던 가방 칸으로).
+    /// 검사 = Rules.JewelRules.CheckEquip (사용 레벨 범위 · 같은 종류 한 칸). 결과 = S2C_InventoryDelta(Reason Jewel), 실패 = S2C_ItemResult
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_JewelEquip
+    {
+        public long ItemUid { get; set; }
+        public sbyte Slot { get; set; } = -1;
+    }
+
+    /// <summary>요괴병기 슬롯 칸 Slot(0~2)의 증폭옥을 가방으로 (ToBagSlot −1 = 빈 칸 자동). 결과 = S2C_InventoryDelta(Reason Jewel), 실패 = S2C_ItemResult</summary>
+    [MemoryPackable]
+    public partial class C2S_JewelUnequip
+    {
+        public sbyte Slot { get; set; }
+        public short ToBagSlot { get; set; } = -1;
+    }
 }

@@ -6,7 +6,9 @@ namespace GhostX.Client.UI.Hud
 {
     /// <summary>
     /// 원작 보스 정보 bossinfo.xml (ID_PARTITION_BOSSINFO 4260) — 23-원작_UI_창.md §1-1 (중국판 exe 0x73ab00 · 0x73ad70 · 0x73a5d1 · 0x73b25c).
-    /// - 자리: 오른위 + (−441, 0), 바탕 BACK(yogeect_02 0,0 434×127)
+    /// - 자리: 원작 = 오른위 + (−441, 0), 바탕 BACK(yogeect_02 0,0 434×127).
+    ///   **사용자 지정 2026-12-02: 화면 위 가운데** (오른위라 잘 안 보임) — 기준점 1(위 가운데) · BACK 폭 434 의 가운데가 화면 가운데(x −217),
+    ///   BACK 위 끝 = 화면 위에서 TopPx (위 가운데 대상 창 · 원작 sysmsg 칸 아래). 이 창이 떠 있는 동안 아이템 획득 · 맵 이동 알림은 그 아래로 (TownHud.TopCenterReserve)
     /// - 뜨는 때: 내가 때린 보스 몬스터(monsters.csv boss = 원작 list_mob boss=1)의 HP 가 바뀔 때마다 갱신, 타이머 7초 (exe 0x73ad9d)
     /// - 닫힘: 마지막 갱신 7초 뒤, 현재 HP 0 이면 바로 (exe 0x73b25c · 0x73adc3)
     /// - HP 막대 줄 수: 최대 HP ≥ 60000 → 3줄, ≥ 30000 → 2줄, 그 밖 1줄(HP3·SLOW3 만). 막대 하나가 최대 HP 의 1/n, 위 줄(HP1)부터 깎임 (exe 0x73ad97~0x73adbd)
@@ -21,6 +23,17 @@ namespace GhostX.Client.UI.Hud
         public const float HoldSeconds = 7f;
         public const float SlowPerSecond = 0.2f;   // 추정 (원작 0.0002 단위 못 찾음)
         const int PicCell = 117;
+        /// <summary>
+        /// 위 가운데로 옮긴 BACK 위 끝(화면 px — 패널은 ConstantPixelSize 라 화면 px = UI px).
+        /// 위 가운데 대상 창(TownHud.BuildTargetFrame: 위 10 · 이름 + HP 막대 + [파티 초대] 단추 ≈ 72) 아래 8 = 90.
+        /// 원작 sysmsg 칸(위 5 · 14px × 4줄 = 61)도 이 위. 둘 다 화면 px 고정이라 해상도와 무관한 고정값
+        /// </summary>
+        public const float TopPx = 90f;
+        /// <summary>BACK 가로 가운데 (원작 px) — WARNING(272~472)은 켜는 조건이 없어 늘 숨김 · DANGER(294~449)는 초상 위 덧그림이라 보이는 판 = BACK 0~434 기준</summary>
+        const float CenterX = -434f * 0.5f;
+        /// <summary>BACK 위 끝 · 보이는 요소 아래 끝 (원작 px, partition 원점 기준 — BACK 4~131 · DANGER −12~143)</summary>
+        const float BackTop = 4f, VisibleBottom = 143f;
+        float _scale = 1f;
 
         readonly VisualElement _root;
         readonly OriginalPanel _p;
@@ -31,6 +44,9 @@ namespace GhostX.Client.UI.Hud
         static Dictionary<int, (int Col, int Row)> s_pics;
 
         public bool Visible => _visible;
+
+        /// <summary>떠 있을 때 이 창 아래 끝(화면 px), 숨었으면 0 — 위 가운데 알림이 이 아래로 비켜남</summary>
+        public float BottomPx => _visible && _p.Loaded ? TopPx + (VisibleBottom - BackTop) * _scale : 0f;
 
         public MapUiBossInfo(VisualElement root)
         {
@@ -145,7 +161,10 @@ namespace GhostX.Client.UI.Hud
         {
             float w = _root.layout.width, h = _root.layout.height;
             if (float.IsNaN(w) || w <= 0 || h <= 0) return;
-            _p.Layout(w, h, MapUiKit.HudScale(h));
+            _scale = MapUiKit.HudScale(h);   // bossinfo 는 HUD(UIBIG 배율 없음) — 원작 px × 화면 높이/1080
+            _p.OverridePos(1);   // 사용자 지정 2026-12-02: 원작 오른위(2) → 위 가운데(1)
+            _p.OverridePt(new Vector2(CenterX, TopPx / _scale - BackTop));
+            _p.Layout(w, h, _scale);
         }
     }
 }

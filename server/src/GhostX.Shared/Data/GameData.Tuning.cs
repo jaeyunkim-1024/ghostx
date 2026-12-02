@@ -55,6 +55,14 @@ namespace GhostX.Shared.Data
         public int BasicDmgPct { get; set; } = -1;
         /// <summary>skill.falloff_min_pct = 요괴병기 스킬 범위 끝 데미지 배율 % — 캐릭터 위치 100 → 범위 끝 이 값까지 직선 감소 (#14 12-02 사용자 확정 40, 100 = 감소 없음). −1 = 없음(검사 오류)</summary>
         public int SkillFalloffMinPct { get; set; } = -1;
+        /// <summary>
+        /// combat.player_var_min_pct · max_pct = 플레이어가 주는 피해 편차 % (#25 12-02 사용자 확정 80 ~ 120 · 예전 90 ~ 110 상수),
+        /// combat.mob_var_min_pct · max_pct = 몬스터가 주는 피해 편차 % (80 ~ 100 — 최대 1.0배). DamageVarianceRules. live_override 로 덮어씀. −1 = 없음(검사 오류)
+        /// </summary>
+        public int PlayerVarMinPct { get; set; } = -1;
+        public int PlayerVarMaxPct { get; set; } = -1;
+        public int MobVarMinPct { get; set; } = -1;
+        public int MobVarMaxPct { get; set; } = -1;
     }
 
     /// <summary>미션 점수식 가중치 · 시간 기준 · 결과 EXP 비율 (data/tuning.csv mission.*)</summary>
@@ -74,6 +82,13 @@ namespace GhostX.Shared.Data
         public int SecPerMob { get; set; } = -1;
         public int ExpCompletePct { get; set; } = -1;
         public int ExpPerfectPct { get; set; } = -1;
+        /// <summary>
+        /// mission.overlevel_pct = 미션 안 권장 레벨(cap_level) 초과 1레벨마다 플레이어가 주는 피해 감소 % (이슈 #16 사용자 결정 12-02 · 3, 원작에 없음).
+        /// live_override 로 덮어씀(RuntimeSettings.TuningPct). −1 = 없음(검사 오류)
+        /// </summary>
+        public int OverLevelPct { get; set; } = -1;
+        /// <summary>mission.overlevel_min_pct = 위 감소의 바닥 % (이슈 #16 · 70 = 아무리 넘어도 70% 아래로는 안 내려감). −1 = 없음(검사 오류)</summary>
+        public int OverLevelMinPct { get; set; } = -1;
     }
 
     /// <summary>요괴병기 패시브 효과 종류 (원작 설명의 조건 · 버프 종류 — 20-요괴병기_패시브_스킬.md)</summary>
@@ -164,6 +179,8 @@ namespace GhostX.Shared.Data
                     case "mission.sec_per_mob": t.Mission.SecPerMob = (int)v; break;
                     case "mission.exp_complete_pct": t.Mission.ExpCompletePct = (int)v; break;
                     case "mission.exp_perfect_pct": t.Mission.ExpPerfectPct = (int)v; break;
+                    case "mission.overlevel_pct": t.Mission.OverLevelPct = (int)v; break;          // 이슈 #16 미션 안 권장 레벨 초과 피해 감소 (MissionLevelCapRules)
+                    case "mission.overlevel_min_pct": t.Mission.OverLevelMinPct = (int)v; break;
                     // 드롭 상자 시간 · 자동 줍기 (QA-35 — DropPickupRules)
                     case "drop.pop_ms": t.DropPopMs = (int)v; break;
                     case "drop.pop_delay_ms_per_m": t.DropPopDelayMsPerM = (int)v; break;
@@ -181,6 +198,11 @@ namespace GhostX.Shared.Data
                     case "skill.dmg_pct": t.SkillDmgPct = (int)v; break;   // 요괴병기 스킬 데미지 배율 (SkillAfterRules.DamageMul)   // QA-54 스킬 뒤 행동 잠금 (클라 CharacterView)
                     case "basic.dmg_pct": t.BasicDmgPct = (int)v; break;   // #12 기본 공격 계열 데미지 배율 (PlayerDamageRules.BasicMul)
                     case "skill.falloff_min_pct": t.SkillFalloffMinPct = (int)v; break;   // #14 스킬 거리별 감소 끝 배율 (SkillAreaRules.Falloff)
+                    // #25 데미지 랜덤 범위 (DamageVarianceRules)
+                    case "combat.player_var_min_pct": t.PlayerVarMinPct = (int)v; break;
+                    case "combat.player_var_max_pct": t.PlayerVarMaxPct = (int)v; break;
+                    case "combat.mob_var_min_pct": t.MobVarMinPct = (int)v; break;
+                    case "combat.mob_var_max_pct": t.MobVarMaxPct = (int)v; break;
                     default:
                         if (parts.Length == 2 && parts[0] == "bpshop" && int.TryParse(parts[1], out var item)) { t.BpShop[item] = (int)v; break; }
                         d.LoadIssues.Add($"{r.Where}: 모르는 조정값 '{key}'");
@@ -229,6 +251,9 @@ namespace GhostX.Shared.Data
                 if (v < 0) e.Add($"tuning.csv: mission.{k} 이 없거나 0 미만");
             if (mt.ScoreRound == 0 || mt.ComboFull == 0) e.Add("tuning.csv: mission.score_round · combo_full 은 1 이상");
             if (mt.TimeZeroPct <= mt.TimeFullPct) e.Add("tuning.csv: mission.time_zero_pct 는 time_full_pct 보다 커야 함");
+            // 이슈 #16 미션 안 권장 레벨 초과 제한 (live_override 범위와 같음 — RuntimeSettings.Apply · admin OverrideController)
+            if (mt.OverLevelPct < 0 || mt.OverLevelPct > 100) e.Add($"tuning.csv: mission.overlevel_pct 이 없거나 0~100 밖 (지금 {mt.OverLevelPct})");
+            if (mt.OverLevelMinPct < 0 || mt.OverLevelMinPct > 100) e.Add($"tuning.csv: mission.overlevel_min_pct 이 없거나 0~100 밖 (지금 {mt.OverLevelMinPct})");
             // 드롭 상자 (QA-35): 범위 밖 · 없음
             foreach (var (k, v, lo, hi) in new[] { ("pop_ms", t.DropPopMs, 50, 3000), ("pop_delay_ms_per_m", t.DropPopDelayMsPerM, 0, 2000),
                                                    ("pickup_range_cm", t.DropPickupRangeCm, 10, 1000), ("pickup_height_cm", t.DropPickupHeightCm, 0, 200),
@@ -244,6 +269,10 @@ namespace GhostX.Shared.Data
             if (t.SkillAfterMs < 0 || t.SkillAfterMs > 20000) e.Add($"tuning.csv: skill.after_ms 이 없거나 0~20000 밖 (지금 {t.SkillAfterMs})");
             if (t.BasicDmgPct < 1 || t.BasicDmgPct > 10000) e.Add($"tuning.csv: basic.dmg_pct 이 없거나 1~10000 밖 (지금 {t.BasicDmgPct})");   // #12
             if (t.SkillFalloffMinPct < 0 || t.SkillFalloffMinPct > 100) e.Add($"tuning.csv: skill.falloff_min_pct 이 없거나 0~100 밖 (지금 {t.SkillFalloffMinPct})");   // #14
+            // #25 데미지 랜덤 범위 (live_override 범위와 같음 — RuntimeSettings.Apply · admin OverrideController)
+            foreach (var (k, lo, hi) in new[] { ("player", t.PlayerVarMinPct, t.PlayerVarMaxPct), ("mob", t.MobVarMinPct, t.MobVarMaxPct) })
+                if (!Rules.DamageVarianceRules.Valid(lo, hi))
+                    e.Add($"tuning.csv: combat.{k}_var_min_pct · max_pct 이 없거나 {Rules.DamageVarianceRules.PctMin}~{Rules.DamageVarianceRules.PctMax} 밖이거나 최소 > 최대 (지금 {lo} ~ {hi})");
             foreach (var kv in t.BpShop)
             {
                 if (!d.Items.ContainsKey(kv.Key)) e.Add($"tuning.csv: bpshop.{kv.Key} 아이템이 items.csv 에 없음");

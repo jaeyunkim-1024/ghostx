@@ -86,6 +86,16 @@ namespace GhostX.Client.Town
                 OnMessage = t => _fnMsg.Ok(t),
             };
             _fnMsg = new ArmMsgBox(root);   // 창들 위에 뜨게 마지막에 만듦
+            // 아이템 설명창 = 가방과 같은 ItemTip (GitHub #18): 창고 칸 · NPC 기능 창 칸(SetIcon) · 교환 보상 칸
+            foreach (var w in NpcFnWindows) w.Viewer = () => S;
+            _dlg.Viewer = () => S;
+            // 창고 정렬 (GitHub #18 · 게시판 #56) — 가방 정렬과 같은 규칙, 서버가 창고 전체 재배치 → S2C_StorageResult OpSort
+            _storage.OnSort = mode =>
+            {
+                if (_storage.Npc == null) return;
+                Debug.Log($"[GhostX] 창고 정렬 요청: {(mode == GhostX.Shared.Rules.BagSortMode.Kind ? "종류별" : "수량순")}");
+                _pump.Send(new C2S_StorageSort { NpcId = _storage.Npc.Id, Mode = (byte)mode });
+            };
 
             RegisterNpcFn("storage", (npc, d) => { _dlg.Close(); AskStorage(npc, d.Code, StorageAskKind.Open); });         // [창고] 기능 0xc → 0x23a3
             // [창고확장] 기능 0x15 — 창고는 처음부터 90칸(결정 N1) → 원작 최대 문구 s_01401 (서버에 묻지 않음)
@@ -234,6 +244,11 @@ namespace GhostX.Client.Town
                     }
                     else if (r.Code == S2C_StorageResult.NoRoom) _fnMsg.Ok("옮길 공간이 부족합니다.");   // s_01407
                     else { Debug.LogWarning($"[GhostX] 창고 넣기·빼기 거절 ({NpcFnCodeText(r.Code)})"); _fnMsg.Ok($"#0x00000025 Error 코드 {r.Code}"); }
+                    return;
+                case S2C_StorageResult.OpSort:
+                    if (r.Code == NpcFnCode.Ok) _storage?.Apply(r.Slots, r.Changed, r.Removed);   // 자리가 바뀐 창고 칸만 (이미 정렬됐으면 빈 목록)
+                    else if (r.Code == NpcFnCode.DbError) _fnMsg.Ok("창고를 정렬하지 못했습니다.");
+                    else { Debug.LogWarning($"[GhostX] 창고 정렬 거절 ({NpcFnCodeText(r.Code)})"); _fnMsg.Ok($"#0x00000025 Error 코드 {r.Code}"); }
                     return;
                 case S2C_StorageResult.OpExpand:
                     if (r.Code == NpcFnCode.Ok)

@@ -122,7 +122,11 @@ public sealed partial class GameWorld
             _log.LogInformation("미션 {Mission} {Title} 진행 {Run}: 원작 시작 맵 {Start} 이 조립 안 돼 {Map} 부터 시작 (원작과 다름)", m.Id, m.Title, run.Id, m.StartMap, room.MapId);
         else
             _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 시작 · {Count}명", m.Id, m.Title, run.Id, members.Count);
-        foreach (var p in members) p.Session.Send(new S2C_MissionEnter { MissionId = m.Id, MapId = room.MapId, First = true });
+        foreach (var p in members)
+        {
+            p.Session.Send(new S2C_MissionEnter { MissionId = m.Id, MapId = room.MapId, First = true });
+            SendMissionOverLevelNotice(p, m);   // #16 권장 레벨 초과 안내 (GameWorld.DamageBalance.cs — 보정 없음 미션 · cap 이하는 안 보냄)
+        }
     }
 
     /// <summary>미션 안 출구 (원작 D 키): 출구 코드 % 1000 = event → mission_maps.csv exits 의 목적지 방. 같은 진행의 그 방 룸으로</summary>

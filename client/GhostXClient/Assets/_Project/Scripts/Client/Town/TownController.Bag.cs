@@ -39,6 +39,7 @@ namespace GhostX.Client.Town
                 OnSwapWeapon = w => SwapWeapon(w),
             };
             _inv.OnDropElsewhere = (item, pos) => _charInfo.TryDrop(item, pos);   // 가방 칸을 장비 창 칸에 놓기 = 장착
+            _inv.OnNotice = t => Hud?.AddNotice(t);   // 받을 수 없는 창 위에 놓기 안내 (GitHub #17 ①)
             if (Hud.Original != null) Hud.Original.OnInfo = () => _charInfo?.Toggle();   // 오른쪽 아래 메뉴 INFO = Y
             InitEquipUi();   // 명예칭호 창 · NPC [명예칭호] (TownController.Equip.cs)
         }

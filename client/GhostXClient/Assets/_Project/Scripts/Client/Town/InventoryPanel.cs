@@ -96,6 +96,12 @@ namespace GhostX.Client.Town
         public Action<long, short, int> OnMove;
         /// <summary>가방 창 밖에 놓았을 때 다른 창(장비 창 등)이 받는지 (아이템, 화면 위치) → true 면 버리기 확인을 안 띄움</summary>
         public Func<ItemSlotInfo, Vector2, bool> OnDropElsewhere;
+        /// <summary>증폭옥 오른쪽 · 두 번 클릭 → G 창 요괴병기 슬롯 빈 칸에 장착 (GitHub #17 → C2S_JewelEquip Slot −1)</summary>
+        public Action<long> OnJewelEquip;
+        /// <summary>짧은 안내 한 줄 (HUD 알림) — 받을 수 없는 창 위에 놓았을 때 (GitHub #17 ①)</summary>
+        public Action<string> OnNotice;
+        /// <summary>받을 수 없는 열린 창 위에 놓았을 때 안내 (리메이크 문구 — 원작 자료 없음)</summary>
+        public const string DropRefusedText = "이 창에는 아이템을 놓을 수 없습니다.";
 
         readonly VisualElement _root, _layer, _hit;
         readonly OriginalPanel _p, _div;
@@ -303,19 +309,37 @@ namespace GhostX.Client.Town
         // 원작 글자는 UIBIG 단추 글자(OriginalPanel.AddButtonCaption — 안쪽 판으로 덮고 도현체)로 바꿔 씀
         const float SortBtnW = 104f, SortBtnH = 31f, SortBtnRight = 338f, SortBtnGap = 4f, SortBtnGapY = 2f;
         const int SortSrcX = 354, SortSrcY = 11;
+        /// <summary>정렬 단추 폭 (창고 창이 같은 단추를 놓을 때 — GitHub #18)</summary>
+        public const float SortBtnWidth = SortBtnW;
         readonly List<VisualElement> _sortBtns = new List<VisualElement>();
         /// <summary>가방 정렬 요청 (Rules.BagSortMode — 1 종류별 · 2 수량순). 원작 중국판 [정리] 0x241f → C2S_BagSort (서버가 가방 전체 재배치)</summary>
         public Action<GhostX.Shared.Rules.BagSortMode> OnSort;
 
         void AddSortButton(float x, float y, string caption, GhostX.Shared.Rules.BagSortMode mode)
         {
-            var b = new VisualElement { name = "bag-sort-" + (int)mode, focusable = false, pickingMode = PickingMode.Position };
+            var b = SortButton(_p, x, y, caption, "bag-sort-" + (int)mode, () => HideMenu(), () =>
+            {
+                if (_dragging) return;
+                _tip.Hide();
+                if (OnSort == null) { Debug.LogError("[GhostX] 가방 정렬 요청 처리가 연결되지 않음 (InventoryPanel.OnSort)"); return; }
+                OnSort(mode);
+            });
+            _sortBtns.Add(b);
+        }
+
+        /// <summary>
+        /// 정렬 단추 하나 (가방 창 · 창고 창 공용 — GitHub #15 · #18). 그림 = 원작 inven_01 알약 단추(354,11 · 104×31, 보통 · 올림 · 누름),
+        /// 글자 = OriginalPanel.AddButtonCaption (UIBIG 단추 글자). host 패널 좌표 (x, y) 에 붙임. onDown = 누를 때(메뉴 닫기 등), onClick = 눌렀다 뗌
+        /// </summary>
+        public static VisualElement SortButton(OriginalPanel host, float x, float y, string caption, string name, Action onDown, Action onClick)
+        {
+            var b = new VisualElement { name = name, focusable = false, pickingMode = PickingMode.Position };
             b.style.position = Position.Absolute;
             b.style.left = x; b.style.top = y; b.style.width = SortBtnW; b.style.height = SortBtnH;
             b.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             var states = new Sprite[3];
             for (int i = 0; i < 3; i++) states[i] = HudArt.Crop(Tex, SortSrcX, SortSrcY + i * (int)SortBtnH, SortSrcX + (int)SortBtnW, SortSrcY + (i + 1) * (int)SortBtnH);
-            if (states[0] == null) Debug.LogError("[GhostX] 가방 정렬 단추 그림(inven_01 354,11) 없음 → python -I tools/ui/import_hud_assets.py");
+            if (states[0] == null) Debug.LogError("[GhostX] 정렬 단추 그림(inven_01 354,11) 없음 → python -I tools/ui/import_hud_assets.py");
             bool over = false, down = false;
             void Paint()
             {
@@ -324,22 +348,20 @@ namespace GhostX.Client.Town
             }
             b.RegisterCallback<PointerEnterEvent>(_ => { over = true; Paint(); });
             b.RegisterCallback<PointerLeaveEvent>(_ => { over = false; down = false; Paint(); });
-            b.RegisterCallback<PointerDownEvent>(e => { e.StopPropagation(); HideMenu(); if (e.button != 0) return; down = true; Paint(); });
+            b.RegisterCallback<PointerDownEvent>(e => { e.StopPropagation(); onDown?.Invoke(); if (e.button != 0) return; down = true; Paint(); });
             b.RegisterCallback<PointerUpEvent>(e =>
             {
                 bool click = down && over;
                 down = false; Paint();
                 e.StopPropagation();
-                if (!click || _dragging) return;
+                if (!click) return;
                 GxAudio.Play("ui_btn_01");
-                _tip.Hide();
-                if (OnSort == null) { Debug.LogError("[GhostX] 가방 정렬 요청 처리가 연결되지 않음 (InventoryPanel.OnSort)"); return; }
-                OnSort(mode);
+                onClick?.Invoke();
             });
             Paint();
-            _p.Root.Add(b);
-            _p.AddButtonCaption(b, SortBtnW, SortBtnH, caption, new Color(0f, 1f, 1f));   // 원작 알약 단추 글자 색 (하늘색)
-            _sortBtns.Add(b);
+            host.Root.Add(b);
+            host.AddButtonCaption(b, SortBtnW, SortBtnH, caption, new Color(0f, 1f, 1f));   // 원작 알약 단추 글자 색 (하늘색)
+            return b;
         }
 
         void AddTab(int page)
@@ -616,14 +638,45 @@ namespace GhostX.Client.Town
             // 4) 다른 창 (장비 창 칸 · NPC 기능 창)
             if (OnDropElsewhere != null && OnDropElsewhere(item, pos)) return;
             if (OnBagPick != null && OnBagPick(item)) return;
-            // 5) 창 밖 = 버리기 (원작 s_01475 · 확인 s_01504)
+            // 5) 받을 수 없는 열린 창 위 = 취소 + 안내 (GitHub #17 ①, 게시판 #55 — 창 위에 놓았는데 버리기 확인이 뜨던 것)
+            if (OverWindow(pos))
+            {
+                if (OnNotice != null) OnNotice(DropRefusedText);
+                else Debug.LogError("[GhostX] 가방 놓기 안내 연결 없음 (InventoryPanel.OnNotice)");
+                return;
+            }
+            // 6) 창 밖(게임 화면) = 버리기 (원작 s_01475 · 확인 s_01504)
             AskDiscard(item, def);
+        }
+
+        /// <summary>
+        /// 놓은 자리가 화면에 보이는 창(UI) 위인지 — 맨 위 UI 요소를 골라(panel.Pick) 판정. 화면 거의 전체(85% 이상)를 덮는 투명 판은 창으로 안 봄
+        /// (UI 층 · 클릭 막이 — 배경 그림이나 색이 있으면 전체 화면 창으로 봄). 게임 화면(월드)이면 false → 버리기 확인
+        /// </summary>
+        bool OverWindow(Vector2 pos)
+        {
+            var panel = _root.panel;
+            if (panel == null) return false;
+            var e = panel.Pick(pos);
+            if (e == null || e == _root || e == _ghost) return false;
+            var rb = _root.worldBound;
+            float full = rb.width * rb.height * 0.85f;
+            for (var x = e; x != null && x != _root; x = x.parent)
+            {
+                var wb = x.worldBound;
+                if (wb.width * wb.height < full) return true;   // 창 크기 요소 (그림 · 글자 · 칸 · 창 판)
+                var bi = x.resolvedStyle.backgroundImage;
+                bool drawn = bi.texture != null || bi.sprite != null || x.resolvedStyle.backgroundColor.a > 0.05f;
+                if (drawn) return true;   // 전체 화면 창 (지도 · 도감 등 — 배경이 그려짐)
+            }
+            return false;
         }
 
         void Primary(ItemSlotInfo item)
         {
             var def = Def(item.ItemId);
             if (def == null) return;
+            if (JewelRules.IsJewel(ClientData.Data, item.ItemId)) { JewelEquip(item); return; }   // #17 증폭옥 두 번 클릭 = G 창 요괴병기 슬롯에 장착
             if (def.Type == ItemType.Consumable) OnUse?.Invoke(item.ItemUid);
             else if (def.IsEquipment || GhostX.Shared.Rules.EquipRules.SlotsFor(def).Length > 0) OnEquip?.Invoke(item.ItemUid);   // 원작 의상 · 반지 · 목걸이 · 율패도 (장비 10칸 — EQUIP)
             // 큐브 두 번 클릭 = 연성 창 → 없앰 (2026-11-26): 원작은 제노바 대화 [요괴병기] 로만 엶 — 15-NPC_제노바.md
@@ -642,7 +695,8 @@ namespace GhostX.Client.Town
             var def = Def(item.ItemId);
             if (def == null) return;
             _tip.Hide();
-            if (item.ItemId == GhostX.Shared.Rules.SkillTreeRules.ResetItemId)
+            if (JewelRules.IsJewel(ClientData.Data, item.ItemId)) JewelEquip(item);   // #17 원작 퀘스트 1247 "G키를 눌러 요괴병기 슬롯에 넣으면" — 오른쪽 클릭 = 빈 칸에 장착
+            else if (item.ItemId == GhostX.Shared.Rules.SkillTreeRules.ResetItemId)
                 // 원작 「요괴병기 스킬의 재계약」 → 확인 s_01411 (0x467f00) → 활성 요괴병기 스킬 트리 초기화 (21-요괴병기_스킬트리.md)
                 _confirm.Ask("요괴병기스킬트리를 초기화하시겠습니까?\n\n현재 장착중인 요괴병기의\n스킬트리만이 초기화됩니다.", () => OnArmSkillReset?.Invoke(item.ItemUid));
             else if (item.ItemId == GhostX.Shared.Rules.PassiveTreeRules.ResetItemId)
@@ -663,6 +717,13 @@ namespace GhostX.Client.Town
         {
             var clName = Def(cloth.ItemId)?.Name ?? cloth.ItemId.ToString();
             _confirm.Ask($"{clName}에\n{somaDef.Name}을 결합 합니다.\n결합 하시겠습니까?\n(기존에 결합된 소마가 있으면 사라집니다.)", () => OnSomaAttach?.Invoke(soma.ItemUid, cloth.ItemUid));
+        }
+
+        void JewelEquip(ItemSlotInfo item)
+        {
+            if (OnJewelEquip == null) { Debug.LogError("[GhostX] 증폭옥 장착 요청 처리가 연결되지 않음 (InventoryPanel.OnJewelEquip)"); return; }
+            GxAudio.Play("ui_btn_02");
+            OnJewelEquip(item.ItemUid);
         }
 
         void AskDiscard(ItemSlotInfo item, ItemDef def)
@@ -921,6 +982,19 @@ namespace GhostX.Client.Town
                     head.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");
                 lines.Add(Colored(string.Join("/", head), TipGray));
                 if (NpcFnRules.IsNamed(d.Id)) lines.Add(Colored("고유아이템", TipGray));   // s_00758 (원작 +0x7b0 고유 표시, 0x723dfd)
+            }
+            else if (JewelRules.TryGet(ClientData.Data, d.Id, out var jw))
+            {
+                // 증폭옥 (GitHub #17 — 18-요괴병기_메뉴.md §9): 사용 레벨 범위(원작 attr 1·2번째, 벗어나면 빨강) · 효과(노랑, 원작 fixattr ‰ — 단위 추정) ·
+                // 내구도 남은/전체(원작 attr 마지막) · 원작 comment "요괴병기 슬롯에 장착하여 사용"
+                bool inLv = who == null || JewelRules.InLevel(jw, who.Level);
+                string lv = $"레벨{jw.MinLevel}~{jw.MaxLevel}";
+                lines.Add(inLv ? lv : $"<color={TipRed}>{lv}</color>");
+                // 요방옥 = 일반(물리) 방어에도 적용 (사용자 확정 12-02) → 두 능력치를 같이 적음
+                string jwKind = jw.Kind == JewelKind.MagDef ? "물리방어력 · 요력방어력" : JewelRules.KindName(jw.Kind);
+                lines.Add(Colored($"{jwKind} +{jw.Permille / 10f:0.#}%", TipYellow));
+                lines.Add($"내구도 {JewelRules.Left(jw, item.JewelUsed)}/{jw.Durability}");
+                lines.Add(JewelRules.OrigComment);
             }
             else if (d.Level > 0 && d.Kind != 21)
                 lines.Add(who != null && who.Level < d.Level ? $"<color={TipRed}>레벨{d.Level}</color>" : $"레벨{d.Level}");

@@ -29,7 +29,8 @@ public sealed partial class GameWorld
         public Monster Target = null!;
         public Room Room = null!;
         public int SkillId;
-        public int PerTick;
+        /// <summary>틱 한 번 기대 피해 (감쇄 · 레벨차 · 제한까지, 편차 전) — #25 틱마다 플레이어 범위로 굴림</summary>
+        public double PerTick;
         public int TicksLeft;
         public DateTime NextAt;
     }
@@ -146,13 +147,16 @@ public sealed partial class GameWorld
         if (healed) SendSelfStats(p);
     }
 
-    /// <summary>중독 · 초열: 총 피해 = (물리공격 × value% + flat) × basic.dmg_pct (#12, GameWorld.DamageBalance.cs ArmDotRaw) → 몬스터 방어 · 레벨 보정, 치명 없음 → 1초마다 나눠서. 같은 대상 · 같은 스킬은 새로 고침</summary>
+    /// <summary>
+    /// 중독 · 초열: 총 피해 = (물리공격 × value% + flat) × basic.dmg_pct (#12, GameWorld.DamageBalance.cs ArmDotRaw) → 몬스터 방어 · 레벨 보정, 치명 없음 → 1초마다 나눠서. 같은 대상 · 같은 스킬은 새로 고침.
+    /// #25 (2026-12-02): 예전엔 시작 때 총량을 한 번 굴려 틱마다 고정 → 지금은 틱 기대값만 정해 두고 틱마다 플레이어 범위(80 ~ 120%)로 굴림 (평균 같음)
+    /// </summary>
     void ArmStartDot(Player p, Monster m, ArmPassiveDef d, DateTime now)
     {
         int ticks = ArmPassiveRules.DotTicks(d.Duration);
-        var total = CombatFormula.RollRaw(ArmDotRaw(p, d, now), m.Def.Def, p.Level, m.Def.Level, 0, 1, _rng).Damage;
+        var total = CombatFormula.Expected(ArmDotRaw(p, d, now), 1, 0, m.Def.Def, PlayerAttackLevel(p), m.Def.Level);   // #16 미션 안 레벨 차 = min(레벨, cap_level)
         _armDots.RemoveAll(x => x.Target == m && x.SkillId == d.SkillId);
-        _armDots.Add(new ArmDot { Src = p, Target = m, Room = m.Room, SkillId = d.SkillId, PerTick = ArmPassiveRules.DotPerTick(total, ticks), TicksLeft = ticks, NextAt = now.AddSeconds(1) });
+        _armDots.Add(new ArmDot { Src = p, Target = m, Room = m.Room, SkillId = d.SkillId, PerTick = ArmPassiveRules.DotPerTickExpected(total, ticks), TicksLeft = ticks, NextAt = now.AddSeconds(1) });
     }
 
     /// <summary>틱마다: 지속 피해. 몬스터가 죽었거나 시전자가 맵을 떠났으면 끝</summary>
@@ -170,11 +174,13 @@ public sealed partial class GameWorld
             if (now < x.NextAt) continue;
             x.NextAt = x.NextAt.AddSeconds(1);
             if (--x.TicksLeft <= 0) _armDots.RemoveAt(i);
-            m.Hp = Math.Max(0, m.Hp - x.PerTick);
-            m.Threat[x.Src.CharId] = (m.Threat.TryGetValue(x.Src.CharId, out var t) ? t : 0) + x.PerTick;
+            var (vMin, vMax) = DamageVarianceRules.Player(_data.Tuning);
+            int dmg = CombatFormula.RollScaled(x.PerTick, vMin, vMax, _rng);   // #25 틱마다 플레이어 편차
+            m.Hp = Math.Max(0, m.Hp - dmg);
+            m.Threat[x.Src.CharId] = (m.Threat.TryGetValue(x.Src.CharId, out var t) ? t : 0) + dmg;
             // SourceId 0 = 콤보 · 내 타격 연출에 안 셈 (지속 피해는 원작 eff_poisoned · eff_burn 상태 — 이펙트 패킷은 아직 없음)
             var batch = new S2C_DamageBatch { ServerTick = _tick, SourceId = 0, SkillId = x.SkillId };
-            batch.Hits.Add(new DamageHit { TargetId = m.EntityId, Damage = x.PerTick, Crit = false, Hp = m.Hp, MaxHp = m.MaxHp });
+            batch.Hits.Add(new DamageHit { TargetId = m.EntityId, Damage = dmg, Crit = false, Hp = m.Hp, MaxHp = m.MaxHp });
             m.Room.Broadcast(batch);
             if (m.Hp == 0) (killed ??= new()).Add((m, x.Src));
             else if (m.AiPhase == Monster.Phase.Idle) Aggro(m, x.Src, now);

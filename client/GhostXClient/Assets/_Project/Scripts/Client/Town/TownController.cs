@@ -197,6 +197,9 @@ namespace GhostX.Client.Town
                     ShowChatBubble(chat);
                     break;
                 case S2C_SystemNotice n:
+                    if (MissionOverLevelNotice(n)) break;   // #16 권장 레벨 초과 안내 = 노란 일시 알림 (TownController.Mission.cs)
+                    if (n.Text == NewMapOpenedText)   // 원작 s_01601 미션 첫 클리어 진행 안내 — 채팅 대신 맵 이동 알림 자리 (사용자 지정 2026-12-02, 원작도 화면 위)
+                    { Hud?.Toast(n.Text, MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont); break; }
                     if (n.Color != 0 && _loot != null) _loot.System(n.Text, MapUiArgb(n.Color));   // 원작 색 sysmsg 칸 (위 가운데, TownController.MapUi.cs)
                     else Hud?.AddNotice(n.Text);
                     break;
@@ -221,7 +224,7 @@ namespace GhostX.Client.Town
                     if (dr.Code != DungeonResultCode.Ok) Debug.LogWarning($"[GhostX] 던전 입장 거절 ({DungeonCodeText(dr.Code)}): {dr.Message}");
                     else Debug.Log($"[GhostX] 던전 입장 승인 → 맵 {dr.MapId}");
                     if (dr.Code != DungeonResultCode.Ok) Hud?.AddNotice(string.IsNullOrEmpty(dr.Message) ? DungeonText(dr.Code) : dr.Message);
-                    else Hud?.AddNotice("던전으로 이동합니다…");
+                    else Hud?.Toast("던전으로 이동합니다…", MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);   // 진행 안내 = 채팅 대신 맵 이동 알림 자리 (사용자 지정 2026-12-02)
                     break;
                 case S2C_DungeonClear clear:
                     // 미션 맵이면 원작 흐름(「새로운 맵이 열렸습니다.」 → 결과 연출 → 결과 창, S2C_MissionResult)이 대신함 (TownController.Mission.cs)
@@ -232,7 +235,7 @@ namespace GhostX.Client.Town
                         break;
                     }
                     Hud?.Banner("던전 클리어!", new Color(1f, 0.85f, 0.3f), 4f);
-                    Hud?.AddNotice($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). ESC → [미션포기] 로 귀환");
+                    Hud?.Toast($"던전 클리어 ({clear.ElapsedSeconds / 60}분 {clear.ElapsedSeconds % 60}초). ESC → [미션포기] 로 귀환", MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastQuestFont);   // 노랑 진행 안내 = 채팅 대신 화면 위 (사용자 지정 2026-12-02)
                     break;
 
                 // ---- 운영 (W14: 관리자 명령) ----

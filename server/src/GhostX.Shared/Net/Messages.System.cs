@@ -123,6 +123,8 @@ namespace GhostX.Shared.Net
         public string ArmName { get; set; } = "";
         /// <summary>요괴병기 스킬 칸 1~8 에 스킬 트리로 배운 스킬 (빈 배열 = 전부 기본, 0 = 그 칸 기본). 21-요괴병기_스킬트리.md · SkillTreeRules.Effective</summary>
         public int[] ArmSkills { get; set; } = System.Array.Empty<int>();
+        /// <summary>증폭옥 내구도를 쓴 횟수 (증폭옥만 — 남은 내구도 = 원작 attr 내구도 − 이 값, Rules.JewelRules). 프로토콜 37 · migration 033</summary>
+        public int JewelUsed { get; set; }
     }
 
     [MemoryPackable]

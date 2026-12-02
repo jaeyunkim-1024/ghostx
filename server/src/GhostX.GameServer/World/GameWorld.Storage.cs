@@ -178,4 +178,21 @@ public sealed partial class GameWorld
             _log.LogInformation("창고 {Dir}: 캐릭터 {Char} 아이템 {Item} ×{Count}", m.ToStorage ? "넣기" : "빼기", charId, itemId, count);
         });
     }
+
+    /// <summary>
+    /// 창고 정렬 (GitHub #18 · 게시판 #56). 가방 정렬과 같은 규칙 · 같은 DB 방식(GameWorld.Bag.cs SortContainer, container 2).
+    /// 창고를 연 NPC 옆에서만 (넣기 · 빼기와 같은 검사). 결과 = S2C_StorageResult Op 5 (Changed = 자리가 바뀐 창고 칸, 이미 정렬됐으면 빈 목록)
+    /// </summary>
+    void OnStorageSort(Player p, C2S_StorageSort m)
+    {
+        const byte op = S2C_StorageResult.OpSort;
+        if (p.Dead) { StorageResult(p, op, NpcFnCode.Dead, 0); return; }
+        if (p.InvBusy) { StorageResult(p, op, NpcFnCode.Busy, 0); return; }
+        if (!BagSortRules.IsValidMode(m.Mode)) { StorageResult(p, op, NpcFnCode.BadRequest, 0); return; }
+        if (!_storageNpc.TryGetValue(p.CharId, out var npcId) || npcId != m.NpcId || !_data.Npcs.TryGetValue(npcId, out var npc)) { StorageResult(p, op, NpcFnCode.NoFunction, 0); return; }
+        if (!NearNpc(p, npc)) { StorageResult(p, op, NpcFnCode.TooFar, 0); return; }
+        if (!_storageSlots.TryGetValue(p.CharId, out var slots) || slots <= 0) { StorageResult(p, op, S2C_StorageInfo.NoContract, 0); return; }
+        SortContainer(p, NpcFnRules.StorageContainer, (BagSortMode)m.Mode, (ok, changed) =>
+            StorageResult(p, op, ok ? NpcFnCode.Ok : NpcFnCode.DbError, slots, changed, new List<long>()));
+    }
 }

@@ -21,6 +21,11 @@ const KINDS = [
   { k: "bp.mon", label: "몬스터 처치 BP 최소 · 최대", range: "0~1,000,000 정수", mon: true },
   { k: "yocheon.entry.bp", label: "요천교 입장 BP (비샤포 [입장] 차원의 문 · 기본 500)", range: "0~1,000,000 정수 · 0 = 무료", mon: false },
   { k: "content.phase", label: "콘텐츠 단계", range: "1 또는 2", mon: false },
+  // #25 데미지 랜덤 범위 (기본 = data/tuning.csv · 최소 ≤ 최대는 관리자 서버가 검사)
+  { k: "combat.player_var_min_pct", label: "플레이어가 주는 피해 랜덤 최소 % (기본 80)", range: "1~500 정수", mon: false },
+  { k: "combat.player_var_max_pct", label: "플레이어가 주는 피해 랜덤 최대 % (기본 120)", range: "1~500 정수", mon: false },
+  { k: "combat.mob_var_min_pct", label: "몬스터가 주는 피해 랜덤 최소 % (기본 80)", range: "1~500 정수", mon: false },
+  { k: "combat.mob_var_max_pct", label: "몬스터가 주는 피해 랜덤 최대 % (기본 100)", range: "1~500 정수", mon: false },
 ] as const;
 type KindKey = (typeof KINDS)[number]["k"];
 
@@ -34,6 +39,8 @@ function describeKey(meta: MetaIndex | null, key: string): string {
     return `처치 BP ${m[4] === "min" ? "최소" : "최대"} — ${name}`;
   }
   if (key.startsWith("stat.")) return "캐릭터 스탯 (캐릭터 스탯 화면)";
+  const mc = key.match(/^mission\.overlevel\.(\d+)$/);   // #16 미션 보정 화면
+  if (mc) return `미션 능력치 제한 보정 — ${meta?.missions.find((x) => x.id === Number(mc[1]))?.title ?? `미션 ${mc[1]}`} (미션 보정 화면)`;
   return KINDS.find((x) => x.k === key)?.label ?? key;
 }
 

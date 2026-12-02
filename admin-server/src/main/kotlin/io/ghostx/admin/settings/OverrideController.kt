@@ -35,6 +35,11 @@ import java.time.LocalDateTime
  *   basic.dmg_pct        기본 공격 계열(3001~3007) 데미지 배율 % (정수 1~10000, 없으면 tuning.csv 400 — #12 2026-12-02)
  *   skill.dmg_pct        요괴병기 스킬 데미지 배율 % (정수 1~10000, 없으면 tuning.csv 300)
  *   skill.falloff_min_pct 요괴병기 스킬 범위 끝 데미지 % (정수 0~100, 없으면 tuning.csv 40 · 100 = 감소 없음 — #14)
+ *   mission.overlevel_pct 미션 안 권장 레벨(cap_level) 초과 1레벨마다 플레이어 피해 감소 % (정수 0~100, 없으면 tuning.csv 3 — #16 2026-12-02)
+ *   mission.overlevel_min_pct 위 감소의 바닥 % (정수 0~100, 없으면 tuning.csv 70 · 100 = 감소 끔)
+ *   mission.overlevel.{미션} 그 미션 능력치 제한 보정 — 0 = 보정 없음, 1 · 키 없음 = 보정 있음(기본). 관리자 「미션 보정」 화면 (#16 사용자 지정 12-02)
+ *   combat.player_var_min_pct · combat.player_var_max_pct 플레이어가 주는 피해 랜덤 범위 % (정수 1~500 · 최소 ≤ 최대, 없으면 tuning.csv 80 · 120 — #25 2026-12-02)
+ *   combat.mob_var_min_pct · combat.mob_var_max_pct 몬스터가 주는 피해 랜덤 범위 % (정수 1~500 · 최소 ≤ 최대, 없으면 tuning.csv 80 · 100)
  */
 @RestController
 @RequestMapping("/admin/overrides")
@@ -102,8 +107,39 @@ class OverrideController(
 			if (v < 0 || v > 100 || v != Math.floor(v)) badRequest("skill.falloff_min_pct 는 0~100 정수(%)입니다 (100 = 거리 감소 없음).")
 			return
 		}
+		// #16 미션 안 권장 레벨 초과 제한 (2026-12-02) — tuning.csv 3 · 70 위에 덮어씀, 게임 서버 RuntimeSettings.TuningPct
+		if (key == "mission.overlevel_pct") {
+			if (v < 0 || v > 100 || v != Math.floor(v)) badRequest("mission.overlevel_pct 는 0~100 정수(%)입니다 (초과 1레벨마다 피해 감소, 0 = 감소 끔).")
+			return
+		}
+		if (key == "mission.overlevel_min_pct") {
+			if (v < 0 || v > 100 || v != Math.floor(v)) badRequest("mission.overlevel_min_pct 는 0~100 정수(%)입니다 (피해 바닥, 100 = 감소 끔).")
+			return
+		}
+		// #25 데미지 랜덤 범위 (2026-12-02) — tuning.csv 80 · 120 · 80 · 100 위에 덮어씀, 게임 서버 RuntimeSettings.TuningPct.
+		// 최소 ≤ 최대: 짝 키(운영값이 있으면 그것, 없으면 tuning.csv)와 비교 — 게임 서버도 어긋나면 Error 로그 + tuning.csv 값
+		VAR.matchEntire(key)?.let { vm ->
+			if (v < 1 || v > 500 || v != Math.floor(v)) badRequest("$key 는 1~500 정수(%)입니다.")
+			val (who, bound) = vm.destructured
+			val otherKey = "combat.${who}_var_${if (bound == "min") "max" else "min"}_pct"
+			val other = jdbc.sql("SELECT value FROM live_override WHERE setting_key = :k").param("k", otherKey)
+				.query(Double::class.java).optional().orElse(null)
+				?: meta.tuning(otherKey)?.toDouble()
+				?: badRequest("data/tuning.csv 에 $otherKey 가 없습니다.")
+			val name = if (who == "player") "플레이어가 주는 피해" else "몬스터가 주는 피해"
+			if (bound == "min" && v > other) badRequest("$name 최소 ${v.toLong()}% 가 최대 ${other.toLong()}% 보다 큽니다.")
+			if (bound == "max" && v < other) badRequest("$name 최대 ${v.toLong()}% 가 최소 ${other.toLong()}% 보다 작습니다.")
+			return
+		}
+		// #16 미션별 보정 있음 / 없음 (사용자 지정 12-02) — 키 없음 = 보정 있음(기본), 0 = 보정 없음, 1 = 보정 있음. 게임 서버 RuntimeSettings.MissionCapOff
+		MISSION_CAP.matchEntire(key)?.let { mc ->
+			val id = mc.groupValues[1].toInt()
+			meta.mission(id) ?: badRequest("미션 $id 이 data/missions.csv 에 없습니다.")
+			if (v != 0.0 && v != 1.0) badRequest("미션 보정 값은 0(보정 없음) 또는 1(보정 있음)입니다.")
+			return
+		}
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
+			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / mission.overlevel_pct / mission.overlevel_min_pct / mission.overlevel.{미션} / combat.player_var_min_pct·max_pct / combat.mob_var_min_pct·max_pct / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
 		val (kind, target, group, bound) = m.destructured
 		when {
@@ -140,5 +176,9 @@ class OverrideController(
 
 	companion object {
 		val KEY = Regex("""^(drop|respawn|exp|gold|bp)\.(mult|\d{1,9})(?:\.g(\d{1,3})|\.(min|max))?$""")
+		/** #16 미션별 능력치 제한 보정 있음/없음 mission.overlevel.{미션 번호} */
+		val MISSION_CAP = Regex("""^mission\.overlevel\.(\d{1,9})$""")
+		/** #25 데미지 랜덤 범위 combat.{player|mob}_var_{min|max}_pct */
+		val VAR = Regex("""^combat\.(player|mob)_var_(min|max)_pct$""")
 	}
 }

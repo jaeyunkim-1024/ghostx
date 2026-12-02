@@ -63,8 +63,8 @@ namespace GhostX.Client.Town
                 string key = SkillKeyLabels[Mathf.Min(i, SkillKeyLabels.Length - 1)];
                 if (id == 0 || !ClientData.Data.Skills.TryGetValue(id, out var sk)) { slots.Add((key, "", 0)); continue; }
                 if (i > 0 && sk.Level > _skillOpenLevel) { slots.Add((key, "", 0)); continue; }   // 잠긴 칸 = 빈 칸 (원작)
-                // 아직 못 쓰는 칸: 두 번째 형태 전용·형태 전환·패시브 (원작 기능 미구현)
-                string name = sk.Usable ? sk.Name : sk.Name + (sk.Form == 8 ? " (패시브)" : " (형태 전환)");
+                // 패시브(form 8)만 꼬리표. 형태 전환(9) · 형태 전용(1)은 #23 (2026-12-02)부터 씀 — 지금 형태에서 못 쓰는 칸은 CooldownHud 가 어둡게
+                string name = sk.Form == 8 ? sk.Name + " (패시브)" : sk.Name;
                 slots.Add((key, name, sk.Mp));
                 _cooldown[id] = CooldownOf(id);
             }
@@ -237,8 +237,13 @@ namespace GhostX.Client.Town
                 // 원작: 스킬 습득 레벨 ≤ 요괴병기 레벨 (중국판 exe 0x5aba43, 16-요괴병기_경험치_레벨.md). 모자라면 HUD 칸이 비어 있고,
                 // 빈 칸 키 = s_01229 "스킬이 등록되지 않았습니다." 빨강 (0x73e0e0 칸 상태 0 → −2 → 0x4201d5, 색 0xffff0000) — QA-32
                 if (sk.Level > SkillOpenLevel()) { if (notice) SkillLockedNotice(); return; }
-                if (!sk.Usable) { if (notice) Hud?.AddNotice(sk.Form == 8 ? "패시브 스킬입니다." : "형태 전환은 아직 없습니다."); return; }
+                if (sk.Form == 8) { if (notice) Hud?.AddNotice("패시브 스킬입니다."); return; }
+                // #23 · 게시판 #61: 형태(이도 활 · 대검 총)에 따라 쓸 수 있는 스킬이 갈림 — 원작 칸 상태 0x73ff50 (Shared WeaponFormRules, 서버와 같은 규칙).
+                // 못 쓰는 칸 = 상태 2 → −3 → s_01230 「아직은 사용할 수 없습니다.」 빨강 (0x420288, 색 0xffff0000)
+                if (!GhostX.Shared.Rules.WeaponFormRules.CanUse(sk, _meView.InWeaponForm)) { if (notice) FormLockedNotice(); return; }
             }
+            // 대검 총 형태는 점프 공격 없음 (원작 0x427d7d — 서버도 InAir 거절)
+            if (skillId == BasicAttack && _meView.IsJumping && _meView.FormNoJumpAttack) { _attackBufferedAt = -10f; return; }
             if (S.Mp < sk.Mp) { if (notice) Hud?.AddNotice("GP 부족 상태 입니다."); return; }   // 원작 문장 그대로 (list_armsay.xml)
 
             // 원작식 액션: 대상이 없어도 휘두른다. 고른 대상이 사거리 안이면 그쪽을 바라봄 — 판정은 서버가 범위 안 전부(피드백 #35 — 원작 0xbcd · 0xc1f 패킷에 대상 없음, 없으면 헛손질)
@@ -258,7 +263,9 @@ namespace GhostX.Client.Town
                 // 공중 마지막 타는 그대로 클립 끝까지 (공중에서 연타가 다시 이어지면 체공 글리치 — 착지하면 위에서 지움). 서버 최소 간격(_cooldown)보다 빨리는 안 보냄
                 _lastBasicAir = _meView.IsJumping;
                 var (step, hit) = _meView.PlayComboHit();
-                _readyAt[skillId] = Time.time + Mathf.Max(_cooldown[skillId], hit.Last ? (_lastBasicAir ? hit.Len : hit.Restart) : hit.Combo);
+                // #23 대검 총 형태 연타 간격 = 원작 sap combo 0.166 (서버 WeaponFormRules.BasicInterval 과 같음)
+                float basicCd = GhostX.Shared.Rules.WeaponFormRules.BasicInterval(_meView.WeaponFamily, _meView.InWeaponForm, _cooldown[skillId]);
+                _readyAt[skillId] = Time.time + Mathf.Max(basicCd, hit.Last ? (_lastBasicAir ? hit.Len : hit.Restart) : hit.Combo);
                 // 휘두름 이펙트는 동작 시작과 함께 (베기 궤적 시각은 이펙트 안에 있음), 판정은 이 타의 atk 시각에 서버가 (13-타격_연출_영상분석.md)
                 GhostX.Client.View.Fx.HitFx.Swing(_meView, step, _meView.IsJumping);
                 // QA-55 (메인 결정 2026-11-30): 타격 = 원작 sap atk 시각(tuning basic.hit_at_pct 0) — 0 보다 크면 그 타 동작 길이 × %
@@ -266,6 +273,13 @@ namespace GhostX.Client.Town
                 if (hitMs < 0) { hitMs = Mathf.RoundToInt(hit.Atk * 1000f); Debug.LogError("[GhostX] 타격 시점: StreamingAssets/data/tuning.csv 에 basic.hit_at_pct 가 없음 — 원작 sap atk 시각으로 보냄. GhostX.Shared 다시 빌드(데이터 복사) 필요"); }
                 hitDelayMs = (ushort)Mathf.Clamp(hitMs, 0, 700);
                 PredictBasicHit(hitDelayMs / 1000f);   // QA-55 서버 왕복을 기다리지 않는 타격 연출 (TownController.HitPredict.cs)
+            }
+            else if (sk.Form == 9)
+            {
+                // #23 형태 전환 (이도류합체/해제 · 건슬링거): 판정 · 타격 없음, 동작 · 무기 · 소리 · 이펙트는 CharacterView.WeaponForm (원작 0x433240)
+                _readyAt[skillId] = Time.time + _cooldown[skillId];
+                _formBeforeCast = _meView.InWeaponForm;
+                _meView.PlayWeaponFormChange(!_meView.InWeaponForm);
             }
             else
             {
@@ -317,6 +331,44 @@ namespace GhostX.Client.Town
         {
             if (_loot != null) _loot.System("스킬이 등록되지 않았습니다.", new Color(1f, 0f, 0f));
             else Debug.LogError("[GhostX] 시스템 메시지 칸(LootFx)이 없어 '스킬이 등록되지 않았습니다.' 문구를 못 띄움");
+        }
+
+        /// <summary>#23 내가 형태 전환을 보내기 전 형태 (서버 거절 때 되돌릴 값)</summary>
+        bool _formBeforeCast;
+
+        /// <summary>
+        /// #23 형태 전환 알림 (S2C_SkillCast, 스킬 = 210000000 · 310000000, TargetId = WeaponFormRules.Cast* / Sync*). 처리했으면 true.
+        /// CastOn/CastOff = 남만 동작 재생(내 동작은 키를 누를 때 이미 틂), SyncOn/SyncOff = 맵 도착 때 나 · 남 모두 동작 없이 맞춤 (서버 WeaponFormOnMapReady)
+        /// </summary>
+        bool HandleWeaponFormCast(S2C_SkillCast c)
+        {
+            if (!GhostX.Shared.Rules.WeaponFormRules.IsFormChange(c.SkillId)) return false;
+            var view = c.CasterId == S.CharId ? _meView : _others.TryGetValue(c.CasterId, out var o) && !o.Dead ? o.View : null;
+            if (view == null) return true;
+            switch (c.TargetId)
+            {
+                case GhostX.Shared.Rules.WeaponFormRules.CastOn:
+                case GhostX.Shared.Rules.WeaponFormRules.CastOff:
+                    bool on = c.TargetId == GhostX.Shared.Rules.WeaponFormRules.CastOn;
+                    if (c.CasterId == S.CharId) { if (view.InWeaponForm != on && !view.IsTransforming) view.SetWeaponFormInstant(on); }   // 내 동작은 이미 — 어긋났으면 서버 값으로
+                    else { view.transform.rotation = CharacterView.DirToRotation(c.Dir); view.PlayWeaponFormChange(on); }
+                    break;
+                case GhostX.Shared.Rules.WeaponFormRules.SyncOn:
+                case GhostX.Shared.Rules.WeaponFormRules.SyncOff:
+                    view.SetWeaponFormInstant(c.TargetId == GhostX.Shared.Rules.WeaponFormRules.SyncOn);
+                    break;
+                default:
+                    Debug.LogError($"[GhostX] 형태 전환 알림: 모르는 종류 {c.TargetId} (스킬 {c.SkillId}, 캐릭터 {c.CasterId}) — 무시");
+                    break;
+            }
+            return true;
+        }
+
+        /// <summary>#23 지금 형태에서 못 쓰는 스킬 — 원작 s_01230 「아직은 사용할 수 없습니다.」 빨강 (중국판 exe 0x420288, 칸 상태 2 → −3)</summary>
+        void FormLockedNotice()
+        {
+            if (_loot != null) _loot.System("아직은 사용할 수 없습니다.", new Color(1f, 0f, 0f));
+            else Debug.LogError("[GhostX] 시스템 메시지 칸(LootFx)이 없어 '아직은 사용할 수 없습니다.' 문구를 못 띄움");
         }
 
         /// <summary>
@@ -391,6 +443,9 @@ namespace GhostX.Client.Town
                 float frac = 0f;
                 if (_readyAt.TryGetValue(id, out var t) && _cooldown.TryGetValue(id, out var cd) && cd > 0f)
                     frac = Mathf.Clamp01((t - Time.time) / cd);
+                // #23 지금 형태(보통 ↔ 이도 활 · 대검 총)에서 못 쓰는 칸은 어둡게 (원작 칸 상태 2 — 0x73ff50)
+                if (i > 0 && id != 0 && _meView != null && ClientData.Data.Skills.TryGetValue(id, out var fsk) && fsk.Form != 8
+                    && !GhostX.Shared.Rules.WeaponFormRules.CanUse(fsk, _meView.InWeaponForm)) frac = 1f;
                 Hud.SetCooldown(i, frac);
             }
         }
@@ -403,6 +458,7 @@ namespace GhostX.Client.Town
             {
                 case S2C_SkillCast c:
                     if (HandleDashCast(c)) break;        // QA-27 대쉬 공격 3004~3007 (TownController.DashAttack.cs)
+                    if (HandleWeaponFormCast(c)) break;  // #23 형태 전환 (이도류합체/해제 · 건슬링거)
                     if (c.CasterId == S.CharId) break;   // 내 모션은 이미 재생함
                     if (_others.TryGetValue(c.CasterId, out var caster) && !caster.Dead)
                     {
@@ -505,6 +561,8 @@ namespace GhostX.Client.Town
                     bool basicCd = f.SkillId == BasicAttack && f.Reason == SkillFailReason.Cooldown;
                     if (!basicCd) _readyAt.Remove(f.SkillId);   // 거부됐으니 쿨타임 표시 되돌림 (연타 간격 거부는 그대로 둬야 누르고 있을 때 연속 거부가 안 남)
                     if (GhostX.Shared.Rules.DashAttackRules.Is(f.SkillId)) { Debug.LogWarning($"[GhostX] 대쉬 공격 {f.SkillId} 서버 거절: {f.Reason}"); if (f.SkillId == GhostX.Shared.Rules.DashAttackRules.SeizeAtk || f.SkillId == GhostX.Shared.Rules.DashAttackRules.Throw) _meView?.SetSeize(0, 0f); break; }   // QA-27 (원작도 거절 안내 문구 없음)
+                    // #23 형태 전환을 서버가 거절 → 먼저 틀어 둔 형태를 되돌림 (서버 형태가 기준, 동작 없이)
+                    if (GhostX.Shared.Rules.WeaponFormRules.IsFormChange(f.SkillId) && _meView != null) _meView.SetWeaponFormInstant(_formBeforeCast);
                     if (!basicCd && f.Reason != SkillFailReason.NotArmed && f.Reason != SkillFailReason.Climbing) Hud?.AddNotice(FailText(f.Reason));   // 사다리 중 = 원작도 문구 없음 (피드백 #37)
                     if (f.Reason == SkillFailReason.NoTarget || f.Reason == SkillFailReason.Dead) _autoAttack = false;
                     break;

@@ -2239,9 +2239,14 @@
           "level": {
             "type": "integer",
             "format": "int32"
+          },
+          "capLevel": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
+          "capLevel",
           "id",
           "level",
           "phase",

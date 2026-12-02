@@ -87,8 +87,15 @@ public sealed class RuntimeSettings
     /// <summary>
     /// #12 · #14 (2026-12-02): 데미지 배율 운영값 basic.dmg_pct(1~10000) · skill.dmg_pct(1~10000) · skill.falloff_min_pct(0~100) — tuning.csv 기본값 위에 덮어씀
     /// (GameWorld.DamageBalance.cs OnDamageTuningOverridesApplied, 정수 %)
+    /// + #16 (2026-12-02): mission.overlevel_pct(0~100) · mission.overlevel_min_pct(0~100) — 미션 안 권장 레벨 초과 피해 감소
+    /// + #25 (2026-12-02): combat.player_var_min_pct · max_pct · combat.mob_var_min_pct · max_pct(1~500) — 데미지 랜덤 범위
     /// </summary>
     public Dictionary<string, int> TuningPct { get; } = new();
+    /// <summary>
+    /// #16 (사용자 지정 2026-12-02): 능력치 제한 「보정 없음」 미션 번호 — 운영값 mission.overlevel.{미션} = 0. 키 없음 · 1 = 보정 있음(기본).
+    /// 관리자 「미션 보정」 화면이 씀 (GameWorld.DamageBalance.cs MissionCapOf)
+    /// </summary>
+    public HashSet<int> MissionCapOff { get; } = new();
     /// <summary>
     /// 콘텐츠 단계 content.phase (배포 계획 확정: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 기본 1.
     /// 단계보다 큰 phase 의 퀘스트(새 수락 · 전화 · NPC 목록) · 미션(입장)은 막음 — 이미 받은 퀘스트는 진행 유지 (QUEST, 22 §12)
@@ -106,6 +113,7 @@ public sealed class RuntimeSettings
     {
         CharStat.Clear();
         TuningPct.Clear();   // #12 · #14 데미지 배율
+        MissionCapOff.Clear();   // #16 미션별 보정 없음
         ContentPhase = 1;
         YocheonEntryBp = YocheonEntryBpDefault;
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
@@ -138,7 +146,15 @@ public sealed class RuntimeSettings
                 if (value < 1 || value > 10000 || value != Math.Floor(value)) return false;
                 TuningPct[key] = (int)value; return true;
             case "skill.falloff_min_pct":   // #14 스킬 범위 끝 배율 % — 0~100 정수 (100 = 감소 없음)
+            case "mission.overlevel_pct":   // #16 미션 안 권장 레벨 초과 1레벨마다 피해 감소 % — 0~100 정수 (0 = 감소 끔)
+            case "mission.overlevel_min_pct":   // #16 위 감소의 바닥 % — 0~100 정수 (100 = 감소 끔)
                 if (value < 0 || value > 100 || value != Math.Floor(value)) return false;
+                TuningPct[key] = (int)value; return true;
+            case "combat.player_var_min_pct":   // #25 플레이어 → 몬스터 피해 랜덤 범위 % — 1~500 정수 (최소 > 최대 검사는 GameWorld.DamageBalance.cs)
+            case "combat.player_var_max_pct":
+            case "combat.mob_var_min_pct":      // #25 몬스터 → 플레이어
+            case "combat.mob_var_max_pct":
+                if (value < GhostX.Shared.Rules.DamageVarianceRules.PctMin || value > GhostX.Shared.Rules.DamageVarianceRules.PctMax || value != Math.Floor(value)) return false;
                 TuningPct[key] = (int)value; return true;
         }
         // stat.{열}: 모르는 열 · 범위 밖이면 false (모르는 키로 로그) — 범위 = Shared CharStatsDef.Spec
@@ -149,6 +165,13 @@ public sealed class RuntimeSettings
             CharStat[col] = value; return true;
         }
         var parts = key.Split('.');
+        // #16 mission.overlevel.{미션}: 0 = 보정 없음 · 1 = 보정 있음 (그 밖 값은 모르는 키로 로그)
+        if (parts.Length == 3 && parts[0] == "mission" && parts[1] == "overlevel" && int.TryParse(parts[2], out var mis))
+        {
+            if (value == 0) { MissionCapOff.Add(mis); return true; }
+            if (value == 1) { MissionCapOff.Remove(mis); return true; }
+            return false;
+        }
         if (parts.Length == 3 && parts[0] == "drop" && int.TryParse(parts[1], out var mon) && parts[2].Length > 1 && parts[2][0] == 'g'
             && int.TryParse(parts[2].Substring(1), out var g))
         {

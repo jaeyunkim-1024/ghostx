@@ -100,7 +100,23 @@ namespace GhostX.Client.Town
             if (area == null || cam == null) { Debug.LogError($"[GhostX] 맵 {_mapId}: 이동 판정 또는 카메라가 없어 원작 바탕색을 못 넣음"); return; }
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = area.BackgroundColor;
+            s_bgArea = area;
             Debug.Log($"[GhostX] 맵 {_mapId}: 카메라 바탕 = 원작 bgcolor #{ColorUtility.ToHtmlStringRGB(area.BackgroundColor)}");
+        }
+
+        /// <summary>원작 바탕색을 넣은 맵 (맵이 내려가면 MapWalkArea.Current 가 바뀌어 더는 안 맞음)</summary>
+        static MapWalkArea s_bgArea;
+
+        /// <summary>
+        /// 이슈 #20 ②: 설정 창 미리보기 · 취소 · 닫기(OptHelpSettings.ApplyGraphics)와 룩뎁 프로필 다시 적용이 RenderProfileApplier.ApplyCamera 로
+        /// 카메라 바탕을 룩뎁 camera.background 로 덮음 → 맵 안이면(바탕색을 넣은 그 맵이 아직 떠 있으면) 원작 bgcolor 를 다시 넣음. 맵 밖(로비 등)은 손대지 않음
+        /// </summary>
+        public static void ReapplyMapBackground(Camera cam)
+        {
+            var area = MapWalkArea.Current;
+            if (cam == null || area == null || area != s_bgArea) return;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = area.BackgroundColor;
         }
 
         void ClearTutorialBots()
@@ -169,7 +185,10 @@ namespace GhostX.Client.Town
 
         readonly Dictionary<string, AudioSource> _tutLoops = new Dictionary<string, AudioSource>();
 
-        /// <summary>반복 효과음 (원작 0x548d70 반복 플래그 1). 이미 돌고 있으면 음량만 (0x549040). 씬이 바뀌면 host 와 함께 꺼짐 (원작 장면 5 끝 0x557835 도 끔)</summary>
+        /// <summary>
+        /// 반복 효과음 (원작 0x548d70 반복 플래그 1). 이미 돌고 있으면 음량만 (0x549040). 씬이 바뀌면(이 TownController 가 없어지면) 꺼짐 (원작 장면 5 끝 0x557835 도 끔).
+        /// 소스는 GxAudio.HostLoop 이 영구 소리 관리자 쪽에 두고 씬이 바뀌면 15 ms 줄여 끔 — 예전처럼 이 오브젝트에 달면 씬이 내려가는 순간 잘려 딸깍(이슈 #26)
+        /// </summary>
         void TutLoop(string name, float vol)
         {
             if (!_tutLoops.TryGetValue(name, out var src) || src == null)
@@ -177,8 +196,9 @@ namespace GhostX.Client.Town
                 if (!GxAudio.Has(name)) { Debug.LogError($"[GhostX] 튜토리얼: 소리 {name} 없음 (원작 Sound 목록)"); return; }
                 var clip = Resources.Load<AudioClip>("GhostXSound/" + name);
                 if (clip == null) { Debug.LogError($"[GhostX] 튜토리얼: 소리 파일 GhostXSound/{name} 을 못 읽음 → python -I tools/ui/import_sounds.py"); return; }
-                src = gameObject.AddComponent<AudioSource>();
-                src.clip = clip; src.loop = true; src.spatialBlend = 0f; src.playOnAwake = false;
+                src = GxAudio.HostLoop(this, clip);
+                if (src == null) { Debug.LogError($"[GhostX] 튜토리얼: 반복음 {name} 을 틀 소리 관리자(GxAudio)가 없음"); return; }
+                src.volume = GxAudio.Gain(vol * GxAudio.SfxVolume);
                 src.Play();
                 _tutLoops[name] = src;
             }

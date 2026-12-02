@@ -23,6 +23,8 @@ public sealed partial class GameWorld
         {
             case C2S_BagMove m: OnBagMove(p, m); return true;
             case C2S_BagSort s: OnBagSort(p, s); return true;
+            case C2S_JewelEquip j: OnJewelEquip(p, j); return true;       // #17 증폭옥 (GameWorld.Jewel.cs)
+            case C2S_JewelUnequip u: OnJewelUnequip(p, u); return true;
         }
         return false;
     }
@@ -36,32 +38,49 @@ public sealed partial class GameWorld
     {
         if (!BagSortRules.IsValidMode(m.Mode)) { ItemResult(p, ItemResultCode.BadRequest, "잘못된 정렬 방식입니다."); return; }
         if (p.InvBusy) { ItemResult(p, ItemResultCode.Busy, "잠시 후 다시 시도해 주세요."); return; }
-        var mode = (BagSortMode)m.Mode;
-        var bag = p.Bag.ToList();
-        var plan = BagSortRules.Plan(_data, mode, bag.Select(i => new BagSortRules.Entry { Uid = i.Uid, ItemId = i.ItemId, Slot = i.Slot, Count = i.Count, ArmLevel = i.ArmLevel }));
-        if (plan.Count == 0) return;   // 이미 정렬됨 — 아무 일 없음
+        SortContainer(p, 0, (BagSortMode)m.Mode, (ok, changed) =>
+        {
+            if (!ok) { ItemResult(p, ItemResultCode.DbError, "가방을 정렬하지 못했습니다."); return; }
+            if (changed.Count > 0) p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Sort, Changed = changed, Removed = new List<long>() });
+        });
+    }
+
+    /// <summary>
+    /// 한 컨테이너(0 가방 · 2 창고 — #18) 전체 정렬 공용. 규칙 BagSortRules, DB 는 위 두 문장 트랜잭션.
+    /// 이미 정렬됐으면 바로 done(true, 빈 목록). 성공 뒤에만 메모리 반영 → done(true, 바뀐 칸). 실패 = Error 로그 + done(false, 빈 목록)
+    /// </summary>
+    void SortContainer(Player p, byte container, BagSortMode mode, Action<bool, List<ItemSlotInfo>> done)
+    {
+        var rows = p.Items.Values.Where(i => i.Container == container).ToList();
+        var plan = BagSortRules.Plan(_data, mode, rows.Select(i => new BagSortRules.Entry { Uid = i.Uid, ItemId = i.ItemId, Slot = i.Slot, Count = i.Count, ArmLevel = i.ArmLevel }));
+        if (plan.Count == 0) { done(true, new List<ItemSlotInfo>()); return; }   // 이미 정렬됨 — 아무 일 없음
         var charId = p.CharId;
         var uids = plan.Select(x => x.Uid).ToList();
         // CASE 안 값은 서버가 만든 정수(uid · 칸)뿐 — 사용자 글자 없음
         var toTemp = "UPDATE character_item SET slot = CASE item_uid "
             + string.Concat(plan.Select(x => $"WHEN {x.Uid} THEN {-(x.Slot + 1)} "))
-            + "END WHERE char_id = @charId AND container = 0 AND item_uid IN @uids";
+            + "END WHERE char_id = @charId AND container = @container AND item_uid IN @uids";
         string modeName = mode == BagSortMode.Kind ? "종류별" : "수량순";
-        RunBagMove(p, "bag_sort", async (c, tx) =>
+        string what = container == 0 ? "가방" : "창고";
+        p.InvBusy = true;
+        RunDb(p, container == 0 ? "bag_sort" : "storage_sort", async (c, tx) =>
         {
-            int a = await c.ExecuteAsync(toTemp, new { charId, uids }, tx);
-            int b = await c.ExecuteAsync("UPDATE character_item SET slot = -slot - 1 WHERE char_id = @charId AND container = 0 AND item_uid IN @uids", new { charId, uids }, tx);
+            int a = await c.ExecuteAsync(toTemp, new { charId, container, uids }, tx);
+            int b = await c.ExecuteAsync("UPDATE character_item SET slot = -slot - 1 WHERE char_id = @charId AND container = @container AND item_uid IN @uids", new { charId, container, uids }, tx);
             if (a != uids.Count || b != uids.Count)
-                throw new InvalidOperationException($"가방 정렬 칸 수 불일치 (계획 {uids.Count} · 임시 {a} · 새 칸 {b})");
+                throw new InvalidOperationException($"{what} 정렬 칸 수 불일치 (계획 {uids.Count} · 임시 {a} · 새 칸 {b})");
+            return null;
         },
-        () =>
+        (ok, _) =>
         {
+            p.InvBusy = false;
+            if (!ok) { _log.LogError("{What} 정렬 DB 실패 ({Mode}): 캐릭터 {Char}", what, modeName, charId); done(false, new List<ItemSlotInfo>()); return; }
             var changed = new List<ItemSlotInfo>();
             foreach (var (uid, slot) in plan)
                 if (p.Items.TryGetValue(uid, out var it)) { it.Slot = (short)slot; changed.Add(it.ToInfo()); }
-            _log.LogInformation("가방 정렬 ({Mode}): 캐릭터 {Char} 칸 {N}개 옮김", modeName, charId, changed.Count);
-            return (changed, new List<long>());
-        }, InventoryReason.Sort);
+            _log.LogInformation("{What} 정렬 ({Mode}): 캐릭터 {Char} 칸 {N}개 옮김", what, modeName, charId, changed.Count);
+            done(true, changed);
+        });
     }
 
     void OnBagMove(Player p, C2S_BagMove m)

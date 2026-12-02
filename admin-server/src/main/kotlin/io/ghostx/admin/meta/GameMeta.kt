@@ -53,7 +53,8 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 	data class MapInfo(val id: Int, val name: String, val kind: String)
 	/** 명예칭호 (titles.csv) — ability = 옵션종류:값;… · explain = 원작 얻는 조건 */
 	data class Title(val id: Int, val name: String, val unique: Boolean, val ability: String, val explain: String)
-	data class Mission(val id: Int, val title: String, val phase: Int, val startMap: Int, val level: Int)
+	/** capLevel = 미션 안 능력치 제한 기준 레벨 (missions.csv cap_level — 이슈 #16, 미션 보정 화면) */
+	data class Mission(val id: Int, val title: String, val phase: Int, val startMap: Int, val level: Int, val capLevel: Int)
 	data class Meta(
 		val items: List<Item>, val monsters: List<Monster>, val maps: List<MapInfo>, val missions: List<Mission>,
 		val dataDir: String,
@@ -86,6 +87,8 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 	fun monster(id: Int) = monsterById[id]
 	fun map(id: Int) = mapById[id]
 	fun mission(id: Int) = current.missions.firstOrNull { it.id == id }
+	/** data/tuning.csv 정수 값 (없으면 null) — 운영값 짝 검사용 (#25 데미지 랜덤 범위 최소 ≤ 최대). 바꿀 일이 드물어 그때그때 읽음 */
+	fun tuning(key: String): Long? = rows("tuning.csv").firstOrNull { it.strOr("key") == key }?.strOr("value")?.toLongOrNull()
 	fun title(id: Int) = titles.firstOrNull { it.id == id }
 
 	private fun loadTitles(): List<Title> = rows("titles.csv").map {
@@ -128,7 +131,7 @@ class GameMeta(props: GxProperties, private val icons: IconStore) {
 			)
 		}
 		val maps = rows("maps.csv").map { MapInfo(it.int("id"), it["name"], it["kind"]) }
-		val missions = rows("missions.csv").map { Mission(it.int("id"), it["title"], it.intOr("phase", 1), it.intOr("start_map"), it.intOr("level")) }
+		val missions = rows("missions.csv").map { Mission(it.int("id"), it["title"], it.intOr("phase", 1), it.intOr("start_map"), it.intOr("level"), it.intOr("cap_level")) }
 		val maxLevel = rows("player.csv").firstOrNull()?.intOr("max_level") ?: 0
 		val expNeed = rows("exp.csv").associate { it.int("level") to it.strOr("need").toLong() }
 		return Meta(items + armItems, monsters, maps, missions, dataDir.toString(), maxLevel, expNeed, icons.ready, icons.note)

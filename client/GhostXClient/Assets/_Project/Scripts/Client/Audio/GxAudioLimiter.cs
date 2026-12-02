@@ -18,6 +18,11 @@ namespace GhostX.Client.Audio
     ///   (exe 가 AIL_set_preference 를 안 부름 → mss32.dll 0x211010ec 기본 DIG_MIXER_CHANNELS 0x40, 0x211331ff 에서 칸 64개 할당) — 넘치면 새 소리가 안 남.
     ///   이 리미터는 원작에 없는 장치(원작 값 없음)이며, 음량을 바꾸지 않는 쪽으로 고른 것.
     /// 결정 · 대안: 10-사운드.md §9-6.
+    ///
+    /// 이슈 #26 (2026-12-02, 맵 이동마다 파열음): 예전엔 씬마다 새로 생기는 카메라 AudioListener 에 붙여 맵을 옮길 때마다 리미터가
+    /// 없어지고 새로 생겼음 → 늦춘 3 ms 가 버려지고 새 리미터가 3 ms 동안 0 을 낸 뒤 다시 소리를 내 곡 · 반복음이 「소리 → 0 → 소리」로 두 번 끊김(딸깍).
+    /// 지금은 GxAudio 의 영구 리스너 하나에만 붙어 게임 내내 그대로 이어지고(맵 이동과 무관), 처음 시작 · 출력 장치 변경 때만 다시 준비하며
+    /// 그때도 늦춘 구간이 찬 뒤 10 ms 동안 0 → 1 로 올려 끊김 없이 시작함.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GxAudioLimiter : MonoBehaviour
@@ -26,6 +31,8 @@ namespace GhostX.Client.Audio
         public const float Ceiling = 0.8912509f;
         const float LookaheadSec = 0.003f;
         const float ReleaseSec = 0.15f;
+        /// <summary>다시 준비한 뒤 출력을 0 → 1 로 올리는 시간 (갑자기 소리가 튀어나오는 딸깍 방지, 이슈 #26)</summary>
+        const float StartFadeSec = 0.01f;
 
         // 오디오 스레드 상태
         int _rate, _L;
@@ -40,9 +47,12 @@ namespace GhostX.Client.Audio
         long _n;              // 지금까지 처리한 프레임 수
         float _env = 1f;
         float _relStep;
+        int _startFade;       // 시작 올림 길이(프레임)
 
         // 메인 스레드 로그용 (지난 구간 가장 많이 누른 배율 — 1 = 안 누름, float 비트로 주고받음)
         int _minGainBits = BitConverter.SingleToInt32Bits(1f);
+        // 출력 장치가 바뀜 → 오디오 스레드가 다음 블록에서 다시 준비 (#26: 예전엔 메인 스레드가 _delay 를 null 로 바꿔 쓰는 도중 블록과 엇갈릴 수 있었음)
+        volatile bool _resetReq;
 
         void Awake()
         {
@@ -55,11 +65,13 @@ namespace GhostX.Client.Audio
         void OnConfigChanged(bool deviceWasChanged)
         {
             _rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
-            _delay = null;   // 다음 블록에서 새 표본율 · 채널로 다시 준비
+            _resetReq = true;   // 다음 블록에서 새 표본율 · 채널로 다시 준비
         }
 
         void Setup(int channels)
         {
+            _resetReq = false;
+            _startFade = Mathf.Max(1, Mathf.RoundToInt(StartFadeSec * _rate));
             _L = Mathf.Max(2, Mathf.RoundToInt(LookaheadSec * _rate));
             _delayCh = channels;
             _delay = new float[_L * channels];
@@ -82,7 +94,7 @@ namespace GhostX.Client.Audio
         void OnAudioFilterRead(float[] data, int channels)
         {
             if (channels <= 0) return;
-            if (_delay == null || _delayCh != channels) Setup(channels);
+            if (_resetReq || _delay == null || _delayCh != channels) Setup(channels);
             int frames = data.Length / channels;
             float minG = 1f;
             for (int f = 0; f < frames; f++)
@@ -115,12 +127,16 @@ namespace GhostX.Client.Audio
                 else { _env += _relStep; if (_env > s) _env = s; }
                 if (_env < minG) minG = _env;
 
-                // 5) 늦춘 소리 꺼내 배율 곱하고, 지금 소리를 넣음
+                // 5) 늦춘 소리 꺼내 배율 곱하고, 지금 소리를 넣음.
+                //    다시 준비한 직후엔 늦춘 칸이 0 이라 처음 L 프레임은 0, 그 뒤 StartFade 동안 0 → 1 로 올림 (#26 — 소리가 갑자기 튀어나오지 않게)
+                float sg = 1f;
+                long since = _n - _L;
+                if (since < _startFade) sg = since <= 0 ? 0f : (float)since / _startFade;
                 int d = _dw * channels;
                 for (int c = 0; c < channels; c++)
                 {
                     float x = data[o + c];
-                    float y = _delay[d + c] * _env;
+                    float y = _delay[d + c] * _env * sg;
                     // 평균 · 부동소수 오차로 아주 조금 넘는 경우만 문턱에 맞춤(정상이면 안 걸림)
                     if (y > Ceiling) y = Ceiling; else if (y < -Ceiling) y = -Ceiling;
                     data[o + c] = y;
