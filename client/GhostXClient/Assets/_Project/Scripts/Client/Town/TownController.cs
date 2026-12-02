@@ -199,6 +199,7 @@ namespace GhostX.Client.Town
                     break;
                 case S2C_SystemNotice n:
                     if (MissionOverLevelNotice(n)) break;   // #16 권장 레벨 초과 안내 = 노란 일시 알림 (TownController.Mission.cs)
+                    if (MissionReplayNoticeToast(n)) break;   // #38 다시 돌기 다음 방 조건 = 화면 가운데 위 알림 (TownController.Mission.cs)
                     if (n.Text == NewMapOpenedText)   // 원작 s_01601 미션 첫 클리어 진행 안내 — 채팅 대신 맵 이동 알림 자리 (사용자 지정 2026-12-02, 원작도 화면 위)
                     { Hud?.Toast(n.Text, MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont); break; }
                     if (n.Color != 0 && _loot != null) _loot.System(n.Text, MapUiArgb(n.Color));   // 원작 색 sysmsg 칸 (위 가운데, TownController.MapUi.cs)

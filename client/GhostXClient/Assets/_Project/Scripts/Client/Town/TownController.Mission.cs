@@ -172,6 +172,19 @@ namespace GhostX.Client.Town
             return true;
         }
 
+        /// <summary>
+        /// 이슈 #38 (사용자 확정 12-02): 서버가 클리어한 미션 다시 돌기에서 다음 방 조건(처치 수 · 안 들른 방 · 곧 이동)을
+        /// S2C_SystemNotice(머리 「[다시 돌기] 」, 문장 = Shared MissionReplayNotice)로 보냄 → sysmsg 칸 대신 맵 이동 알림과 같은 TownHud.Toast (화면 가운데 위, 채팅 X).
+        /// 처리했으면 true (TownController.cs S2C_SystemNotice). 프로토콜 변경 없음
+        /// </summary>
+        bool MissionReplayNoticeToast(S2C_SystemNotice n)
+        {
+            if (!GhostX.Shared.Rules.MissionReplayNotice.Is(n.Text)) return false;
+            Debug.Log($"[GhostX] 미션 {s_missionId} 다시 돌기 안내 (서버): {n.Text}");
+            Hud?.Toast(n.Text, MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);
+            return true;
+        }
+
         static string PartyReviveText(PartyReviveCode c) => c switch
         {
             PartyReviveCode.Ok => "성공",

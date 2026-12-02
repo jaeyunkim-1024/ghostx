@@ -28,6 +28,8 @@ namespace GhostX.Shared.Rules
     ///    (미션 11 = 230 검은 망령 12 + 잿빛 망령 12)를 진행 안 처치 합으로 다 채우면 클리어.
     ///  - 이슈 #33 (사용자 확정 12-02): 클리어 직후 그 방에 그 사람의 끝나지 않은 조사 목표(type 4, 조사 지점 맵 = 그 방)가 있으면 그 사람은 조사를 끝낼 때까지
     ///    자동 퇴장 · 입력 잠금을 미룸 (PendingInvestigation). 원작은 클리어 뒤에도 방에 남아 있었음(30 §5) — 자동 퇴장은 리메이크 결정(11-30).
+    ///  - 이슈 #39 (사용자 확정 12-02): 위 미룸을 처치 · 드롭 · 맵 처치 목표(1 · 2 · 6 · 11)로 넓힘 — 대상이 그 클리어 방에만 있으면 미룸 (PendingRoomKill),
+    ///    시간 상한 RoomKillDeferSeconds (미션 12 보스 방 1013 · 271).
     /// </summary>
     public static class MissionClearRules
     {
@@ -153,6 +155,57 @@ namespace GhostX.Shared.Rules
                 }
             }
             return 0;
+        }
+
+        /// <summary>
+        /// 이슈 #39: 처치 목표 때문에 미룬 클리어 결과 · 자동 퇴장의 시간 상한 (초) — 넘으면 원래 흐름대로 결과 → 자동 퇴장.
+        /// **원작 숫자 없음**(원작은 자동 퇴장 자체가 없음) — 이슈 추천안 「예 3분」 그대로 (사용자 확정 12-02)
+        /// </summary>
+        public const int RoomKillDeferSeconds = 180;
+
+        /// <summary>
+        /// 이슈 #39 (사용자 확정 12-02, #33 미룸 확장): 방 mapId 에서 클리어됐을 때 그 사람의 끝나지 않은 처치 · 드롭 · 맵 처치 목표(type 1 · 2 · 6 · 11)인데
+        /// 그 대상이 **이 방에만** 있어 퇴장하면 그 진행에서 못 끝내는 진행 중 퀘스트 (0 = 없음). 예: 미션 12 보스 방 1013 · 271 「1013 아무 몬스터 15」.
+        /// alive = 지금 그 방에 살아 있는 몬스터 id. 판정은 RoomOnlyTarget
+        /// </summary>
+        public static int PendingRoomKill(GameData d, int mapId, IEnumerable<(int Quest, QuestState State, byte[] Counts)> active, ICollection<int> alive)
+        {
+            foreach (var (qid, st, counts) in active.OrderBy(x => x.Quest))
+            {
+                if (st != QuestState.Progress || !d.Quests.TryGetValue(qid, out var q)) continue;
+                foreach (var o in q.Objectives)
+                {
+                    if (o.Type != 1 && o.Type != 2 && o.Type != 6 && o.Type != 11) continue;
+                    int have = o.Slot >= 1 && o.Slot <= counts.Length ? counts[o.Slot - 1] : 0;
+                    if (have >= o.Count) continue;   // 서버 처치 판정(QuestOnKill)과 같은 기준
+                    if (RoomOnlyTarget(d, q, o, mapId, alive)) return qid;
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// 이슈 #39: 목표 o 의 대상을 방 mapId 에서만 잡을 수 있고, 지금도 잡을 수 있는지.
+        ///  - type 6 (맵 몬스터) = 목표 맵이 그 방. type 1 · 11 · 2 = 맞는 몬스터가 그 방에 배치돼 있고 다른 맵(필드 · 다른 방)에는 배치가 없음 (있으면 나가서 잡으면 됨).
+        ///  - 지금도 잡을 수 있음 = 그 방의 맞는 배치가 다시 나오거나(배치 respawn, 빈 칸 = 몬스터 respawn), 맞는 몬스터가 아직 살아 있음 —
+        ///    다시 안 나오는 보스만 대상이면(이미 잡음) 미뤄도 끝낼 수 없어 미루지 않음
+        /// </summary>
+        public static bool RoomOnlyTarget(GameData d, QuestDef q, QuestObjectiveDef o, int mapId, ICollection<int> alive)
+        {
+            if (o.Type == 6 && o.Code != mapId) return false;
+            bool Match(MonsterDef md) => o.Type == 6 || QuestRules.MonsterMatches(q, o.Code, md);
+            bool regen = false;
+            foreach (var sp in d.Spawns)
+            {
+                if (!d.Monsters.TryGetValue(sp.MonsterId, out var md) || !Match(md)) continue;
+                if (sp.MapId != mapId)
+                {
+                    if (o.Type != 6) return false;   // 다른 맵에도 있음 — 퇴장해도 끝낼 수 있음
+                    continue;
+                }
+                if ((sp.Respawn ?? md.Respawn) > 0) regen = true;
+            }
+            return regen || alive.Any(id => d.Monsters.TryGetValue(id, out var md) && Match(md));
         }
     }
 }

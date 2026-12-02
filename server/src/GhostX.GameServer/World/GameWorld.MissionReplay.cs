@@ -1,4 +1,5 @@
 using GhostX.Shared.Data;
+using GhostX.Shared.Net;
 using GhostX.Shared.Rules;
 using Microsoft.Extensions.Logging;
 
@@ -11,6 +12,9 @@ namespace GhostX.GameServer.World;
 ///    「그 단계가 일어나던 일」(목표 몬스터 처치 · 방 도착)로 잇는다 (Shared MissionFlowRules.ReplayRoute — 데이터 기반, 미션별 하드코딩 없음).
 ///    원작 서버 규칙 없음(**추정 · 사용자 제안**, C2 문서 §2-4). 옮기는 방식 · 대기 3초 · 같은 방 사람 함께 = 퀘스트 흐름 이동과 같음.
 ///  - 그 방 사람이 모두 이 미션을 클리어한 경우만 (아직 안 깬 파티원이 있으면 그 사람 퀘스트 흐름 이동이 이끎).
+///  - 이슈 #38 (사용자 확정 12-02, 이슈 추천안): 다음 방 조건을 화면 가운데 위 알림으로 안내 (Shared MissionReplayNotice — 문장 · 보내는 때).
+///    들어왔을 때 조건이 남았으면 그 사람에게 「다음 방 '…' — 미글 3/15 처치」 · 「아직 안 들른 방: '…'」, 처치 묶음 하나 채움(묶음 여럿일 때만) · 다 채워 옮길 때 그 방 사람에게.
+///    사냥마다 반복해서 보내지 않음 (사용자 규칙).
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -22,6 +26,10 @@ public sealed partial class GameWorld
         public readonly Dictionary<(int Map, int Monster), int> Kills = new();
         /// <summary>옮기기 예약된 방 (겹쳐 예약하지 않게)</summary>
         public readonly HashSet<int> Pending = new();
+        /// <summary>이슈 #38: 「모든 방을 들렀습니다」 안내를 보낸 이동 (ReplayRoute 번호) — 한 번만</summary>
+        public readonly HashSet<int> VisitNoticed = new();
+        /// <summary>이슈 #38: 「처치 묶음 하나 채움」 안내를 보낸 (이동 번호, 묶음 번호) — 한 번만</summary>
+        public readonly HashSet<(int Route, int Group)> GroupNoticed = new();
     }
 
     /// <summary>미션 진행 Id → 다시 돌기 상태 (진행이 끝나면 OnMissionRoomDestroyed 가 지움)</summary>
@@ -54,18 +62,37 @@ public sealed partial class GameWorld
     /// 다시 돌기 이동 판정. arrival = 방 도착 3초 뒤(MissionFlowOnArrive) — 도착 계기 이동 · 이미 처치 계기를 채운 방(막다른 방에 다시 들어옴)은 바로 옮김,
     /// 처치 때는 3초 뒤 옮김 (퀘스트 흐름 이동과 같은 대기)
     /// </summary>
-    void MissionReplayCheck(MissionRun run, Room room, bool arrival)
+    void MissionReplayCheck(MissionRun run, Room room, bool arrival, Player? arriver = null)
     {
         if (run.Over || room.Players.Count == 0) return;
         if (!room.Players.All(x => x.Quests.Loaded && MissionFlowRules.Cleared(run.Def, x.Quests))) return;
         var route = ReplayRouteOf(run.Def);
         var st = ReplayStateOf(run);
+        if (arrival && arriver != null) MissionReplayVisitDoneNotice(run, room, route, st, arriver);
         int i = MissionFlowRules.ReplayPick(route, room.MapId, st.Used);
         if (i < 0 || st.Pending.Contains(room.MapId)) return;
         var mv = route[i];
         if (mv.Kills.Count == 0 && !arrival) return;   // 도착 계기는 도착 때만
-        if (!MissionFlowRules.ReplayKillsDone(mv, id => st.Kills.TryGetValue((room.MapId, id), out var k) ? k : 0)) return;
-        if (mv.Once && !mv.Visit.All(run.Rooms.ContainsKey)) return;   // 지나가는 방: 그 구역을 다 들른 뒤
+        int Killed(int id) => st.Kills.TryGetValue((room.MapId, id), out var k) ? k : 0;
+        if (!MissionFlowRules.ReplayKillsDone(mv, Killed))
+        {
+            // 이슈 #38: 들어왔을 때 한 번 · 처치 묶음 하나를 채웠을 때(묶음이 여럿일 때만) — 사냥마다 보내지 않음
+            if (arrival) { if (arriver != null) MissionReplayNotify(new[] { arriver }, MissionReplayKillsText(mv, Killed)); }
+            else
+            {
+                bool groupDone = false;
+                for (int g = 0; g < mv.Kills.Count; g++)
+                    if (mv.Kills.Count > 1 && mv.Kills[g].Monsters.Sum(Killed) >= mv.Kills[g].Count && st.GroupNoticed.Add((i, g))) groupDone = true;
+                if (groupDone) MissionReplayNotify(room.Players, MissionReplayKillsText(mv, Killed));
+            }
+            return;
+        }
+        if (mv.Once && !mv.Visit.All(run.Rooms.ContainsKey))   // 지나가는 방: 그 구역을 다 들른 뒤
+        {
+            if (arrival && arriver != null)   // 이슈 #38: 아직 안 들른 방 안내
+                MissionReplayNotify(new[] { arriver }, MissionReplayNotice.Visit(MapNameOf(mv.To), mv.Visit.Where(v => !run.Rooms.ContainsKey(v)).Select(MapNameOf)));
+            return;
+        }
         if (!_data.MissionMapAssembled(mv.To))
         {
             _log.LogError("미션 {Mission} 다시 돌기 이동: 맵 {Map} 다음 방 {To} 이 아직 조립되지 않아 남음 (원작 퀘스트 {Quest} {Stage})",
@@ -87,6 +114,43 @@ public sealed partial class GameWorld
             }
         }
         if (arrival) Go();
-        else Schedule(MissionFlowDelay, Go);
+        else
+        {
+            MissionReplayNotify(room.Players, MissionReplayNotice.Moving(MapNameOf(mv.To)));   // 이슈 #38: 처치로 채움 → 3초 뒤 옮김 안내
+            Schedule(MissionFlowDelay, Go);
+        }
+    }
+
+    // ------------------------------------------------------------------ 이슈 #38 다시 돌기 안내 (화면 가운데 위 알림)
+
+    string MapNameOf(int id) => _data.Maps.TryGetValue(id, out var m) && m.Name.Length > 0 ? m.Name : id.ToString();
+
+    string MissionReplayKillsText(MissionFlowRules.ReplayMove mv, Func<int, int> killed) =>
+        MissionReplayNotice.Kills(MapNameOf(mv.To), mv.Kills.Select(k => (MissionReplayNotice.GroupName(_data, k), k.Monsters.Sum(killed), k.Count)));
+
+    /// <summary>S2C_SystemNotice 노랑 + 머리 「[다시 돌기] 」 → 클라가 화면 가운데 위 알림으로 (TownController.Mission.MissionReplayNoticeToast)</summary>
+    void MissionReplayNotify(IEnumerable<Player> who, string text)
+    {
+        foreach (var p in who.ToList())
+        {
+            if (!p.Ready || p.MissionLeaving) continue;
+            p.Session.Send(new S2C_SystemNotice { Text = text, Color = MissionReplayNotice.Color });
+        }
+        _log.LogInformation("다시 돌기 안내: {Text}", text);
+    }
+
+    /// <summary>
+    /// 이슈 #38: 「그 구역 방을 다 들른 뒤」 조건(Once + Visit, 미션 9 90155 → 90145)을 다른 방에 들어와 채웠으면 한 번 안내 —
+    /// 그 방(From)으로 돌아가야 다음 방으로 가는 줄 모르고 맴돌지 않게
+    /// </summary>
+    void MissionReplayVisitDoneNotice(MissionRun run, Room room, List<MissionFlowRules.ReplayMove> route, MissionReplayState st, Player arriver)
+    {
+        for (int j = 0; j < route.Count; j++)
+        {
+            var mv = route[j];
+            if (!mv.Once || mv.Visit.Count == 0 || mv.From == room.MapId || !mv.Visit.Contains(room.MapId)) continue;
+            if (st.Used.Contains(j) || !mv.Visit.All(run.Rooms.ContainsKey) || !st.VisitNoticed.Add(j)) continue;
+            MissionReplayNotify(new[] { arriver }, MissionReplayNotice.VisitDone(MapNameOf(mv.From), MapNameOf(mv.To)));
+        }
     }
 }

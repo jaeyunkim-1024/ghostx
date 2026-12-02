@@ -331,6 +331,7 @@ public sealed partial class GameWorld
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 클리어 · {Sec}초 · {Count}명", run.Def.Id, run.Def.Title, run.Id, seconds, players.Count);
         // 사용자 결정 2026-11-30: 클리어 확정 ~ 미션 밖 맵 도착(C2S_MapReady)까지 몬스터 상호작용 · 이동 · 공격 · 스킬 잠금 (Player.MissionLeaving)
         // 이슈 #33 (12-02): 지금 방에 끝나지 않은 조사 목표가 있는 사람은 조사를 끝낼 때까지 잠금 · 결과 · 자동 퇴장을 미룸 (GameWorld.MissionClearDefer.cs)
+        // 이슈 #39 (12-02): 이 방에서만 잡을 수 있는 처치 · 드롭 · 맵 처치 목표가 남은 사람도 미룸 (상한 180초)
         var deferred = new Dictionary<long, int>();
         foreach (var p in players)
         {

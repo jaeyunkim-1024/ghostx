@@ -55,7 +55,7 @@ public sealed partial class GameWorld
             if (run.Over || p.Room != room || p.Dead || !p.Ready || p.MissionLeaving || !p.Quests.Loaded) return;
             if (!run.Rooms.TryGetValue(room.MapId, out var still) || still != room) return;
             int to = MissionFlowRules.ArrivalTarget(_data, run.Def, room.MapId, p.Level, p.Quests, entryRoom: room.MapId == MissionEntryMap(run.Def));
-            if (to == 0) { MissionReplayCheck(run, room, arrival: true); return; }   // 이슈 #2: 클리어한 미션 다시 돌기 도착 계기 (GameWorld.MissionReplay.cs)
+            if (to == 0) { MissionReplayCheck(run, room, arrival: true, arriver: p); return; }   // 이슈 #2: 클리어한 미션 다시 돌기 도착 계기 (GameWorld.MissionReplay.cs)
             if (!_data.MissionMapAssembled(to))
             {
                 _log.LogError("미션 {Mission} 도착 흐름 이동: {Name} 의 진행 중 퀘스트가 필요한 방 {To} 이 아직 조립되지 않아 맵 {Map} 에 남음", run.Def.Id, p.Name, to, room.MapId);
