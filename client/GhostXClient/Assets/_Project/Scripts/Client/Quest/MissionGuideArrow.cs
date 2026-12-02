@@ -11,6 +11,7 @@ namespace GhostX.Client.Quest
     ///   (경계 제외, range 6칸이면 y0 &lt; y &lt; y1 도) 인 **첫 줄**의 dir. 없으면 끔.
     /// - 그림 arrow1~4.png 128×128: 1 위 · 2 아래 · 3 왼쪽 · 4 오른쪽. 1024×768 기준 칸 왼쪽 위 = 위 (448,200) · 아래 (448,448) · 왼쪽 (200,320) · 오른쪽 (696,320).
     /// - 깜빡임: 타이머 += dt, 6초 넘으면 0. 2초 이상이면 안 그림. 그 안에서 t' = t (1 넘으면 −1), 알파 = t' &lt; 0.5 ? t'×510 : (1−t')×510 (÷255).
+    /// - **리메이크 깜빡임 (사용자 개선 12-02)**: 2초 주기 · 앞 1초 한 번 깜빡 (BlinkCycle · BlinkOn) — 원작 6초는 없는 것처럼 느껴짐.
     /// 리메이크: 자리는 화면 비율로 (가운데 기준 같은 비율), 크기는 세로 비율로 정사각 유지 (원작은 1024×768 고정이라 늘어남 — 넓은 화면에서 찌그러지지 않게).
     /// 그림 = 원작 그대로 (반입 ×2 업스케일판, tools/ui/import_hud_assets.py).
     /// </summary>
@@ -18,6 +19,8 @@ namespace GhostX.Client.Quest
     {
         static readonly Vector2[] Cell = { Vector2.zero, new Vector2(448, 200), new Vector2(448, 448), new Vector2(200, 320), new Vector2(696, 320) };
         const float Size = 128f, BaseW = 1024f, BaseH = 768f;
+        /// <summary>깜빡임 주기 · 그중 보이는 시간 (초). 원작 6 · 2 → 사용자 개선 12-02: 2 · 1 (보이는 1초 = 0.5초 밝아짐 + 0.5초 흐려짐)</summary>
+        const float BlinkCycle = 2f, BlinkOn = 1f;
 
         readonly VisualElement _root;
         readonly VisualElement _img;
@@ -57,10 +60,11 @@ namespace GhostX.Client.Quest
                     break;
                 }
             // 원작 타이머는 표시 여부와 상관없이 매 프레임 돎 (0x72a0c0)
+            // 사용자 개선 12-02 「너무 늦게 깜빡여 없는 것처럼 느껴짐 → 2초마다」: 원작 6초 주기(앞 2초 두 번 깜빡 · 4초 꺼짐) → 2초 주기(앞 1초 한 번 깜빡 · 1초 꺼짐)
             _timer += dt;
-            if (_timer > 6f) _timer = 0f;
-            if (dir < 1 || dir > 4 || _tex[dir] == null || _timer >= 2f) { Hide(); return; }
-            float t = _timer > 1f ? _timer - 1f : _timer;
+            if (_timer > BlinkCycle) _timer = 0f;
+            if (dir < 1 || dir > 4 || _tex[dir] == null || _timer >= BlinkOn) { Hide(); return; }
+            float t = _timer;
             float a = Mathf.Clamp01((t < 0.5f ? t * 510f : (1f - t) * 510f) / 255f);
             if (_shownDir != dir)
             {
