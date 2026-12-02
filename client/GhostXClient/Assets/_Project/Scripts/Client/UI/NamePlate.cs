@@ -97,6 +97,20 @@ namespace GhostX.Client.UI
         Label _title;
 
         /// <summary>
+        /// 칭호 줄이 차지하는 높이 (안 보이거나 아직 레이아웃 전이면 0). 플레이어 이름표는 이만큼 위로 올려
+        /// 이름 · HP 막대가 칭호 없을 때와 같은 자리에 오게 함 (TownHud.LateUpdate — 칭호가 이름 · 막대를 아래로 밀어 머리와 겹치던 문제, 12-02)
+        /// </summary>
+        public float TitleHeight
+        {
+            get
+            {
+                if (_title == null || _title.resolvedStyle.display == DisplayStyle.None) return 0f;
+                float h = _title.layout.height;
+                return float.IsNaN(h) || h <= 0f ? 0f : h + _title.resolvedStyle.marginBottom;
+            }
+        }
+
+        /// <summary>
         /// 이름 위 명예칭호 한 줄 (피드백 5 후속 2026-11-30 사용자 결정 「머리 위 이름표에 칭호」 — 원작 이름표엔 칭호 줄 없음, 리메이크 개선).
         /// 빈 글이면 숨김. 이름과 같은 글꼴 · 외곽선, 조금 작게 · 금색
         /// </summary>

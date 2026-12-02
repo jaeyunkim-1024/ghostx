@@ -773,7 +773,8 @@ namespace GhostX.Client.Town
                 bool hasH = !float.IsNaN(h) && h > 0f;
                 // 몬스터: 이름표 아랫변(HP 막대)이 NameHeight 지점(몸 최고점 + 여유)에 오게 — 예전 "중심 기준(p.y−14)"은 큰 이름표에서
                 // 위치가 어긋났음. 플레이어는 지금처럼 중심 기준
-                float boxTop = kv.Value.IsMonster && hasH ? p.y - h : p.y - 14;
+                // 플레이어: 칭호 줄이 있으면 그 높이만큼 위로 — 이름 · HP 막대는 칭호 없을 때 자리 그대로, 칭호는 그 위 (머리와 겹침 방지 12-02)
+                float boxTop = kv.Value.IsMonster && hasH ? p.y - h : p.y - 14 - kv.Value.Plate.TitleHeight;
                 // 몬스터: 이름표 아랫변(HP 막대) = 지금 프레임 몸 최고점(동적) 화면 위치 − 고정 여백 MonsterPlateGapPx 하나.
                 // 몬스터마다 따로 정한 높이(전 클립 최고점 BodyTop + 여유)를 쓰지 않음 — 모든 몬스터가 같은 간격 (사용자 2026-11-27)
                 if (kv.Value.IsMonster && hasH)
