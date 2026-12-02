@@ -569,6 +569,40 @@ namespace GhostX.Client.Town
             }
         }
 
+        /// <summary>
+        /// 보스 데미지 숫자 기준점 = 타격 지점 (사용자 12-03 "보스는 커서 숫자가 잘 안 보임 → 캐릭터 공격이 타격하는 위치에"). 서버 데미지 패킷엔 접점이 없으므로 규칙:
+        /// 높이 = 히트 이펙트 높이(보스 발 + 1m — HitFx.MonsterHit 의 atkd_5_4 pps 오프셋, 원작 exe 와 같은 자리),
+        /// 수평 = 보스 중심에서 공격자 쪽으로 몸 반지름(CharacterView.Radius = 모델 경계 x·z 최대, 선택 원과 같은 값)만큼 = 공격자를 향한 몸 표면.
+        /// 공격자가 몸 안이면 그 자리, 공격자 위치를 모르면(시야 밖 등) 보스가 바라보는 쪽 표면 + Warn(보스마다 한 번).
+        /// 스킬 범위타도 공격자 → 보스 방향 규칙 같음 (범위 모양과 무관하게 공격자를 향한 면)
+        /// </summary>
+        const float BossHitHeight = 1f;
+        static readonly HashSet<string> s_bossHitWarned = new HashSet<string>();
+
+        Vector3 BossHitPoint(RemoteEntity boss, long sourceId)
+        {
+            var bt = boss.View.transform;
+            Vector3 c = bt.position;
+            Vector3 dir;
+            float reach = boss.View.Radius;
+            if (TryPos(sourceId, out var src))
+            {
+                dir = src - c; dir.y = 0f;
+                float dist = dir.magnitude;
+                if (dist < 0.01f) dir = bt.forward;
+                else { reach = Mathf.Min(reach, dist); dir /= dist; }
+            }
+            else
+            {
+                if (s_bossHitWarned.Add(boss.View.DisplayName ?? boss.MonsterId.ToString()))
+                    Debug.LogWarning($"[GhostX] 보스 데미지 숫자: 공격자({sourceId}) 위치를 몰라 '{boss.View.DisplayName}' 이(가) 바라보는 쪽 몸 표면에 띄움 (보스마다 한 번만 알림)");
+                dir = bt.forward;
+            }
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward;
+            return c + dir.normalized * reach + Vector3.up * BossHitHeight;
+        }
+
         bool TryPos(long id, out Vector3 pos)
         {
             if (id == S.CharId) { pos = _meView.transform.position; return true; }
@@ -612,7 +646,8 @@ namespace GhostX.Client.Town
                 if (h.Crit && !r.View.HitArmor) GhostX.Client.View.Fx.HitFx.CharacterCrit(r.View.transform);   // 남이 치명 피격해도 같음 (exe 0x429ca9, 슈퍼아머 중엔 없음)
             }
             else Hud?.ShowTargetNumber(r.View, h.Damage,
-                h.Crit ? TownHud.NumKind.Crit : FontFor(d, false) == DamageFont.Skill ? TownHud.NumKind.Skill : TownHud.NumKind.Mob);
+                h.Crit ? TownHud.NumKind.Crit : FontFor(d, false) == DamageFont.Skill ? TownHud.NumKind.Skill : TownHud.NumKind.Mob,
+                r.Kind == EntityKind.Monster && IsBoss(r) ? BossHitPoint(r, d.SourceId) : (Vector3?)null);
             Hud?.SetTagHp(r.View, r.Hp, r.MaxHp);
             // 원작 넉백 패킷이면 MA_KB + 띄우기 (exe 0x527c73 → 0x524d50), 아니면 MA_ATKD. 처치 타도 띄움 (영상 3:09.300 처치된 몬스터가 떠오름)
             // QA-55: 내 타격을 이미 원작 타격 시각에 예측 연출(피격 동작 · 번쩍임 · 이펙트 · 소리)했으면 같은 타는 다시 재생하지 않음 — 숫자 · HP · 띄우기 · 치명만 서버 결과로

@@ -148,6 +148,9 @@ namespace GhostX.Client.Town
             /// <summary>몬스터 숫자 (사용자 확정 12-02 #11): 이름 왼쪽 위에서 수직으로 떠오르며 흐려짐 — 자리는 이름표(NamePlate.ShowBehindName)</summary>
             public bool Above;
             public float BaseTop;   // Above: 떠오르기 전 marginTop (숫자 아랫단을 이름 글자 윗부분에 살짝 겹치게)
+            /// <summary>보스 숫자 (사용자 12-03): 이름표 대신 타격 지점에 — 화면 레이어에서 보스 위치 + HitOffset 을 매 프레임 화면 좌표로 (모양 · 애니메이션은 Above 그대로)</summary>
+            public bool AtHit;
+            public Vector3 HitOffset;
             public CharacterView Follow;
             public float Height, RisePx;
         }
@@ -930,6 +933,16 @@ namespace GhostX.Client.Town
                         float iu = 1f - u;
                         f.E.style.marginTop = Mathf.Round(f.BaseTop - (1f - iu * iu * iu) * f.RisePx);
                         f.E.style.opacity = 1f - Mathf.Clamp01((u - AboveFadeFrom) / (1f - AboveFadeFrom));
+                        if (f.AtHit)
+                        {
+                            // 보스(12-03): 자리만 타격 지점 — 이름 글자 줄 왼쪽 위 모서리 대신 타격 지점 화면 좌표가 기준점 (translate −50% · −100% 같음)
+                            var hp = f.Follow.transform.position + f.HitOffset;
+                            if (Vector3.Dot(Cam.transform.forward, hp - Cam.transform.position) <= 0f) { f.E.style.display = DisplayStyle.None; continue; }
+                            f.E.style.display = DisplayStyle.Flex;
+                            var hs = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, hp, Cam);
+                            f.E.style.left = Mathf.Round(hs.x);
+                            f.E.style.top = Mathf.Round(hs.y);
+                        }
                         continue;
                     }
                     if (f.Side) { f.E.style.marginTop = Mathf.Round(-Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx); continue; }
@@ -1156,8 +1169,12 @@ namespace GhostX.Client.Town
 
         static Color WithA(Color c, float a) { c.a = a; return c; }
 
-        /// <summary>몬스터 숫자 (확정 시안 #11) — 이름표가 있으면 이름 왼쪽 위 · 이름 뒤, 없으면 몸 위 예전 자리</summary>
-        void ShowMonsterNumber(CharacterView target, long amount, NumKind kind)
+        /// <summary>
+        /// 몬스터 숫자 (확정 시안 #11) — 이름표가 있으면 이름 왼쪽 위 · 이름 뒤, 없으면 몸 위 예전 자리.
+        /// hitPoint(보스만, 사용자 12-03 "보스는 커서 숫자가 잘 안 보임 → 타격 위치에, 위치만"): 기준점만 타격 지점으로 —
+        /// 숫자 가운데 x = 타격 지점, 기준선 = 타격 지점 + 0.04em (이름 글자 윗부분에 살짝 겹치던 것과 같은 관계). 크기 · 색 · 기울임 · 떠오름 · 흐려짐 · 흔들림 그대로
+        /// </summary>
+        void ShowMonsterNumber(CharacterView target, long amount, NumKind kind, Vector3? hitPoint)
         {
             bool miss = kind == NumKind.Miss;
             float size = Mathf.Round(16f * TargetNumSizeRatio * NumScale(false));
@@ -1170,9 +1187,24 @@ namespace GhostX.Client.Town
             g.Sticker(wobble: true, outlineFollowsAlpha: true);
             g.Text = miss ? "MISS" : Math.Max(0L, amount).ToString("N0");
             Tag tag = null;
-            bool side = _tags.TryGetValue(target, out tag) && tag.Plate != null;
+            bool atHit = hitPoint.HasValue;
+            bool side = atHit || (_tags.TryGetValue(target, out tag) && tag.Plate != null);
             float baseTop = 0f;
-            if (side)
+            if (atHit)
+            {
+                // 이름표 요소 대신 화면 레이어에 같은 모양으로 (translate · 회전 · marginTop 방식 동일, 이름 글자 대신 타격 지점 기준)
+                g.style.position = Position.Absolute;
+                g.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
+                _fxLayer.Add(g);
+                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+                g.style.rotate = new Rotate(new Angle(AboveTiltDeg, AngleUnit.Degree));
+                baseTop = (g.TextHeight - g.BaselineY) + size * 0.04f;
+                g.style.marginTop = Mathf.Round(baseTop);
+                var sp0 = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, hitPoint.Value, Cam);
+                g.style.left = Mathf.Round(sp0.x);
+                g.style.top = Mathf.Round(sp0.y);
+            }
+            else if (side)
             {
                 tag.Plate.ShowBehindName(g);
                 g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
@@ -1187,6 +1219,7 @@ namespace GhostX.Client.Town
                 E = g, Life = side ? AboveLife : SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
                 Swap = true, Side = side, Above = side, BaseTop = baseTop, Follow = target, Height = target.NameHeight,
                 RisePx = (side ? AboveRiseEm : SwapRiseEm) * size,
+                AtHit = atHit, HitOffset = atHit ? hitPoint.Value - target.transform.position : Vector3.zero,
             };
             _floaters.Add(f);
             _swapByTarget[target] = f;
@@ -1215,7 +1248,7 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>대상(몬스터·내 캐릭터) 머리 위 숫자 — 시안 08 확정 방식. MISS 는 amount 무시하고 "MISS"</summary>
-        public void ShowTargetNumber(CharacterView target, long amount, NumKind kind)
+        public void ShowTargetNumber(CharacterView target, long amount, NumKind kind, Vector3? hitPoint = null)
         {
             EnsureBuilt();
             if (target == null) return;
@@ -1226,7 +1259,7 @@ namespace GhostX.Client.Town
                 _swapByTarget.Remove(target);
             }
             // 몬스터 = 확정 시안 #11 (12-02) 새 모양. 그 밖(내 GP 상승)은 아래 예전 그대로 — "캐릭터 수치는 원래대로" (사용자)
-            if (target.Kind == EntityKind.Monster) { ShowMonsterNumber(target, amount, kind); return; }
+            if (target.Kind == EntityKind.Monster) { ShowMonsterNumber(target, amount, kind, hitPoint); return; }
             KindColors(kind, out var hi, out var mid, out var lo);
             float size = Mathf.Round(16f * TargetNumSizeRatio);
             var g = new GradientText(VitalFont);
