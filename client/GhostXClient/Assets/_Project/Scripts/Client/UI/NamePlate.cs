@@ -173,7 +173,6 @@ namespace GhostX.Client.UI
         {
             ClearSide();
             _sideAtBar = false;
-            _sideAbove = false;
             if (e == null) return;
             e.style.position = Position.Absolute;
             e.style.left = Length.Percent(100);
@@ -188,27 +187,15 @@ namespace GhostX.Client.UI
         /// 몬스터 데미지 숫자 자리 (사용자 2026-11-26: "몬스터 체력바랑 줄을 맞춰야지"):
         /// HP 막대와 같은 줄 — 막대 오른쪽 끝 + 6px, 세로 중심 = 막대 세로 중심. 막대는 overflow hidden 이라 Root 에 붙이고 위치를 계산
         /// </summary>
-        public void ShowSideAtBar(VisualElement e) => ShowAtBar(e, false);
-
-        /// <summary>
-        /// 몬스터 데미지 숫자 자리 (사용자 확정 시안 08-데미지_크기_시안, 2026-12-02 #11):
-        /// 이름 글자 줄 사각형의 왼쪽 위 모서리 — 숫자 가운데 x = 글자 줄 왼쪽 끝, 숫자 요소 아랫변 = 글자 줄 윗변
-        /// (translate −50% · −100%, 세로 미세 위치 · 떠오름 · 흐려짐 · 기울임은 TownHud 가 marginTop · opacity · rotate 로).
-        /// 이름 글자보다 뒤에 그림(Root 맨 앞에 넣음) — "몬스터 이름 뒤에서 시작하듯이"
-        /// </summary>
-        public void ShowBehindName(VisualElement e) => ShowAtBar(e, true);
-
-        void ShowAtBar(VisualElement e, bool above)
+        public void ShowSideAtBar(VisualElement e)
         {
             ClearSide();
             if (e == null) return;
             e.style.position = Position.Absolute;
-            e.style.translate = above ? new Translate(Length.Percent(-50), Length.Percent(-100)) : new Translate(0, Length.Percent(-50));
-            if (above) Root.Insert(0, e);   // 이름 글자 · 칭호보다 뒤
-            else Root.Add(e);
+            e.style.translate = new Translate(0, Length.Percent(-50));
+            Root.Add(e);
             _side = e;
             _sideAtBar = true;
-            _sideAbove = above;
             PlaceAtBar(e);
             if (!_barHooked)
             {
@@ -220,18 +207,40 @@ namespace GhostX.Client.UI
             }
         }
 
-        bool _barHooked, _sideAtBar, _sideAbove;
+        bool _barHooked, _sideAtBar;
+
+        // ---- 몬스터 데미지 숫자 기준점 (사용자 확정 시안 08-데미지_크기_시안 12-02 #11 + 08-2-데미지_쌓임_시안 12-03):
+        //      이름 글자 줄 사각형의 왼쪽 위 모서리에 놓인 크기 0 요소 — 쌓이는 숫자들(최대 6)이 모두 이 안에 들어감
+        //      (각 숫자: translate −50% · −100% → 가운데 x = 글자 줄 왼쪽 끝, 아랫변 = 글자 줄 윗변. 세로 미세 위치 · 쌓임 · 떠오름 · 흐려짐 · 기울임은 TownHud 가).
+        //      Root 맨 앞에 넣어 이름 글자보다 뒤에 그림 — "몬스터 이름 뒤에서 시작하듯이"
+        VisualElement _numAnchor;
+
+        public VisualElement NumberAnchor
+        {
+            get
+            {
+                if (_numAnchor != null) return _numAnchor;
+                _numAnchor = new VisualElement { pickingMode = PickingMode.Ignore };
+                _numAnchor.style.position = Position.Absolute;
+                _numAnchor.style.width = 0; _numAnchor.style.height = 0;
+                Root.Insert(0, _numAnchor);   // 이름 글자 · 칭호보다 뒤
+                PlaceNumAnchor();
+                Root.RegisterCallback<GeometryChangedEvent>(_ => PlaceNumAnchor());
+                _row.RegisterCallback<GeometryChangedEvent>(_ => PlaceNumAnchor());
+                return _numAnchor;
+            }
+        }
+
+        void PlaceNumAnchor()
+        {
+            var rw = _row.layout;
+            if (float.IsNaN(rw.width) || rw.width <= 0f) return;
+            _numAnchor.style.left = Mathf.Round(rw.x);
+            _numAnchor.style.top = Mathf.Round(rw.y);
+        }
 
         void PlaceAtBar(VisualElement e)
         {
-            if (_sideAbove)
-            {
-                var rw = _row.layout;
-                if (float.IsNaN(rw.width) || rw.width <= 0f) return;
-                e.style.left = Mathf.Round(rw.x);
-                e.style.top = Mathf.Round(rw.y);
-                return;
-            }
             var b = _barRoot.layout;
             if (float.IsNaN(b.width) || b.width <= 0f) return;
             e.style.left = Mathf.Round(b.xMax + 6f);

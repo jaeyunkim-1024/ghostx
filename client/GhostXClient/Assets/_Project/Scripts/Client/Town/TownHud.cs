@@ -145,12 +145,7 @@ namespace GhostX.Client.Town
             public bool Swap;
             /// <summary>이름표 오른쪽 '머리 옆' 칸에 붙은 숫자 (몬스터) — 자리는 이름표가 정하고, 여기서는 떠오름만</summary>
             public bool Side;
-            /// <summary>몬스터 숫자 (사용자 확정 12-02 #11): 이름 왼쪽 위에서 수직으로 떠오르며 흐려짐 — 자리는 이름표(NamePlate.ShowBehindName)</summary>
-            public bool Above;
-            public float BaseTop;   // Above: 떠오르기 전 marginTop (숫자 아랫단을 이름 글자 윗부분에 살짝 겹치게)
-            /// <summary>보스 숫자 (사용자 12-03): 이름표 대신 타격 지점에 — 화면 레이어에서 보스 위치 + HitOffset 을 매 프레임 화면 좌표로 (모양 · 애니메이션은 Above 그대로)</summary>
-            public bool AtHit;
-            public Vector3 HitOffset;
+            // 몬스터 숫자는 12-03 쌓임 확정부터 MonStack (아래 ShowMonsterNumber) — Floater 는 몬스터 아닌 대상만
             public CharacterView Follow;
             public float Height, RisePx;
         }
@@ -996,25 +991,6 @@ namespace GhostX.Client.Town
                         if (f.Follow != null && _swapByTarget.TryGetValue(f.Follow, out var cur) && cur == f) _swapByTarget.Remove(f.Follow);
                         continue;
                     }
-                    if (f.Above)
-                    {
-                        // #11 확정 시안(12-02): 이름 왼쪽 위에서 수직으로 떠오르며(감속 1-(1-u)^3, 시안 cubic-bezier(.33,1,.68,1) 근사) 흐려짐 — 앞 25% 는 진하게, 나머지 동안 0 까지
-                        float u = Mathf.Clamp01(f.Age / f.Life);
-                        float iu = 1f - u;
-                        f.E.style.marginTop = Mathf.Round(f.BaseTop - (1f - iu * iu * iu) * f.RisePx);
-                        f.E.style.opacity = 1f - Mathf.Clamp01((u - AboveFadeFrom) / (1f - AboveFadeFrom));
-                        if (f.AtHit)
-                        {
-                            // 보스(12-03): 자리만 타격 지점 — 이름 글자 줄 왼쪽 위 모서리 대신 타격 지점 화면 좌표가 기준점 (translate −50% · −100% 같음)
-                            var hp = f.Follow.transform.position + f.HitOffset;
-                            if (Vector3.Dot(Cam.transform.forward, hp - Cam.transform.position) <= 0f) { f.E.style.display = DisplayStyle.None; continue; }
-                            f.E.style.display = DisplayStyle.Flex;
-                            var hs = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, hp, Cam);
-                            f.E.style.left = Mathf.Round(hs.x);
-                            f.E.style.top = Mathf.Round(hs.y);
-                        }
-                        continue;
-                    }
                     if (f.Side) { f.E.style.marginTop = Mathf.Round(-Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx); continue; }
                     var wp = f.Follow.transform.position + Vector3.up * f.Height;
                     if (Vector3.Dot(Cam.transform.forward, wp - Cam.transform.position) <= 0f) { f.E.style.display = DisplayStyle.None; continue; }
@@ -1043,6 +1019,7 @@ namespace GhostX.Client.Town
                 f.E.style.scale = new Scale(new Vector3(sc, sc, 1f));
                 f.E.style.opacity = 1f - tail;
             }
+            TickMonStacks();
             UpdateCombo();
             TickVitals();
             TickInfo();
@@ -1149,6 +1126,7 @@ namespace GhostX.Client.Town
         public void RemoveTag(CharacterView v)
         {
             if (v != null && _tags.TryGetValue(v, out var t)) { t.Box.RemoveFromHierarchy(); _tags.Remove(v); }
+            if (v != null && _monStacks.TryGetValue(v, out var ms)) ReleaseMonStack(ms);   // 몬스터 사라짐 → 쌓인 데미지 숫자 정리
             if (v == _selfView) _selfView = null;
         }
 
@@ -1219,11 +1197,45 @@ namespace GhostX.Client.Town
         //   글꼴 = 공통 도현체, 크기 = 13px × damageNumScale(기본 3.8 → 50px), 단색 + 얇은 어두운 외곽(시안 0.11em 가운데 선 → 바깥 0.055em),
         //   아래 진하고 위로 갈수록 투명(시안 mask: 아래 40% 불투명 → 맨 위 40%, 외곽선도 함께), 글자마다 번갈아 ±3~6° · 높이 살짝 다름 · 글자 간격 −0.07em,
         //   색 = 데미지 크기: 5,000 미만 흰 · 20,000 미만 노랑(몬스터 이름색) · 이상 빨강, MISS 흰. 천 단위 컴마.
-        //   자리 = 이름 글자 줄 왼쪽 위 모서리(NamePlate.ShowBehindName, 이름 글자보다 뒤), 숫자 아랫단만 이름 윗부분에 살짝 겹침,
-        //   전체 −20°(왼쪽) 기울임, 0.8초 동안 1.2em 떠오르며(감속) 25% 지점부터 흐려짐. C 바꿔치기(같은 대상 앞 숫자 바로 지움) 그대로.
+        //   자리 = 이름 글자 줄 왼쪽 위 모서리(NamePlate.NumberAnchor, 이름 글자보다 뒤), 숫자 아랫단만 이름 윗부분에 살짝 겹침, 숫자마다 −20°(왼쪽) 기울임.
+        //   보스(12-03) = 이름표 대신 캐릭터 쪽 몸 표면 히트 지점(TownController.BossHitPoint).
+        // ---- 연타 쌓임 — 사용자 확정 시안 01.Rebuild/08-2-데미지_쌓임_시안.html (2026-12-03 "데미지 시안 굿. 적용하샘"). 예전 C 바꿔치기 대체.
+        //   대상(몬스터)마다 따로 스택. 새 숫자 = 맨 아래 기본 자리 · 100% · 겹쳐 그리는 순서 맨 위(기준점의 마지막 자식).
+        //   이전 숫자 = 한 칸(0.45em)씩 위로 밀림 — 지수 감쇠 τ 0.045초(≈0.12초 도착), 칸별 불투명도 100 · 85 · 70 · 55 · 40 · 27%.
+        //   최대 6개: 7번째 타격 때 가장 오래된 것이 한 칸 더 올라가며 0.15초에 사라짐.
+        //   숫자 하나 수명 1.2초: 처음 0.4초 그대로, 남은 0.8초 동안 0.9em 더 떠오르며(감속 1−(1−t)³) 투명(선형) — 연타를 멈추면 오래된 것부터 차례로.
+        //   수명이 끝난 숫자가 빠져도 남은 칸은 그대로(시안 frame()). 쌓임 · 떠오름은 화면 위쪽으로 똑바로(marginTop), 기울임은 숫자 각자.
         //   원작 아님(그래픽 · UI = 사용자 룩뎁 결정 영역).
         public const string MonNumFont = "GhostXFonts/DoHyeon-Regular";
-        const float AboveLife = 0.8f, AboveRiseEm = 1.2f, AboveFadeFrom = 0.25f, AboveTiltDeg = -20f;
+        const float MonNumTiltDeg = -20f;
+        const int MonStackMax = 6;
+        const float MonStackStepEm = 0.45f, MonNumLife = 1.2f, MonNumHold = 0.4f, MonNumDriftEm = 0.9f;
+        const float MonStackMoveTau = 0.045f, MonStackPushOut = 0.15f;
+        static readonly float[] MonStackAlpha = { 1f, 0.85f, 0.70f, 0.55f, 0.40f, 0.27f };
+
+        /// <summary>쌓인 몬스터 숫자 하나 (풀 재사용 — GradientText 도 같이)</summary>
+        sealed class MonNum
+        {
+            public GradientText G;
+            public float Age, Y, DieAge, SizePx, BaseTop;   // Y = 칸 이동 (em, 부드럽게 따라감)
+            public int Slot;                                // 0 = 맨 아래 새 숫자
+            public bool Dying;                              // 7번째 타격으로 밀려 사라지는 중
+        }
+
+        /// <summary>대상 하나의 숫자 스택 (최대 6)</summary>
+        sealed class MonStack
+        {
+            public CharacterView Target;
+            public VisualElement Anchor;   // 숫자들의 부모 (이름표 NumberAnchor 또는 OwnEl)
+            public VisualElement OwnEl;    // 화면 레이어에 내가 만든 크기 0 기준점 (보스 · 이름표 없음) — 풀에서 같이 재사용
+            public bool OwnAnchor;         // true 면 OwnEl 을 매 프레임 대상 위치 + Offset 의 화면 좌표로
+            public Vector3 Offset;         // 보스 = 최신 타격 지점 − 보스 위치, 이름표 없음 = 머리 위 NameHeight
+            public readonly List<MonNum> Items = new List<MonNum>(MonStackMax + 2);
+        }
+        readonly Dictionary<CharacterView, MonStack> _monStacks = new Dictionary<CharacterView, MonStack>();
+        readonly List<MonStack> _monStackList = new List<MonStack>();
+        readonly Stack<MonNum> _monNumPool = new Stack<MonNum>();
+        readonly Stack<MonStack> _monStackPool = new Stack<MonStack>();
         const float MonNumSpacingEm = -0.07f, MonNumOutlineEm = 0.055f;
         const long MonNumTierYellow = 5000, MonNumTierRed = 20000;
         static readonly Color MonNumWhite = GradientText.Hex("#f2f4f7"), MonNumWhiteOl = GradientText.Hex("#1a1e26");
@@ -1240,59 +1252,154 @@ namespace GhostX.Client.Town
         static Color WithA(Color c, float a) { c.a = a; return c; }
 
         /// <summary>
-        /// 몬스터 숫자 (확정 시안 #11) — 이름표가 있으면 이름 왼쪽 위 · 이름 뒤, 없으면 몸 위 예전 자리.
+        /// 몬스터 숫자 (확정 시안 #11 모양 + 12-03 쌓임) — 이름표가 있으면 이름 왼쪽 위 · 이름 뒤, 없으면 머리 위(NameHeight) 화면 기준점.
         /// hitPoint(보스만, 사용자 12-03 "보스는 커서 숫자가 잘 안 보임 → 타격 위치에, 위치만"): 기준점만 타격 지점으로 —
-        /// 숫자 가운데 x = 타격 지점, 기준선 = 타격 지점 + 0.04em (이름 글자 윗부분에 살짝 겹치던 것과 같은 관계). 크기 · 색 · 기울임 · 떠오름 · 흐려짐 · 흔들림 그대로
+        /// 숫자 가운데 x = 타격 지점, 기준선 = 타격 지점 + 0.04em (이름 글자 윗부분에 살짝 겹치던 것과 같은 관계).
+        /// 보스 스택 기준점 = 최신 타격 지점: 시안은 한 스택 = 한 기준점(세로 한 줄)이라, 새 숫자가 자기 타격 지점에 나오고 이전 숫자들은 그 위 칸으로 함께 옮겨 쌓임
         /// </summary>
         void ShowMonsterNumber(CharacterView target, long amount, NumKind kind, Vector3? hitPoint)
         {
             bool miss = kind == NumKind.Miss;
             float size = Mathf.Round(16f * TargetNumSizeRatio * NumScale(false));
-            var g = new GradientText(MonNumFont);
-            if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
+            VisualElement plateAnchor = null;
+            if (!hitPoint.HasValue && _tags.TryGetValue(target, out var tag) && tag.Plate != null) plateAnchor = tag.Plate.NumberAnchor;
+            bool own = plateAnchor == null;
+            // 기준점 종류가 바뀌면(이름표가 새로 생김 등) 그 대상 스택을 비우고 새로
+            if (_monStacks.TryGetValue(target, out var st) && (st.OwnAnchor != own || (!own && st.Anchor != plateAnchor)))
+            {
+                ReleaseMonStack(st);
+                st = null;
+            }
+            var n = RentMonNum();
+            if (n == null) return;   // 글꼴 Error 는 GradientText 가 남김
+            if (st == null)
+            {
+                st = _monStackPool.Count > 0 ? _monStackPool.Pop() : new MonStack();
+                st.Target = target;
+                st.OwnAnchor = own;
+                if (own)
+                {
+                    if (st.OwnEl == null)
+                    {
+                        st.OwnEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                        st.OwnEl.style.position = Position.Absolute;
+                        st.OwnEl.style.width = 0; st.OwnEl.style.height = 0;
+                    }
+                    _fxLayer.Add(st.OwnEl);
+                    st.Anchor = st.OwnEl;
+                }
+                else st.Anchor = plateAnchor;
+                _monStacks[target] = st;
+                _monStackList.Add(st);
+            }
+            if (own) st.Offset = hitPoint.HasValue ? hitPoint.Value - target.transform.position : Vector3.up * target.NameHeight;
+
+            var g = n.G;
             MonNumColors(amount, miss, out var fill, out var ol);
             // 위(capTop) 40% → 가운데 90% → 아래(기준선) 100% 불투명 (시안: 아래 40% 불투명, 맨 위 40%)
             g.Style(size, WithA(fill, 0.4f), WithA(fill, 0.9f), fill, 0.5f,
                     ol, Mathf.Max(1, Mathf.RoundToInt(size * MonNumOutlineEm)), 0f, MonNumSpacingEm);
             g.Sticker(wobble: true, outlineFollowsAlpha: true);
             g.Text = miss ? "MISS" : Math.Max(0L, amount).ToString("N0");
-            Tag tag = null;
-            bool atHit = hitPoint.HasValue;
-            bool side = atHit || (_tags.TryGetValue(target, out tag) && tag.Plate != null);
-            float baseTop = 0f;
-            if (atHit)
+            // 이름표: 요소 아랫변 = 글자 줄 윗변 → 숫자 기준선을 이름 글자 윗부분(글자 줄 위 여백 ≈ 이름 크기 × 0.2) + 0.04em 아래로 = 살짝 겹침
+            // 보스 · 이름표 없음: 기준선 = 기준점 + 0.04em
+            n.SizePx = size;
+            n.BaseTop = (g.TextHeight - g.BaselineY) + (own ? 0f : NamePlate.TextSize * 0.2f) + size * 0.04f;
+
+            // 시안 hit(): 기존 숫자는 한 칸씩 위로, 6칸을 넘은 가장 오래된 것은 밀려 사라짐
+            for (int i = 0; i < st.Items.Count; i++)
             {
-                // 이름표 요소 대신 화면 레이어에 같은 모양으로 (translate · 회전 · marginTop 방식 동일, 이름 글자 대신 타격 지점 기준)
-                g.style.position = Position.Absolute;
-                g.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
-                _fxLayer.Add(g);
-                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-                g.style.rotate = new Rotate(new Angle(AboveTiltDeg, AngleUnit.Degree));
-                baseTop = (g.TextHeight - g.BaselineY) + size * 0.04f;
-                g.style.marginTop = Mathf.Round(baseTop);
-                var sp0 = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, hitPoint.Value, Cam);
-                g.style.left = Mathf.Round(sp0.x);
-                g.style.top = Mathf.Round(sp0.y);
+                var it = st.Items[i];
+                if (it.Dying) continue;
+                it.Slot++;
+                if (it.Slot >= MonStackMax) { it.Dying = true; it.DieAge = 0f; }
             }
-            else if (side)
+            n.Age = 0f; n.Y = 0f; n.Slot = 0; n.Dying = false; n.DieAge = 0f;
+            st.Items.Add(n);
+            st.Anchor.Add(g);   // 마지막 자식 = 맨 앞(새 숫자가 위에 그려짐)
+            g.style.marginTop = Mathf.Round(n.BaseTop);
+            g.style.opacity = 1f;
+            if (own && Cam != null && _root.panel != null) PlaceMonStackAnchor(st);
+        }
+
+        MonNum RentMonNum()
+        {
+            if (_monNumPool.Count > 0) return _monNumPool.Pop();
+            var g = new GradientText(MonNumFont);
+            if (!g.Ready) return null;
+            // 기준점(크기 0) 기준: 숫자 가운데 x = 기준점, 아랫변 = 기준점 (translate −50% · −100%), 숫자 각자 −20°
+            g.style.position = Position.Absolute;
+            g.style.left = 0; g.style.top = 0;
+            g.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
+            g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+            g.style.rotate = new Rotate(new Angle(MonNumTiltDeg, AngleUnit.Degree));
+            return new MonNum { G = g };
+        }
+
+        void RecycleMonNum(MonNum n)
+        {
+            n.G.RemoveFromHierarchy();
+            _monNumPool.Push(n);
+        }
+
+        /// <summary>대상 스택 정리 (죽음 · 사라짐 · 이름표 제거 · 기준점 바뀜) — 숫자 · 기준점은 풀로</summary>
+        void ReleaseMonStack(MonStack st)
+        {
+            for (int i = 0; i < st.Items.Count; i++) RecycleMonNum(st.Items[i]);
+            st.Items.Clear();
+            if (st.OwnEl != null) st.OwnEl.RemoveFromHierarchy();
+            if (_monStacks.TryGetValue(st.Target, out var cur) && cur == st) _monStacks.Remove(st.Target);
+            _monStackList.Remove(st);
+            st.Target = null; st.Anchor = null; st.OwnAnchor = false;
+            _monStackPool.Push(st);
+        }
+
+        /// <summary>보스 · 이름표 없음 기준점을 대상 위치 + Offset 의 화면 좌표로. 카메라 뒤면 숨김</summary>
+        void PlaceMonStackAnchor(MonStack st)
+        {
+            var wp = st.Target.transform.position + st.Offset;
+            if (Vector3.Dot(Cam.transform.forward, wp - Cam.transform.position) <= 0f) { st.OwnEl.style.display = DisplayStyle.None; return; }
+            st.OwnEl.style.display = DisplayStyle.Flex;
+            var sp = RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, wp, Cam);
+            st.OwnEl.style.left = Mathf.Round(sp.x);
+            st.OwnEl.style.top = Mathf.Round(sp.y);
+        }
+
+        /// <summary>시안 frame() 그대로 — 칸 이동(지수 감쇠) · 수명(0.4초 유지 → 0.8초 0.9em 떠오르며 투명) · 7번째 밀려남(0.15초)</summary>
+        void TickMonStacks()
+        {
+            if (_monStackList.Count == 0) return;
+            float dt = Time.deltaTime;
+            float move = 1f - Mathf.Exp(-Mathf.Min(0.05f, dt) / MonStackMoveTau);   // 시안: 부드러움 계산의 dt 만 0.05초로 자름
+            for (int s = _monStackList.Count - 1; s >= 0; s--)
             {
-                tag.Plate.ShowBehindName(g);
-                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-                g.style.rotate = new Rotate(new Angle(AboveTiltDeg, AngleUnit.Degree));
-                // 요소 아랫변 = 글자 줄 윗변 → 숫자 기준선을 이름 글자 윗부분(글자 줄 위 여백 ≈ 이름 크기 × 0.2) + 0.04em 아래로 = 살짝 겹침
-                baseTop = (g.TextHeight - g.BaselineY) + NamePlate.TextSize * 0.2f + size * 0.04f;
-                g.style.marginTop = Mathf.Round(baseTop);
+                var st = _monStackList[s];
+                // 몬스터 죽음 · 사라짐 · 이름표 제거 → 스택 정리
+                if (st.Target == null || st.Target.IsDead || st.Anchor.panel == null) { ReleaseMonStack(st); continue; }
+                if (st.OwnAnchor) PlaceMonStackAnchor(st);
+                for (int i = st.Items.Count - 1; i >= 0; i--)
+                {
+                    var n = st.Items[i];
+                    n.Age += dt;
+                    n.Y += (n.Slot * MonStackStepEm - n.Y) * move;
+                    float lifeT = Mathf.Clamp01((n.Age - MonNumHold) / (MonNumLife - MonNumHold));
+                    float e = 1f - lifeT;
+                    float drift = MonNumDriftEm * (1f - e * e * e);
+                    float a = MonStackAlpha[Mathf.Min(n.Slot, MonStackMax - 1)] * (1f - lifeT);
+                    bool gone = n.Age >= MonNumLife;
+                    if (n.Dying)
+                    {
+                        n.DieAge += dt;
+                        float k = n.DieAge / MonStackPushOut;
+                        a *= Mathf.Max(0f, 1f - k);
+                        if (k >= 1f) gone = true;
+                    }
+                    if (gone) { st.Items.RemoveAt(i); RecycleMonNum(n); continue; }
+                    n.G.style.marginTop = Mathf.Round(n.BaseTop - (n.Y + drift) * n.SizePx);
+                    n.G.style.opacity = a;
+                }
+                if (st.Items.Count == 0) ReleaseMonStack(st);
             }
-            else { g.style.position = Position.Absolute; _fxLayer.Add(g); }
-            var f = new Floater
-            {
-                E = g, Life = side ? AboveLife : SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
-                Swap = true, Side = side, Above = side, BaseTop = baseTop, Follow = target, Height = target.NameHeight,
-                RisePx = (side ? AboveRiseEm : SwapRiseEm) * size,
-                AtHit = atHit, HitOffset = atHit ? hitPoint.Value - target.transform.position : Vector3.zero,
-            };
-            _floaters.Add(f);
-            _swapByTarget[target] = f;
         }
 
         /// <summary>숫자 크기 배율 (render_profile.json effects.damageNumScale · vitalNumScale, 사용자 결정 12-02 #11 — 1 = 13px · 20px)</summary>
@@ -1322,7 +1429,7 @@ namespace GhostX.Client.Town
         {
             EnsureBuilt();
             if (target == null) return;
-            // C 바꿔치기: 앞 숫자 바로 지움
+            // C 바꿔치기: 앞 숫자 바로 지움 (몬스터 아닌 대상만 해당 — 몬스터는 12-03 부터 ShowMonsterNumber 쌓임)
             if (_swapByTarget.TryGetValue(target, out var old))
             {
                 if (_floaters.Remove(old)) old.E.RemoveFromHierarchy();
