@@ -157,6 +157,7 @@ namespace GhostX.Client.UI
         {
             ClearSide();
             _sideAtBar = false;
+            _sideAbove = false;
             if (e == null) return;
             e.style.position = Position.Absolute;
             e.style.left = Length.Percent(100);
@@ -171,15 +172,24 @@ namespace GhostX.Client.UI
         /// 몬스터 데미지 숫자 자리 (사용자 2026-11-26: "몬스터 체력바랑 줄을 맞춰야지"):
         /// HP 막대와 같은 줄 — 막대 오른쪽 끝 + 6px, 세로 중심 = 막대 세로 중심. 막대는 overflow hidden 이라 Root 에 붙이고 위치를 계산
         /// </summary>
-        public void ShowSideAtBar(VisualElement e)
+        public void ShowSideAtBar(VisualElement e) => ShowAtBar(e, false);
+
+        /// <summary>
+        /// 몬스터 데미지 숫자 자리 (사용자 결정 2026-12-02, GitHub #11 "숫자가 공격 시 몬스터 체력바 위에서 수직으로 페이드아웃 되면서 올라가고"):
+        /// HP 막대 위 — 가로 = 막대 가운데, 숫자 아랫변 = 막대 윗변 − 2px. 떠오름 · 흐려짐 · 기울임은 TownHud 가 marginTop · opacity · rotate 로
+        /// </summary>
+        public void ShowAboveBar(VisualElement e) => ShowAtBar(e, true);
+
+        void ShowAtBar(VisualElement e, bool above)
         {
             ClearSide();
             if (e == null) return;
             e.style.position = Position.Absolute;
-            e.style.translate = new Translate(0, Length.Percent(-50));
+            e.style.translate = above ? new Translate(Length.Percent(-50), Length.Percent(-100)) : new Translate(0, Length.Percent(-50));
             Root.Add(e);
             _side = e;
             _sideAtBar = true;
+            _sideAbove = above;
             PlaceAtBar(e);
             if (!_barHooked)
             {
@@ -190,12 +200,18 @@ namespace GhostX.Client.UI
             }
         }
 
-        bool _barHooked, _sideAtBar;
+        bool _barHooked, _sideAtBar, _sideAbove;
 
         void PlaceAtBar(VisualElement e)
         {
             var b = _barRoot.layout;
             if (float.IsNaN(b.width) || b.width <= 0f) return;
+            if (_sideAbove)
+            {
+                e.style.left = Mathf.Round(b.x + b.width * 0.5f);
+                e.style.top = Mathf.Round(b.y - 2f);
+                return;
+            }
             e.style.left = Mathf.Round(b.xMax + 6f);
             e.style.top = Mathf.Round(b.y + b.height * 0.5f);
         }
@@ -233,8 +249,9 @@ namespace GhostX.Client.UI
         void Build(string text)
         {
             var side = _side;
+            bool inRow = side != null && side.parent == _row;   // 막대 쪽 숫자(Root 에 붙음)는 그대로 둠
             _row.Clear();
-            if (side != null) _row.Add(side);   // 글자를 다시 만들어도 체력 숫자는 유지
+            if (inRow) _row.Add(side);   // 글자를 다시 만들어도 체력 숫자는 유지
             var pm = PlayerRx.Match(text);
             if (pm.Success)
             {

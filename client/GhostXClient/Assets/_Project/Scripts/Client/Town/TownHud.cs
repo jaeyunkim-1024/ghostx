@@ -145,6 +145,8 @@ namespace GhostX.Client.Town
             public bool Swap;
             /// <summary>이름표 오른쪽 '머리 옆' 칸에 붙은 숫자 (몬스터) — 자리는 이름표가 정하고, 여기서는 떠오름만</summary>
             public bool Side;
+            /// <summary>몬스터 HP 막대 위 숫자 (사용자 결정 12-02 #11): 수직으로 떠오르며 흐려짐 — 자리는 이름표(NamePlate.ShowAboveBar)</summary>
+            public bool Above;
             public CharacterView Follow;
             public float Height, RisePx;
         }
@@ -843,6 +845,14 @@ namespace GhostX.Client.Town
                         if (f.Follow != null && _swapByTarget.TryGetValue(f.Follow, out var cur) && cur == f) _swapByTarget.Remove(f.Follow);
                         continue;
                     }
+                    if (f.Above)
+                    {
+                        // #11 (12-02): 막대 위에서 수직으로 떠오르며(감속) 흐려짐 — 앞 35% 는 진하게, 나머지 동안 0 까지
+                        float u = Mathf.Clamp01(f.Age / f.Life);
+                        f.E.style.marginTop = Mathf.Round(-(1f - (1f - u) * (1f - u)) * f.RisePx);
+                        f.E.style.opacity = 1f - Mathf.Clamp01((u - AboveFadeFrom) / (1f - AboveFadeFrom));
+                        continue;
+                    }
                     if (f.Side) { f.E.style.marginTop = Mathf.Round(-Mathf.Min(f.Age, 0.5f) / 0.5f * f.RisePx); continue; }
                     var wp = f.Follow.transform.position + Vector3.up * f.Height;
                     if (Vector3.Dot(Cam.transform.forward, wp - Cam.transform.position) <= 0f) { f.E.style.display = DisplayStyle.None; continue; }
@@ -1043,6 +1053,21 @@ namespace GhostX.Client.Town
         const float TargetNumSizeRatio = 1.02f / 1.25f;
         const float TargetNumSkew = -12f * 0.45f;
         const float SwapLife = 0.55f, SwapRiseEm = 0.9f;
+        // 몬스터 숫자 움직임 — 사용자 결정 2026-12-02 (GitHub #11): "숫자가 공격 시 몬스터 체력바 위에 수직으로 페이드아웃 되면서 올라가고
+        //   살짝 좌우로 기울어지면서 나오게". 자리 = HP 막대 위 가운데(NamePlate.ShowAboveBar), 0.8초 동안 1.2em 떠오르며(감속) 35% 지점부터 흐려짐,
+        //   기울기 = 숫자마다 왼쪽 또는 오른쪽 4~8° 무작위(글꼴 기울임 −5.4° 와 별개, 회전). 값은 사용자 문장 기준 정한 값 — 원작 아님(룩뎁 영역).
+        //   C 바꿔치기(같은 대상 앞 숫자 바로 지움)는 그대로.
+        const float AboveLife = 0.8f, AboveRiseEm = 1.2f, AboveFadeFrom = 0.35f, AboveTiltMin = 4f, AboveTiltMax = 8f;
+
+        /// <summary>숫자 크기 배율 (render_profile.json effects.damageNumScale · vitalNumScale, 사용자 결정 12-02 #11 — 1 = 13px · 20px)</summary>
+        static float NumScale(bool vital)
+        {
+            var ap = GhostX.Rendering.RenderProfileApplier.Instance;
+            var e = ap != null && ap.Current != null ? ap.Current.effects : null;
+            e ??= s_defaultNumEffects ??= new GhostX.Rendering.EffectSizeSettings();
+            return vital ? e.vitalNumScale : e.damageNumScale;
+        }
+        static GhostX.Rendering.EffectSizeSettings s_defaultNumEffects;
 
         static void KindColors(NumKind k, out Color hi, out Color mid, out Color lo)
         {
@@ -1068,7 +1093,9 @@ namespace GhostX.Client.Town
                 _swapByTarget.Remove(target);
             }
             KindColors(kind, out var hi, out var mid, out var lo);
-            float size = Mathf.Round(16f * TargetNumSizeRatio);
+            // 크기 배율은 몬스터 숫자만 (사용자 12-02 #11 "캐릭터 수치는 원래대로, 몬스터 수치만") — 내 GP 상승은 13px 그대로
+            bool mon = target.Kind == EntityKind.Monster;
+            float size = Mathf.Round(16f * TargetNumSizeRatio * (mon ? NumScale(false) : 1f));
             var g = new GradientText(VitalFont);
             if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
             g.Style(size, GradientText.Mix(hi, 0.55f, mid), mid, GradientText.Mix(mid, 0.7f, lo), 0.5f,
@@ -1081,13 +1108,20 @@ namespace GhostX.Client.Town
             bool side = target.Kind == EntityKind.Monster && _tags.TryGetValue(target, out tag) && tag.Plate != null;
             // 몬스터: 레벨·이름 글자 줄 오른쪽 +6px, 세로 = 그 줄 가운데 (사용자 확정 2026-11-26:
             //   "캐릭터 체력 숫자·몬스터 데미지 둘 다 레벨과 이름 있는 라인에 맞춰서") — 캐릭터 빨강·초록과 같은 ShowSide
-            if (side) tag.Plate.ShowSide(g);
+            // → 12-02 #11 사용자 결정으로 바뀜: HP 막대 위 가운데에서 수직으로 떠오르며 흐려짐 + 좌우 살짝 기울임 (AboveLife 위 주석)
+            if (side)
+            {
+                tag.Plate.ShowAboveBar(g);
+                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+                float tilt = UnityEngine.Random.Range(AboveTiltMin, AboveTiltMax) * (UnityEngine.Random.value < 0.5f ? -1f : 1f);
+                g.style.rotate = new Rotate(new Angle(tilt, AngleUnit.Degree));
+            }
             else { g.style.position = Position.Absolute; _fxLayer.Add(g); }
             var f = new Floater
             {
-                E = g, Life = SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
-                Swap = true, Side = side, Follow = target, Height = target.NameHeight,
-                RisePx = SwapRiseEm * size,
+                E = g, Life = side ? AboveLife : SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
+                Swap = true, Side = side, Above = side, Follow = target, Height = target.NameHeight,
+                RisePx = (side ? AboveRiseEm : SwapRiseEm) * size,
             };
             _floaters.Add(f);
             _swapByTarget[target] = f;
@@ -1168,7 +1202,7 @@ namespace GhostX.Client.Town
             EnsureBuilt();
             if (v == null || !_tags.TryGetValue(v, out var t)) return;
             var c = heal ? VitalHeal : VitalHurt;
-            float size = Mathf.Round(16f * VitalSizeRatio);
+            float size = Mathf.Round(16f * VitalSizeRatio * NumScale(true));   // 12-02 #11: 배율 기본 1 (캐릭터 수치 그대로 — 사용자)
             var g = new GradientText(VitalFont);
             if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
             g.Style(size, GradientText.Mix(c, 0.7f, HoloTop), c, GradientText.Mix(c, 0.8f, HoloBottom), 0.5f,

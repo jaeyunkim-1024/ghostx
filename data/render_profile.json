@@ -97,7 +97,9 @@
     "effects": {
         "hitFxScale": 1.3,
         "skillFxScale": 1.3,
-        "trailFxScale": 1.3
+        "trailFxScale": 1.3,
+        "damageNumScale": 1.8,
+        "vitalNumScale": 1.0
     },
     "overrides": [
         {

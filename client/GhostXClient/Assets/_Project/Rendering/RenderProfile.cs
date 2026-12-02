@@ -137,6 +137,16 @@ namespace GhostX.Rendering
         /// </summary>
         [Tooltip("기본 공격 휘두름 · 대쉬 공격 궤적 배율 (atk_*_sl, 5계열 × 남녀 · 나·남 모두, 캐릭터 중심 기준으로 커짐). 1 = 원작 크기")]
         [Range(0.5f, 3f)] public float trailFxScale = 1.3f;
+
+        /// <summary>
+        /// 몬스터가 받은 데미지 숫자 크기 배율 — 사용자 결정(12-02, GitHub #11 · 피드백 #34 정정 "딜 데미지 숫자를 크게", 시안 08-데미지_크기_시안 C안 ×1.8).
+        /// 흰 기본 · 자홍 스킬 · 주황 치명타 · MISS · 내 GP 상승 (TownHud.ShowTargetNumber). 바탕값 = 16px × 1.02/1.25 = 13px → ×1.8 = 24px. 1 = 지금까지 크기
+        /// </summary>
+        [Tooltip("몬스터 데미지 숫자(흰·자홍·주황·MISS·GP) 크기 배율. 1 = 13px")]
+        [Range(0.5f, 3f)] public float damageNumScale = 1.8f;
+        /// <summary>캐릭터 체력 숫자(받은 피해 빨강 · HP 회복 초록, TownHud.ShowVitalNumber) 크기 배율 — 사용자 결정(12-02 #11): 캐릭터 수치는 그대로 → 1 (20px)</summary>
+        [Tooltip("캐릭터 받은 피해(빨강) · HP 회복(초록) 숫자 크기 배율. 1 = 20px")]
+        [Range(0.5f, 3f)] public float vitalNumScale = 1f;
     }
 
     [Serializable]
@@ -200,6 +210,8 @@ namespace GhostX.Rendering
             d.effects.hitFxScale = 1f;          // 원작 재현 = 원작 이펙트 크기 그대로
             d.effects.skillFxScale = 1f;
             d.effects.trailFxScale = 1f;
+            d.effects.damageNumScale = 1f;      // 원작 재현 = 숫자 크기 배율 1
+            d.effects.vitalNumScale = 1f;
             return d;
         }
 
@@ -259,6 +271,8 @@ namespace GhostX.Rendering
             effects.hitFxScale = Mathf.Clamp(effects.hitFxScale, 0.5f, 3f);
             effects.skillFxScale = Mathf.Clamp(effects.skillFxScale, 0.5f, 3f);
             effects.trailFxScale = Mathf.Clamp(effects.trailFxScale, 0.5f, 3f);
+            effects.damageNumScale = Mathf.Clamp(effects.damageNumScale, 0.5f, 3f);
+            effects.vitalNumScale = Mathf.Clamp(effects.vitalNumScale, 0.5f, 3f);
             overrides ??= new List<TargetOverride>();
             foreach (RenderTargetCategory c in Enum.GetValues(typeof(RenderTargetCategory)))
                 if (GetOverride(c) == null) overrides.Add(new TargetOverride(c));
