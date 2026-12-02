@@ -504,7 +504,7 @@ namespace GhostX.Client.Town
             var his = panel.Get<ScrollView>("ID_PROGRESSQUEST_HIS_QUEST");
             if (his == null) { Debug.LogError("[GhostX] 진행창 ID_PROGRESSQUEST_HIS_QUEST 가 없음"); return; }
             var d = ClientData.Data;
-            int mission = d.MissionOfMap(_mapId)?.Id ?? (_mapId >= 10000 ? _mapId / 10000 : 0);   // 원작 규칙: 미션 맵 = 미션×10000 + 맵, 4자리 보스 맵(1007 등)은 미션 맵 표 (C2 2026-11-29)
+            int mission = MissionIdOfMap(_mapId);   // 원작 규칙: 미션 맵 = 미션×10000 + 맵, 4자리 보스 맵(1007 등)은 미션 맵 표 (C2 2026-11-29)
             his.Clear();
             int shown = 0, ready = 0;
             var ids = new List<int>(log.Active.Keys);
@@ -542,7 +542,36 @@ namespace GhostX.Client.Town
                 AddProgressLine(his, " ", Color.white);
             }
             if (mission == 0) AddGuideLines(his, log);
+            else AddMissionPhoneLines(his, log, mission);
             panel.SetText("ID_PROGRESSQUEST_TXT_TITLE", $"퀘스트 진행창 ({ready}/{shown})");   // s_00571
+        }
+
+        static int MissionIdOfMap(int mapId) => ClientData.Data.MissionOfMap(mapId)?.Id ?? (mapId >= 10000 ? mapId / 10000 : 0);
+
+        /// <summary>
+        /// 이슈 #48 (2026-12-03, 리메이크 개선): 미션 안 진행창에도 전화 대기 안내. 원작은 받을 수 있는 퀘스트 안내(0x70bad0)를 미션 밖에서만 보여 줘서
+        /// 미션 안 전화 퀘스트(예 95 「솔직하게 말하면 용서해준다『5/8』」 = '지하철 객실1' 에 3초)를 놓치면 알 길이 없었음 → 원작 문장 s_00562 그대로,
+        /// 맵 이름 '작은따옴표'. 일반 규칙: 전화 오는 방(activate_map)이 지금 미션 안 + 아직 전화 안 옴(Offered 아님) + 지금 받을 수 있음(서버 CheckPhoneQuests 와 같은 CanAccept).
+        /// 같은 방은 한 줄. 전화 규칙 · 데이터는 원작 그대로 (22 §7-1 · 30 미션 진행).
+        /// </summary>
+        void AddMissionPhoneLines(ScrollView his, QuestLog log, int mission)
+        {
+            var d = ClientData.Data;
+            var seen = new HashSet<int>();
+            var lines = new List<string>();
+            var list = new List<QuestDef>(d.Quests.Values);
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+            foreach (var q in list)
+            {
+                if (!q.AcceptPhone || log.Offered.Contains(q.Id) || !log.InPhase(q)) continue;
+                if (MissionIdOfMap(q.ActivateMap) != mission) continue;
+                if (!QuestLog.Listed(QuestRules.CanAccept(d, q, S.Level, log))) continue;
+                if (!seen.Add(q.ActivateMap)) continue;
+                lines.Add($"- '<color=#6FC8FF>{QuestNames.Map(q.ActivateMap)}</color>'에서 <color=#6FC8FF>전화</color>를 기다린다.");   // s_00562
+            }
+            if (lines.Count == 0) return;
+            AddProgressLine(his, "퀘스트는 나의 힘", new Color(0.29f, 0.8f, 0.04f));   // s_00560 (초록 머리말 — 원작 안내 묶음 머리말 그대로)
+            foreach (var l in lines) AddProgressLine(his, l, Color.white, rich: true);
         }
 
         /// <summary>

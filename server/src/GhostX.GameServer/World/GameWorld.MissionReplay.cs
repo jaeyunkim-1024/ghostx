@@ -87,9 +87,9 @@ public sealed partial class GameWorld
             }
             return;
         }
-        if (mv.Once && !mv.Visit.All(run.Rooms.ContainsKey))   // 지나가는 방: 그 구역을 다 들른 뒤
+        if (mv.Once && !mv.Visit.All(run.Rooms.ContainsKey) && !MissionReplayVisitWaived(run, room, mv))   // 지나가는 방: 그 구역을 다 들른 뒤 (#49 면제 아니면)
         {
-            if (arrival && arriver != null)   // 이슈 #38: 아직 안 들른 방 안내
+            if (arrival && arriver != null)   // 이슈 #38: 아직 안 들른 방 안내 (면제면 안 보냄 — 맞지 않는 안내)
                 MissionReplayNotify(new[] { arriver }, MissionReplayNotice.Visit(MapNameOf(mv.To), mv.Visit.Where(v => !run.Rooms.ContainsKey(v)).Select(MapNameOf)));
             return;
         }
@@ -119,6 +119,23 @@ public sealed partial class GameWorld
             MissionReplayNotify(room.Players, MissionReplayNotice.Moving(MapNameOf(mv.To)));   // 이슈 #38: 처치로 채움 → 3초 뒤 옮김 안내
             Schedule(MissionFlowDelay, Go);
         }
+    }
+
+    /// <summary>
+    /// 이슈 #49 (2026-12-03, 이슈 추천안): 그 방 사람 중 누가 진행 중 퀘스트 목표가 이 이동 너머(미션 9 90155 → 90145 = 90145 · 90149 · 1005)에서만 되면
+    /// Visit(「그 구역 방을 다 들른 뒤」 — 원작에 없는 리메이크 추정 규칙) 조건 면제 → 도착 3초 뒤 바로 옮김 (Shared MissionFlowRules.ReplayVisitWaiver, 미션별 하드코딩 없음)
+    /// </summary>
+    bool MissionReplayVisitWaived(MissionRun run, Room room, MissionFlowRules.ReplayMove mv)
+    {
+        foreach (var who in room.Players)
+        {
+            int wq = MissionFlowRules.ReplayVisitWaiver(_data, run.Def, mv, who.Quests);
+            if (wq == 0) continue;
+            _log.LogInformation("미션 {Mission} 진행 {Run} 다시 돌기: 맵 {Map} → {To} 방문 조건 면제 — {Name} (캐릭터 {Char}) 진행 중 퀘스트 {Quest} 목표가 이동 너머에 있음",
+                run.Def.Id, run.Id, room.MapId, mv.To, who.Name, who.CharId, wq);
+            return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ 이슈 #38 다시 돌기 안내 (화면 가운데 위 알림)

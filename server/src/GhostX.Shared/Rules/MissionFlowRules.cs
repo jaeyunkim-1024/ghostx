@@ -81,19 +81,7 @@ namespace GhostX.Shared.Rules
             switch (stage)
             {
                 case MissionFlowStage.Accepted:
-                    foreach (var o in q.Objectives)
-                    {
-                        switch (o.Type)
-                        {
-                            case 1: case 11: case 2:   // 처치 · 드롭 수집 — 그 몬스터가 서 있는 방 (spawns.csv = 조립된 맵의 원작 배치)
-                                foreach (var s in d.Spawns)
-                                    if (m.MapOf(s.MapId) != null && d.Monsters.TryGetValue(s.MonsterId, out var md) && QuestRules.MonsterMatches(q, o.Code, md)) list.Add(s.MapId);
-                                break;
-                            case 6: list.Add(o.Code); break;   // 지정 맵의 아무 몬스터
-                            case 3: list.Add(NpcMap(d, o.Code)); break;   // NPC 대화
-                            case 4: list.AddRange(q.TriggerPoints.Where(t => t.Code == o.Code && t.HasPos).Select(t => t.MapId)); break;   // 조사
-                        }
-                    }
+                    foreach (var o in q.Objectives) ObjectiveRooms(d, m, q, o, list);
                     break;
                 case MissionFlowStage.Achieved:
                     if (q.Id == m.OkQuest && (q.FinishPhone || q.FinishAuto)) return list;   // 클리어 퀘스트를 휴대폰 · 자동으로 완료 = 미션 클리어 (이동 없음)
@@ -112,6 +100,21 @@ namespace GhostX.Shared.Rules
                     break;
             }
             return list.Where(x => x != 0 && m.MapOf(x) != null).Distinct().ToList();
+        }
+
+        /// <summary>목표 한 칸이 필요로 하는 같은 미션 방을 list 에 더함 (미션 밖 방도 들어갈 수 있음 — 부르는 쪽이 m.MapOf 로 거름)</summary>
+        static void ObjectiveRooms(GameData d, MissionDef m, QuestDef q, QuestObjectiveDef o, List<int> list)
+        {
+            switch (o.Type)
+            {
+                case 1: case 11: case 2:   // 처치 · 드롭 수집 — 그 몬스터가 서 있는 방 (spawns.csv = 조립된 맵의 원작 배치)
+                    foreach (var s in d.Spawns)
+                        if (m.MapOf(s.MapId) != null && d.Monsters.TryGetValue(s.MonsterId, out var md) && QuestRules.MonsterMatches(q, o.Code, md)) list.Add(s.MapId);
+                    break;
+                case 6: list.Add(o.Code); break;   // 지정 맵의 아무 몬스터
+                case 3: list.Add(NpcMap(d, o.Code)); break;   // NPC 대화
+                case 4: list.AddRange(q.TriggerPoints.Where(t => t.Code == o.Code && t.HasPos).Select(t => t.MapId)); break;   // 조사
+            }
         }
 
         /// <summary>다음 퀘스트 = link_quest (자기 자신 · 없는 번호면 무시), 없으면 이 퀘스트가 선행(req_quest)인 같은 판 퀘스트</summary>
@@ -204,6 +207,11 @@ namespace GhostX.Shared.Rules
             /// </summary>
             public bool Once;
             public HashSet<int> Visit = new HashSet<int>();
+            /// <summary>
+            /// 이슈 #49 (2026-12-03): 이 이동으로만 닿는 조립된 방 (이 이동을 빼면 다시 돌기로 못 가는 방 — 미션 9 90155 → 90145 = 90145 · 90149 · 1005).
+            /// Visit 조건이 있는 이동만 채움. 진행 중 퀘스트 목표가 여기 있으면 Visit 조건 면제 (ReplayVisitWaiver)
+            /// </summary>
+            public HashSet<int> Beyond = new HashSet<int>();
         }
 
         /// <summary>
@@ -283,7 +291,50 @@ namespace GhostX.Shared.Rules
                 // 지나가는 방의 처치 계기도 한 번 (미션 15 151193 보스 처치 → 150190 뒤 다시 지나갈 때 또 옮기지 않게). 막다른 방만 다시 씀
                 if (m.MapOf(mv.From)!.Exits.Count > 0) mv.Once = true;
             }
+            // 이슈 #49: Visit 조건 이동 너머 방 (이 이동 없이는 못 닿는 방)
+            var reachAll = ReplayCoverage(d, m, route);
+            for (int i = 0; i < route.Count; i++)
+            {
+                var mv = route[i];
+                if (!mv.Once || mv.Visit.Count == 0) continue;
+                mv.Beyond = new HashSet<int>(reachAll);
+                mv.Beyond.ExceptWith(ReplayCoverage(d, m, route.Where((_, j) => j != i).ToList()));
+            }
             return route;
+        }
+
+        /// <summary>
+        /// 이슈 #49 (2026-12-03, 이슈 추천안): 다시 돌기 Visit 조건(「그 구역 방을 다 들른 뒤」 — 원작에 없는 리메이크 추정 규칙) 면제 퀘스트 (0 = 면제 없음).
+        /// 진행 중(Progress) 퀘스트의 목표 한 칸(처치 · 드롭 · 맵 처치 · 조사 · NPC 대화)이 이 미션 안에서 이 이동 너머(Beyond) 방에서만 되거나,
+        /// 달성(Ready) 퀘스트의 보고 NPC 방(휴대폰 · 자동 완료 제외)이 너머에 있으면 면제 — 미션퀘(203 · 209 「무엇이든 박사님」 등)는 그 목표를 잡으러 다시 들어가는 것이라
+        /// 목표와 상관없는 구역 순회를 요구하지 않음. 이쪽 구역에서도 되는 목표(여러 방에 나오는 몬스터 등)는 면제 근거가 아님(공장 구역을 못 다니게 되는 일 방지).
+        /// 이 미션 줄기 퀘스트(mission = 미션, 다시 받는 클리어 퀘스트 포함)는 Visit 이 흉내 내는 첫 진행 순서 그 자체라 면제 근거로 안 씀(넣으면 클리어 퀘스트 보스 방이 늘 너머라 조건이 사라짐).
+        /// 미션별 하드코딩 없음.
+        /// </summary>
+        public static int ReplayVisitWaiver(GameData d, MissionDef m, ReplayMove mv, QuestRules.IQuestBook book)
+        {
+            if (!mv.Once || mv.Visit.Count == 0 || mv.Beyond.Count == 0) return 0;
+            foreach (var q in d.Quests.Values.OrderBy(x => x.Id))
+            {
+                if (q.Mission == m.Id) continue;
+                var st = book.StateOf(q.Id);
+                if (st == QuestState.Progress)
+                {
+                    foreach (var o in q.Objectives)
+                    {
+                        var rooms = new List<int>();
+                        ObjectiveRooms(d, m, q, o, rooms);
+                        rooms = rooms.Where(x => x != 0 && m.MapOf(x) != null).Distinct().ToList();
+                        if (rooms.Count > 0 && rooms.All(mv.Beyond.Contains)) return q.Id;
+                    }
+                }
+                else if (st == QuestState.Ready && !q.FinishPhone && !q.FinishAuto)
+                {
+                    int at = NpcMap(d, q.FinishNpc);
+                    if (at != 0 && mv.Beyond.Contains(at)) return q.Id;
+                }
+            }
+            return 0;
         }
 
         /// <summary>조립된 방만 따라 출구로 닿는 방 (from 포함)</summary>
