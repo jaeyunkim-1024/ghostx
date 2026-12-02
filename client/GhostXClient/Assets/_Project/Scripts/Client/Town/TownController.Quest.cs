@@ -518,7 +518,7 @@ namespace GhostX.Client.Town
                 shown++;
                 var e = log.Active[id];
                 if (e.State == QuestState.Ready) ready++;
-                AddProgressLine(his, StoryQuestLabel.Rich(q, QuestRules.Plain(q.Title)), ColorOf(QuestRules.TitleColor(q, S.Level)), rich: true);   // 메인스토리 태그 (STORY)
+                AddProgressTitle(his, StoryQuestLabel.Rich(q, QuestRules.Plain(q.Title)), ColorOf(QuestRules.TitleColor(q, S.Level)), QuestPlaceText(log, q, e.State));   // 메인스토리 태그 (STORY) · 미션·맵 표기 (12-03)
                 var first = q.Objective(1);
                 if (e.State == QuestState.Ready && (first == null || first.Type != 3))
                 {
@@ -654,6 +654,64 @@ namespace GhostX.Client.Town
         void AddRecog(NpcView nv)
         {
             if (nv?.View == null || _recog.ContainsKey(nv.Def.Id)) return;
+        /// <summary>
+        /// 진행창 제목 뒤 미션·맵 표기 (사용자 요청 2026-12-03, 리메이크 개선 — 원작 진행창엔 없음): 「 - 미션 N - '맵'」, 미션 밖이면 「 - '맵'」.
+        /// 맵 = 지금 단계 목표를 해야 하는 맵 (Shared QuestPlaceRules — 남은 첫 목표의 몬스터 스폰 맵 · 지정 맵 · NPC 맵 · 조사 지점 맵, 달성 = 완료 NPC 맵),
+        /// 여럿이면 지금 맵 → 퀘스트 미션 안 → 필드 순 첫째. 미션 표기 1~999 = 「미션 N」, 1000 이상(미궁·보스 던전) = 이름 (원작 mission.xml 표기).
+        /// 덧붙인 부분만 노랑 #EBC738 (HUD 몬스터 이름 · 데미지 숫자 노랑 — TownHud.MonsterNameColor), 제목 색 · [메인스토리] 태그는 그대로. 같은 글꼴 · 크기(같은 Label).
+        /// 휴대폰 보고 · 자동 완료 · 시간 초과 · 콤보/합성 목표 = 장소 없음 → 표기 없음. 데이터로 못 정하면 Error 로그(퀘스트마다 한 번) + 표기 없음
+        /// </summary>
+        string QuestPlaceText(QuestLog log, QuestDef q, QuestState state)
+        {
+            var d = ClientData.Data;
+            int map = QuestPlaceRules.TargetMap(d, q, state, slot => log.Count(q.Id, slot), _mapId, out var why);
+            if (map == QuestPlaceRules.Unknown)
+            {
+                if (s_placeErr.Add(q.Id)) Debug.LogError($"[GhostX] 진행창 퀘스트 {q.Id} '{QuestRules.Plain(q.Title)}': 목표 맵을 데이터로 정하지 못해 미션·맵 표기를 붙이지 않음 — {why}");
+                return "";
+            }
+            if (map == QuestPlaceRules.None) return "";
+            var text = QuestPlaceRules.Suffix(QuestPlaceRules.MissionLabel(d, map), QuestNames.Map(map));
+            return $"<color={QuestPlaceHex}>{text.Replace("<", "&lt;")}</color>";
+        }
+
+        const string QuestPlaceHex = "#EBC738";
+        static readonly HashSet<int> s_placeErr = new HashSet<int>();
+
+        /// <summary>
+        /// 제목 줄 = 제목 + 미션·맵 표기를 같은 줄에 (12-03 사용자 「같은 선상」): 줄바꿈 없이 한 줄. 진행창 본문 폭(원작 history 250px)을 넘으면 제목 쪽 끝을 「…」 로 줄이고
+        /// 미션·맵 표기는 다 보이게 둠 (1차 맵 표기 단계 2138 중 약 절반이 폭을 넘음 — 표기를 줄이면 요청한 맵 이름이 가려짐). 원작 진행창의 긴 줄 처리는 미확인
+        /// </summary>
+        static void AddProgressTitle(ScrollView his, string titleRich, Color color, string placeRich)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.overflow = Overflow.Hidden;
+            row.style.minHeight = 14;
+            row.style.marginTop = 0; row.style.marginBottom = 0; row.style.paddingTop = 0; row.style.paddingBottom = 0;
+            Label Part(string t)
+            {
+                var l = new Label(t) { pickingMode = PickingMode.Ignore, enableRichText = true };
+                l.style.fontSize = 12;   // 원작 HIS_QUEST 12pt · 줄 간격 14 (제목 · 표기 같은 글꼴 · 크기)
+                l.style.whiteSpace = WhiteSpace.NoWrap;
+                l.style.marginLeft = 0; l.style.marginRight = 0; l.style.marginTop = 0; l.style.marginBottom = 0;
+                l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+                return l;
+            }
+            var title = Part(titleRich);
+            title.style.color = color;
+            title.style.flexShrink = 1; title.style.minWidth = 0;
+            title.style.overflow = Overflow.Hidden; title.style.textOverflow = TextOverflow.Ellipsis;
+            row.Add(title);
+            if (!string.IsNullOrEmpty(placeRich))
+            {
+                var place = Part(placeRich);
+                place.style.flexShrink = 0;
+                row.Add(place);
+            }
+            his.Add(row);
+        }
+
             var view = nv.View;
             _recog[nv.Def.Id] = NpcQuestMark.Create(view.transform, () => view != null ? view.BodyTop : 1.7f, ToonShader);
         }
