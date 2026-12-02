@@ -109,7 +109,7 @@ namespace GhostX.Client.UI.Hud
             BuildFriendDialogs();
 
             SocialKit.AutoLayout(root, () => new[] { _phone, _inbox, _compose, _crew, _mgr, _crewInfo, _addFriend, _addGroup, _moveGroup, _group });
-            SetTab(Tab.Friend);
+            SetTab(Tab.Friend, sound: false);   // 맵 들어올 때마다 새로 만듦 — 여기서 소리 내면 도착마다 「띠리릭」(12-03 소리 진단 로그로 확정)
         }
 
         OriginalPanel Sub(string xml, Vector2 offset, params string[] hide)
@@ -151,9 +151,9 @@ namespace GhostX.Client.UI.Hud
             foreach (var d in new[] { _addFriend, _addGroup, _moveGroup, _group, _crewInfo }) Show(d, false);
         }
 
-        void SetTab(Tab t)
+        void SetTab(Tab t, bool sound = true)
         {
-            GxAudio.Play("ui_btn_01");
+            if (sound) GxAudio.Play("ui_btn_01");
             _tab = t;
             foreach (var id in FriendOnly) _phone.Show(id, t == Tab.Friend);
             if (_friends != null) _friends.style.display = t == Tab.Friend ? DisplayStyle.Flex : DisplayStyle.None;
