@@ -170,6 +170,7 @@ public sealed partial class ShowcaseView
     void RefreshNpcDogam()
     {
         if (_npcBody == null) return;
+        ReleaseList(_npcBody);
         var open = _npcOpen != null ? _d!.NpcDogam.FirstOrDefault(e => e.Id == _npcOpen) : null;
         if (open != null) { _npcBody.Content = Scroll(NpcDetail(open)); return; }
         _npcOpen = null;
@@ -177,13 +178,14 @@ public sealed partial class ShowcaseView
         if (_npcCount != null) _npcCount.Text = $"{list.Count}명";
         var wrap = new WrapPanel { Margin = new Thickness(24, 4, 14, 24) };
         foreach (var e in list)
-        {
-            var where = e.Places.Count > 0 ? e.Places[0].Map + (e.Places.Count > 1 ? $" 외 {e.Places.Count - 1}곳" : "")
-                      : e.Missions.Count > 0 ? $"미션 {e.Missions.Count}곳" : "";
-            var fn = e.Fn.Count > 0 ? string.Join(" · ", e.Fn.Take(3)) + (e.Fn.Count > 3 ? " …" : "") : "";
-            var id = e.Id;
-            wrap.Children.Add(DogamCardFrame(e.Icon, e.Name, new[] { (where, "SMuted"), (fn, "SCyan") }, () => { _npcOpen = id; RefreshNpcDogam(); }));
-        }
+            wrap.Children.Add(CachedCard(e, () =>
+            {
+                var where = e.Places.Count > 0 ? e.Places[0].Map + (e.Places.Count > 1 ? $" 외 {e.Places.Count - 1}곳" : "")
+                          : e.Missions.Count > 0 ? $"미션 {e.Missions.Count}곳" : "";
+                var fn = e.Fn.Count > 0 ? string.Join(" · ", e.Fn.Take(3)) + (e.Fn.Count > 3 ? " …" : "") : "";
+                var id = e.Id;
+                return DogamCardFrame(e.Icon, e.Name, new[] { (where, "SMuted"), (fn, "SCyan") }, () => { _npcOpen = id; RefreshNpcDogam(); });
+            }));
         if (list.Count == 0) wrap.Children.Add(Text("찾는 조건에 맞는 NPC 가 없습니다.", 15, "SMuted"));
         _npcBody.Content = Scroll(wrap);
     }
@@ -272,6 +274,7 @@ public sealed partial class ShowcaseView
     void RefreshMobDogam()
     {
         if (_mobBody == null) return;
+        ReleaseList(_mobBody);
         var open = _mobOpen != null ? _d!.MobDogam.FirstOrDefault(e => e.Id == _mobOpen) : null;
         if (open != null) { _mobBody.Content = Scroll(MobDetail(open)); return; }
         _mobOpen = null;
@@ -279,13 +282,14 @@ public sealed partial class ShowcaseView
         if (_mobCount != null) _mobCount.Text = $"{list.Count}종";
         var wrap = new WrapPanel { Margin = new Thickness(24, 4, 14, 24) };
         foreach (var e in list)
-        {
-            var id = e.Id;
-            var where = e.Places.Count > 0 ? e.Places[0] + (e.Places.Count > 1 ? $" 외 {e.Places.Count - 1}곳" : "") : "";
-            wrap.Children.Add(DogamCardFrame(e.Icon, e.Name,
-                new[] { (LvText(e.LvMin, e.LvMax) + (e.Boss ? " · 보스" : ""), e.Boss ? "SMagenta" : "SInk2"), (where, "SMuted") },
-                () => { _mobOpen = id; RefreshMobDogam(); }));
-        }
+            wrap.Children.Add(CachedCard(e, () =>
+            {
+                var id = e.Id;
+                var where = e.Places.Count > 0 ? e.Places[0] + (e.Places.Count > 1 ? $" 외 {e.Places.Count - 1}곳" : "") : "";
+                return DogamCardFrame(e.Icon, e.Name,
+                    new[] { (LvText(e.LvMin, e.LvMax) + (e.Boss ? " · 보스" : ""), e.Boss ? "SMagenta" : "SInk2"), (where, "SMuted") },
+                    () => { _mobOpen = id; RefreshMobDogam(); });
+            }));
         if (list.Count == 0) wrap.Children.Add(Text("찾는 조건에 맞는 몬스터가 없습니다.", 15, "SMuted"));
         _mobBody.Content = Scroll(wrap);
     }

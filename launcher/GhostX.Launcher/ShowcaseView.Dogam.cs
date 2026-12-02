@@ -119,13 +119,14 @@ public sealed partial class ShowcaseView
     void RefreshDogam()
     {
         if (_dogamBody == null) return;
+        ReleaseList(_dogamBody);
         var open = _dogamOpen != null ? _d!.Dogam.FirstOrDefault(e => e.Id == _dogamOpen) : null;
         if (open != null) { _dogamBody.Content = Scroll(DogamDetail(open)); return; }
         _dogamOpen = null;
         var list = _d!.Dogam.Where(DogamMatch).ToList();
         if (_dogamCount != null) _dogamCount.Text = $"{list.Count}종";
         var wrap = new WrapPanel { Margin = new Thickness(24, 4, 14, 24) };
-        foreach (var e in list) wrap.Children.Add(DogamCard(e));
+        foreach (var e in list) wrap.Children.Add(CachedCard(e, () => DogamCard(e)));
         if (list.Count == 0) wrap.Children.Add(Text("찾는 조건에 맞는 요괴병기가 없습니다.", 15, "SMuted"));
         _dogamBody.Content = Scroll(wrap);
     }
@@ -262,6 +263,8 @@ public sealed partial class ShowcaseView
     StackPanel? _shopList;
     TextBlock? _shopCount;
     const int ShopShowMax = 200;
+    /// <summary>상점 줄 재사용 — 상점 이름이 붙는 판(전체 상점 · 검색)은 글자가 달라 따로 둠 (12-02)</summary>
+    readonly Dictionary<object, Border> _shopRowShopCache = new(ReferenceEqualityComparer.Instance);
 
     UIElement BuildShops()
     {
@@ -350,6 +353,7 @@ public sealed partial class ShowcaseView
     void RefreshShops()
     {
         if (_shopList == null) return;
+        foreach (var old in _shopList.Children.OfType<Panel>()) old.Children.Clear();   // 재사용 줄 떼어 두기
         _shopList.Children.Clear();
         // 검색어가 있으면 전체 상점에서, 없으면 고른 상점(또는 전체)
         var shops = _shopIndex >= 0 && _shopQuery.Length == 0 ? new[] { _d!.Shops[_shopIndex] } : _d!.Shops.ToArray();
@@ -367,7 +371,8 @@ public sealed partial class ShowcaseView
         }
         if (rows.Count == 0) { _shopList.Children.Add(Text("찾는 조건에 맞는 물건이 없습니다.", 15, "SMuted")); return; }
         var wrap = new WrapPanel();
-        foreach (var (s, it) in rows.Take(ShopShowMax)) wrap.Children.Add(ShopRow(s, it, shops.Length > 1));
+        bool showShop = shops.Length > 1;
+        foreach (var (s, it) in rows.Take(ShopShowMax)) wrap.Children.Add(CachedCard(it, () => ShopRow(s, it, showShop), showShop ? _shopRowShopCache : null));
         _shopList.Children.Add(wrap);
         if (rows.Count > ShopShowMax)
             _shopList.Children.Add(Text($"{rows.Count}가지 중 {ShopShowMax}가지만 보입니다 — 상점을 고르거나 검색으로 좁혀 주세요.", 14, "SMagenta"));

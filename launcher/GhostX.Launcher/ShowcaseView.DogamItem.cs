@@ -52,13 +52,14 @@ public sealed partial class ShowcaseView
     void RefreshItemDogam()
     {
         if (_itemBody == null) return;
+        ReleaseList(_itemBody);
         var open = _itemOpen != null ? _d!.DropItems.FirstOrDefault(e => ItemKey(e) == _itemOpen) : null;
         if (open != null) { _itemBody.Content = Scroll(ItemDetail(open)); return; }
         _itemOpen = null;
         var list = _d!.DropItems.Where(ItemMatch).ToList();
         if (_itemCount != null) _itemCount.Text = $"{list.Count}가지";
         var sp = new StackPanel { Margin = new Thickness(24, 4, 24, 24) };
-        foreach (var e in list) sp.Children.Add(ItemRow(e));
+        foreach (var e in list) sp.Children.Add(CachedCard(e, () => ItemRow(e)));
         if (list.Count == 0) sp.Children.Add(Text("찾는 조건에 맞는 아이템이 없습니다. 몬스터가 떨어뜨리지 않는 아이템(상점 · 퀘스트 보상 등)은 여기 없습니다.", 15, "SMuted"));
         _itemBody.Content = Scroll(sp);
     }

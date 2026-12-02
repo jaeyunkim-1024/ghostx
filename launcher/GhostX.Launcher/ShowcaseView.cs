@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace GhostX.Launcher;
 
@@ -177,6 +178,25 @@ public sealed partial class ShowcaseView
         c.MouseLeave += (_, _) => c.BorderBrush = normal;
     }
 
+    /// <summary>목록 카드 재사용 (12-02 검색창 멈춤 수정) — 검색 · 칩을 바꿀 때마다 카드(그림 · 글자)를 새로 만들지 않고 처음 만든 것을 다시 붙임.
+    /// 키 = showcase.json 항목 객체(참조 비교). 모양은 처음 만든 그대로, 올려 둔 채 떠난 테두리 색만 평소 색으로 되돌림</summary>
+    readonly Dictionary<object, Border> _cardCache = new(ReferenceEqualityComparer.Instance);
+
+    Border CachedCard(object key, Func<Border> make, Dictionary<object, Border>? cache = null)
+    {
+        cache ??= _cardCache;
+        if (!cache.TryGetValue(key, out var c)) { c = make(); cache[key] = c; return c; }
+        if (c.Parent is Panel old) old.Children.Remove(c);
+        c.BorderBrush = B("SLine");   // Hover 로 청록이 된 채 목록에서 빠졌을 수 있음 (목록 카드는 모두 SLine 테두리)
+        return c;
+    }
+
+    /// <summary>목록을 다시 그리기 전에 지난 목록 판을 비워 재사용 카드를 떼어 둠 (한 장씩 Remove 하면 느림)</summary>
+    static void ReleaseList(ContentControl body)
+    {
+        if (body.Content is ScrollViewer { Content: Panel old }) old.Children.Clear();
+    }
+
     static void Add(Grid g, UIElement e, int col, int row = 0) { Grid.SetColumn(e, col); Grid.SetRow(e, row); g.Children.Add(e); }
 
     static Button LinkButton(string text, Action click, Thickness? margin = null)
@@ -186,14 +206,39 @@ public sealed partial class ShowcaseView
         return b;
     }
 
-    /// <summary>검색창 + 안내 글자 (합성표 · 도감 · 상점 공용)</summary>
+    /// <summary>검색 디바운스 — 마지막 글자 입력 뒤 이만큼 쉬면 한 번만 검색 (12-02 검색창 멈춤 수정)</summary>
+    static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(220);
+
+    /// <summary>검색창 + 안내 글자 (합성표 · 도감 · 상점 공용).
+    /// 12-02: 예전엔 글자 하나(한글은 조합 중 ㄱ→가→각 마다)마다 결과 목록 카드를 전부 다시 만들어(몬스터 482장 · 상점 200줄) UI 스레드가 멈췄음.
+    /// → 마지막 입력 뒤 220ms 쉬면 한 번만 검색, 엔터는 바로 검색. 안내 글자 숨김은 바로 (매칭 규칙 · 결과는 그대로)</summary>
     static Grid SearchBox(string hintText, string initial, Action<string> changed)
     {
         var search = new TextBox { Style = Res<Style>("SBox"), Height = 38, Margin = new Thickness(10, 0, 0, 0) };
         var hint = new TextBlock { Text = hintText, FontFamily = Font, FontSize = Fs(14), Foreground = B("SMuted"), IsHitTestVisible = false, Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         search.Text = initial;
         hint.Visibility = initial.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        search.TextChanged += (_, _) => { var q = search.Text.Trim(); hint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed; changed(q); };
+        var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = SearchDebounce };
+        void Fire()
+        {
+            timer.Stop();
+            var q = search.Text.Trim();
+            try { changed(q); }
+            catch (Exception ex)
+            {
+                LauncherEnv.Error($"전시 검색 처리 실패 (검색창 「{hintText}」, 검색어 「{q}」): {ex}");
+                throw;
+            }
+        }
+        timer.Tick += (_, _) => Fire();
+        search.TextChanged += (_, _) =>
+        {
+            hint.Visibility = search.Text.Trim().Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            timer.Stop();
+            timer.Start();   // 다시 입력하면 기다림을 처음부터
+        };
+        search.KeyDown += (_, e) => { if (e.Key == Key.Enter && timer.IsEnabled) { e.Handled = true; Fire(); } };   // 엔터 = 기다리지 않고 바로
+        search.Unloaded += (_, _) => { if (timer.IsEnabled) Fire(); };   // 기다리는 중 탭을 바꿔도 친 글자와 결과가 어긋나지 않게 바로 반영
         var sg = new Grid();
         sg.Children.Add(search);
         sg.Children.Add(hint);
