@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using GhostX.Client.UI.Hud;
+using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,6 +13,8 @@ namespace GhostX.Client.Town
     ///   다른 창들이 각자 ESC 로 닫히므로, "지난 프레임 끝에 열린 창 · 대상 · 입력 중 · 연출이 없었을 때"만 엶 (같은 ESC 로 창 닫기와 메뉴 열기가 겹치지 않게).
     ///   대상이 있으면 ESC 는 대상 해제만 (기존 TownController.Combat) — 원작 ESC 우선순위는 못 찾음(추정).
     /// - F1 = 원작 keyinfo key_help(112) 도움말 열기/닫기.
+    /// - [미션포기] · [쇼핑타운](12-03 사용자 요청 리메이크 단추) 활성 = Shared TownReturnRules — 본편 미션 = 미션포기만, 미션 밖 그 외 맵 · 추가 던전(시티맵 왼쪽 위) = 쇼핑타운만,
+    ///   쇼핑타운 · 튜토리얼 = 둘 다 불가능. 불가능 단추 = 흐림(원작 0x6bef40 미션포기 흐림), 누르면 안내 상자(미션포기 s_01519 와 같은 방식). 23 문서 §7-2
     /// </summary>
     public sealed partial class TownController
     {
@@ -32,6 +36,7 @@ namespace GhostX.Client.Town
             {
                 OnQuit = () => _optConfirm.Ask("게임을 종료하시겠습니까?", QuitGame),   // s_00267
                 OnGiveUpMission = GiveUpMission,
+                OnShopTown = ReturnShopTown,
                 OnChangeChar = () => _optConfirm.Ask("캐릭터 선택화면으로\n돌아가시겠습니까?", () =>   // s_01517
                 {
                     Debug.Log("[GhostX] 캐릭터 변경: 화면 페이드아웃 뒤 연결을 끊고 캐릭터 선택 화면으로");
@@ -48,10 +53,36 @@ namespace GhostX.Client.Town
             InitEscPause();   // ESC 메뉴 멈춤 딤 · 입력 잠금 (TownController.EscPause.cs, QA 47)
         }
 
+        /// <summary>지금 자리 (ESC 메뉴 단추 활성 판정 — 서버 OnTownReturn · OnDungeonLeave 와 같은 Shared 규칙)</summary>
+        EscPlace EscPlaceHere => TownReturnRules.PlaceOf(ClientData.Data, _mapId);
+
+        /// <summary>ESC 메뉴 열기 — 열 때마다 미션포기 · 쇼핑타운 밝기를 지금 자리로</summary>
+        void OpenSysMenu()
+        {
+            var place = EscPlaceHere;
+            _sysMenu.SetAvailable(TownReturnRules.CanGiveUpMission(place), TownReturnRules.CanReturnTown(place) && !MissionLeaving);
+            _sysMenu.Open();
+        }
+
         void GiveUpMission()
         {
-            if (InDungeon && Hud != null && Hud.OnDungeonLeave != null) { Hud.OnDungeonLeave(); return; }   // 미션이면 s_00420 확인 (TownController.Mission)
-            _optConfirm.Ask("미션을 포기할 수 없습니다.", null, null, okOnly: true);   // s_01519
+            if (TownReturnRules.CanGiveUpMission(EscPlaceHere) && Hud != null && Hud.OnDungeonLeave != null) { Hud.OnDungeonLeave(); return; }   // 본편 미션이면 s_00420 확인 (TownController.Mission)
+            _optConfirm.Ask("미션을 포기할 수 없습니다.", null, null, okOnly: true);   // s_01519 (추가 던전 · 미션 밖)
+        }
+
+        /// <summary>[쇼핑타운] → 서버 C2S_TownReturn (서버가 다시 판정 → S2C_EnterMap = 페이드아웃 → 진입 완료 뒤 페이드인, NetPump.FadeOnEnter). 확인 상자 없음(요청 없음)</summary>
+        void ReturnShopTown()
+        {
+            var place = EscPlaceHere;
+            var deny = TownReturnRules.ReturnTownDenyText(place) ?? (MissionLeaving ? "지금은 쇼핑타운으로 이동할 수 없습니다." : null);
+            if (deny != null)
+            {
+                Debug.Log($"[GhostX] ESC 메뉴 [쇼핑타운] 불가능: 맵 {_mapId} ({TownReturnRules.PlaceName(place)}) — {deny}");
+                _optConfirm.Ask(deny, null, null, okOnly: true);
+                return;
+            }
+            Debug.Log($"[GhostX] ESC 메뉴 [쇼핑타운]: 맵 {_mapId} ({TownReturnRules.PlaceName(place)}) → 쇼핑타운 {TownReturnRules.ShoppingTownMapId} 이동 요청");
+            _pump.Send(new C2S_TownReturn());
         }
 
         static void QuitGame()
@@ -74,7 +105,7 @@ namespace GhostX.Client.Town
                     else if (_option.Visible) _option.Cancel();
                     else if (_help.Visible) _help.Close();
                     else if (_sysMenu.Visible) _sysMenu.Close();
-                    else if (!_optEscBlocked) _sysMenu.Open();
+                    else if (!_optEscBlocked) OpenSysMenu();
                 }
                 if (kb.f1Key.wasPressedThisFrame)
                 {

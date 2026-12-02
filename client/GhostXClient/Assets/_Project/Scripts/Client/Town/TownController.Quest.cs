@@ -528,13 +528,9 @@ namespace GhostX.Client.Town
             Hud.Original.BeginQuestRefill();   // #44 다시 채우는 동안 스크롤 값 저장 안 함 (맵 이동 · 같은 맵 갱신 모두)
             his.Clear();
             int shown = 0, ready = 0;
-            var ids = new List<int>(log.Active.Keys);
-            ids.Sort();
-            foreach (var id in ids)
+            foreach (var id in ProgressOrder(log, mission))
             {
                 if (!d.Quests.TryGetValue(id, out var q)) continue;
-                bool visible = mission == 0 ? q.Mission == 0 : (q.Mission != 0 || q.FieldMission == mission || q.FieldMission == 9999);
-                if (!visible) continue;
                 shown++;
                 var e = log.Active[id];
                 if (e.State == QuestState.Ready) ready++;
@@ -569,6 +565,29 @@ namespace GhostX.Client.Town
         }
 
         static int MissionIdOfMap(int mapId) => ClientData.Data.MissionOfMap(mapId)?.Id ?? (mapId >= 10000 ? mapId / 10000 : 0);
+
+        /// <summary>
+        /// 진행창에 보일 퀘스트 순서. 원작(22 §7-1, 0x70c491~): 미션 밖 = missioncode 0 인 것만 / 미션 안 = missioncode ≠ 0 · fieldmission = 지금 미션 · 9999 만 (일반 퀘스트 숨김).
+        /// 사용자 개선(12-03 「미션에 들어가면 미션퀘만 보이고 일반퀘가 안 보이더라. 이거 고쳐.」): 미션 안에서도 일반 퀘스트를 보임 — 원작이 보이던 미션퀘 먼저(번호 순),
+        /// 그 아래 나머지 일반 퀘스트(번호 순, 추천으로 정한 순서). 미션 밖은 원작 그대로. 제목 숫자 (달성/보이는 수)는 보이는 것 전부로 셈
+        /// </summary>
+        static List<int> ProgressOrder(QuestLog log, int mission)
+        {
+            var d = ClientData.Data;
+            var ids = new List<int>(log.Active.Keys);
+            ids.Sort();
+            var first = new List<int>();
+            var rest = new List<int>();
+            foreach (var id in ids)
+            {
+                if (!d.Quests.TryGetValue(id, out var q)) continue;
+                bool original = mission == 0 ? q.Mission == 0 : (q.Mission != 0 || q.FieldMission == mission || q.FieldMission == 9999);
+                if (original) first.Add(id);
+                else if (mission != 0) rest.Add(id);   // 미션 안 일반 퀘스트 (사용자 개선 12-03)
+            }
+            first.AddRange(rest);
+            return first;
+        }
 
         /// <summary>
         /// 이슈 #48 (2026-12-03, 리메이크 개선): 미션 안 진행창에도 전화 대기 안내. 원작은 받을 수 있는 퀘스트 안내(0x70bad0)를 미션 밖에서만 보여 줘서

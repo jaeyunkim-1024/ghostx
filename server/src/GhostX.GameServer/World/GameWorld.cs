@@ -460,6 +460,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_UseExit ue2: OnUseExit(p, ue2.Code); break;
             case C2S_CityMapMove cmm: OnCityMapMove(p, cmm.MapId); break;      // 시티맵·월드맵 (GameWorld.MapUi.cs)
             case C2S_WorldMapMove wmm: OnWorldMapMove(p, wmm.Region); break;
+            case C2S_TownReturn: OnTownReturn(p); break;                         // ESC 메뉴 [쇼핑타운] (GameWorld.TownReturn.cs, 12-03)
             case C2S_UseSkill us: OnUseSkill(p, us); break;
             case C2S_SetArmed sa: SetArmed(p, sa.Armed); break;
             case C2S_Revive rv: OnRevive(p, rv.UseItem); break;
@@ -659,6 +660,7 @@ public sealed partial class GameWorld : IHostedService
     {
         if (!p.Room.IsInstance) return;
         if (IsTutorialRoom(p.Room)) { _log.LogInformation("튜토리얼 중 던전 나가기 무시: {Name} (원작에 건너뛰기 없음)", p.Name); return; }   // C1
+        if (DungeonLeaveDenied(p)) return;   // 추가 던전(미궁)은 미션포기 불가 — [쇼핑타운]으로 나감 (GameWorld.TownReturn.cs, 12-03)
         var town = MissionLeaveTarget(p);   // 클리어한 미션이면 원작 ok_map (GameWorld.Mission.cs)
         MovePlayerTo(p, town, town.Map.SpawnX, town.Map.SpawnZ, (short)town.Map.Dir);
         p.Party?.Send(p.Party.ToState());

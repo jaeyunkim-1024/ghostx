@@ -7,13 +7,24 @@ namespace GhostX.Shared.Net
 
     public static partial class MessageRegistry
     {
-        public const ushort CityMapMove = 0x0110, WorldMapMove = 0x0111;
+        public const ushort CityMapMove = 0x0110, WorldMapMove = 0x0111, TownReturn = 0x0114;
 
         static void AddMapUi()
         {
             Add<C2S_CityMapMove>(CityMapMove);
             Add<C2S_WorldMapMove>(WorldMapMove);
+            Add<C2S_TownReturn>(TownReturn);
         }
+    }
+
+    /// <summary>
+    /// ESC 메뉴 [쇼핑타운] (사용자 요청 2026-12-03 — 원작 syspop 에 없는 리메이크 단추, 프로토콜 41). 내용 없음.
+    /// 서버: Shared TownReturnRules 로 지금 자리 판정(본편 미션 · 튜토리얼 · 이미 쇼핑타운이면 거절) + 쓰러짐 · 거래 중 · 대화/장면 보호 · 미션 자동 나가기 중 거절
+    /// → 쇼핑타운(120) maps.csv 입장 위치로 S2C_EnterMap (혼자만 — 파티 유지). 거절은 S2C_SystemNotice 문구
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_TownReturn
+    {
     }
 
     /// <summary>
