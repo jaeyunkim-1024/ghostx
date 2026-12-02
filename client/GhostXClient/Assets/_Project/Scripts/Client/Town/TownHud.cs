@@ -416,9 +416,37 @@ namespace GhostX.Client.Town
                 }
                 _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount;
             });
+            tf.RegisterCallback<KeyDownEvent>(_ => ClampChatSelection(tf), TrickleDown.TrickleDown);   // 글자 넣기(안쪽 글자 칸 BubbleUp) 전에 커서 바로잡기
             tf.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
             tf.RegisterCallback<NavigationSubmitEvent>(e => { if (OpeningEnter()) { e.StopImmediatePropagation(); tf.focusController?.IgnoreEvent(e); } }, TrickleDown.TrickleDown);
             tf.RegisterCallback<PointerDownEvent>(_ => { if (!_typing) BeginTyping(); }, TrickleDown.TrickleDown);
+        }
+
+        bool _chatClampWarned;
+
+        /// <summary>
+        /// 채팅 칸 커서 · 선택 끝이 글자 수보다 크면 끝으로 당김 (2026-12-02 사용자 「Enter 쳐도 채팅 안 됨」 — v1.0.12 Player.log
+        /// ArgumentOutOfRangeException 「startIndex cannot be larger than length of string」 TextEditingUtilities.DeleteSelection ← Insert 54회).
+        /// Unity 6000.3 UI Toolkit IME 버그(한글 조합 중 값을 코드로 바꾸면 커서 위치가 옛 길이로 남음 — Unity 이슈트래커 16696 · 12347):
+        /// 보낸 뒤 SetValueWithoutNotify("") · Blur 하면 다음 글자마다 예외 → 글자가 안 들어감. 커서만 바로잡고 Unity 처리는 그대로
+        /// </summary>
+        void ClampChatSelection(TextField tf)
+        {
+            int len = tf.value?.Length ?? 0;
+            if (tf.cursorIndex <= len && tf.selectIndex <= len) return;
+            if (!_chatClampWarned)
+            {
+                _chatClampWarned = true;
+                Debug.LogWarning($"[GhostX] 채팅 칸 커서({tf.cursorIndex} · {tf.selectIndex})가 글자 수 {len} 보다 큼 — 끝으로 당김 (Unity 한글 입력기 버그 우회, 첫 1회만 기록)");
+            }
+            tf.SelectRange(len, len);
+        }
+
+        /// <summary>채팅 칸 비우기 — 값과 커서를 같이 0 으로 (값만 비우면 커서가 옛 길이로 남아 다음 입력에서 예외, ClampChatSelection)</summary>
+        void ClearChatInput()
+        {
+            _input.SetValueWithoutNotify("");
+            _input.SelectRange(0, 0);
         }
 
         int _chatClosedFrame = -1;
@@ -445,9 +473,16 @@ namespace GhostX.Client.Town
             _chatOpenedFrame = Time.frameCount;
             _chatRefocusLeft = 2;
             _input.focusable = true;
+            ClampChatSelection(_input);   // 커서가 옛 길이에 남아 있으면 커서가 안 보이고 글자도 안 들어감 (12-02 Player.log)
             _input.Focus();
             // 포커스가 같은 프레임에 안 붙는 경우(다른 창 요소가 포커스를 쥐고 있던 직후 등) 다음 프레임에 한 번 더 (2026-11-30 사용자 「Enter 로 채팅창 포커스」)
-            _input.schedule.Execute(() => { if (_input.focusable && !ChatInputFocused()) _input.Focus(); });
+            _input.schedule.Execute(() =>
+            {
+                if (_input.focusable && !ChatInputFocused()) _input.Focus();
+                ClampChatSelection(_input);
+                var f = _input.focusController?.focusedElement as VisualElement;
+                Debug.Log($"[GhostX] 채팅 입력 시작 — 포커스 {ElemName(f)} · 채팅칸 안 {ChatInputFocused()} · 글자 {(_input.value ?? "").Length} · 커서 {_input.cursorIndex}/{_input.selectIndex}");
+            });
         }
 
         /// <summary>지금 실제 UI 포커스가 채팅 입력칸(안쪽 글자 칸 포함)에 있는지 — UiKit 공통 판정 (#48 · #49)</summary>
@@ -464,6 +499,13 @@ namespace GhostX.Client.Town
                 var f = _root.focusController?.focusedElement as VisualElement;
                 if (f != null && !ChatInputFocused()) f.Blur();
             }
+            // 모든 입력칸(상점 · 도감 · 거래 · 쪽지 등): 글자 넣기 전에 커서가 글자 수 안인지 — Unity 한글 입력기 버그 우회 (ClampChatSelection, 12-02)
+            _root.RegisterCallback<KeyDownEvent>(e =>
+            {
+                var t = e.target as VisualElement;
+                var tf = t as TextField ?? t?.GetFirstAncestorOfType<TextField>();
+                if (tf != null) ClampChatSelection(tf);
+            }, TrickleDown.TrickleDown);
             _root.RegisterCallback<NavigationMoveEvent>(Block, TrickleDown.TrickleDown);
             _root.RegisterCallback<NavigationSubmitEvent>(Block, TrickleDown.TrickleDown);
             _root.RegisterCallback<NavigationCancelEvent>(Block, TrickleDown.TrickleDown);
@@ -675,7 +717,7 @@ namespace GhostX.Client.Town
                 else if (text.StartsWith("/a ") || text.StartsWith("/A ")) { ch = ChatChannel.World; text = text.Substring(3).Trim(); }
                 if (text.Length > 0) OnSendChat?.Invoke(ch, text);
             }
-            _input.SetValueWithoutNotify("");
+            ClearChatInput();
             if (!_chatMode) _input.Blur();   // 채팅 전용 모드면 보낸 뒤에도 입력칸 유지 (원작 「Enter 입력 없이 지속 채팅」)
             e.StopPropagation();
         }
@@ -717,6 +759,12 @@ namespace GhostX.Client.Town
             {
                 if (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) SetChatMode(true);   // QA-25 Ctrl+Enter = 채팅 전용 모드로 입력 시작
                 BeginTyping();
+            }
+            else if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && !_typing)
+            {
+                // Enter 를 눌렀는데 채팅을 안 연 이유 (12-02 사용자 「Enter 만 눌러도 포커스가 안 생김」 — 다음 Player.log 로 원인 확정용)
+                var f = _root?.focusController?.focusedElement as VisualElement;
+                Debug.Log($"[GhostX] Enter — 채팅 안 엶: 다른 창 입력 중 {OtherTyping()} · 대화창 {(EnterTaken != null && EnterTaken())} · 방금 닫음 {Time.frameCount <= _chatClosedFrame + 1} · 대화창 Enter {Time.frameCount <= GhostX.Client.UI.Hud.NpcDialogPanel.KeyEnterFrame + 1} · 포커스 {ElemName(f)}");
             }
             if (kb != null && _typing && kb.escapeKey.wasPressedThisFrame) { SetChatMode(false); _input.Blur(); }
             // QA-25 · QA-27 채팅 보기 탭 단축키 (도움말 5-1): Ctrl+A 전체보기 · Ctrl+P 파티 · Ctrl+G 크루 · Ctrl+W 귓속말 (원작 0x47346c · 0x4733ce · 0x47341d · 0x4734bb)
