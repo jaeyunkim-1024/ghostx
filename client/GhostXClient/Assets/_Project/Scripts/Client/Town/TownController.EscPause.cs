@@ -14,7 +14,7 @@ namespace GhostX.Client.Town
     /// 리메이크(사용자 지정 — 원작보다 우선):
     ///   - 메뉴 뒤 게임 화면에 딤(UibigSettings.EscDimColor, EscDimFadeSec 동안 페이드) — 딤이 마우스도 받아 뒤 HUD 클릭 막음
     ///   - 입력 잠금 = Hud.TypingSources 에 넣음 → 키를 읽는 곳 전부(이동 · 점프 · 공격 · 스킬 · Tab · 단축키 — 모두 IsTyping 을 봄)가 멈춤,
-    ///     이동 중이면 LocalPlayer 가 멈추고 멈춤 이동을 보냄(InputBlocked), 예약된 A 지움, 카메라 키(` · F9)도 막음(FollowCamera.KeysLocked)
+    ///     이동 중이면 LocalPlayer 가 멈추고 멈춤 이동을 보냄(InputBlocked), 예약된 A 지움, 에디터 전용 카메라 키 F9 도 막음(FollowCamera.KeysLocked)
     ///   - 메뉴에서 연 창(옵션 · 도움말 · 확인 상자 · 미션포기 확인 등)이 떠 있는 동안 딤 · 잠금 유지, 다 닫히면 딤이 걷힌 뒤 입력 복귀
     ///   - 서버에 C2S_GamePause → **나만 있는 인스턴스 방(튜토리얼 · 미션 방)** 이면 몬스터 · 시간 멈춤 (GameWorld.Pause.cs).
     ///     공용 맵(마을 · 필드)은 서버 세계를 멈출 수 없어 몬스터는 계속 움직임(원작과 같음 — 결정은 보고)

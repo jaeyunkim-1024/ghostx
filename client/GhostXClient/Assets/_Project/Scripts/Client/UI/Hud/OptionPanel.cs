@@ -92,7 +92,7 @@ namespace GhostX.Client.UI.Hud
         {
             if (!_p.Loaded) { Debug.LogError("[GhostX] 설정 창 자료가 없어 열지 못함 (option.xml)"); return; }
             _edit = OptHelpSettings.Current.Clone();
-            _edit.Camera = OptHelpSettings.LiveCamera;   // ` 키로 바꾼 지금 모드 (시작화면에선 저장값 — 피드백 #25)
+            _edit.Camera = OptHelpSettings.LiveCamera;   // 지금 카메라 모드 (시작화면에선 저장값 — 피드백 #25)
             _openCamera = _edit.Camera;
             _layer.BringToFront();
             _layer.style.display = DisplayStyle.Flex;

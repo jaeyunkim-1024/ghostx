@@ -7,7 +7,8 @@ using UnityEngine.InputSystem;
 namespace GhostX.Client.Town
 {
     /// <summary>
-    /// 게임 카메라. 기본 = **원작 시점**, ` 키로 원작 카메라 모드 0→1→2 순환 (원작 그대로), F9 로 룩뎁 게임 시점과 전환 (사용자 기능).
+    /// 게임 카메라. 기본 = **원작 시점**. 카메라 모드 0·1·2 는 설정 창 카메라 줄에서만 바꿈 — 원작 ` 키(key_camera) 순환은 제거(#42, 12-03 사용자 지정:
+    /// 키보드로 시점이 바뀌지 않게). F9 룩뎁 게임 시점 전환은 에디터 전용. 마우스 휠 거리(모드 1·2)·전투 자동 거리(모드 0)는 원작 그대로.
     /// 근거: 01.Rebuild/03.원작_동작_분석/06-카메라.md §8·§9 (중국판 hmzy.exe — 같은 엔진. 한국판 exe 는 보호되어 못 읽음)
     ///
     /// 원작 카메라는 **마을·던전 구분 없이 하나**다 (확인: exe).
@@ -44,7 +45,7 @@ namespace GhostX.Client.Town
         /// <summary>NPC 대화 카메라 (TownController.NpcCam.cs 가 켜고 끔). 켜져 있으면 따라가는 카메라는 멈춰 있다가 끝나면 대화 전 자리에서 이어짐</summary>
         public readonly NpcTalkCamera NpcTalk = new NpcTalkCamera();
 
-        /// <summary>ESC 메뉴 멈춤 중 (TownController.EscPause.cs 가 켜고 끔) — 카메라 모드 키(`) · F9 무시</summary>
+        /// <summary>ESC 메뉴 멈춤 중 (TownController.EscPause.cs 가 켜고 끔) — 에디터 전용 F9 무시</summary>
         public static bool KeysLocked;
 
         /// <summary>원작 카메라 모드 (장면 +0xd08). 장면은 프로그램 시작 때 한 번 만들어져 0 (0x551aaa) → 맵이 바뀌어도 유지</summary>
@@ -108,9 +109,12 @@ namespace GhostX.Client.Town
         /// <summary>caminfo 한 줄 중 카메라에 쓰이는 값 (원작 좌표)</summary>
         struct CamWall { public float C; public int S; }
 
-        // 원작 장면 전역 caminfo 복사본(0xd7c)의 c. 장면은 프로그램 시작 때 한 번 만들어지고 0 으로 채워짐(0x551a4c) → 맵이 바뀌어도 유지
-        static float s_minZOrig;
-        /// <summary>모드 1·2 에서 맵을 떠날 때 저장한 거리 (0x559be3 → 0x88ea34). 모드 키를 누르면 0 (0x55a7c2)</summary>
+        // 카메라 z 막이 c (원작 카메라 z ≥ c). 원작은 장면 전역 caminfo 복사본(0xd7c)이라 프로그램 시작 때 0 으로 채우고(0x551a4c)
+        // 맵이 바뀌어도 앞 맵 값을 넘김. 리메이크는 맵에 들어올 때 카메라 생성자 기본값 −1000(0x613a6c, 막이 없음)으로 풀고
+        // 그 맵의 caminfo 사각형에 들어설 때부터 원작대로 막음 (#46, 12-03: 앞 맵 c 가 창고 등 90맵 입장 직후 카메라를 앞뒤로 묶던 문제)
+        const float NoWallZOrig = -1000f;
+        float _minZOrig = NoWallZOrig;
+        /// <summary>모드 1·2 에서 맵을 떠날 때 저장한 거리 (0x559be3 → 0x88ea34). 모드를 바꾸면 0 (0x55a7c2)</summary>
         static float s_savedZoom;
 
         MapWalkArea _parsedFor;
@@ -127,14 +131,12 @@ namespace GhostX.Client.Town
 
         void LateUpdate()
         {
+            // 키보드로 시점이 바뀌지 않게 (#42, 12-03 사용자 지정): 원작 key_camera(` = 192) 모드 순환은 없앰 → 모드는 설정 창 카메라 줄에서만.
+#if UNITY_EDITOR
+            // 룩뎁 게임 시점 전환 F9 는 에디터 확인용만 (출시 빌드에 없음). ESC 메뉴 멈춤 중엔 무시
             var kb = Keyboard.current;
-            if (kb != null && !KeysLocked)   // ESC 메뉴 멈춤 중엔 카메라 키도 막음 (원작 0x472b5f: ESC 메뉴가 열려 있으면 ESC 말고 키를 버림, QA 47)
-            {
-                // ` = 원작 key_camera(192) 카메라 모드 0→1→2 순환 (사용자 결정 2026-11-26: "원작처럼")
-                if (kb.backquoteKey.wasPressedThisFrame) CycleOriginalMode();
-                // 룩뎁 게임 시점 전환(사용자 기능)은 F9 로 옮김
-                if (kb.f9Key.wasPressedThisFrame) { UseOriginal = !UseOriginal; _snap = true; }
-            }
+            if (kb != null && !KeysLocked && kb.f9Key.wasPressedThisFrame) { UseOriginal = !UseOriginal; _snap = true; }
+#endif
             if (s_modeRequest >= 0) { int m = s_modeRequest; s_modeRequest = -1; SetOriginalMode(m); }   // 설정 창 카메라 줄 (OPTHELP)
             if (Target == null) return;
             HookSummon();
@@ -251,26 +253,10 @@ namespace GhostX.Client.Town
 
         // ------------------------------------------------------------------ 모드·맵 설정 (0x559d60)
 
-        /// <summary>
-        /// 원작 카메라 키(key_camera): 모드 0→1→2→0 (0x55a7cf~0x55a80d), 저장 거리 0 으로(0x55a7c2), 카메라를 새로 만듦.
-        /// 맵 1017·1021 에서는 막힘 (0x55a70c·0x55a71d). 다른 막힘 조건(이벤트 장면 등)은 06 문서 §9 참고 — 리메이크에 대응 상태가 없어 넣지 않음.
-        /// </summary>
-        void CycleOriginalMode()
-        {
-            if (_mapId == MapForceMode0 || _mapId == MapFixed1021)
-            {
-                Debug.Log($"[GhostX] 카메라 모드: 맵 {_mapId} 에서는 원작처럼 모드를 바꿀 수 없음");
-                return;
-            }
-            s_savedZoom = 0f;
-            OriginalMode = (OriginalMode + 1) % 3;
-            SetupCamera();
-            Debug.Log($"[GhostX] 카메라 모드 {OriginalMode} (원작 모드 키) · 거리 {_dist:0.##}m · 내려다보는 각 {_pitch:0.#}°");
-        }
-
         static int s_modeRequest = -1;
 
-        /// <summary>설정 창(OPTHELP)의 카메라 줄: 모드를 바로 고름 — 다음 LateUpdate 에 ` 키와 같은 규칙(저장 거리 0 · 1017/1021 막힘 · 새 카메라)으로 바꿈</summary>
+        /// <summary>설정 창(OPTHELP)의 카메라 줄: 모드를 바로 고름 — 다음 LateUpdate 에 원작 카메라 키(key_camera)와 같은 규칙으로 바꿈
+        /// (저장 거리 0 0x55a7c2 · 맵 1017/1021 막힘 0x55a70c·0x55a71d · 새 카메라). 원작 ` 키 순환 자체는 #42(12-03 사용자 지정)로 없앰 → 모드는 여기서만 바뀜</summary>
         public static void RequestOriginalMode(int mode) => s_modeRequest = Mathf.Clamp(mode, 0, 2);
 
         /// <summary>아직 적용 안 된 요청이 있으면 그 모드, 없으면 지금 모드 (피드백 #25: 시작화면 설정 창 — 카메라가 없는 씬에선 요청이 마을 들어갈 때까지 남음)</summary>
@@ -355,7 +341,7 @@ namespace GhostX.Client.Town
             // caminfo 막이 (원작 좌표 → 게임 좌표는 x·z 부호 반대). 순서도 원작과 같음: z → x 최소 → x 최대 (0x613f27~0x613f74)
             //  원작 카메라 z ≥ c  ⇔ 게임 z ≤ −c  (카메라가 앞쪽 벽 너머로 물러나지 않음)
             //  원작 카메라 x ≥ 최소 ⇔ 게임 x ≤ −최소, 원작 x ≤ 최대 ⇔ 게임 x ≥ −최대
-            if (want.z > -s_minZOrig) want.z = -s_minZOrig;
+            if (want.z > -_minZOrig) want.z = -_minZOrig;
             if (want.x > -_minXOrig) want.x = -_minXOrig;
             if (want.x < -_maxXOrig) want.x = -_maxXOrig;
 
@@ -470,7 +456,7 @@ namespace GhostX.Client.Town
             if (w.S == -1) _minXOrig = -r.X0;                       // 0x110012 ← 사각형 [+0xc] (x 끝)
             if (w.S == 1) _maxXOrig = -r.X1;                        // 0x110013 ← 사각형 [+0x0] (x 시작)
             if (w.S == 64) { _minXOrig = -1000f; _maxXOrig = 1000f; } // 0x110015
-            s_minZOrig = w.C;                                        // 0x110011 ← c
+            _minZOrig = w.C;                                         // 0x110011 ← c
         }
 
         void Lookdev()
@@ -494,6 +480,8 @@ namespace GhostX.Client.Town
             _walls.Clear();
             _hasOriginal = false;
             _rect = -1;
+            // #46: 앞 맵 z 막이를 넘기지 않음 → 막이 없음(−1000)에서 시작, 첫 사각형 판정(UpdateRect, _rect = −1)에서 입장 칸 caminfo 가 있으면 바로 그 값
+            _minZOrig = NoWallZOrig;
             if (area == null || area.Rects.Count == 0) return;
             _mapId = area.MapId;
 

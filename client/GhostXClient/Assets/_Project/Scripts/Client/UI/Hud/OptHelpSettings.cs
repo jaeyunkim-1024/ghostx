@@ -20,7 +20,7 @@ namespace GhostX.Client.UI.Hud
     /// - 대상 정보바 표시 = 머리 위 이름표(Lv · 이름 · HP 막대) 전체 켜고 끄기 (exe 0x49cbca → 이름표 관리자 +0x1d0 → 그리기 0x6d3a90 첫 조건)
     /// - 화면 최대화 · 해상도: [확인] 때 Screen.SetResolution (원작도 [확인] 때 적용). 화면 최대화 = 전체 화면(체크) ↔ 창 모드(빈 칸) —
     ///   QA 3-2 #24: Alt+Enter 로도 바꿈(SetFullscreen · GxDisplayMode, 저장), 런처 [창모드로 실행] 인자가 있는 실행은 인자 우선
-    /// - 카메라 모드: 원작 옵션에 없는 리메이크 줄 (사용자 지시 — 원작 ` 키 모드 0→1→2 와 같은 전환)
+    /// - 카메라 모드: 원작 옵션에 없는 리메이크 줄 (사용자 지시 — 원작 ` 키 모드 전환과 같은 규칙. ` 키 자체는 #42 로 없앰 → 모드는 이 줄에서만)
     /// - 수직동기: 리메이크 줄 (QA-51 메인 결정 2026-11-30) — 기본 켬(vSyncCount 1), 끄면 화면 주사율 상한 (ApplyFrameRate)
     /// </summary>
     public static class OptHelpSettings
@@ -200,7 +200,7 @@ namespace GhostX.Client.UI.Hud
         }
 
         /// <summary>
-        /// 설정 창이 보여 줄 지금 카메라 모드. 마을에 한 번도 안 들어갔으면(시작화면 — 피드백 #25) 저장값, 아니면 FollowCamera 모드(` 키로 바꾼 것 · 남은 요청 포함)
+        /// 설정 창이 보여 줄 지금 카메라 모드. 마을에 한 번도 안 들어갔으면(시작화면 — 피드백 #25) 저장값, 아니면 FollowCamera 모드(남은 요청 포함)
         /// </summary>
         public static int LiveCamera => s_cameraApplied ? GhostX.Client.Town.FollowCamera.PendingOrCurrentMode : Current.Camera;
 
