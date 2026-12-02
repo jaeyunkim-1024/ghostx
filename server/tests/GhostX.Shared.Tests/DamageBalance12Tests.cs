@@ -15,7 +15,8 @@ public class DamageBalance12Tests
     public void Confirmed_values_are_in_data()
     {
         var c = D.CharStats; var t = D.Tuning;
-        Assert.Equal((4f, 0f, 25f, 0.0032f, 0.008f, 2.2f), (c.StrAtk, c.StrSkillPct, c.SprMatk, c.DexCrit, c.DexCritMul, c.CritMulMax));
+        // 12-02 A안: 포인트 레벨당 2 → 포인트당 계수 #12 값 × 2.5 (str 4 → 10 · spr 25 → 62.5 · dex_crit 0.0032 → 0.008 · dex_critmul 0.008 → 0.02)
+        Assert.Equal((10f, 0f, 62.5f, 0.008f, 0.02f, 2.2f), (c.StrAtk, c.StrSkillPct, c.SprMatk, c.DexCrit, c.DexCritMul, c.CritMulMax));
         Assert.Equal((400, 300, 40), (t.BasicDmgPct, t.SkillDmgPct, t.SkillFalloffMinPct));
         // 원작 잔월야 110030001 value: damagemulti 16 · elementmulti 4 · damageadditional 3 · elementadditional 4
         var sk = D.Skills[110030001];
@@ -26,7 +27,9 @@ public class DamageBalance12Tests
     public void Dex_raises_crit_rate_and_crit_mul_with_caps()
     {
         var c = D.CharStats;
-        Assert.Equal(1.5f + 50 * 0.008f, StatCalc.CritMulOf(1.5f, 50, c), 4);
+        // 12-02 A안 속 배율 0.02/포인트 → 속 20 = 1.5 + 0.4 = 1.9 (상한 2.2 아래)
+        Assert.Equal(1.5f + 20 * 0.02f, StatCalc.CritMulOf(1.5f, 20, c), 4);
+        Assert.Equal(1.9f, StatCalc.CritMulOf(1.5f, 20, c), 4);
         Assert.Equal(2.2f, StatCalc.CritMulOf(1.5f, 300, c), 4);            // 상한
         var s = StatCalc.Compute(D, 60, Array.Empty<int>(), 1, new CharStatInput { Stats = new short[] { 10, 10, 10, 310, 10 } });
         Assert.Equal(1f, s.CritRate, 4);                                      // 치명률 상한 100% (Lv60 속 올인 300포인트)

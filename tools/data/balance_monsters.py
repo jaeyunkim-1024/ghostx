@@ -85,7 +85,9 @@ def main():
         """고른 배분 기준 캐릭터의 (기본 1타 raw, 스킬 1회 raw) — Shared PlayerDamageRules 와 같은 식 (패시브 · 장비 옵션 · 편차 · 치명 없음)"""
         _, watk0, wst = weapon_ref(L)
         watk = watk0 * ((14 * L + 86) / 100 if L > 1 else 1.0)
-        st = [10 + SHARE * 5 * L + wst[i] for i in range(5)]
+        # 12-02: 포인트 = char_stats.csv start_points + points_per_level × (L−1) (예전 5L 고정 — 레벨당 2 로 바뀌며 계수 ×2.5 A안, 그래서 지금 hp 는 다시 안 돌림)
+        pts = float(C["start_points"]) + float(C["points_per_level"]) * (L - 1)
+        st = [10 + SHARE * pts + wst[i] for i in range(5)]
         base, strp = A0 + watk, (st[0] - 10) * STR
         mag = A0 + (st[1] - 10) * SPR + watk
         b = ((base + strp) * BC + BF) * KB

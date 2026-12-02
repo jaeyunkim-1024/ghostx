@@ -87,7 +87,7 @@ public class EquipRulesTests
         Assert.Equal(5, EquipRules.PointsLeft(c, 1, fresh));
         Assert.Equal(7, EquipRules.PointsLeft(c, 2, fresh));           // 레벨업 +2
         Assert.Equal(5 + 2 * 58, EquipRules.PointsLeft(c, 59, fresh)); // Lv59 = 121
-        // 스탯을 찍기 전 공격력 = 기본 10 (atk_per_lv 0), 힘 24 를 찍으면 10 + 4 × 24 = 106 (#12 12-02 str_atk 3 → 4) · 그중 힘 몫 96
+        // 스탯을 찍기 전 공격력 = 기본 10 (atk_per_lv 0), 힘 24 를 찍으면 10 + str_atk × 24 (12-02 A안 str_atk 10 → 250, 그중 힘 몫 240)
         Assert.Equal(10f, StatCalc.Compute(D, 25, Array.Empty<int>(), 1, new CharStatInput { Stats = fresh }).Atk, 3);
         short[] st = { 34, 10, 10, 10, 10 };
         Assert.Equal(5 + 2 * 24 - 24, EquipRules.PointsLeft(c, 25, st));
@@ -150,7 +150,7 @@ public class EquipRulesTests
         Assert.False(c.TrySet("def_rate_max", 0.99));      // 상한 0.95
         Assert.False(c.TrySet("points_per_level", 2.5));   // 정수 키
         Assert.False(c.TrySet("nope", 1));
-        Assert.Equal(4f, D.CharStats.StrAtk);              // 원본은 그대로 (Clone) — #12 사용자 확정 4
+        Assert.Equal(10f, D.CharStats.StrAtk);             // 원본은 그대로 (Clone) — 12-02 A안 10 (#12 4 × 2.5)
         foreach (var s in CharStatsDef.Spec) Assert.False(double.IsNaN(D.CharStats.Get(s.Key)), s.Key);
     }
 

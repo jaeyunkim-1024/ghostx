@@ -7,6 +7,10 @@
 #   → 레벨 L 의 총 포인트 = 5 + 5 × (L − 1). 능력치 초기화 = 다섯 스탯 10 · 쓴 포인트 전부 돌려받음.
 # **2026-12-02 사용자 확정 — 원작 = 최초 5 · 레벨업마다 +2** → points_per_level 5 → 2, 레벨 L 총 포인트 = 5 + 2 × (L − 1).
 #   운영 DB 는 12-02 에 live_override stat.points_per_level = 2 넣고 전 캐릭터 스탯 10 으로 초기화(레벨 유지)함 — 이 csv 는 다음 릴리스에 같이 나감.
+# **A안 (12-02 사용자 확정 「추천대로」)**: 포인트가 5L → 2L+3 으로 줄어 #12 확정 결과(특화 −30% · 속 치명률 절반)가 깨지지 않게 포인트당 계수 ×2.5 —
+#   str_atk 4 → 10 · spr_matk 25 → 62.5 · vit_hp 7 → 17.5 · dex_crit 0.0032 → 0.008 · dex_critmul 0.008 → 0.02 · pat_rate 0.001 → 0.0025.
+#   Lv10~60 고른 배분 화력 = 예전 확정치의 101~108%, Lv60 속 올인 치명률 ≈ 100% · 인 올인 방어율 ≈ 31% 그대로 → monsters.csv hp · 권장 레벨 · 미션 능력치 제한(#16) 손대지 않음.
+#   운영 DB 에 같은 값 live_override stat.* 6개로 이미 적용(12-02). 아래 #12 줄의 계수 숫자는 A안 전 값.
 #   능력치 초기화 횟수 (S2) = 처음 reset_first 1회 + reset_every_levels(10) 레벨마다 1회 → 레벨 L 까지 받은 횟수 = 1 + ⌊L ÷ 10⌋ (Lv10 · 20 · 30 … 에 +1).
 # 원작 숫자 없음 — 나머지는 제안값 그대로 (S1 "플레이하며 조정"):
 #   start_stat 10 = 원작 초기화 값 (확인) · str_atk 3 = 예전 자동 성장 atk_per_lv 3 과 같은 비율
@@ -22,4 +26,4 @@
 #   dex_crit 0.001 → 0.0032 = 속 1 = 치명률 0.32%p (상한 100% — Lv60 속 올인 300포인트 = 100%)
 #   dex_critmul 0.008 = 속 1 = 치명 배율 +0.008 (player.csv crit_mul 1.5 에 더함) · crit_mul_max 2.2 = 그 상한 (패시브 치명적 손상은 상한 위에 더함)
 start_stat,start_points,points_per_level,str_atk,spr_matk,vit_hp,dex_crit,pat_rate,opt_rate_unit,def_rate_max,reset_first,reset_every_levels,title_max,title_standby,passive_reset_first,passive_reset_every_levels,str_skill_pct,dex_critmul,crit_mul_max
-10,5,2,4,25,7,0.0032,0.001,0.001,0.75,1,10,10,1,1,10,0,0.008,2.2
+10,5,2,10,62.5,17.5,0.008,0.0025,0.001,0.75,1,10,10,1,1,10,0,0.02,2.2
