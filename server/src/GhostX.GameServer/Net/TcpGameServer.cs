@@ -5,6 +5,7 @@ using GhostX.GameServer.Auth;
 using GhostX.Shared;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -169,6 +170,8 @@ public sealed class TcpGameServer : BackgroundService
 
     async Task OnAuthAsync(GameSession s, C2S_Auth a)
     {
+        // 배포 종료 안내(SHUTDOWN_NOTICE) 뒤 = 새 접속 안 받음 (서버가 바뀌면 새 프로세스라 자연히 풀림 — GameWorld.Resume.cs)
+        if (_world.Closing) { s.Kick(KickReason.ServerShutdown, ServerOpsNotice.ClosedText); return; }
         var (result, ticket) = await _tickets.CheckAsync(a.Ticket);
         if (result != TicketGate.Result.Ok)
         {

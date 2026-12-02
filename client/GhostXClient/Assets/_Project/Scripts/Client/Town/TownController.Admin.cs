@@ -16,6 +16,15 @@ namespace GhostX.Client.Town
 
         void OnServerNotice(S2C_ServerNotice n)
         {
+            // 배포 안내 (2026-12-03 사용자 요청 「맵 이동하는 것처럼」): 머리 ServerOpsNotice.Prefix → 맵 이동 알림 자리(화면 가운데 위)에만, 채팅 · 배너 X.
+            // 종료 안내 뒤 서버가 S2C_Kick(ServerShutdown)으로 끊음 → NetPump 가 첫 화면에 사유 표시
+            if (GhostX.Shared.Rules.ServerOpsNotice.Is(n.Text))
+            {
+                var text = GhostX.Shared.Rules.ServerOpsNotice.Strip(n.Text);
+                Debug.Log($"[GhostX] 서버 배포 안내: {text}");
+                Hud?.Toast(text, MapMoveToastColor, GhostX.Shared.Rules.ServerOpsNotice.ShowSeconds, TownHud.ToastMapFont);
+                return;
+            }
             Hud?.AddNotice("[운영] " + n.Text);
             if (_countdown != null) { StopCoroutine(_countdown); _countdown = null; }
             if (n.CountdownSeconds > 0) _countdown = StartCoroutine(Countdown(n.Text, n.CountdownSeconds));

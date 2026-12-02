@@ -112,6 +112,7 @@ public sealed partial class GameWorld : IHostedService
     {
         _save.Start();
         await LoadOverridesAtStartAsync();
+        await LoadResumeStatesAsync();   // 접속 이어하기: 저장된 미션 진행 다시 세움 · 접속 때 붙일 상태 (GameWorld.Resume.cs, 운영값 뒤 — 콘텐츠 단계)
         await _chat.StartAsync(c => _inputs.Writer.TryWrite(new ChatInput(c)));
         _log.LogInformation("월드 시작 · {Hz}Hz · 마을 룸 {Rooms} · 채팅 {Bus}", TickHz, _rooms.Count, _chat.Name);
         LogFieldRooms();   // GameWorld.Field.cs (C7)
@@ -176,8 +177,11 @@ public sealed partial class GameWorld : IHostedService
         if (_tick % TickHz == 0) SafeTick(now);   // 퀘스트 대화 · 이벤트 장면 보호 상한 · 거리 (GameWorld.SafeState.cs)
         PauseTick(now);   // ESC 메뉴 멈춤: 나만 있는 인스턴스 방은 몬스터 AI 건너뜀 · 시각 미룸 (GameWorld.Pause.cs, QA 47)
         MissionHoldTick(now);   // 접속 끊김 유예만 남은 미션 진행 = 멈춤 · 시각 미룸 (GameWorld.MissionRejoin.cs)
-        foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r) && !MissionHoldFrozen(r)) UpdateMonsters(r, now);
-        UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
+        if (!_resumeFrozen)   // 이어하기를 찍은 뒤 끊기 전까지 몬스터 멈춤 (GameWorld.Resume.cs)
+        {
+            foreach (var r in _instances.Values.ToList()) if (!RoomPaused(r) && !MissionHoldFrozen(r)) UpdateMonsters(r, now);
+            UpdateFieldRooms(now);   // 필드 맵 몬스터 · 리스폰 · 드롭 (GameWorld.Field.cs, C7)
+        }
         UpdateSkillHits(now);   // 원작 스킬 다단 타격 (마을에서도 휘두를 수 있게 룸 구분 없이)
         UpdateArmPassives(now);   // 요괴병기 패시브 중독 · 초열 지속 피해 (GameWorld.ArmPassive.cs)
         if (_tick % TickHz == 0) Regen(now);
@@ -262,6 +266,7 @@ public sealed partial class GameWorld : IHostedService
         p.LastSaved = p.Snapshot(SavesPosition(room));   // 마을 · 필드 · 끝나지 않은 미션 방 = 위치 저장 (C7 · GameWorld.MissionRejoin.cs)
         SendEnterMap(p);
         if (missionJoin != null) MissionAfterJoin(p, missionJoin);   // S2C_MissionEnter (유예 복귀 First false · 새로 시작 First true)
+        ResumeOnJoin(p);       // 접속 이어하기: 시간 제한 퀘스트 남은 시간 · 입장권 문 · 요괴병기 버프 — 퀘스트 읽기 전에 (GameWorld.Resume.cs)
         QuestOnJoin(p, old);   // 퀘스트 기록 → S2C_QuestList 는 EnterMap 뒤 (GameWorld.Quest.cs)
         SceneOnJoin(p);        // 본 이벤트 장면 목록 → S2C_SceneSeenList (GameWorld.Scene.cs, QA-40)
         SendGateTickets(p);    // 열린 입장권 문 (요천교 [입장] — GameWorld.GateTicket.cs, 프로토콜 34)
@@ -403,6 +408,7 @@ public sealed partial class GameWorld : IHostedService
     void OnMessage(GameSession s, object msg)
     {
         if (!_players.TryGetValue(s.CharId, out var p) || p.Session != s) return;
+        if (_resumeFrozen) return;   // 이어하기를 찍은 뒤 끊기 전 — 입력 무시 (GameWorld.Resume.cs)
         if (OnSocialMessage(p, msg)) return;   // 거래·친구·쪽지·마켓·크루 (GameWorld.Social.cs)
         if (OnPassiveMessage(p, msg)) return;   // 캐릭터 패시브 트리 (GameWorld.PassiveTree.cs)
         if (OnBagMessage(p, msg)) return;   // 가방 칸 끌어 옮기기·나누기·합치기 (GameWorld.Bag.cs)

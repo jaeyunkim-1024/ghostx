@@ -55,6 +55,9 @@ public sealed partial class GameWorld
                 case "TITLE_GRANT": CmdTitleGrant(cmd, done); break;
                 case "TITLE_REMOVE": CmdTitleRemove(cmd, done); break;
                 case "TITLE_EQUIP": CmdTitleEquip(cmd, done); break;
+                // 배포 안내 알림 · 10초 종료 (2026-12-03 — GameWorld.Resume.cs, 배포 스크립트 tools/dist/release.ps1)
+                case "NOTICE_ALL": CmdNoticeAll(cmd, done); break;
+                case "SHUTDOWN_NOTICE": CmdShutdownNotice(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }

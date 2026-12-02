@@ -51,6 +51,9 @@ public static class GameServerApp
         builder.Services.AddSingleton<TcpGameServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TcpGameServer>());
 
+        // 접속 이어하기 (2026-12-03): 서버 종료 때 소켓 서버가 접속자를 끊기 전에 이어하기 저장 (호스트는 등록 역순으로 멈춤 — GameWorld.Resume.cs)
+        builder.Services.AddHostedService<ResumeStopHook>();
+
         // W14 관리자 명령 폴링 — 월드·소켓 뒤에 시작하고 가장 먼저 멈춤
         builder.Services.AddSingleton<CommandPoller>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<CommandPoller>());

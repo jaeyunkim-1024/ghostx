@@ -4,7 +4,7 @@ GhostX 배포 한 번에 (LAUNCH 2026-11-29 · DEPLOY 2026-11-30 SemVer · 서�
   ※ 외부 게시(GitHub Releases + 운영 서버 교체)다 — 사용자 확인 뒤 실행.
 
   사용 (리포 루트, Windows PowerShell):
-    powershell -ExecutionPolicy Bypass -File tools/dist/release.ps1 -Version 0.0.2-beta [-NotesFile <노트.md>] [-Notes "바뀐 점"] [-ApiBase https://<서버>] [-Draft] [-SkipServer] [-AllowDirty]
+    powershell -ExecutionPolicy Bypass -File tools/dist/release.ps1 -Version 0.0.2-beta [-NotesFile <노트.md>] [-Notes "바뀐 점"] [-ApiBase https://<서버>] [-Draft] [-SkipServer] [-AllowDirty] [-NoNotice]
 
   -Version (필수, 기본값 없음): SemVer — 태그 v<버전>, 런처 · 게임 manifest · release.json 버전 문자열이 모두 같은 값.
            '-' 접미사(0.0.2-beta 등)가 있으면 GitHub Pre-release. 번호는 사용자가 정한다(스크립트가 지어내지 않음).
@@ -17,6 +17,13 @@ GhostX 배포 한 번에 (LAUNCH 2026-11-29 · DEPLOY 2026-11-30 SemVer · 서�
     3. publish_release.ps1 -Target <HEAD 커밋> — 태그 v<버전> 릴리스를 그 커밋에 만들고 파일 올림(2GB 조각 · 해시 확인)
     4. 서버 배포 — deploy/deploy-server.ps1 -Ref v<버전> (VM 이 그 태그를 받아 VM 안에서 이미지 빌드 → DB 백업 → 교체 → /health · 7777 확인, 실패 시 되돌림)
        -SkipServer 면 건너뜀(서버는 나중에 deploy/deploy-server.ps1 -Ref v<버전>).
+  접속자 안내 (2026-12-03 사용자 요청 — 맵 이동 알림처럼 화면 가운데 위, deploy/server-notice.ps1):
+    3/4 시작 직전  NOTICE_ALL 「서버 업데이트를 올리는 중입니다. 약 N분 뒤 서버 배포로 잠시 접속이 끊깁니다.」
+                   N = build/release_timings.json 지난 성공 기록(최근 5번)의 업로드 + 서버 이미지 빌드 평균(분), 기록 없으면 「곧」.
+    4/4            서버 이미지를 먼저 빌드(-BuildOnly, 접속자 그대로) → SHUTDOWN_NOTICE 「잠시 후 서버 배포로 인해 10초 뒤 강제 종료됩니다.」
+                   → 서버가 10초 뒤 모든 캐릭터 저장(접속 이어하기) · 접속 끊기 · 새 접속 막음 → 처리 완료를 확인한 뒤 교체(이미지는 캐시라 빠름).
+    돌고 있는 서버가 이 명령을 모르는 옛 버전이거나 처리하지 않으면 경고만 하고 그대로 진행. -NoNotice · -SkipServer · -Draft 면 안내 안 보냄.
+  단계별 소요 시간은 build/release_timings.json 에 쌓임 (tools/dist/release_timings.ps1, git 제외).
   친구들 런처: 켤 때 GitHub 에서 최신 릴리스(사전 릴리스 포함 최고 SemVer) release.json 확인 → 새 런처면 받아서 바꾸고 다시 열림 → 로그인 뒤 새 게임 조각 받기.
   서버를 먼저 올리든 게임을 먼저 올리든 런처가 막힘 없이 안내한다(서버 프로토콜 ≠ 게임 → [게임 시작] 대신 안내 · [다시 확인]).
 #>
@@ -27,15 +34,47 @@ param(
     [string]$NotesFile = '',
     [switch]$Draft,
     [switch]$SkipServer,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [switch]$NoNotice
 )
 # Continue: Windows PowerShell 5.1 은 네이티브(git · gh) stderr 를 오류로 바꿔 Stop 이면 멈춤 → 종료 코드로 직접 판단
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'release_timings.ps1')
+# 단계별 소요 시간 (초) — 끝나거나 멈출 때 build/release_timings.json 에 기록
+$script:timings = [ordered]@{}
+$script:stageSw = $null
+$script:stageName = ''
+$script:timingLabel = ''
+function Start-Stage([string]$name) { End-Stage; $script:stageName = $name; $script:stageSw = [Diagnostics.Stopwatch]::StartNew() }
+function End-Stage {
+    if ($script:stageSw -and $script:stageName) { $script:timings[$script:stageName] = $script:stageSw.Elapsed.TotalSeconds }
+    $script:stageSw = $null; $script:stageName = ''
+}
+$script:timingSaved = $false
+function Save-Timings([bool]$ok) {
+    End-Stage
+    if ($script:timingSaved -or $script:timings.Count -eq 0) { return }
+    $script:timingSaved = $true
+    Add-GxTiming 'release' $script:timingLabel $script:timings $ok
+}
 function Fail([string]$m) {
     Write-Host "[오류] $m" -ForegroundColor Red
+    Save-Timings $false
     exit 1
 }
 function Step([string]$m) { Write-Host ''; Write-Host "##### $m" -ForegroundColor Magenta }
+# 접속자 안내 (deploy/server-notice.ps1) — 실패해도 배포는 계속(경고만). 0 완료 · 2 서버가 실패 처리(옛 서버) · 3 처리 안 됨(취소함) · 1 접속 오류
+function Send-ServerNotice([string]$type, [string]$text = '') {
+    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'deploy\server-notice.ps1'), '-Type', $type)
+    if ($text) { $a += @('-Text', $text) }
+    & powershell @a | Out-Host
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        $why = switch ($code) { 2 { '서버가 실패로 처리(지금 서버가 이 명령을 모르는 옛 버전일 수 있음)' } 3 { '시간 안에 처리 안 됨' } default { 'ssh · DB 오류' } }
+        Write-Host "  [경고] 접속자 안내 $type 이 전달되지 않음 ($why) — 배포는 그대로 진행" -ForegroundColor Yellow
+    }
+    return $code
+}
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 # 노트 파일(이슈 #8): 리포로 옮기기 전에 실행한 곳 기준으로 절대 경로로 — 없으면 빌드 · 게시 전에 멈춤
@@ -48,7 +87,9 @@ $cfgPath = Join-Path $PSScriptRoot 'release.config.json'
 
 # ---------------------------------------------------------------- 1. 확인
 Step '1/4 확인'
+Start-Stage 'check'
 $Version = $Version.Trim() -replace '^[vV]', ''
+$script:timingLabel = $Version
 if (-not $Version) { Fail '-Version 이 필요합니다 (SemVer, 예: -Version 0.0.2-beta). 기본값은 없습니다 — 릴리스 번호는 사용자가 정합니다.' }
 if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') { Fail "버전이 SemVer 형식이 아닙니다: '$Version' (예: 0.0.2-beta · 0.1.0)" }
 $tag = "v$Version"
@@ -83,11 +124,22 @@ Write-Host "  버전 $Version (태그 $tag$(if ($Version.Contains('-')) { ', Pre
 
 # ---------------------------------------------------------------- 2. 배포 파일 만들기
 Step '2/4 배포 파일 만들기 (make_release -Source github)'
+Start-Stage 'package'
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'make_release.ps1') -Source github -Version $Version -ApiBase $ApiBase -PartSizeMB $partMB
 if ($LASTEXITCODE -ne 0) { Fail 'make_release.ps1 실패 — 위 오류를 확인하세요.' }
 
 # ---------------------------------------------------------------- 3. GitHub Releases
 Step '3/4 GitHub Releases 에 올리기 (publish_release)'
+End-Stage
+# 접속자 안내 ① 업로드 시작 (서버를 바꿀 때만)
+$willDeploy = -not $SkipServer -and -not $Draft
+if ($willDeploy -and -not $NoNotice) {
+    $est = Get-GxDeployEstimateMinutes
+    $msg = if ($est) { "서버 업데이트를 올리는 중입니다. 약 ${est}분 뒤 서버 배포로 잠시 접속이 끊깁니다." } else { '서버 업데이트를 올리는 중입니다. 곧 서버 배포로 잠시 접속이 끊깁니다.' }
+    Write-Host "  접속자 안내: $msg$(if (-not $est) { ' (지난 시간 기록 없음 — 분 생략)' })"
+    $null = Send-ServerNotice 'NOTICE_ALL' $msg
+} elseif ($NoNotice) { Write-Host '  -NoNotice — 접속자 안내 안 보냄' }
+Start-Stage 'upload'
 $pubArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'publish_release.ps1'), '-Target', $head)
 if ($Notes) { $pubArgs += @('-Notes', $Notes) }
 if ($NotesFile) { $pubArgs += @('-NotesFile', $NotesFile) }
@@ -102,11 +154,23 @@ function Deploy-Server {
     if ($SkipServer) { Write-Host "  -SkipServer — 건너뜀. 나중에: powershell -ExecutionPolicy Bypass -File deploy/deploy-server.ps1 -Ref $tag" -ForegroundColor Yellow; return $true }
     if ($Draft) { Write-Host "  -Draft — 초안 릴리스는 태그가 아직 없을 수 있어 서버 배포를 건너뜀. 게시 뒤: deploy/deploy-server.ps1 -Ref $tag" -ForegroundColor Yellow; return $true }
     & git fetch --quiet origin --tags | Out-Host
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'deploy\deploy-server.ps1') -Ref $tag -Only game,api | Out-Host
-    return ($LASTEXITCODE -eq 0)
+    $deploy = Join-Path $repo 'deploy\deploy-server.ps1'
+    # 이미지를 먼저 빌드(접속자 그대로) — 빌드가 실패하면 아무도 끊지 않고 멈춤. 교체 때 다시 빌드는 캐시라 빠름 → 끊긴 시간이 짧음
+    Start-Stage 'server_build'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $deploy -Ref $tag -Only game,api -BuildOnly | Out-Host
+    if ($LASTEXITCODE -ne 0) { End-Stage; Write-Host '  서버 이미지 빌드 실패 — 접속자는 끊지 않았음 (지금 서버 그대로)' -ForegroundColor Red; return $false }
+    # 접속자 안내 ② 서버 배포 직전: 10초 뒤 종료 → 서버가 저장 · 끊기 · 새 접속 막기를 끝낼 때까지 대기
+    Start-Stage 'shutdown'
+    if (-not $NoNotice) { $null = Send-ServerNotice 'SHUTDOWN_NOTICE' } else { Write-Host '  -NoNotice — 종료 안내 없이 교체 (서버 종료 때 이어하기 저장은 서버가 함)' }
+    Start-Stage 'server_swap'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $deploy -Ref $tag -Only game,api | Out-Host
+    $ok = ($LASTEXITCODE -eq 0)
+    End-Stage
+    return $ok
 }
 Step "4/4 서버 배포 (deploy/deploy-server.ps1 -Ref $tag)"
 $serverOk = Deploy-Server
+Save-Timings ([bool]$serverOk)
 
 $rel = Get-Content (Join-Path $repo 'build\dist\release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 Write-Host ''

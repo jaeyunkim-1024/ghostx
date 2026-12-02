@@ -31,4 +31,5 @@ dotnet run --project server/src/GhostX.Api              # 적용 후 API 실행 
 | `032_arm_dogam_backfill.sql` | 이슈 #9(피드백 #51, 사용자 지정 12-02): 얻은 요괴병기 도감 자동 등록의 기존 캐릭터 보정 1회 — 가진 요괴병기(가방 · 장비 · 창고, 임시 시작 10001 제외) + 과거 진화 기록(item_log reason 10 +1) → character_arm_dogam INSERT IGNORE. 이후는 게임 서버가 지급 때 등록 |
 | `033_jewel_equip.sql` | GitHub #17(게시판 #55, 사용자 지정 12-02): 증폭옥 요괴병기 슬롯 장착 — character_item.jewel_used(내구도 쓴 횟수, 기존 0 = 새것). 장착한 증폭옥 = container 4 · slot 0~2 (G 창 PETEQUIP1~3) |
 | `034_arm_bank_slots_8.sql` | 사용자 확정 12-03 「프리서버라 요괴병기 칸 다 품」: character.arm_bank_slots 기본값 2 → 8 (새 캐릭터도 처음부터 8칸, 원작 처음 2) + 8 보다 작은 줄 8 로 (운영 DB 기존 캐릭터는 이미 8). 창고 NPC 확장은 늘 s_01557 |
+| `035_player_resume_state.sql` | 사용자 요청 12-03 접속 이어하기: player_resume_state(char_id PK · state JSON · saved_at UTC · server_version · reason) — 배포 종료(server_command SHUTDOWN_NOTICE) · 서버 정상 종료 때 게임 서버가 미션 진행 · 시간 제한 퀘스트 남은 시간 · 입장권 문 · 요괴병기 버프를 쓰고, 새 서버가 시작 때 읽어 다시 세움 · 접속 때 붙이고 지움(1회용, 24시간 넘으면 버림). 설계 01.Rebuild/00.설계/운영_배포안내_이어하기.md |
 | `027_character_scene.sql` | QA-40: 캐릭터가 이미 본 이벤트 장면 character_scene(char_id · scene_id · seen_at) — 원작 서버가 보내던 장면(맵 첫 입장 트리거)을 캐릭터마다 한 번만 |

@@ -80,6 +80,8 @@ public sealed partial class GameWorld
     void MissionHoldExpire(MissionHold hold)
     {
         if (!_missionHolds.TryGetValue(hold.CharId, out var e) || e.Hold != hold) return;   // 이미 돌아왔거나 새 유예로 바뀜
+        var left = hold.Until - DateTime.UtcNow;
+        if (left > TimeSpan.FromSeconds(1)) { Schedule(left, () => MissionHoldExpire(hold)); return; }   // 유예가 늘어남 (배포 종료 뒤 접속 다시 받음 — GameWorld.Resume.cs)
         _missionHolds.Remove(hold.CharId);
         var run = e.Run;
         run.Holds.Remove(hold.CharId);

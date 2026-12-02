@@ -52,6 +52,9 @@ $mainLog = Join-Path $logDir 'local_update.log'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $warnings = New-Object System.Collections.Generic.List[string]
 $total = [Diagnostics.Stopwatch]::StartNew()
+. (Join-Path $PSScriptRoot 'release_timings.ps1')   # 단계별 소요 시간 기록 (2026-12-03)
+$timings = [ordered]@{}
+$timingOk = $false
 
 class StepFailed : System.Exception { StepFailed([string]$m) : base($m) {} }
 
@@ -397,14 +400,21 @@ try {
         Step '1. Unity 빌드 — 건너뜀 (-SkipBuild, 지금 Build/Windows 그대로)'
     } else {
         Step '1. Unity Windows 배포 빌드 (모델 반입 검사 포함)'
+        $stageSw = [Diagnostics.Stopwatch]::StartNew()
         Invoke-UnityBuild
+        $timings['unity_build'] = $stageSw.Elapsed.TotalSeconds
     }
 
     Step '2. 패키징 (make_release -Source local)'
+    $stageSw = [Diagnostics.Stopwatch]::StartNew()
     $rel = Invoke-MakeRelease
+    $timings['package'] = $stageSw.Elapsed.TotalSeconds
 
     Step '3. 설치된 런처 · 게임 반영'
+    $stageSw = [Diagnostics.Stopwatch]::StartNew()
     $installedExe = Update-Installed $rel
+    $timings['install'] = $stageSw.Elapsed.TotalSeconds
+    $timingOk = $true
 
     if ($NoLaunch) {
         Step '4. 런처 실행 — 건너뜀 (-NoLaunch)'
@@ -428,6 +438,8 @@ try {
     Say ''
     Say ("=== 멈춤 ({0}) — 위 [실패] 이유를 확인하세요. 전체 로그: {1} ===" -f (Elapsed $total), $mainLog) 'Red'
 } finally {
+    # 단계별 소요 시간 → build/release_timings.json (2026-12-03, tools/dist/release_timings.ps1 — 3단계 「게임 실행 중」 멈춤이면 Unity 빌드 시간만 실패 기록으로)
+    if ($timings.Count -gt 0 -and -not $LogRoot) { try { Add-GxTiming 'local_update' $stamp $timings $timingOk } catch { Say "[경고] 시간 기록 실패: $($_.Exception.Message)" 'Yellow' } }
     if ($warnings.Count -gt 0) {
         Say ''
         foreach ($w in $warnings) { Say "[경고] $w" 'Yellow' }
