@@ -29,7 +29,10 @@ namespace GhostX.Shared.Rules
         Soma = 4,
         /// <summary>의상(입는 것 전부): 장비 칸 순서(모자 · 상의 · 하의 · 장갑 · 신발 · 악세서리 · 율패 · 목걸이 · 반지) → 착용 레벨 오름차순 → 이름</summary>
         Wear = 5,
-        /// <summary>몬스터 드랍 아이템 = 원작 재료 종류(17 재료 · 22 천연석): 소지 개수 내림차순 → 이름</summary>
+        /// <summary>
+        /// 몬스터 드랍 아이템 = 원작 재료 종류(17 재료 · 22 천연석): 같은 아이콘끼리 모음(IconKey) → 아이콘 묶음 안은 소지 개수 내림차순 → 이름.
+        /// 아이콘 묶음끼리 = 그 묶음 칸 중 가장 많은 개수 내림차순 → 아이콘 키 순 (사용자 요청 12-03, 묶음 순서는 추천으로 정한 것)
+        /// </summary>
         MonsterDrop = 6,
         /// <summary>그 밖: 이름 → 같은 이름은 소지 개수 내림차순</summary>
         Etc = 7,
@@ -88,11 +91,40 @@ namespace GhostX.Shared.Rules
         public static int SeedLevel(GameData data, int seedItemId) =>
             data.SeedWeapons.TryGetValue(seedItemId, out var w) && data.WeaponLevels.TryGetValue(w, out var lv) ? lv.BaseLevel : int.MaxValue;
 
+        /// <summary>
+        /// 칸 그림을 고르는 아이콘 키 = 클라 CubeAssets.Icon 과 같은 순서(큐브 → 요혼 → ItemIcons(items.csv · arm_items.csv png))의
+        /// "출처 열 행" (출처 KR/CN = 시트 icon_item / cn_icon_item). 아이콘 표에 없으면 null
+        /// </summary>
+        public static string? IconKey(GameData data, int itemId)
+        {
+            string? png = null, origin = null;
+            if (data.Cubes.TryGetValue(itemId, out var c)) { png = c.Png; origin = c.Origin; }
+            else if (data.Souls.TryGetValue(itemId, out var s)) { png = s.Png; origin = s.Origin; }
+            else if (data.ItemIcons.TryGetValue(itemId, out var ic)) { png = ic.Png; origin = ic.Origin; }
+            if (string.IsNullOrEmpty(png)) return null;
+            return origin + " " + png;
+        }
+
+        /// <summary>몬스터 드랍 아이콘 묶음 키 — 아이콘이 없는 아이템은 저마다 따로 (칸에 이름 글자라 그림이 같지 않음)</summary>
+        static string DropIconKey(GameData data, int itemId) => IconKey(data, itemId) ?? "~" + itemId;
+
         /// <summary>새 칸 배치: 정렬된 순서대로 칸 0, 1, 2 … (반환 = 정렬 순서의 칸 목록)</summary>
         public static List<Entry> Sorted(GameData data, BagSortMode mode, IEnumerable<Entry> bag)
         {
             var list = bag.ToList();
-            list.Sort((a, b) => Compare(data, mode, a, b));
+            // 종류별: 몬스터 드랍 아이콘 묶음마다 가장 많은 칸 개수를 미리 계산 (묶음끼리 순서 — 비교 함수 하나로는 못 구함)
+            Dictionary<string, int>? iconMax = null;
+            if (mode == BagSortMode.Kind)
+            {
+                iconMax = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var e in list)
+                {
+                    if (GroupOf(Def(data, e.ItemId)) != BagSortGroup.MonsterDrop) continue;
+                    var k = DropIconKey(data, e.ItemId);
+                    if (!iconMax.TryGetValue(k, out var m) || e.Count > m) iconMax[k] = e.Count;
+                }
+            }
+            list.Sort((a, b) => Compare(data, mode, a, b, iconMax));
             return list;
         }
 
@@ -106,18 +138,19 @@ namespace GhostX.Shared.Rules
             return moves;
         }
 
-        public static int Compare(GameData data, BagSortMode mode, Entry a, Entry b)
+        /// <param name="iconMax">몬스터 드랍 아이콘 묶음 → 그 묶음 최대 칸 개수 (Sorted 가 종류별일 때 계산). null = 아이콘 묶음 없이 개수 내림차순 → 이름 (수량순 정렬의 같은 개수 순서 — 예전 그대로)</param>
+        public static int Compare(GameData data, BagSortMode mode, Entry a, Entry b, IReadOnlyDictionary<string, int>? iconMax = null)
         {
             int c;
             if (mode == BagSortMode.Count && (c = b.Count.CompareTo(a.Count)) != 0) return c;
-            c = CompareKind(data, a, b);
+            c = CompareKind(data, a, b, iconMax);
             if (c != 0) return c;
             if ((c = a.ItemId.CompareTo(b.ItemId)) != 0) return c;
             return a.Slot.CompareTo(b.Slot);
         }
 
         /// <summary>종류별 순서 (묶음 → 묶음 안 규칙). 동점이면 0</summary>
-        public static int CompareKind(GameData data, Entry a, Entry b)
+        public static int CompareKind(GameData data, Entry a, Entry b, IReadOnlyDictionary<string, int>? iconMax = null)
         {
             var da = Def(data, a.ItemId); var db = Def(data, b.ItemId);
             var ga = GroupOf(da); var gb = GroupOf(db);
@@ -145,6 +178,17 @@ namespace GhostX.Shared.Rules
                     if ((c = da!.Level.CompareTo(db!.Level)) != 0) return c;
                     return NaturalCompare(na, nb);
                 case BagSortGroup.MonsterDrop:
+                    if (iconMax != null)
+                    {
+                        // 같은 아이콘끼리: 묶음 최대 개수 내림차순 → 아이콘 키(서수 비교) → 묶음 안 개수 내림차순 → 이름
+                        string ka = DropIconKey(data, a.ItemId), kb = DropIconKey(data, b.ItemId);
+                        if (!string.Equals(ka, kb, StringComparison.Ordinal))
+                        {
+                            int ma = iconMax.TryGetValue(ka, out var x) ? x : a.Count, mb = iconMax.TryGetValue(kb, out var y) ? y : b.Count;
+                            if ((c = mb.CompareTo(ma)) != 0) return c;
+                            return string.CompareOrdinal(ka, kb);
+                        }
+                    }
                     if ((c = b.Count.CompareTo(a.Count)) != 0) return c;
                     return NaturalCompare(na, nb);
                 default:   // 퀘스트 = 이름 · 기타 = 이름 → 같은 이름은 개수 내림차순

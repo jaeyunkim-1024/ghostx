@@ -51,7 +51,7 @@ public class BagSortRulesTests
             10001,                   // 요괴병기 아이템
             190000004, 190120004, 200000001,   // 소마: 진(레벨 4 → 10) → 인 — 의상 앞 (사용자 요청 12-03)
             10012001, 20023001, 60110102,   // 의상: 모자 → 상의 → 반지 (장비 칸 순서)
-            220000001, 170011087,    // 몬스터 드랍: 개수 30 → 2
+            220000001, 170011087,    // 몬스터 드랍: 아이콘이 서로 달라 아이콘 묶음 최대 개수 30 → 2
             210000001, 150000001, 130000001,   // 기타: 가나다(리매 · 부활의 생령 · 순도 1% 요혼)
         }.ToList(), sorted);
         Assert.Equal(BagSortGroup.Recovery, BagSortRules.GroupOf(D.Items[100020003]));
@@ -77,6 +77,30 @@ public class BagSortRulesTests
         // 기타 같은 이름(같은 아이템 여러 칸) = 개수 내림차순
         var etc = new[] { E(210000001, 0, 3), E(210000001, 1, 50), E(210000001, 2, 10) };
         Assert.Equal(new[] { 50, 10, 3 }, BagSortRules.Sorted(D, BagSortMode.Kind, etc).Select(x => x.Count));
+    }
+
+    [Fact]
+    public void Monster_drop_groups_same_icon_then_count_desc()
+    {
+        // 사용자 예시 (12-03): 드라크의 날개가죽 · 미글의 어깨근육 = 같은 아이콘 / 그루의 뿌리조각 · 샛바라무의 나무조각 · 마리오의 나무팔 = 같은 아이콘
+        const int drak = 170031001, migl = 170031003, gru = 170032009, saet = 170032011, mario = 170032014, redStone = 220000001;
+        Assert.Equal("KR 7 11", BagSortRules.IconKey(D, drak));
+        Assert.Equal("KR 7 11", BagSortRules.IconKey(D, migl));
+        Assert.Equal("KR 6 11", BagSortRules.IconKey(D, gru));
+        Assert.Equal("KR 6 11", BagSortRules.IconKey(D, saet));
+        Assert.Equal("KR 6 11", BagSortRules.IconKey(D, mario));
+        Assert.Equal("KR 1 22", BagSortRules.IconKey(D, redStone));
+        foreach (var id in new[] { drak, migl, gru, saet, mario, redStone }) Assert.Equal(BagSortGroup.MonsterDrop, BagSortRules.GroupOf(D.Items[id]));
+
+        var bag = new[] { E(drak, 0, 10), E(gru, 1, 20), E(redStone, 2, 40), E(mario, 3, 5), E(migl, 4, 45), E(saet, 5, 33), E(210000001, 6, 1) };
+        // 아이콘 묶음 순서 = 묶음 최대 개수: 7 11(45) → 1 22(40) → 6 11(33). 묶음 안은 개수 내림차순. 기타는 그 뒤
+        Assert.Equal(new[] { (migl, 45), (drak, 10), (redStone, 40), (saet, 33), (gru, 20), (mario, 5), (210000001, 1) },
+            BagSortRules.Sorted(D, BagSortMode.Kind, bag).Select(x => (x.ItemId, x.Count)));
+        // 같은 아이템 여러 칸도 같은 아이콘 묶음 안에서 개수순
+        var same = new[] { E(gru, 0, 3), E(drak, 1, 7), E(gru, 2, 9) };
+        Assert.Equal(new[] { (gru, 9), (gru, 3), (drak, 7) }, BagSortRules.Sorted(D, BagSortMode.Kind, same).Select(x => (x.ItemId, x.Count)));
+        // 수량순 정렬은 그대로 (칸 개수 내림차순)
+        Assert.Equal(new[] { 45, 40, 33, 20, 10, 5, 1 }, BagSortRules.Sorted(D, BagSortMode.Count, bag).Select(x => x.Count));
     }
 
     [Fact]
