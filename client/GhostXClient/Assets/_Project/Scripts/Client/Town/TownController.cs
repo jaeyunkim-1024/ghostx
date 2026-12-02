@@ -233,7 +233,7 @@ namespace GhostX.Client.Town
                     if (ClientData.Data.MissionOfMap(clear.MapId) != null)
                     {
                         Debug.Log($"[GhostX] 미션 맵 {clear.MapId} 보스 처치 ({clear.ElapsedSeconds}초) — 결과는 S2C_MissionResult");
-                        GhostX.Client.QuestFx.OnBossCleared(clear.MapId);   // 원작 0x5735b0 보스 처치 장면 (결과는 장면 뒤 — TownController.Mission, QA-40)
+                        OnMissionBossCleared(clear.MapId);   // 원작 0x5735b0 보스 처치 장면 (결과는 장면 뒤 — TownController.Mission, QA-40) · 이미 클리어한 미션이면 생략 (12-03)
                         break;
                     }
                     Hud?.Banner("던전 클리어!", new Color(1f, 0.85f, 0.3f), 4f);

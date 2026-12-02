@@ -62,6 +62,7 @@ namespace GhostX.Client.Town
             {
                 if (s_missionLeaving) Debug.Log($"[GhostX] 미션 자동 나가기 끝: 맵 {_mapId} 도착 — 입력 잠금 풂");
                 s_missionId = 0; s_missionCleared = false; s_missionLeaving = false;
+                s_beforeMission = 0; s_beforeState = -1; s_beforeAsked = false;   // 다음 진행은 입장 때 다시 물음
             }
             if (Hud == null) return;
             var root = Hud.UiRoot;
@@ -127,6 +128,7 @@ namespace GhostX.Client.Town
             {
                 case S2C_MissionEnter me:
                     Debug.Log($"[GhostX] 미션 {me.MissionId} 방 {me.MapId} 입장{(me.First ? " (시작)" : "")}");
+                    AskClearedBefore(me.MissionId, me.First);   // 이미 클리어한 미션이면 보스 처치 뒤 장면 생략 (12-03 사용자)
                     if (me.First)
                     {
                         s_missionId = me.MissionId;
@@ -141,6 +143,10 @@ namespace GhostX.Client.Town
 
                 case S2C_MissionResult r:
                     OnMissionResult(r);
+                    return true;
+
+                case S2C_MissionRecords recs:   // 시티맵 도장은 HandleMapUi 가 먼저 봄 (소비 안 함)
+                    OnClearedBeforeRecords(recs);
                     return true;
 
                 case S2C_MissionRanking rk:
@@ -217,7 +223,8 @@ namespace GhostX.Client.Town
             ClientData.Data.Missions.TryGetValue(r.MissionId, out var m);
             s_missionCleared = true;   // 결과가 오면(클리어 · 실패 모두) 진행 끝 — 나가기에 포기 확인을 더 묻지 않음 (실패 = 전원 사망 · 포기, M6)
             Debug.Log($"[GhostX] 미션 {r.MissionId} 결과: 종류 {r.Kind} · {r.Seconds}초 · 처치 {r.MonsterKills}(보스 {r.BossKills}) · 사망 {r.Deaths} · 최대 콤보 {r.MaxCombo} · 점수 {r.Score} · 최초 {r.FirstClear}");
-            if (r.Kind != 0) s_clearScenePending = r.MissionId;   // 클리어 · 퍼펙트 → 결과 창 · 랭킹2 를 닫으면 클리어 장면 (원작 보상 상자 창 닫힘 자리)
+            if (r.Kind != 0) { s_clearScenePending = r.MissionId; s_clearSceneFirst = r.FirstClear; }   // 클리어 · 퍼펙트 → 결과 창 · 랭킹2 를 닫으면 클리어 장면 (원작 보상 상자 창 닫힘 자리)
+            s_beforeAsked = false;   // 진행 끝 — 뒤에 오는 기록(랭킹2 닫힘 요청 등)은 이번 클리어가 들어간 값이라 '진행 전' 판정에 안 씀
             if (_missionScene == null || _missionResult == null) { Debug.LogError("[GhostX] 미션 결과 화면이 없음 (InitMission 안 됨) → 결과를 못 띄움"); return; }
             _missionScene.Play(r.Kind, () => _missionResult.Open(r, m));
         }
@@ -228,8 +235,78 @@ namespace GhostX.Client.Town
             int m = s_clearScenePending;
             if (m == 0) return;
             s_clearScenePending = 0;
-            GhostX.Client.QuestFx.OnMissionCleared(m, _mapId);
-            ReturnToStageMap(m);
+            if (ClearedBefore(m, s_clearSceneFirst))
+            {
+                int s = GhostX.Client.Quest.QuestFxData.SceneFor("mission", m);
+                if (s != 0)
+                {
+                    var follow = GhostX.Client.Quest.QuestFxData.MissionFollowScenes(m);
+                    Debug.Log($"[GhostX] 미션 {m} 클리어 장면 es{s}{(follow.Count > 0 ? " · 다음 장면 es" + string.Join(" · es", follow) : "")} 생략 — 이미 클리어한 미션 (12-03 사용자 요청, 원작은 매번 틂) → 바로 자동 나가기");
+                }
+            }
+            else GhostX.Client.QuestFx.OnMissionCleared(m, _mapId);
+            ReturnToStageMap(m);   // 자동 나가기는 장면을 건너뛰어도 그대로 (장면이 없으면 UpdateMission 이 바로 보냄)
+        }
+
+        // ------------------------------------------------------------------ 클리어한 미션 보스 처치 뒤 장면 생략 (12-03 사용자 요청 — 원작에 없음, 30 문서 · 27 문서)
+        // 판정 = 서버 DB character_mission.cleared (S2C_MissionRecords): 미션 방에 들어올 때(시작 · 끊김 복귀) 기록을 받아 '이번 진행 전에 이미 깼나'를 정해 둠 → 보스 처치 장면(bossclear) ·
+        // 미션 클리어 장면(+ 뒤따르는 장면 · 무대 맵 장면)을 안 틂. 장면에 묶인 진행(결과 창 · 자동 나가기 · 퀘스트)은 장면과 따로라 그대로 (장면 끝에 걸린 로직 없음 — EventScenePlayer.Finish 는 화면 정리만).
+        // 기록을 끝내 못 받으면(DB 오류 등) Error 로그 + 원작대로 장면을 틂 (몰래 생략하지 않음). 첫 클리어는 그대로 나옴. [BOSS] 단추 진행은 클리어한 미션만 들어오므로 늘 생략
+
+        /// <summary>판정 대상 미션 (0 = 없음)</summary>
+        static int s_beforeMission;
+        /// <summary>그 미션을 이번 진행 전에 이미 클리어했나: -1 모름(기록 아직 못 받음) · 0 처음 · 1 이미 클리어</summary>
+        static int s_beforeState = -1;
+        /// <summary>입장 때 보낸 기록 요청의 답을 기다리는 중</summary>
+        static bool s_beforeAsked;
+        /// <summary>클리어 결과의 첫 클리어 표시 (S2C_MissionResult.FirstClear) — 입장 때 기록을 못 받았을 때만 판정에 씀</summary>
+        static bool s_clearSceneFirst;
+
+        void AskClearedBefore(int missionId, bool first)
+        {
+            if (!first && missionId == s_beforeMission && (s_beforeState >= 0 || s_beforeAsked)) return;   // 같은 진행의 방 이동
+            s_beforeMission = missionId; s_beforeState = -1; s_beforeAsked = true;
+            _pump.Send(new C2S_MissionRecordsReq());
+        }
+
+        void OnClearedBeforeRecords(S2C_MissionRecords recs)
+        {
+            if (!s_beforeAsked || s_beforeMission == 0) return;
+            s_beforeAsked = false;
+            bool cleared = false;
+            foreach (var rec in recs.Records) if (rec.MissionId == s_beforeMission && rec.Cleared) { cleared = true; break; }
+            s_beforeState = cleared ? 1 : 0;
+            Debug.Log(cleared
+                ? $"[GhostX] 미션 {s_beforeMission}: 이미 클리어한 미션 (서버 기록) → 보스 처치 뒤 장면 생략"
+                : $"[GhostX] 미션 {s_beforeMission}: 아직 클리어 기록 없음 (서버 기록) → 보스 처치 뒤 장면 그대로");
+        }
+
+        /// <summary>그 미션을 이번 진행 전에 이미 클리어했으면 true (보스 처치 뒤 장면 생략). firstClear = 결과의 첫 클리어 표시(결과를 받은 뒤에만), 없으면 null</summary>
+        static bool ClearedBefore(int missionId, bool? firstClear)
+        {
+            if (missionId == 0) return false;
+            if (missionId == s_beforeMission && s_beforeState >= 0) return s_beforeState == 1;
+            if (firstClear.HasValue)
+            {
+                Debug.LogError($"[GhostX] 미션 {missionId}: 입장 때 클리어 기록을 못 받음 → 결과의 첫 클리어 표시({(firstClear.Value ? "첫 클리어" : "다시 클리어")})로 장면 생략 여부를 정함");
+                return !firstClear.Value;
+            }
+            Debug.LogError($"[GhostX] 미션 {missionId}: 입장 때 클리어 기록을 못 받음 → 이미 클리어했는지 몰라 원작대로 보스 처치 장면을 틂");
+            return false;
+        }
+
+        /// <summary>S2C_DungeonClear (미션 방 보스 처치) → 원작 0x5735b0 보스 처치 장면. 이미 클리어한 미션이면 장면 없이 바로 결과 (TownController.cs)</summary>
+        void OnMissionBossCleared(int mapId)
+        {
+            int s = GhostX.Client.Quest.QuestFxData.SceneFor("bossclear", mapId);
+            if (s == 0) return;
+            int m = ClientData.Data.MissionOfMap(mapId)?.Id ?? 0;
+            if (ClearedBefore(m, null))
+            {
+                Debug.Log($"[GhostX] 방 {mapId} 보스 처치 장면 es{s} 생략 — 미션 {m} 은 이미 클리어한 미션 (12-03 사용자 요청, 원작은 매번 틂) → 바로 결과");
+                return;
+            }
+            GhostX.Client.QuestFx.OnBossCleared(mapId);
         }
 
         /// <summary>
