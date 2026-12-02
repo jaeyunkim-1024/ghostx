@@ -250,6 +250,7 @@ public sealed partial class GameWorld
             if (q.FinishAuto) CompleteQuest(p, q, e, 0, Array.Empty<byte>(), auto: true);
             else MissionFlowAfterQuest(p, q, MissionFlowStage.Achieved);   // 막다른 · 끊긴 미션 방 이어 가기 (GameWorld.MissionFlow, C2)
         }
+        MissionClearDeferCheck(p);   // 이슈 #33: 클리어 뒤 조사를 기다리던 사람이면 조사가 끝났는지 (GameWorld.MissionClearDefer.cs)
     }
 
     /// <summary>진행 기록 한 줄 저장 (메모리가 먼저, 저장 큐는 순서대로)</summary>
@@ -592,6 +593,7 @@ public sealed partial class GameWorld
             Reply(QuestGiveUpResult.Ok);
             _log.LogInformation("퀘스트 포기: {Name} (캐릭터 {Char}) {Quest} (포기 전 상태 {State})", p.Name, charId, qid, before);
             RecheckMissionClearAfterGiveUp(room, qid);   // 클리어 퀘스트를 포기해 보스 처치 뒤 기다리던 미션이 멈추지 않게 (GameWorld.MissionBoss.cs)
+            MissionClearDeferCheck(p);   // 이슈 #33: 조사 퀘스트를 포기하면 미루던 결과 · 자동 퇴장 진행 (GameWorld.MissionClearDefer.cs)
         });
     }
 

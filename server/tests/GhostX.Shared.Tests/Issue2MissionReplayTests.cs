@@ -96,6 +96,30 @@ public class Issue2MissionReplayTests
         Assert.True(errors.Count == 0, string.Join("\n", errors));
     }
 
+    /// <summary>
+    /// 이슈 #32 보강: 다시 돌기 이동 계기가 보스 처치인데 그 처치가 곧 클리어(MissionClearRules.BossKillClears)면 그 이동은 일어나지 않음
+    /// (미션 11 110904 뮈르 → 111908 이 예전 규칙에선 클리어로 끊겨 옥상에 못 갔음) — 그런 이동이 없어야 함
+    /// </summary>
+    [Fact]
+    public void Replay_boss_trigger_moves_are_not_cut_by_clear()
+    {
+        var d = Repo();
+        var errors = new List<string>();
+        foreach (var m in d.Missions.Values.Where(x => x.Phase == 1))
+        {
+            var placed = MissionClearRules.PlacedBosses(d, m);
+            foreach (var mv in MissionFlowRules.ReplayRoute(d, m, 1))
+                foreach (var k in mv.Kills)
+                    foreach (var id in k.Monsters.Where(id => d.Monsters[id].Boss))
+                    {
+                        var killed = new HashSet<int>(placed);   // 가장 나쁜 경우: 배치된 보스를 다 잡은 뒤
+                        if (MissionClearRules.BossKillClears(d, m, d.Monsters[id], killed, out _))
+                            errors.Add($"미션 {m.Id}: 다시 돌기 이동 {mv.From} → {mv.To} 계기 보스 {id} 처치가 곧 클리어 — 이동이 안 일어남");
+                    }
+        }
+        Assert.True(errors.Count == 0, string.Join("\n", errors));
+    }
+
     [Fact]
     public void Through_room_arrival_move_waits_for_region_and_runs_once()
     {

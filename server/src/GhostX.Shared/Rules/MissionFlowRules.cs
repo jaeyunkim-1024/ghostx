@@ -105,7 +105,9 @@ namespace GhostX.Shared.Rules
                     foreach (var n in NextQuests(d, q))
                     {
                         list.Add(n.ActivateMap);
-                        list.Add(NpcMap(d, n.AcceptNpc));
+                        // 이슈 #35 (사용자 확정 12-02): 전화 수락(AcceptPhone)이면 받는 곳 = 전화 오는 방(activate_map)뿐 — 수락 NPC 맵(전화를 거는 사람이 서 있는 곳)은
+                        // 필요한 방이 아님. 넣으면 그 맵이 출구로 닿는 방에서 옮기지 않아 전화가 안 옴(미션 13 279 → 280 전화 방 131325). ArrivalTarget · ReplayRoute 와 같은 규칙
+                        if (!n.AcceptPhone) list.Add(NpcMap(d, n.AcceptNpc));
                     }
                     break;
             }

@@ -11,7 +11,8 @@ namespace GhostX.GameServer.World;
 /// 미션 하나 = 파티(또는 솔로) 한 번의 진행(MissionRun). 미션 안 방(맵)마다 인스턴스 룸 하나 — 출구로 다음 방에 가면 같은 진행 안의 그 방 룸으로.
 /// 입장 경로: 미션 창 [시작] C2S_MissionStart(원작 0x7677). 예전 던전 바로가기 C2S_DungeonEnterReq 는 QA 12(2026-11-29)로 기본 거절 — 시험 서버(GameServer:DevDungeonShortcut)만 받고, 미션 맵이면 그 미션 진행이 됨.
 /// 클리어 = 원작 규칙 "클리어 퀘스트(ok_quest) 완료" (22 문서 §8 — GameWorld.Quest.cs CompleteQuest 가 OnMissionCleared 를 부름, QUEST 2026-11-28).
-/// 진행 안에 ok_quest 진행자가 없으면(퀘스트 없이 들어온 던전 바로가기 · 다시 돌기) 보스 처치로 클리어 (GameWorld.cs OnDungeonCleared → MissionWaitsOkQuest, 추정).
+/// 진행 안에 ok_quest 진행자가 없으면(퀘스트 없이 들어온 던전 바로가기 · 다시 돌기) 보스 처치로 클리어 (GameWorld.cs OnDungeonCleared → MissionWaitsOkQuest, 추정) —
+/// 단 ok_quest 목표에 보스가 없는 미션(1 · 5 · 11 · 17 · 18 · 1003)은 보스 처치로 클리어하지 않음(이슈 #32, GameWorld.MissionBoss.cs · Shared MissionClearRules).
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -179,6 +180,7 @@ public sealed partial class GameWorld
         finally { run.Moving--; }
         p.Session.Send(new S2C_MissionEnter { MissionId = run.Def.Id, MapId = to, First = false });
         p.Party?.Send(p.Party.ToState());
+        MissionClearDeferCheck(p);   // 이슈 #33: 조사 지점 방을 떠났으면 미루던 결과 · 자동 퇴장 진행 (GameWorld.MissionClearDefer.cs)
     }
 
     /// <summary>RemoveFromRoom: 빈 미션 방이라도 같은 진행의 다른 방에 사람이 있거나 끊긴 사람이 유예 중이면 남김 (돌아왔을 때 처치한 몬스터가 다시 나오지 않게)</summary>
@@ -200,6 +202,7 @@ public sealed partial class GameWorld
             DropMissionHolds(run);   // 남은 유예 지움 (GameWorld.MissionRejoin.cs)
             _missionBossKills.Remove(run.Id);   // 다중 보스 판정 기록 (GameWorld.MissionBoss.cs, C4)
             _missionReplay.Remove(run.Id);   // 다시 돌기 상태 (GameWorld.MissionReplay.cs, 이슈 #2)
+            MissionClearDeferDrop(run);   // 이슈 #33 남은 미룸 (정상이면 나갈 때 이미 비어 있음)
             _log.LogInformation("미션 {Mission} 진행 {Run} 끝 · 클리어 {Cleared} · {Sec:F0}초", run.Def.Id, run.Id, run.Cleared, (DateTime.UtcNow - run.StartedAt).TotalSeconds);
         }
     }
@@ -237,6 +240,7 @@ public sealed partial class GameWorld
         s.Kills++;
         if (m.Def.Boss) s.BossKills++;
         MissionReplayOnKill(run, m);   // 이슈 #2: 클리어한 미션 다시 돌기 처치 계기 (GameWorld.MissionReplay.cs)
+        MissionReplayClearCheck(run, m.Room);   // 이슈 #32: 클리어 퀘스트 목표에 보스가 없는 미션의 다시 돌기 클리어 (GameWorld.MissionBoss.cs)
     }
 
     /// <summary>파티 합 처치 수 (사용자 결정 M3 2026-11-28: 처치 수 = 파티 합)</summary>
@@ -288,6 +292,7 @@ public sealed partial class GameWorld
     /// <summary>RemoveFromRoom 이 미션 방에서 사람을 뺄 때 (방 이동 중 제외): 클리어 · 실패 전에 진행을 떠나면(나가기 · 후송 · 접속 끊김) = 포기 → 그 사람에게 실패 결과 (M6)</summary>
     void MissionOnLeave(Player p, Room room)
     {
+        if (MissionOf(room) is { Moving: 0 } left) MissionClearDeferOnLeave(p, left);   // 이슈 #33: 조사로 결과를 미루던 사람이 나감 · 끊김 → 기록만 저장 (GameWorld.MissionClearDefer.cs)
         if (MissionOf(room) is not { } run || run.Over || run.Moving > 0) return;
         if (run.Holds.ContainsKey(p.CharId))   // 접속 끊김 유예 중 = 아직 포기 아님 (GameWorld.MissionRejoin.cs)
         {
@@ -325,12 +330,16 @@ public sealed partial class GameWorld
         var (kills, boss) = MissionTotals(run);
         _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 클리어 · {Sec}초 · {Count}명", run.Def.Id, run.Def.Title, run.Id, seconds, players.Count);
         // 사용자 결정 2026-11-30: 클리어 확정 ~ 미션 밖 맵 도착(C2S_MapReady)까지 몬스터 상호작용 · 이동 · 공격 · 스킬 잠금 (Player.MissionLeaving)
+        // 이슈 #33 (12-02): 지금 방에 끝나지 않은 조사 목표가 있는 사람은 조사를 끝낼 때까지 잠금 · 결과 · 자동 퇴장을 미룸 (GameWorld.MissionClearDefer.cs)
+        var deferred = new Dictionary<long, int>();
         foreach (var p in players)
         {
-            p.MissionLeaving = true;
+            int inv = MissionClearDeferQuest(p);
+            if (inv != 0) deferred[p.CharId] = inv;
+            else p.MissionLeaving = true;
             SaveCharacterAt(p, MissionLeaveTarget(p), "클리어");   // 나가기 전에 끊겨도 다시 접속하면 나갈 맵에서 (GameWorld.MissionRejoin.cs)
         }
-        ScheduleMissionAutoLeave(run, players);
+        ScheduleMissionAutoLeave(run, players.Where(p => !deferred.ContainsKey(p.CharId)).ToList());
         foreach (var p in players)
         {
             var s = run.StatOf(p.CharId);
@@ -349,6 +358,7 @@ public sealed partial class GameWorld
                 Seconds = seconds, QuestPercent = 100, Score = score, Exp = 0,
                 ScoreOk = checks.ScoreOk, TimeOk = checks.TimeOk, NoDeathOk = checks.NoDeathOk,
             };
+            if (deferred.TryGetValue(p.CharId, out var inv)) { MissionClearDeferStart(p, run, res, exp, inv); continue; }
             SaveMissionRecord(p, res, exp);
             if (res.Kind == MissionRules.Perfect) GrantMissionPerfectTitle(p, run.Def);   // 원작 list_mission rewardTitle = PERFECT CLEAR 보상칭호 (GameWorld.Equip.cs)
         }
@@ -375,7 +385,9 @@ public sealed partial class GameWorld
     }
 
     /// <summary>기록 저장 → 첫 클리어(저장 전 cleared ≠ 1)면 결과 EXP firstExp 지급(MissionRules.ExpFor) · 결과 창 EXP 칸, 반복 클리어는 0. DB 실패면 첫 클리어를 모르니 지급 안 함(Error 로그)</summary>
-    void SaveMissionRecord(Player p, S2C_MissionResult res, long firstExp)
+    /// <param name="sendResult">false = 결과 창(S2C_MissionResult)은 안 보냄 — 이슈 #33 조사를 미루던 사람이 조사 전에 나감 · 끊김(미션 밖에서 결과가 오면 클라가 입력을 잠금).
+    /// 그때 이미 접속을 끊었으면 결과 EXP 를 바로 저장</param>
+    void SaveMissionRecord(Player p, S2C_MissionResult res, long firstExp, bool sendResult = true)
     {
         long charId = p.CharId; int mid = res.MissionId;
         byte earned = res.Kind == MissionRules.Perfect ? RewardEarnedBit : (byte)0;
@@ -402,7 +414,12 @@ public sealed partial class GameWorld
             else if (ok && firstExp > 0) _log.LogInformation("미션 {Mission} 반복 클리어 · {Name} (캐릭터 {Char}) — 결과 EXP 0 (첫 클리어만, 사용자 결정 11-30)", mid, p.Name, charId);
             // 원작 s_01601 「새로운 맵이 열렸습니다.」 — 보스 처치 직후 화면 위 (05 문서 §5, 영상 02:30). 처음 깼을 때만 (추정: 새 미션이 열리는 때)
             if (res.FirstClear) p.Session.Send(new S2C_SystemNotice { Text = "새로운 맵이 열렸습니다." });
-            p.Session.Send(res);
+            if (sendResult) p.Session.Send(res);
+            else
+            {
+                _log.LogInformation("미션 {Mission} 클리어 기록만 저장 · {Name} (캐릭터 {Char}) — 조사를 끝내기 전에 미션을 나가 결과 창은 안 보냄 (이슈 #33) · 결과 EXP {Exp}", mid, p.Name, charId, res.Exp);
+                if (res.Exp > 0 && !_players.ContainsKey(charId)) SaveCharacter(p);   // 이미 접속을 끊었으면 받은 EXP 를 바로 저장
+            }
             if (ok && earned != 0 && _data.Missions.TryGetValue(mid, out var m)) GrantMissionRewards(p, m, got, 0);   // PERFECT CLEAR 보상 아이템 (M5)
         });
     }
