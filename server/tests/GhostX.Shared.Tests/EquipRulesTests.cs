@@ -81,16 +81,16 @@ public class EquipRulesTests
     public void Stat_points_and_migration_keep_old_attack()
     {
         var c = D.CharStats;
-        // 사용자 결정 2026-11-28: 첫 생성 = 다섯 스탯 10 + 포인트 5, 레벨업마다 +5 → 총 5 + 5 × (L − 1)
-        Assert.Equal((10, 5, 5), (c.StartStat, c.StartPoints, c.PointsPerLevel));
+        // 사용자 확정 2026-12-02 (원작): 첫 생성 = 다섯 스탯 10 + 포인트 5, 레벨업마다 +2 → 총 5 + 2 × (L − 1)
+        Assert.Equal((10, 5, 2), (c.StartStat, c.StartPoints, c.PointsPerLevel));
         short[] fresh = { 10, 10, 10, 10, 10 };
         Assert.Equal(5, EquipRules.PointsLeft(c, 1, fresh));
-        Assert.Equal(10, EquipRules.PointsLeft(c, 2, fresh));          // 레벨업 +5
-        Assert.Equal(5 + 5 * 58, EquipRules.PointsLeft(c, 59, fresh)); // 기존 Lv59 캐릭터 = 미사용 295
+        Assert.Equal(7, EquipRules.PointsLeft(c, 2, fresh));           // 레벨업 +2
+        Assert.Equal(5 + 2 * 58, EquipRules.PointsLeft(c, 59, fresh)); // Lv59 = 121
         // 스탯을 찍기 전 공격력 = 기본 10 (atk_per_lv 0), 힘 24 를 찍으면 10 + 4 × 24 = 106 (#12 12-02 str_atk 3 → 4) · 그중 힘 몫 96
         Assert.Equal(10f, StatCalc.Compute(D, 25, Array.Empty<int>(), 1, new CharStatInput { Stats = fresh }).Atk, 3);
         short[] st = { 34, 10, 10, 10, 10 };
-        Assert.Equal(5 + 5 * 24 - 24, EquipRules.PointsLeft(c, 25, st));
+        Assert.Equal(5 + 2 * 24 - 24, EquipRules.PointsLeft(c, 25, st));
         var s = StatCalc.Compute(D, 25, Array.Empty<int>(), 1, new CharStatInput { Stats = st });
         Assert.Equal(10f + 24 * c.StrAtk, s.Atk, 3);
         Assert.Equal(24 * c.StrAtk, s.StrAtk, 3);
