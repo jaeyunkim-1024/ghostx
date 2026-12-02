@@ -23,6 +23,8 @@ namespace GhostX.Client.Town
         int _exitCode;
         string _exitVerb;
         bool _talkPrompt;
+        /// <summary>조사 지점 때문에 막은 출구 코드 (이슈 #34 — 로그 한 번만)</summary>
+        int _investOverExit;
 
         void InitExits()
         {
@@ -98,6 +100,17 @@ namespace GhostX.Client.Town
             // 출구가 아니고 말 걸 NPC 가 있으면 원작 안내 칸 4 「D 대화한다」 (TownController.Npc.cs, 창이 열려 있으면 숨김)
             // QA #42: NPC 대화 세션 중(퀘스트 대화 · 상점 등 이어 연 창 포함)엔 D 안내를 모두 숨기고 출구도 안 씀 → 끝나면 다음 프레임에 다시 (TownController.NpcSession.cs)
             if (NpcTalkActive) code = 0;
+            // 이슈 #34 (사용자 확정 2026-12-02): 진행 중인(아직 안 끝난) 조사 지점 3m 안이면 출구보다 조사가 먼저 — 안내도 「D 조사한다」.
+            //   조사 지점이 출구 안 · 옆에 있는 퀘스트(222 「출구는 어디」 110908 등)에서 D 가 출구로 가 출구 없는 방에 갇히던 것.
+            //   조사 대상이 아니면(퀘스트 없음 · 이미 끝남 → _investPoint null) 지금처럼 출구. 조사 중(_investUntil)에도 출구를 막음.
+            //   NPC 와 겹치면 기존 순서(대화 > 조사) 그대로 — 출구만 빠지고 D 는 대화 (원작 근거 없음, 사용자 결정 반영 · 22 문서 §조사)
+            if (code != 0 && _investPoint != null)
+            {
+                if (_investOverExit != code) Debug.Log($"[GhostX] 출구 {code} 안이지만 진행 중 조사 지점(퀘스트 {_investPoint.Quest} 지점 {_investPoint.Code}) 범위라 D 는 조사 먼저 (이슈 #34)");
+                _investOverExit = code;
+                code = 0;
+            }
+            else _investOverExit = 0;
             // QA #43: 가방 등 일반 창이 열려 있어도 「대화한다」 · 「조사한다」 숨김 (TownController.PromptWin.cs — D 동작은 그대로)
             bool talk = code == 0 && _talkNpc != null && !NpcTalkBusy && !GeneralWindowOpen;
             bool inv = code == 0 && _talkNpc == null && !NpcTalkBusy && !GeneralWindowOpen && (QuestInvestPrompt || TutorialChoosePrompt);   // + 튜토리얼 통제구역 요괴병기 고르기 (C1, 원작 0x4857b0 칸 2 「조사한다」 — 추정)   // 조사 지점 앞 「D 조사한다」 (원작 안내 칸 2, TownController.Quest.cs)

@@ -392,7 +392,11 @@ namespace GhostX.Client.Town
                     if (d.Quests.TryGetValue(ir.QuestId, out var q))
                     {
                         var o = q.Objectives.Find(x => x.Type == 4 && x.Code == ir.Code);
-                        QuestChat($"{QuestName(QuestRules.Plain(q.Title))} : {(o != null ? o.Name : "")}", Color.white);   // 원작 조사 성공 채팅 "제목 : 목표이름" (§7-7) — 흰 줄이라 채팅 유지
+                        // 원작 조사 성공 채팅 "제목 : 목표이름" (§7-7) — 흰 줄이라 채팅 유지.
+                        // 이슈 #34: 목표 이름이 빈 원작 자료(248 지점 33)는 「제목 : 」 대신 이름 칸을 빼고 제목만
+                        var oname = o != null ? o.Name : null;
+                        if (o == null) Debug.LogError($"[GhostX] 조사 성공 퀘스트 {q.Id} 지점 {ir.Code} 의 조사 목표가 quest_objectives.csv 에 없음");
+                        QuestChat(string.IsNullOrWhiteSpace(oname) ? QuestName(QuestRules.Plain(q.Title)) : $"{QuestName(QuestRules.Plain(q.Title))} : {oname}", Color.white);
                     }
                     QuestFx.OnSuccess(ir.QuestId, ir.Code);   // 성공한 조사 지점 (조사 지점이 여럿인 퀘스트)
                     return true;
