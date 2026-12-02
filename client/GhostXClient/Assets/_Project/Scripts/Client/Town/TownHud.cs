@@ -649,15 +649,42 @@ namespace GhostX.Client.Town
 
         void BuildTopRight()
         {
+            // 사용자 지정 2026-12-03: 오른쪽 위 = KST 현재 시각(HH:mm:ss, 24시간제) 한 줄 → 그 아래 닉네임 · 맵 이름 (같은 글꼴 · 크기 · 색, 오른쪽 맞춤)
+            var col = new VisualElement { pickingMode = PickingMode.Ignore, name = "TopRightInfo" };
+            col.style.position = Position.Absolute;
+            col.style.right = 12; col.style.top = 10;
+            col.style.flexDirection = FlexDirection.Column;
+            col.style.alignItems = Align.FlexEnd;
+            _clock = new Label { pickingMode = PickingMode.Ignore };
+            _clock.style.color = UiKit.Dim;
+            _clock.style.fontSize = 13;
+            _clock.style.unityTextAlign = TextAnchor.MiddleRight;
+            col.Add(_clock);
             _info = new Label();
-            _info.style.position = Position.Absolute;
-            _info.style.right = 12; _info.style.top = 10;
             _info.style.color = UiKit.Dim;
             _info.style.fontSize = 13;
-            _root.Add(_info);
+            _info.style.unityTextAlign = TextAnchor.MiddleRight;
+            col.Add(_info);
+            _root.Add(col);
+            TickClock();
 
             // QA 12 · 31 (사용자 2026-11-29): 오른쪽 위 '던전 바로가기' · '던전 나가기' 버튼 둘 다 없앰(원작에 없음).
             //   던전 입장 = 시티맵 출구 D → 미션 [시작], 귀환 = 미션 결과 창 · ESC 메뉴 [미션포기](OnDungeonLeave — 클리어 전엔 s_00420 확인).
+        }
+
+        // ---- KST 시계 (사용자 지정 2026-12-03): PC 시간대와 무관하게 UTC + 9시간. 초가 바뀔 때만 글자를 새로 만듦 (매 프레임 문자열 X)
+        static readonly System.TimeSpan KstOffset = System.TimeSpan.FromHours(9);
+        Label _clock;
+        long _clockSec = -1;
+
+        void TickClock()
+        {
+            if (_clock == null) return;
+            var kst = System.DateTime.UtcNow + KstOffset;
+            long sec = kst.Ticks / System.TimeSpan.TicksPerSecond;
+            if (sec == _clockSec) return;
+            _clockSec = sec;
+            _clock.text = kst.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);   // 00:00:00 ~ 23:59:59
         }
 
         /// <summary>예전 '던전 나가기' 버튼 표시용 — 버튼을 없앤 뒤엔 하는 일 없음(호출하는 쪽 유지용)</summary>
@@ -784,6 +811,7 @@ namespace GhostX.Client.Town
                 if (_bannerLeft <= 0f) _banner.style.display = DisplayStyle.None;
             }
             TickToasts();   // 피드백 #45 맵 이동 일시 알림
+            TickClock();    // 오른쪽 위 KST 시계 (12-03, 초가 바뀔 때만 갱신)
             TickItemToasts();   // 이슈 #13 아이템 획득 알림 (TownHud.ItemToast.cs)
             if (_inviteLeft > 0f)
             {

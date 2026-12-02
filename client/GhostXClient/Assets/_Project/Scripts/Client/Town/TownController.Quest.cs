@@ -61,6 +61,7 @@ namespace GhostX.Client.Town
                     _acceptAsked.Add(q.Id);   // 이 결과는 내 수락 요청의 답 (요청 없이 온 −16 = 휴대폰 전화 목록 가득, 이슈 #21)
                     _pump.Send(new C2S_QuestAccept { QuestId = q.Id, NpcId = npc });
                 },
+                OnOfferDeclined = PhoneOfferDeclined,   // 전화 거절 → 10분 뒤 다시 전화 (12-03)
                 OnComplete = (q, npc, picks) =>
                 {
                     Debug.Log($"[GhostX] 퀘스트 완료 요청: {q.Id} {QuestRules.Plain(q.Title)} (NPC {npc}) 선택 보상 [{string.Join(",", picks)}]");
@@ -157,6 +158,25 @@ namespace GhostX.Client.Town
 
             _investPoint = FindInvestPoint(log);
             SyncPhoneSafe();
+        }
+
+        /// <summary>
+        /// 전화 퀘스트 거절 (사용자 개선 2026-12-03): 전화로 온(Offered) 퀘스트 수락 대화(NPC 0)를 [거절] · 닫기 → 서버에 알림(서버가 10분 뒤 같은 조건이면 다시 전화)
+        /// + 거절 순간 맵 이동 알림 자리(TownHud.Toast, 채팅 X)에 「10분 뒤 다시 전화가 걸려옵니다.」. NPC 앞 수락 대화 거절은 전화가 아니라 해당 없음
+        /// </summary>
+        void PhoneOfferDeclined(QuestDef q, int npc)
+        {
+            if (npc != 0 || q == null || !q.AcceptPhone || S == null) return;
+            var log = QLog;
+            if (log.State(q.Id) != QuestState.None || !log.Offered.Contains(q.Id))
+            {
+                Debug.LogWarning($"[GhostX] 전화 거절 알림 안 보냄: 퀘스트 {q.Id} (상태 {log.State(q.Id)} · 전화 온 기록 {log.Offered.Contains(q.Id)})");
+                return;
+            }
+            _pump.Send(new C2S_QuestPhoneDecline { QuestId = q.Id });
+            Debug.Log($"[GhostX] 전화 거절: {q.Id} {QuestRules.Plain(q.Title)} — 서버가 {QuestRules.PhoneRecallSeconds}초 뒤 전화 오는 방(맵 {q.ActivateMap})에서 다시 전화");
+            if (Hud != null) Hud.Toast(QuestRules.PhoneRecallNotice, MapMoveToastColor, TownHud.ToastMapSeconds, TownHud.ToastMapFont);   // 맵 이동 알림과 같은 자리 · 모양
+            else Debug.LogError($"[GhostX] HUD 가 없어 전화 거절 안내를 못 띄움: {QuestRules.PhoneRecallNotice}");
         }
 
         // ------------------------------------------------------------------ 전화 대화창 보호 (피드백 #39 2026-12-01 — 전화 받고 대화창이 켜진 동안 몬스터 상호작용 없음)
@@ -403,7 +423,7 @@ namespace GhostX.Client.Town
                 }
 
                 case S2C_QuestPhoneCall pc:
-                    // 서버는 퀘스트마다 한 번만 전화 (기록 = 상태 2). 거절 · 닫기 뒤엔 다시 자동으로 안 뜨고 휴대폰 퀘스트 창(L) · 전화 건 NPC 대화에서 다시 받음
+                    // 서버는 퀘스트마다 한 번 전화 (기록 = 상태 2). 거절 · 닫기(PhoneOfferDeclined)하면 10분 뒤 그 방에서 다시 전화(12-03), 그동안 휴대폰 퀘스트 창(L) · 전화 건 NPC 대화에서도 받음
                     Debug.Log($"[GhostX] 휴대폰 퀘스트 전화: {pc.QuestId}");
                     log.AddOffered(pc.QuestId);
                     if (!_phoneCalls.Contains(pc.QuestId) && !(_questDlg.Visible && _questDlg.Quest != null && _questDlg.Quest.Id == pc.QuestId))

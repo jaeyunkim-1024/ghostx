@@ -16,6 +16,8 @@ namespace GhostX.GameServer.World;
 ///   3 NPC 대화 = count 0 → 수락 즉시 달성(완료 NPC 에게 보고하면 끝) · 4 조사 = C2S_QuestInvestigate → triggertimesec 뒤 성공
 ///   12 콤보 · 15 요괴병기 합성 = 중국판 전용 훅 (QuestOnCombo · QuestOnArmCombine)
 /// - 휴대폰 퀘스트(accept_phone) = 그 맵에 들어와 delay 초 뒤 전화 (S2C_QuestPhoneCall, 추정 22 §4-3). finish_auto = 달성 즉시 완료.
+///   거절(C2S_QuestPhoneDecline) → 10분(QuestRules.PhoneRecallSeconds) 뒤 같은 조건(그 방 + delay 초)이면 다시 전화 (사용자 개선 2026-12-03, 22 §4-3).
+///   다시 걸 시각 = 상태 2 줄의 deadline_at (상태 2 에선 시간 제한이 없어 비어 있던 칸 — 스키마 변경 없음).
 /// - 시간 제한: 1초마다 검사 → 상태 5 + 실패 알림. 동시 1개 (−11).
 /// - DB: 수락·완료·포기는 RunDb 트랜잭션 뒤 메모리 반영(그동안 QuestBook.Busy), 처치 수 갱신은 메모리 먼저 + 저장 큐 (같은 큐라 순서 유지).
 /// item_log.reason 70 = 퀘스트 보상 (ref = 퀘스트 번호)
@@ -84,7 +86,12 @@ public sealed partial class GameWorld
                     continue;
                 }
                 var st = (QuestState)r.State;
-                if (st == QuestState.Available) { book.Offered.Add(r.QuestId); continue; }   // 휴대폰으로 이미 제안된 퀘스트 (원작 상태 2 = 수락 가능)
+                if (st == QuestState.Available)
+                {
+                    book.Offered.Add(r.QuestId);   // 휴대폰으로 이미 제안된 퀘스트 (원작 상태 2 = 수락 가능)
+                    if (r.Deadline.HasValue) book.Recall[r.QuestId] = DateTime.SpecifyKind(r.Deadline.Value, DateTimeKind.Utc);   // 거절 → 다시 걸 시각 (12-03, 끊긴 사이에도 흐름)
+                    continue;
+                }
                 if (st != QuestState.Progress && st != QuestState.Ready && st != QuestState.Failed)
                 {
                     _log.LogError("퀘스트 기록 {Quest} 상태 {State} 를 모름 (캐릭터 {Char}) — 건너뜀", r.QuestId, r.State, charId);
@@ -199,6 +206,7 @@ public sealed partial class GameWorld
             if (!ok) { _log.LogError("퀘스트 수락 DB 실패: 캐릭터 {Char} 퀘스트 {Quest}", charId, qid); QuestAcceptReply(p, QuestAcceptResult.DbError, qid); return; }
             book.Active[qid] = e;
             book.Offered.Remove(qid);
+            book.Recall.Remove(qid);   // 거절 뒤 휴대폰 창 · NPC 에서 받음 → 다시 걸 전화 없음 (12-03)
             QuestAcceptReply(p, QuestAcceptResult.Ok, qid, e);
             _log.LogInformation("퀘스트 수락: {Name} (캐릭터 {Char}) {Quest} {Title}{Ready}", p.Name, charId, qid, q.Title, e.State == QuestState.Ready ? " — 수락 즉시 달성" : "");
             if (e.State == QuestState.Ready) GrantPhoneReport(p, q);   // 보고 전화 대화창 보호 인정 (GameWorld.SafeState.cs, 피드백 #39)
@@ -647,7 +655,14 @@ public sealed partial class GameWorld
             // 한 번 건 전화는 다시 걸지 않음 (사용자 지정 2026-11-28 — 원작 재통화 규칙은 클라에 없음, 22 §4-3).
             // 기록 = character_quest 상태 2(원작 "수락 가능") 줄 → 다시 접속해도 유지. 거절해도 NPC 대화 · 휴대폰 퀘스트 창에서 다시 받음
             if (q.Phase > Settings.ContentPhase) continue;   // 콘텐츠 단계 밖(2차) 퀘스트는 전화 안 함
-            if (book.Offered.Contains(q.Id) || (now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
+            // 사용자 개선 2026-12-03: 거절한 전화(Recall)는 10분 뒤 다시 — 조건은 첫 전화와 같음(이 방 + delay 초 머묾). 거절 안 한(닫기 전 · 포기) 전화는 위 규칙대로 한 번만
+            bool recall = false;
+            if (book.Offered.Contains(q.Id))
+            {
+                if (!book.Recall.TryGetValue(q.Id, out var at) || now < at) continue;
+                recall = true;
+            }
+            if ((now - book.PhoneArrivedAt).TotalSeconds < q.Delay) continue;
             var can = QuestRules.CanAccept(_data, q, p.Level, book);
             if (can == QuestAcceptResult.ListFull)
             {
@@ -657,12 +672,28 @@ public sealed partial class GameWorld
                 if (book.PhoneFullNotified.Add(q.Id) && fullQuest == 0) fullQuest = q.Id;
                 continue;
             }
-            if (can != QuestAcceptResult.Ok) continue;
-            book.Offered.Add(q.Id);
-            SaveQuestOffered(p, q.Id);
+            if (can != QuestAcceptResult.Ok)
+            {
+                if (recall && (can == QuestAcceptResult.AlreadyDone || can == QuestAcceptResult.InProgress))
+                {
+                    book.Recall.Remove(q.Id);   // 그 사이 받았거나 끝냄 — 다시 걸 일 없음 (DB 줄은 수락 · 완료가 이미 덮음)
+                    _log.LogInformation("휴대폰 퀘스트 다시 전화 취소({Why}): {Name} (캐릭터 {Char}) 퀘스트 {Quest}", AcceptWhy(can), p.Name, p.CharId, q.Id);
+                }
+                continue;
+            }
+            if (recall)
+            {
+                book.Recall.Remove(q.Id);
+                SaveQuestRecall(p, q.Id, null);
+            }
+            else
+            {
+                book.Offered.Add(q.Id);
+                SaveQuestOffered(p, q.Id);
+            }
             p.Session.Send(new S2C_QuestPhoneCall { QuestId = q.Id });
             BeginPhoneRing(p, q.Id);   // 전화 울림 ~ 전화 대화창이 닫힐 때까지 몬스터 상호작용 없음 (GameWorld.SafeState.cs)
-            _log.LogInformation("휴대폰 퀘스트 전화: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", p.Name, p.CharId, q.Id, q.Title);
+            _log.LogInformation("휴대폰 퀘스트 {Kind}: {Name} (캐릭터 {Char}) 퀘스트 {Quest} {Title}", recall ? "다시 전화(거절 10분 뒤)" : "전화", p.Name, p.CharId, q.Id, q.Title);
         }
         if (fullQuest != 0)
         {
@@ -681,6 +712,47 @@ public sealed partial class GameWorld
             await c.ExecuteAsync("INSERT IGNORE INTO character_quest (char_id, quest_id, state) VALUES (@charId, @qid, @st)", new { charId, qid, st }, tx);
             return null;
         }, (ok, _) => { if (!ok) _log.LogError("퀘스트 전화 기록 저장 실패: 캐릭터 {Char} 퀘스트 {Quest} — 다시 접속하면 전화가 또 올 수 있음", charId, qid); }));
+    }
+
+    /// <summary>
+    /// 전화 거절 (사용자 개선 2026-12-03): 전화로 온 퀘스트 수락 대화(NPC 0)를 [거절] · 닫기 → QuestRules.PhoneRecallSeconds 뒤 다시 전화 (CheckPhoneQuests).
+    /// 다시 거절하면 그때부터 다시 10분. 이미 받았거나 끝낸 퀘스트 · 전화 안 온 퀘스트는 Warning 로그만 (클라 안내는 클라가 거절 순간 띄움)
+    /// </summary>
+    void OnQuestPhoneDecline(Player p, C2S_QuestPhoneDecline m)
+    {
+        var book = p.Quests;
+        _data.Quests.TryGetValue(m.QuestId, out var q);
+        string? why = !book.Loaded ? "퀘스트 기록 읽기 전"
+            : q == null ? "퀘스트 없음"
+            : !q.AcceptPhone ? "전화 퀘스트 아님"
+            : book.IsDone(q.Id) ? "이미 완료"
+            : book.Active.ContainsKey(q.Id) ? "이미 진행 중"
+            : !book.Offered.Contains(q.Id) ? "전화 온 기록 없음"
+            : null;
+        if (why != null)
+        {
+            _log.LogWarning("전화 거절 무시({Why}): {Name} (캐릭터 {Char}) 퀘스트 {Quest} — 다시 전화 예약 안 함", why, p.Name, p.CharId, m.QuestId);
+            return;
+        }
+        var at = DateTime.UtcNow.AddSeconds(QuestRules.PhoneRecallSeconds);
+        book.Recall[m.QuestId] = at;
+        SaveQuestRecall(p, m.QuestId, at);
+        _log.LogInformation("전화 거절: {Name} (캐릭터 {Char}) 퀘스트 {Quest} — {Sec}초 뒤(UTC {At:HH:mm:ss}) 전화 오는 방(맵 {Map})에 있으면 다시 전화",
+            p.Name, p.CharId, m.QuestId, QuestRules.PhoneRecallSeconds, at, q!.ActivateMap);
+    }
+
+    /// <summary>다시 걸 시각 저장 (상태 2 줄의 deadline_at, null = 지움 — 저장 큐). 상태 2 줄이 없으면(전화 기록 저장 실패 등) 새로 만듦</summary>
+    void SaveQuestRecall(Player p, int qid, DateTime? at)
+    {
+        long charId = p.CharId; int st = (int)QuestState.Available;
+        _save.Enqueue(new SaveWorker.DbJob(charId, "퀘스트 다시 전화 시각", async (c, tx) =>
+        {
+            await c.ExecuteAsync(
+                "INSERT INTO character_quest (char_id, quest_id, state, deadline_at) VALUES (@charId, @qid, @st, @at) " +
+                "ON DUPLICATE KEY UPDATE deadline_at = IF(state = @st, VALUES(deadline_at), deadline_at)",   // 그 사이 수락한 줄(상태 3~5)의 시간 제한은 건드리지 않음
+                new { charId, qid, st, at }, tx);
+            return null;
+        }, (ok, _) => { if (!ok) _log.LogError("퀘스트 다시 전화 시각 저장 실패: 캐릭터 {Char} 퀘스트 {Quest} — 다시 접속하면 {What}", charId, qid, at.HasValue ? "다시 전화가 안 옴(휴대폰 퀘스트 창에서 받기는 됨)" : "전화가 한 번 더 올 수 있음"); }));
     }
 
     // ------------------------------------------------------------------ 테스트용
@@ -723,6 +795,8 @@ public sealed class QuestBook : QuestRules.IQuestBook
     public DateTime PhoneArrivedAt { get; set; }
     /// <summary>휴대폰으로 이미 제안한 퀘스트 (DB character_quest 상태 2 줄 — 다시 전화하지 않음, 거절했어도 다시 받을 수 있음)</summary>
     public HashSet<int> Offered { get; } = new();
+    /// <summary>거절한 전화 → 다시 걸 시각 UTC (사용자 개선 2026-12-03 — DB 상태 2 줄의 deadline_at). 수락하면 지움</summary>
+    public Dictionary<int, DateTime> Recall { get; } = new();
     /// <summary>목록이 꽉 차 전화를 못 건다고 이미 알린 휴대폰 퀘스트 (접속 중만, 저장 안 함 — 이슈 #21 반복 알림 금지)</summary>
     public HashSet<int> PhoneFullNotified { get; } = new();
     /// <summary>조사 중인 (퀘스트, code)</summary>

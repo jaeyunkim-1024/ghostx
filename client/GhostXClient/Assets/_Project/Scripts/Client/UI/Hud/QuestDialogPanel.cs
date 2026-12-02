@@ -64,6 +64,11 @@ namespace GhostX.Client.UI.Hud
         /// <summary>완료 요청 (퀘스트, NPC, 고른 보상 칸)</summary>
         public Action<QuestDef, int, byte[]> OnComplete;
         public Action OnClosed;
+        /// <summary>
+        /// 수락 대화에서 받지 않고 끝냄 (퀘스트, NPC 0 = 휴대폰) — [거절] 또는 수락 쪽에서 닫기(X · ESC). 수락 성공 뒤 닫힘 · 맵 이동 등 코드로 닫힘은 아님.
+        /// 휴대폰 전화 거절 → 10분 뒤 다시 전화 (사용자 개선 2026-12-03, TownController.Quest.cs)
+        /// </summary>
+        public Action<QuestDef, int> OnOfferDeclined;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
         public QuestDef Quest => _q;
@@ -128,7 +133,7 @@ namespace GhostX.Client.UI.Hud
             _p.SetText("ID_DLG_TXT_REWARD_MONEY", "돈 보상");
             _p.SetText("ID_DLG_TXT_REWARD_ITEM", "아이템 보상");
 
-            _p.OnClick("ID_DLG_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); Close(); });
+            _p.OnClick("ID_DLG_BTN_CLOSE", () => { GxAudio.Play("ui_btn_01"); UserClose(); });
             _p.OnClick("ID_DLG_BTN_PREV", () => { GxAudio.Play("ui_btn_01"); _pageNo--; Show(); });
             _p.OnClick("ID_DLG_BTN_NEXT", () => { GxAudio.Play("ui_btn_01"); _pageNo++; Show(); });
             _p.OnClick("ID_DLG_BTN_ACCEPT", () => { GxAudio.Play("ui_btn_01"); if (_mode == Mode.Offer && _q != null) OnAccept?.Invoke(_q, _npcId); });
@@ -164,6 +169,7 @@ namespace GhostX.Client.UI.Hud
 
         void Refused()
         {
+            OnOfferDeclined?.Invoke(_q, _npcId);
             if (_q.Pages("refuse").Count == 0) { Close(); return; }
             Open(_q, _npcId, Mode.Refused, "refuse", false);
         }
@@ -184,6 +190,13 @@ namespace GhostX.Client.UI.Hud
             _layer.style.display = DisplayStyle.Flex;
             _layer.BringToFront();
             Show();
+        }
+
+        /// <summary>사용자가 닫음 (X · ESC) — 수락 쪽이면 받지 않은 것 = 거절 (OnOfferDeclined)</summary>
+        void UserClose()
+        {
+            if (Visible && _mode == Mode.Offer && _q != null) OnOfferDeclined?.Invoke(_q, _npcId);
+            Close();
         }
 
         public void Close()
@@ -363,7 +376,7 @@ namespace GhostX.Client.UI.Hud
             if (!Visible) return;
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.escapeKey.wasPressedThisFrame) { Close(); return; }
+            if (kb.escapeKey.wasPressedThisFrame) { UserClose(); return; }
             // 원작 대화창 키 0x711fb0: Enter(0xd) · D(key_ensure) → [다음](0x1651) · [확인](0x164f). 마지막 쪽 [수락]도 Enter 로 (한국판 도움말 「퀘스트 확인」 — 추정)
             bool ok = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
             if (!ok || Time.frameCount == _keyOpenFrame || Time.frameCount == NpcDialogPanel.KeyEnterFrame) return;

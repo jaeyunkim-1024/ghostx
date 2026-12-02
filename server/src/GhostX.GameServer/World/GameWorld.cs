@@ -484,6 +484,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_QuestComplete qc: OnQuestComplete(p, qc); break;
             case C2S_QuestGiveUp qg: OnQuestGiveUp(p, qg); break;
             case C2S_QuestInvestigate qi: OnQuestInvestigate(p, qi); break;
+            case C2S_QuestPhoneDecline qd: OnQuestPhoneDecline(p, qd); break;   // 전화 거절 → 10분 뒤 다시 전화 (12-03)
             case object nf when OnNpcFnMessage(p, nf): break;   // NPC 기능 교환·소마·증폭옥·강화·치유·창고 (GameWorld.NpcFn.cs · GameWorld.Storage.cs)
         }
     }

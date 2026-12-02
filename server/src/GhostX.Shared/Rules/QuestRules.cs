@@ -60,6 +60,13 @@ namespace GhostX.Shared.Rules
         public const int MaxActive = 10;
         /// <summary>조사 지점 거리 (m). <b>원작 클라에 없음</b> → NPC 말 거는 거리(talk_range 3 m, 추정)와 같게 (22 §3-4)</summary>
         public const float InvestigateRange = 3f;
+        /// <summary>
+        /// 전화 퀘스트를 거절하면 이만큼(초) 뒤 다시 전화 (리메이크 사용자 개선 2026-12-03 — 원작은 한 번만, 22 §4-3).
+        /// 실시간(서버 UTC) 기준 · 로그아웃 · 맵 이동 사이에도 흐름. 다시 거는 조건은 첫 전화와 같음(그 방 activate_map 에 delay 초 머묾)
+        /// </summary>
+        public const int PhoneRecallSeconds = 600;
+        /// <summary>전화 거절 순간 화면 안내 (맵 이동 알림 자리 — 사용자 지정 문구 2026-12-03)</summary>
+        public const string PhoneRecallNotice = "10분 뒤 다시 전화가 걸려옵니다.";
 
         // ------------------------------------------------------------------ 포기
 

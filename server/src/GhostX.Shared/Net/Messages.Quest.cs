@@ -11,7 +11,7 @@ namespace GhostX.Shared.Net
     {
         public const ushort QuestList = 0x0900, QuestAccept = 0x0901, QuestAcceptResult = 0x0902, QuestComplete = 0x0903,
             QuestCompleteResult = 0x0904, QuestGiveUp = 0x0905, QuestGiveUpResult = 0x0906, QuestProgress = 0x0907,
-            QuestInvestigate = 0x0908, QuestInvestigateResult = 0x0909, QuestPhoneCall = 0x090A;
+            QuestInvestigate = 0x0908, QuestInvestigateResult = 0x0909, QuestPhoneCall = 0x090A, QuestPhoneDecline = 0x090B;
 
         static void AddQuest()
         {
@@ -26,6 +26,7 @@ namespace GhostX.Shared.Net
             Add<C2S_QuestInvestigate>(QuestInvestigate);
             Add<S2C_QuestInvestigateResult>(QuestInvestigateResult);
             Add<S2C_QuestPhoneCall>(QuestPhoneCall);
+            Add<C2S_QuestPhoneDecline>(QuestPhoneDecline);
         }
     }
 
@@ -155,6 +156,16 @@ namespace GhostX.Shared.Net
     /// <summary>휴대폰 퀘스트 전화 옴 (원작 0x59ad20 → 휴대폰 울림 0x487720). 클라가 수락 대화를 보여 주고 수락하면 C2S_QuestAccept(NpcId 0)</summary>
     [MemoryPackable]
     public partial class S2C_QuestPhoneCall
+    {
+        public int QuestId { get; set; }
+    }
+
+    /// <summary>
+    /// 전화로 온 퀘스트 수락 대화(NPC 0)를 [거절] · 닫기로 끝냄 (리메이크 사용자 개선 2026-12-03 — 원작엔 없는 알림).
+    /// 서버는 QuestRules.PhoneRecallSeconds(10분) 뒤 그 방(activate_map) 조건이 맞으면 다시 전화. 휴대폰 퀘스트 창 [다시 받기]는 그대로
+    /// </summary>
+    [MemoryPackable]
+    public partial class C2S_QuestPhoneDecline
     {
         public int QuestId { get; set; }
     }
