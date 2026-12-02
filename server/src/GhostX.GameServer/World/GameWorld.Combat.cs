@@ -315,6 +315,7 @@ public sealed partial class GameWorld
 
         MissionOnKill(m, killer);   // 미션 처치 수 (GameWorld.Mission.cs) — 클리어 판정보다 먼저
         if (m.Def.Boss) OnBossKilled(m);   // 다중 보스 미션은 클리어 퀘스트 / 마지막 보스 판정 (GameWorld.MissionBoss.cs, C4)
+        else OnSceneActorKilled(m);        // #54: boss = 1 없는 원작 보스 처치 장면 방의 장면 배우 몹 → 방 보스 처치 알림 (GameWorld.Scene.cs)
     }
 
     /// <summary>W10: 드롭 굴림(drops.csv)·골드(gold_min~max)·소유권(막타 파티 10초) — GameWorld.Items.cs</summary>

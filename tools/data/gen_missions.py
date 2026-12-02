@@ -35,6 +35,17 @@ def fail(msg):
     raise SystemExit('오류: ' + msg)
 
 
+# 규칙 출구(① 접두 규칙)를 붙이지 않는 (미션 맵, event) — 원작은 route 가 없는 출구에서 안내도 이동도 하지 않음 (04 §7-1, 0x6ced10).
+# 규칙 출구가 원작 NPC 대화 상자를 덮어 D 가 대화 대신 출구로 가는 곳만 원작대로 뺌 (tools/maps/npc_talk_check.py 로 전수 검사):
+#  - 150190 극장복도 191 → 150191: 트위너(150012, −21, 0, −16.77)가 출구 칸 2191 안 — 322 보고 · 323 · 326 수락 불가 (GitHub #52, 12-03).
+#    맞은편 150191 → 150190 (event 190)도 원작 route 가 없는 규칙 출구라 같이 뺌 — 하나만 빼면 150191 에서 150190 으로 먼저 들어가 320(히파히파@150191)
+#    · 블루 오션 쪽으로 못 돌아오는 한쪽 길이 생김. 원작 미션 15 길 = 150191 → 150192 → 150193 → 151193 → (유클라이 처치 흐름 이동) 150190 → 150196 · 150201
+RULE_EXIT_DROP = {
+    (150190, 191): '#52 트위너 대화 상자',
+    (150191, 190): '#52 맞은편 규칙 출구 (한쪽 길 막기)',
+}
+
+
 def load_xml(path, enc):
     t = open(path, 'rb').read().decode(enc, 'strict')
     return ET.fromstring(re.sub(r'<\?xml[^>]*\?>', '', t, count=1))
@@ -294,6 +305,8 @@ def mission_maps(rows):
                 ev = code % 1000
                 if ev in route_ex[mid] or code >= 4000:
                     continue   # 원작 route 우선 · 시티맵(4000+) 출구는 미션 안 방 이동이 아님
+                if (mid, ev) in RULE_EXIT_DROP:
+                    continue   # 원작처럼 route 없는 출구 = 안내 · 이동 없음 (아래 표)
                 to = prefix_target(key, mid, code, ms)
                 if to:
                     rule_ex[mid][ev] = to
@@ -372,6 +385,19 @@ def main():
         'exits = 이 맵의 출구 "event:목적지 맵;…" (event = 출구 코드 % 1000) · xml = 원작 맵 xml·모델 있음(Y/부분/N, master/map_xml.csv). 게임에서 들어갈 수 있는지는 data/maps.csv(조립된 맵)가 정함',
         'rule_exits = exits 중 원작 route 가 없어 규칙으로 정한 event (본편 = 미션×10000 + 원래 맵 접두 규칙 · 미궁 = seq 다음 방). 근거 01.Rebuild/03.원작_동작_분석/C2-미션_출구_방이어가기.md',
     ], ['mission_id', 'seq', 'map_id', 'name', 'xml', 'link', 'exits', 'rule_exits'], maps)
+    check_npc_exits()
+
+
+def check_npc_exits():
+    """#52 재발 막기: 출구 때문에 D 로 대화할 자리가 0 인 1차 NPC 가 있으면 오류로 알림 (tools/maps/npc_talk_check.py 데이터만 계산 — 콜라이더는 안 봄).
+    생성은 그대로 끝내고(다른 표와 같이 쓰는 생성기라 멈추지 않음) 줄마다 「오류:」 — 고칠 곳은 RULE_EXIT_DROP 또는 원작 자리 확인"""
+    import sys
+    sys.path.insert(0, os.path.join(DEV, 'tools', 'maps'))
+    import npc_talk_check as nt
+    bad = [r for r in nt.check() if r[6] == '' and r[3] > 0 and r[3] == r[4]]
+    for where, n, codes, talk, blocked, _, _ in bad:
+        print(f'오류: {where} 맵 {n["map"]} NPC {n["id"]} {n["name"]} — 대화 상자 {talk} 점이 모두 출구 {codes} 칸 안(D = 출구). RULE_EXIT_DROP 에 넣을지 확인 (#52)')
+    print(f'NPC 대화 상자 · 출구 겹침 검사: 출구 때문에 대화 못 하는 NPC {len(bad)} 명')
 
 
 if __name__ == '__main__':

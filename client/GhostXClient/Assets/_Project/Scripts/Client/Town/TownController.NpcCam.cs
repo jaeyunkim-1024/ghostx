@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GhostX.Shared.Rules;
 using UnityEngine;
 
 namespace GhostX.Client.Town
@@ -32,9 +33,30 @@ namespace GhostX.Client.Town
         {
             var c = nv.View != null ? nv.View.transform.position : new Vector3(nv.Def.X, nv.Def.Y, nv.Def.Z);
             float far = mounted ? NpcBoxFarMounted : NpcBoxFar;
+            // 높이: 원작 NPC y − 1 ~ + 4 (NpcBoxBelow · NpcBoxAbove). #53: NPC 원작 높이에 리메이크가 설 바닥이 없으면 아래 끝만 발밑 걷는 바닥 − 1 까지 (Shared NpcTalkRules)
             return p.x >= c.x - NpcBoxHalfX && p.x <= c.x + NpcBoxHalfX
                 && p.z >= c.z + NpcBoxNear && p.z <= c.z + far
-                && p.y >= c.y - NpcBoxBelow && p.y <= c.y + NpcBoxAbove;
+                && NpcTalkRules.InHeight(p.y, c.y, TalkFloorOf(nv, c));
+        }
+
+        /// <summary>
+        /// 대화 상자 높이 기준 (#53, 12-03 — 150202 모야군 발코니 6.59). NPC 마다 처음 한 번:
+        /// NPC 자리에서 NPC 높이 ± 0.3 안에 바닥 콜라이더가 있거나 원작 칸 바닥 · 숨은 바닥이 있으면 NPC 높이(원작 그대로),
+        /// 없으면 NPC 발밑 걷는 바닥 (원작은 NPC 가 선 판정 개체에 올라가 말을 걸었지만 리메이크는 그 면에 콜라이더가 없고 점프 0.90 이라 못 오름 — 근거 Shared NpcTalkRules).
+        /// 맵 판정이 아직 없으면 원작 높이로 보고 다음 프레임에 다시 계산
+        /// </summary>
+        float TalkFloorOf(NpcView nv, Vector3 c)
+        {
+            if (nv.TalkFloorReady) return nv.TalkFloorY;
+            var area = MapWalkArea.Current;
+            if (area == null || area.MapId != _mapId) return c.y;
+            bool col = GroundHeight.TrySample(c.x, c.z, c.y + NpcTalkRules.StandTol, 2f * NpcTalkRules.StandTol, out _);
+            float f = area.Rects.Count == 0 ? c.y : NpcTalkRules.TalkFloorY(area.Shared, c.x, c.y, c.z, col);
+            nv.TalkFloorY = f;
+            nv.TalkFloorReady = true;
+            if (f < c.y - NpcTalkRules.StandTol)
+                Debug.Log($"[GhostX] NPC {nv.Def.Id} {nv.Def.Name}: 원작 높이 {c.y:0.00}m 에 리메이크가 설 바닥이 없음 → 대화 상자 아래 끝을 발밑 바닥 {f:0.00}m − 1 까지 넓힘 (#53)");
+            return f;
         }
 
         /// <summary>UpdateNpcs 가 매 프레임 — 말 걸 NPC(_talkNpc) = 원작 NPC 앞 상자 안 NPC (안내 「D 대화한다」 + D 가능 범위)</summary>

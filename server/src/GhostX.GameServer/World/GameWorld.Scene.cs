@@ -1,5 +1,6 @@
 using Dapper;
 using GhostX.Shared.Net;
+using GhostX.Shared.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace GhostX.GameServer.World;
@@ -51,11 +52,14 @@ public sealed partial class GameWorld
         (ok, _) => { if (!ok) _log.LogError("본 장면 저장 실패: 캐릭터 {Char} 장면 {Scene} — 다음 접속 때 다시 나올 수 있음", charId, scene); });
     }
 
-    /// <summary>OnBossKilled(미션 방)가 부름: 이 방 보스가 모두 쓰러졌으면 방 안 모두에게 S2C_DungeonClear 한 번 (원작 0x58a(0) 자리 — 클라가 보스 처치 장면을 고름)</summary>
+    /// <summary>
+    /// OnBossKilled(미션 방) · 장면 배우 몹 처치(OnSceneActorKilled)가 부름: 이 방 알림 대상(boss = 1 · Shared RoomBossNoticeRules 장면 배우 몹)이 모두 쓰러졌으면
+    /// 방 안 모두에게 S2C_DungeonClear 한 번 (원작 0x58a(0) 자리 — 클라가 보스 처치 장면을 고름, 이미 클리어한 미션이면 클라가 생략 — TownController.Mission)
+    /// </summary>
     void NoticeRoomBossDown(Room room)
     {
         if (!room.IsInstance || room.Cleared || _roomBossNoticed.Contains(room.InstanceId)) return;
-        if (room.Monsters.Any(x => x.Def.Boss && x.AiPhase != Monster.Phase.Dead)) return;
+        if (room.Monsters.Any(x => RoomBossNoticeRules.IsTarget(room.MapId, x.Def.Id, x.Def.Boss) && x.AiPhase != Monster.Phase.Dead)) return;
         _roomBossNoticed.Add(room.InstanceId);
         SceneGrantRoom(room, "방 보스 처치");   // 보스 처치 장면 보호 (GameWorld.SafeState.cs)
         room.Broadcast(new S2C_DungeonClear
@@ -63,6 +67,19 @@ public sealed partial class GameWorld
             MapId = room.MapId, InstanceId = room.InstanceId,
             ElapsedSeconds = (int)(DateTime.UtcNow - room.CreatedAt).TotalSeconds,
         });
+    }
+
+    /// <summary>
+    /// KillMonster 가 boss = 1 아닌 몬스터 처치 때 부름 (#54, 12-03): 원작 보스 처치 장면이 있는데 boss = 1 몬스터가 없는 미션 방의 장면 배우 몹
+    /// (180225 수호의 수레바퀴 → es89) 이면 방 보스 처치 알림. 미션 진행 · 클리어 판정은 건드리지 않음 (미션 18 = 클리어 퀘스트 완료로 클리어)
+    /// </summary>
+    void OnSceneActorKilled(Monster m)
+    {
+        var room = m.Room;
+        if (!RoomBossNoticeRules.IsTarget(room.MapId, m.Def.Id, false)) return;
+        if (MissionOf(room) is not { } run || run.Over) return;
+        _log.LogInformation("미션 {Mission} 방 {Map}: 장면 배우 몹 {Name}({Id}) 처치 — 원작 보스 처치 장면 방이라 방 보스 처치 알림 판정 (#54)", run.Def.Id, room.MapId, m.Def.Name, m.Def.Id);
+        NoticeRoomBossDown(room);
     }
 
     /// <summary>OnDungeonCleared 가 부름: 이 방에 보스 처치 알림을 이미 보냈으면 true (기록은 지움 — 인스턴스가 끝나면 다시 안 씀)</summary>

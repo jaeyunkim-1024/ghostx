@@ -28,6 +28,9 @@ namespace GhostX.Client.Town
             public CharacterView View;
             public Animation Anim;
             public float TalkUntil = -1f;
+            /// <summary>대화 상자 높이 기준 (#53 — Shared NpcTalkRules.TalkFloorY, TownController.NpcCam TalkFloorOf 가 처음 한 번 계산)</summary>
+            public float TalkFloorY;
+            public bool TalkFloorReady;
         }
 
         readonly List<NpcView> _npcs = new List<NpcView>();

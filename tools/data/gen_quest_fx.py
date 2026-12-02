@@ -546,6 +546,52 @@ write('mission_guide.csv', [
     '범위 = 게임 좌표 (원작 x0 x1 z0 z1 → −x1 −x0 −z1 −z0, 경계 제외 — 0x729fe8~), y0 y1 = 높이 조건(원작 range 6칸일 때만). dir 1 위 · 2 아래 · 3 왼쪽 · 4 오른쪽 (그림 확인)',
 ], ['map', 'quest', 'state', 'dir', 'x0', 'x1', 'z0', 'z1', 'y0', 'y1', 'origin'], guide)
 
+
+# ------------------------------------------------------------------ 보스 처치 장면 방의 서버 알림 대상 검사 (#54, 12-03)
+# 클라는 S2C_DungeonClear(원작 0x58a(0) 자리) 때 bossclear 장면을 틂 — 서버(GameWorld.Scene NoticeRoomBossDown)는 그 방 알림 대상
+# (boss = 1 · Shared RoomBossNoticeRules.SceneActorMobs 장면 배우 몹)이 다 쓰러질 때만 보냄. 조립된 미션 방마다 대상이 배치돼 있는지 보고,
+# boss = 1 이 없는 방은 장면 배우 몹(MOBINFO 모델 = 그 방 배치 몬스터 모델)을 계산해 Shared 표와 맞는지 확인 (다르면 오류).
+def _rows(name):
+    with open(os.path.join(OUT, name), encoding='utf-8') as f:
+        return list(csv.DictReader(l for l in f if not l.startswith('#')))
+_mons = {r['id']: r for r in _rows('monsters.csv')}
+_spawns = _rows('spawns.csv')
+_mission_rooms = {r['map_id'] for r in _rows('mission_maps.csv')}
+_built = {r['id'] for r in _rows('maps.csv') if r['kind'] == 'dungeon'}
+_rbn_path = os.path.join(ROOT, 'server', 'src', 'GhostX.Shared', 'Rules', 'RoomBossNoticeRules.cs')
+_rbn = {int(m.group(1)): sorted(int(x) for x in re.findall(r'\d+', m.group(2)))
+        for m in re.finditer(r'\{\s*(\d+)\s*,\s*new\[\]\s*\{([^}]*)\}\s*\}', open(_rbn_path, encoding='utf-8').read())}
+# 원작 서버가 알림을 보낸 때를 몰라 아직 안 정한 방 (사용자 확정 대기 — 오류 대신 참고로): 방 → 이슈
+BOSS_CLEAR_NOTICE_PENDING = {
+    '233325': 'GitHub #55 — es111 배우 몹 없음 · 추천 = 퀘스트 661 달성 때',
+    '10081915': 'GitHub #55 — es77 배우 몹이 다시 나옴 · 추천 = 퀘스트 365 달성 때',
+}
+_bc_ok = 0
+for r in scene_links:
+    if r['when'] != 'bossclear':
+        continue
+    mp, s = str(r['key']), r['scene']
+    if mp in BOSS_CLEAR_NOTICE_PENDING:
+        notes.append(f'보스 처치 장면 방 {mp} es{s}: 서버 알림 대상 미정 — {BOSS_CLEAR_NOTICE_PENDING[mp]}')
+        continue
+    if mp not in _mission_rooms or mp not in _built:
+        notes.append(f'보스 처치 장면 방 {mp} es{s}: ' + ('미션 방이지만 조립 안 됨(원작 xml 없음)' if mp in _mission_rooms else '미션 방 아님') + ' — 서버 알림 검사 밖')
+        continue
+    here = [x for x in _spawns if x['map_id'] == mp]
+    boss = sorted({int(x['monster_id']) for x in here if _mons.get(x['monster_id'], {}).get('boss') == '1'})
+    models = {a['model'] for a in actors if str(a['scene']) == str(s) and a['kind'] == 'MOBINFO'}
+    actor_mobs = sorted({int(x['monster_id']) for x in here if _mons.get(x['monster_id'], {}).get('model') in models})
+    want = [] if boss else actor_mobs
+    have = _rbn.get(int(mp), [])
+    if want != have:
+        errors.append(f'보스 처치 장면 방 {mp} es{s}: 서버 알림 대상 표(RoomBossNoticeRules.SceneActorMobs) = {have} 인데 데이터로는 {want} '
+                      f'(boss = 1 {boss} · 장면 배우 몹 {actor_mobs}) — 표를 고칠 것 (#54)')
+    elif not boss and not have:
+        errors.append(f'보스 처치 장면 방 {mp} es{s}: boss = 1 도 장면 배우 몹도 없어 서버가 알림을 못 보냄 (#54)')
+    else:
+        _bc_ok += 1
+print(f'[gen_quest_fx] 보스 처치 장면 방 서버 알림 대상: 조립된 미션 방 {_bc_ok}곳 정상 · 장면 배우 몹 표 {sorted(_rbn)}')
+
 print(f'[gen_quest_fx] 트리거 {len(trig_rows)}줄 (퀘스트 {len({r["quest"] for r in trig_rows})}) · 조사 지점 {len(points)} · 장면 {len(scenes)} · 카메라 키 {len(cams)} · 배우 {len(actors)} · 동작 {len(actions)} · 안내 {len(guide)}')
 if notes:
     print(f'[gen_quest_fx] 참고 {len(notes)}건:')
