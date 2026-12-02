@@ -38,7 +38,9 @@ public class BagSortRulesTests
             E(160000001, 31),        // 비류 시드 — 요괴병기 레벨 1
             E(10001, 40, 1, 20),     // 요괴병기 로렐라이 Lv 20 — 시드 뒤
             E(150000001, 50, 1),     // 부활의 생령 — 회복 아님 → 기타
-            E(190120004, 60),        // 훈련 소마 진 — 옷에 결합(장착 아님) → 기타
+            E(190120004, 60),        // 훈련 소마 진 (레벨 10) — 소마(의상 앞)
+            E(200000001, 61),        // 소마의 인 Lv 1 — 소마, 진 뒤
+            E(190000004, 62),        // 소마의 진 Lv 4
         };
         var sorted = BagSortRules.Sorted(D, BagSortMode.Kind, bag).Select(x => x.ItemId).ToList();
         Assert.Equal(new[]
@@ -47,13 +49,15 @@ public class BagSortRulesTests
             100020003,
             160000001, 160000007,    // 시드: 요괴병기 레벨 1 → 8
             10001,                   // 요괴병기 아이템
+            190000004, 190120004, 200000001,   // 소마: 진(레벨 4 → 10) → 인 — 의상 앞 (사용자 요청 12-03)
             10012001, 20023001, 60110102,   // 의상: 모자 → 상의 → 반지 (장비 칸 순서)
             220000001, 170011087,    // 몬스터 드랍: 개수 30 → 2
-            210000001, 150000001, 130000001, 190120004,   // 기타: 가나다(리매 · 부활의 생령 · 순도 1% 요혼 · 훈련 소마 진)
+            210000001, 150000001, 130000001,   // 기타: 가나다(리매 · 부활의 생령 · 순도 1% 요혼)
         }.ToList(), sorted);
         Assert.Equal(BagSortGroup.Recovery, BagSortRules.GroupOf(D.Items[100020003]));
         Assert.Equal(BagSortGroup.Etc, BagSortRules.GroupOf(D.Items[150000001]));
         Assert.Equal(BagSortGroup.Etc, BagSortRules.GroupOf(null));
+        Assert.Equal(BagSortGroup.Soma, BagSortRules.GroupOf(D.Items[200000001]));
 
         // 계획 = 자리가 바뀌는 칸만, 새 칸은 0번부터
         var plan = BagSortRules.Plan(D, BagSortMode.Kind, bag).ToDictionary(p => p.Uid, p => p.Slot);

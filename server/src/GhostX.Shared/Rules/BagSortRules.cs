@@ -25,12 +25,14 @@ namespace GhostX.Shared.Rules
         Weapon = 2,
         /// <summary>퀘스트 아이템: 이름. 원작 아이템 종류에 퀘스트 분류가 없고 퀘스트 수집물은 가방 아이템이 아님 → 지금 데이터엔 해당 없음 (자리만)</summary>
         Quest = 3,
+        /// <summary>소마(원작 분류 19 소마의 진 · 20 소마의 인 — 옷에 결합하는 것): 진 → 인 → 결합 레벨 오름차순 → 이름. 사용자 요청 12-03 「의상 앞에」 (예전엔 기타로 맨 뒤)</summary>
+        Soma = 4,
         /// <summary>의상(입는 것 전부): 장비 칸 순서(모자 · 상의 · 하의 · 장갑 · 신발 · 악세서리 · 율패 · 목걸이 · 반지) → 착용 레벨 오름차순 → 이름</summary>
-        Wear = 4,
+        Wear = 5,
         /// <summary>몬스터 드랍 아이템 = 원작 재료 종류(17 재료 · 22 천연석): 소지 개수 내림차순 → 이름</summary>
-        MonsterDrop = 5,
+        MonsterDrop = 6,
         /// <summary>그 밖: 이름 → 같은 이름은 소지 개수 내림차순</summary>
-        Etc = 6,
+        Etc = 7,
     }
 
     /// <summary>
@@ -38,7 +40,7 @@ namespace GhostX.Shared.Rules
     /// 원작: 한국판 가방엔 정렬 없음, 중국판(같은 엔진) inven.xml [정리] 단추 CLEANUP 5666 → 패킷 0x241f(내용 없음, exe 0x71a932) = 가방 전체를 서버가 한 번에 정리.
     /// 정렬 기준은 서버 쪽이라 원작 근거 없음 → 사용자 사양 + 모호한 곳은 이슈 #15 「추천으로 정한 것」. 근거 01.Rebuild/03.원작_동작_분석/31-가방_창.md §9
     /// - 가방 전체(90칸, 쪽 구분 없이)를 칸 0번부터 빈틈 없이 채움. 묶음은 합치지 않음(칸 자리만 바뀜).
-    /// - 종류별: 묶음 순서(BagSortGroup) → 묶음 안 규칙. 수량: 칸 개수 내림차순 → 같은 개수는 종류별 순서.
+    /// - 종류별: 묶음 순서(BagSortGroup — 회복 · 시드 · 요괴병기 · 퀘스트 · 소마 · 의상 · 몬스터 드랍 · 기타) → 묶음 안 규칙. 수량: 칸 개수 내림차순 → 같은 개수는 종류별 순서.
     /// - 마지막 동점은 아이템 id → 원래 칸 번호 (같은 입력이면 늘 같은 결과).
     /// </summary>
     public static class BagSortRules
@@ -63,10 +65,14 @@ namespace GhostX.Shared.Rules
             if (d.Type == ItemType.Consumable && (d.Hp > 0 || d.Mp > 0)) return BagSortGroup.Recovery;
             if (d.Type == ItemType.Seed) return BagSortGroup.Seed;
             if (d.Type == ItemType.Weapon) return BagSortGroup.Weapon;
+            if (IsSoma(d)) return BagSortGroup.Soma;
             if (EquipRules.SlotsFor(d).Length > 0) return BagSortGroup.Wear;
             if (d.Type == ItemType.Material) return BagSortGroup.MonsterDrop;
             return BagSortGroup.Etc;
         }
+
+        /// <summary>소마 = 원작 아이템 분류 19(소마의 진) · 20(소마의 인) — 훈련 소마 진 등 중국판 소마 포함</summary>
+        public static bool IsSoma(ItemDef d) => d.Kind == 19 || d.Kind == 20;
 
         /// <summary>
         /// 의상 종류 순서 = 원작 장비 창(phone_infoequip) 칸 순서: 모자 11 · 상의 12 · 하의 13 · 장갑 14 · 신발 15 · 악세서리 16 · 율패 17 · 목걸이 18 · 반지 19
@@ -129,6 +135,10 @@ namespace GhostX.Shared.Rules
                     return NaturalCompare(na, nb);
                 case BagSortGroup.Weapon:
                     if ((c = WeaponExpRules.LevelOf(data, a.ItemId, a.ArmLevel).CompareTo(WeaponExpRules.LevelOf(data, b.ItemId, b.ArmLevel))) != 0) return c;
+                    return NaturalCompare(na, nb);
+                case BagSortGroup.Soma:
+                    if ((c = da!.Kind.CompareTo(db!.Kind)) != 0) return c;   // 진(19) → 인(20)
+                    if ((c = da.Level.CompareTo(db.Level)) != 0) return c;
                     return NaturalCompare(na, nb);
                 case BagSortGroup.Wear:
                     if ((c = WearOrder(da!).CompareTo(WearOrder(db!))) != 0) return c;
