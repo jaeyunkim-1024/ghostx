@@ -186,6 +186,20 @@ namespace GhostX.Client.Town
         /// <summary>발 높이로 그 자리에 설 원작 칸 바닥 (Shared WalkArea.StandFloor, 칸 밖 · 판정 자료 없음 = −∞) — 발밑 콜라이더가 없을 때 위로 튀는 바닥의 상한 (QA-21)</summary>
         public float StandFloor(float x, float z, float feetY, bool ride) => Rects.Count == 0 ? float.NegativeInfinity : Shared.StandFloor(x, z, feetY, ride);
 
+        /// <summary>
+        /// 도착 · 입장 · 등장 자리의 원작 칸 바닥 (#28, 12-02): 그 자리를 덮는 출구 사각형(도착 = 돌아가는 출구 가운데)이 있으면 그 칸 바닥,
+        /// 없으면 rangelist 순서(원작 사각형 찾기 0x558e60 키 순서) 첫 칸 바닥. 칸 밖 = −∞.
+        /// 서버는 x · z 만 보내므로(EntityInfo 에 높이 없음) 예전엔 높이 0 기준으로 아래로 레이를 쏴, 바닥이 높은 칸(149 · 90149 빌딩 지붕 44m 등)에 도착하면
+        /// 건물 사이 아래 −19.85m 면에 섰음 — 원작 맵 판의 안개 그림(아래쪽 회녹색 · 위 검정)만 보여 「맵이 렌더링 안 됨」. 원작 도착 높이 자료는 없음 → 이 규칙은 추정
+        /// (출구 칸 = 원작 route 표지 높이와 같음 — 149 → 148 route y 45.2 = 출구 칸 44 + 1.2)
+        /// </summary>
+        public float ArrivalFloor(float x, float z)
+        {
+            foreach (var r in Rects) if (r.Code != 0 && r.Contains(x, z)) return r.Slope;
+            foreach (var r in Rects) if (r.Contains(x, z)) return r.Slope;
+            return float.NegativeInfinity;
+        }
+
         /// <summary>from→to 이동을 높이 규칙(발 높이 feetY) · 칸 높이 조건(QA-21)으로 — 내 캐릭터 (LocalPlayer). 막히면 축 하나씩 미끄러지기</summary>
         public Vector3 Slide(Vector3 from, Vector3 to, float feetY, bool ride = false)
         {
@@ -260,6 +274,22 @@ namespace GhostX.Client.Town
             if (!Physics.Raycast(new Vector3(x, originY, z), Vector3.down, out var hit, maxDist, Mask, QueryTriggerInteraction.Ignore)) return false;
             y = hit.point.y;
             return true;
+        }
+
+        /// <summary>
+        /// 도착 · 입장 · 등장 높이 (#28): 기준 높이 = max(0, 원작 칸 바닥 MapWalkArea.ArrivalFloor) → 그 높이의 keepout 상자 윗면(StandHeight) →
+        /// 상자 윗면으로 올랐으면 예전 입장 규칙(그 윗면 바로 위 콜라이더와 윗면 중 높은 쪽), 칸 바닥이 0 보다 높으면 그 바닥 바로 위에서 바닥 콜라이더
+        /// (칸 바닥 − 0.5 ~ + 1.2, 없으면 칸 바닥 그대로), 아니면 예전처럼 Sample(x, z, 0). 칸 바닥이 0 이하인 맵(거의 전부)은 예전과 같은 값.
+        /// </summary>
+        public static float SampleArrival(float x, float z)
+        {
+            var area = MapWalkArea.Current;
+            float floor = area != null ? area.ArrivalFloor(x, z) : float.NegativeInfinity;
+            float baseY = floor > 0f ? floor : 0f;
+            float stand = area != null ? area.StandHeight(x, z, baseY) : baseY;
+            if (stand > baseY) return TrySample(x, z, stand + StepUp, StepUp + 0.5f, out var onBox) ? Mathf.Max(onBox, stand) : stand;
+            if (baseY > 0f) return TrySample(x, z, baseY + StepUp, StepUp + 0.5f, out var onFloor) ? onFloor : baseY;
+            return Sample(x, z, 0f);
         }
 
         public static float Sample(float x, float z, float currentY)

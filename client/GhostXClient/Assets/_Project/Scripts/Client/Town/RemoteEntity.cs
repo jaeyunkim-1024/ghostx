@@ -52,7 +52,7 @@ namespace GhostX.Client.Town
         public void Teleport(float x, float z, float dir, MoveState state)
         {
             _snaps.Clear();
-            float g0 = GroundHeight.Sample(x, z, 0f);
+            float g0 = GroundHeight.SampleArrival(x, z);   // #28: 도착 칸 원작 바닥 기준 (빌딩 지붕 몬스터가 건물 사이 아래에 서지 않게)
             transform.SetPositionAndRotation(new Vector3(x, GroundAt(x, z, g0, g0 + GroundHeight.StepUp), z), CharacterView.DirToRotation(dir));
             _hasLast = false; _faceUntil = -1f; _speedEst = 0f; _groundValid = false;
             Push(x, z, dir, state);

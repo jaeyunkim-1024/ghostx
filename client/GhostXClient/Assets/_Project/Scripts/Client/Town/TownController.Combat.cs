@@ -539,7 +539,7 @@ namespace GhostX.Client.Town
                     break;
 
                 case S2C_SkillWarning w:
-                    var y = GroundHeight.Sample(w.X, w.Z, 0f);
+                    var y = GroundHeight.SampleArrival(w.X, w.Z);   // #28: 도착 칸 원작 바닥 기준
                     GroundMarker.Warning(ToonShader, new Vector3(w.X, y, w.Z), w.Radius, w.DelayMs / 1000f);
                     if (_others.TryGetValue(w.CasterId, out var boss)) boss.View.PlayOnce(AnimKind.Attack3);
                     break;
@@ -678,7 +678,7 @@ namespace GhostX.Client.Town
             if (rs.EntityId == S.CharId)
             {
                 S.Dead = false; S.Hp = rs.Hp; if (rs.MaxHp > 0) S.MaxHp = rs.MaxHp;
-                var y = GroundHeight.Sample(rs.X, rs.Z, 0f);
+                var y = GroundHeight.SampleArrival(rs.X, rs.Z);   // #28: 도착 칸 원작 바닥 기준
                 _meView.transform.position = new Vector3(rs.X, y, rs.Z);
                 _meView.Revive();
                 Hud?.HideRevive();

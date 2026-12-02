@@ -128,6 +128,9 @@ namespace GhostX.Client.Town
                     Debug.Log($"[GhostX] 맵 {area.MapId} 출구 {r.Event} 「{r.Name}」 표지: route 자리 ({pos.x:0.#}, {pos.z:0.#}) 가 출구 사각형에서 {FarLimit}m 넘게 떨어짐 (원작 cfg 판 ↔ 맵 판 차이) → 출구 가운데 ({fixedPos.x:0.#}, {fixedPos.z:0.#})");
                     pos = fixedPos;
                 }
+                // #28 (12-02): route y = 원작 높이(그 칸 바닥 + 1.2 — 149 → 148 = 44 + 1.2 = 45.2) → 칸 바닥이 0 보다 높으면 바닥 기준 높이로 바꿈 (0 이하 칸은 예전 그대로)
+                float routeFloor = area.ArrivalFloor(pos.x, pos.z);
+                if (routeFloor > 0f) pos.y -= routeFloor;
                 var arrow = AddMarker(area, $"Portal {r.Event} → {r.ToMap} {r.Name}", pos, r.Name);
                 _markers.Add(arrow.parent);
                 _arrows.Add(arrow);
@@ -191,7 +194,7 @@ namespace GhostX.Client.Town
                 var root = new GameObject(label).transform;
                 root.SetParent(area.transform, true);
                 // route y(1.2) 는 월드 높이가 아니라 바닥 기준 높이 — 쇼핑타운 바닥은 y −4.3 이라 그대로 쓰면 5.5m 위 화면 밖에 뜸
-                root.position = new Vector3(pos.x, GroundHeight.Sample(pos.x, pos.z, 0f) + pos.y, pos.z);
+                root.position = new Vector3(pos.x, GroundHeight.SampleArrival(pos.x, pos.z) + pos.y, pos.z);   // #28: 칸 바닥 기준 바닥 (빌딩 지붕 출구)
                 root.rotation = Quaternion.identity;
 
                 var arrow = new GameObject("map_mark (mark2)");
