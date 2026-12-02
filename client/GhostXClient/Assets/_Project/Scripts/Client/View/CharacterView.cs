@@ -1358,7 +1358,29 @@ namespace GhostX.Client.View
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 _weaponParts.Add(go);
             }
+            PoseWeaponRest();   // 2026-12-02 용아 뒤집힘: 바인드 자세(동작 키와 Dummy01 90° 다름)로 보이지 않게 원작 쉬는 자세 XA_STAND 로
             ApplyArmedVisibility(!_dead);
+        }
+
+        static readonly HashSet<string> s_weaponRestMissing = new HashSet<string>();
+
+        /// <summary>
+        /// 손 무기를 원작 쉬는 자세 XA_STAND 로 (2026-12-02 「용아(너클) 합체 뒤집힘」).
+        /// 원작 (중국판 hmzy.exe): 요괴병기 개체 상태 갱신 0x432090 — 합체 상태(+0x1e73 = 1, tran_arm 0x41d588 에서 켬)면
+        /// 0x432124 에서 무기에 XA_STAND (0x509e30, 반복 인자 0). 무기 glb 의 바인드 자세는 동작 키와 다름
+        /// (예 xa50001 용아 Dummy01 바인드 0° ↔ 모든 XA_* 키 90°) → 동작 없이 보이면 무기가 돌아가 보임.
+        /// 동작이 하나도 없는 부품(xb·xc 대부분 — 원작도 sap 없음)은 그대로. 동작은 있는데 XA_STAND 가 없으면 모델마다 Error 한 번.
+        /// </summary>
+        void PoseWeaponRest()
+        {
+            foreach (var w in _weaponParts)
+            {
+                if (w == null) continue;
+                var a = w.GetComponentInChildren<Animation>(true);
+                if (a == null || a.GetClipCount() == 0) continue;
+                if (PlayNamed(a, "XA_STAND", WrapMode.ClampForever) <= 0f && s_weaponRestMissing.Add(w.name))
+                    Debug.LogError($"[GhostX] 손 무기 {w.name} 에 쉬는 자세 XA_STAND 동작이 없음 → 바인드 자세로 보임(무기가 돌아가 보일 수 있음). 무기 glb 동작 확인");
+            }
         }
 
         // ------------------------------------------------------------------ 요괴병기 합체 전 ↔ 합체 (원작)
@@ -1437,6 +1459,7 @@ namespace GhostX.Client.View
             if (!animate || !show)
             {
                 _armLockUntil = -1f;
+                if (armed) PoseWeaponRest();   // 연출 없이 합체(입장 · 남이 처음 보일 때) = 원작 합체 상태 무기 XA_STAND (0x432124). 해제 동작 끝 자세가 남지 않게
                 ApplyArmedVisibility(!_dead);
                 if (!_dead && !IsJumping && _oneShotLeft <= 0f) PlayK(_loopKind);
                 return;
@@ -1467,7 +1490,8 @@ namespace GhostX.Client.View
                 GhostX.Client.Audio.GxAudio.Play("c_free", 0.9f, transform.position);
                 _weaponShowAt = -1f;
                 ResetWeaponGrow();
-                foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.Once);
+                // ClampForever: Once 는 끝에서 Unity 가 상태를 끄고 첫 프레임으로 되돌려 tran_pet 전 한순간 다른 자세가 보일 수 있음 (2026-12-02)
+                foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_PET", WrapMode.ClampForever);
                 _weaponHideAt = Time.time + SummonFx.TranPet(WeaponFamily);
                 if (_pet != null)
                 {
@@ -1514,7 +1538,12 @@ namespace GhostX.Client.View
                     foreach (var w in _weaponParts)
                         if (w != null && !_weaponBaseScale.ContainsKey(w)) _weaponBaseScale[w] = w.transform.localScale;
                     SetWeaponPartsVisible(true);
-                    foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_ARMS", WrapMode.Once);
+                    // 2026-12-02 「용아(너클) 합체 뒤집힘」: 예전 WrapMode.Once → 클립이 끝나는 순간 Unity 가 상태를 끄고 시각을 처음으로 되돌려
+                    // 무기가 XA_ARMS 첫 프레임 자세로 돌아감(용아 xa50001 Dummy02 90° · 50010/50015/50016/50018/50020 등 170~180° — 너클 XA_ARMS 2.5초라
+                    // tran_arm 0.67 + 2.5 = 합체 잠금이 풀리는 3.17초에 바뀌어 "대쉬 · 공격 · 스킬 뒤 뒤집힘"으로 보였음).
+                    // 원작(0x41d55f → 0x509e30 반복 인자 0) 다음 무기 동작은 합체 상태 XA_STAND(0x432124). XA_ARMS 끝 = XA_STAND 첫 프레임(xa50001 0° 확인)이라
+                    // ClampForever 로 끝 자세를 유지하면 원작 쉬는 자세와 같음 (원작 엔진이 반복 0 클립 끝을 잡는지는 추정)
+                    foreach (var w in _weaponParts) PlayNamed(w.GetComponentInChildren<Animation>(true), "XA_ARMS", WrapMode.ClampForever);
                     _growStart = Time.time;
                 }
             }
