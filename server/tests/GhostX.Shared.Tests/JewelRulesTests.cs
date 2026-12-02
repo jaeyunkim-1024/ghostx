@@ -98,7 +98,7 @@ public class JewelRulesTests
     [Fact]
     public void Protocol_37_messages_are_registered()
     {
-        Assert.Equal(37, GxVersion.Protocol);
+        Assert.True(GxVersion.Protocol >= 37);
         Assert.Equal(MessageRegistry.JewelEquip, MessageRegistry.IdOf(typeof(C2S_JewelEquip)));
         Assert.Equal(MessageRegistry.JewelUnequip, MessageRegistry.IdOf(typeof(C2S_JewelUnequip)));
         Assert.Equal(MessageRegistry.StorageSort, MessageRegistry.IdOf(typeof(C2S_StorageSort)));

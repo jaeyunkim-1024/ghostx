@@ -31,6 +31,11 @@ namespace GhostX.Shared.Data
             public int MapId;
             /// <summary>그 지역 필드 맵 번호 범위 [RegionFrom, RegionTo] — 지역 대표 레벨 계산용 (피드백 12, 맵 번호 묶음 = maps.csv 이름 기준, 추정). 0 = 지역 맵 없음(대표 레벨 1)</summary>
             public int RegionFrom, RegionTo;
+            /// <summary>
+            /// 시티맵 단추 몬스터 레벨 안내(#41)에만 덧붙이는 맵 범위 [ShowFrom, ShowTo] — 대표 레벨 · 열림 규칙엔 안 씀. 0 = 없음.
+            /// 수련의 방: 181 입구엔 배치가 없고 레벨별 방 182~188 에 몬스터
+            /// </summary>
+            public int ShowFrom, ShowTo;
             public Field(int index, string name, FieldKind kind, int mapId = 0, int regionFrom = 0, int regionTo = 0)
             { Index = index; Name = name; Kind = kind; MapId = mapId; RegionFrom = regionFrom; RegionTo = regionTo; }
         }
@@ -50,7 +55,7 @@ namespace GhostX.Shared.Data
             new Field(10, "마천루 거리", FieldKind.Map, 144, 144, 149),
             new Field(11, "요괴왕의 탑", FieldKind.Tower),
             new Field(12, "비행장", FieldKind.Airport),
-            new Field(13, "수련의 방", FieldKind.Map, 181),   // 수련의 방 = 레벨별 방으로 들어가는 곳 → 늘 열림
+            new Field(13, "수련의 방", FieldKind.Map, 181) { ShowFrom = 182, ShowTo = 188 },   // 수련의 방 = 레벨별 방으로 들어가는 곳 → 늘 열림. 레벨 안내(#41)는 방 182~188
         };
 
         /// <summary>티벳 필드 6개 (zone_tibet.xml FIELD1~6)</summary>
@@ -108,6 +113,40 @@ namespace GhostX.Shared.Data
                 return lv;
             }
         }
+
+        static readonly Dictionary<GameData, Dictionary<int, (int Min, int Max)?>> s_regionRange = new Dictionary<GameData, Dictionary<int, (int Min, int Max)?>>();
+
+        /// <summary>
+        /// 시티맵 지역 단추 몬스터 레벨 범위 (GitHub #41 사용자 요청 2026-12-03, 원작엔 없음 — 원작 필드 단추는 이름 · 이동뿐, 23-원작_UI_창.md §3-2).
+        /// 그 지역 필드 맵(RegionFrom~RegionTo) + 표시용 덧붙임(ShowFrom~ShowTo) 배치 일반 몬스터(보스 뺌, data/spawns.csv × monsters.csv level)의 최소 · 최대.
+        /// 대표 레벨(RegionLevel)과 같은 자료 · 같은 맵 묶음이라 열림 규칙과 어긋나지 않음. 알섬공원 164~165 · 지하수로 북 135~137 은 넣지 않음
+        /// (12-03 추천으로 정함: 지역 원래 맵 묶음 그대로 = 원작 묶음과 가장 비슷). 미션 · 미궁 방(미션 × 10000 + 번호)은 범위 밖이라 안 셈.
+        /// 맵 단추가 아니거나(요괴왕의 탑 · 비행장) 배치가 하나도 없으면 null — 부르는 쪽이 Error 로그 (몰래 다른 값 금지)
+        /// </summary>
+        public static (int Min, int Max)? RegionLevelRange(GameData data, Field f)
+        {
+            if (f.Kind != FieldKind.Map) return null;
+            lock (s_regionRange)
+            {
+                if (!s_regionRange.TryGetValue(data, out var cache)) s_regionRange[data] = cache = new Dictionary<int, (int Min, int Max)?>();
+                int key = f.Index * 100 + ZoneOf(f.MapId);
+                if (cache.TryGetValue(key, out var hit)) return hit;
+                bool In(int map) => (f.RegionFrom > 0 && map >= f.RegionFrom && map <= f.RegionTo) || (f.ShowFrom > 0 && map >= f.ShowFrom && map <= f.ShowTo);
+                int min = int.MaxValue, max = int.MinValue;
+                foreach (var s in data.Spawns)
+                {
+                    if (!In(s.MapId) || !data.Monsters.TryGetValue(s.MonsterId, out var m) || m.Boss) continue;
+                    if (m.Level < min) min = m.Level;
+                    if (m.Level > max) max = m.Level;
+                }
+                (int Min, int Max)? r = min == int.MaxValue ? ((int, int)?)null : (min, max);
+                cache[key] = r;
+                return r;
+            }
+        }
+
+        /// <summary>레벨 범위 글 — 미션 권장 레벨(#22 RecLevelText)과 같은 꼴: 「Lv. 12~14」, 같으면 「Lv. 3」</summary>
+        public static string LevelRangeText(int min, int max) => min == max ? $"Lv. {min}" : $"Lv. {min}~{max}";
 
         /// <summary>그 지역이 이 레벨 캐릭터에게 열려 있는지 (지도 단추가 보이는지 · 시티맵 이동 허용)</summary>
         public static bool RegionOpen(GameData data, Field f, int charLevel) =>

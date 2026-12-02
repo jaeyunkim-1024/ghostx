@@ -36,7 +36,11 @@ public class ArmMenuRulesTests
     {
         // s_01972 1500 · s_01973 2만 · s_01974 10만 (2 → 5칸), 그 뒤 −1
         Assert.Equal(new long[] { 1500, 20000, 100000, -1 }, new[] { 2, 3, 4, 5 }.Select(ArmMenuRules.ExpandCost));
-        Assert.Equal(2, ArmMenuRules.BankSlotsStart);
+        // 사용자 결정 12-03: 창고 처음부터 8칸 전부 (원작 2) → 확장 메뉴는 늘 s_01557
+        Assert.Equal(8, ArmMenuRules.BankSlotsStart);
+        Assert.Equal(ArmMenuRules.BankSlotsMax, ArmMenuRules.BankSlotsStart);
+        Assert.True(ArmMenuRules.BankSlotsStart >= ArmMenuRules.BankSlotsByGold);
+        Assert.Equal("더이상 확장이 불가능합니다.", ArmMenuRules.ExpandAsk(ArmMenuRules.BankSlotsStart));
         // s_01898: 캐릭터보다 5 이상 높으면 못 데리고 다님
         Assert.True(ArmMenuRules.CanCarry(10, 14));
         Assert.False(ArmMenuRules.CanCarry(10, 15));

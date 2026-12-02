@@ -20,4 +20,24 @@ public sealed partial class GameWorld
         if (p.State == MoveState.Jump || p.State == MoveState.Jump2 || p.State == MoveState.Dash || p.State == MoveState.Climb) return;   // 원작: 대기 · 달리기 상태에서만 (0x431266)
         p.Room.Broadcast(new S2C_Emote { EntityId = p.CharId, No = e.No });
     }
+
+    /// <summary>「입력 중」 다시 켜기 최소 간격 — 짧은 시간 연타(켬 · 끔 반복) 제한 (#43). 끔은 켜져 있을 때 늘 중계 → 말풍선이 남지 않음</summary>
+    static readonly TimeSpan ChatTypingOnGap = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// 채팅 입력 중 「...」 말풍선 (GitHub #43 사용자 요청 2026-12-03 — 원작엔 없음). 같은 방 다른 사람에게만 중계(내 것은 클라가 바로 그림).
+    /// 같은 상태 반복은 무시 · 켜기는 250ms 안 다시 오면 무시 · 맵을 떠나면 꺼짐(RemoveFromRoom — 남은 사람은 Despawn 으로 말풍선이 사라짐)
+    /// </summary>
+    void OnChatTyping(Player p, C2S_ChatTyping m)
+    {
+        if (!p.Ready || p.ChatTyping == m.Typing) return;
+        if (m.Typing)
+        {
+            var now = DateTime.UtcNow;
+            if (now - p.ChatTypingOnAt < ChatTypingOnGap) return;
+            p.ChatTypingOnAt = now;
+        }
+        p.ChatTyping = m.Typing;
+        p.Room.Broadcast(new S2C_ChatTyping { EntityId = p.CharId, Typing = m.Typing }, except: p);
+    }
 }

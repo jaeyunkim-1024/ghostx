@@ -123,12 +123,13 @@ public static class CharacterEndpoints
         {
             id = await c.ExecuteScalarAsync<long>(
                 """
-                INSERT INTO `character` (account_id, slot, name, gender, appearance_id, hp, mp, map_id, pos_x, pos_z, dir)
-                VALUES (@acc, @slot, @name, @gender, @app, @hp, @mp, @map, @x, @z, @dir);
+                INSERT INTO `character` (account_id, slot, name, gender, appearance_id, hp, mp, map_id, pos_x, pos_z, dir, arm_bank_slots)
+                VALUES (@acc, @slot, @name, @gender, @app, @hp, @mp, @map, @x, @z, @dir, @armBank);
                 SELECT LAST_INSERT_ID();
                 """,
                 new { acc, slot = req.Slot, name, gender = req.Gender, app = req.AppearanceId, hp, mp,
-                      map = town.Id, x = town.SpawnX, z = town.SpawnZ, dir = (int)town.Dir }, tx);
+                      map = town.Id, x = town.SpawnX, z = town.SpawnZ, dir = (int)town.Dir,
+                      armBank = GhostX.Shared.Rules.ArmMenuRules.BankSlotsStart }, tx);   // 요괴병기 창고 처음부터 8칸 (사용자 결정 12-03, 원작 2 — migration 034 기본값과 같음)
         }
         catch (MySqlException ex) when (ex.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
         {

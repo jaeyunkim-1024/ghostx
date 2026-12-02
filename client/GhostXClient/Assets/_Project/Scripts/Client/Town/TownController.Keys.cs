@@ -20,6 +20,7 @@ namespace GhostX.Client.Town
         void UpdateKeys()
         {
             TickEmoteBubbles();   // QA-27 감정 표현 머리 위 말풍선 (TownController.EmoteBubble.cs)
+            TickChatTyping();     // #43 채팅 입력 중 「...」 말풍선 (TownController.ChatTyping.cs)
             LayoutDogam();        // QA-27 J 요괴병기 도감 창 배치 (TownController.Dogam.cs)
             var kb = Keyboard.current;
             if (kb == null || S == null) return;

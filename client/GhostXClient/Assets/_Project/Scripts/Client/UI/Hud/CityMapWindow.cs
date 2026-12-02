@@ -54,6 +54,12 @@ namespace GhostX.Client.UI.Hud
         /// 누르면 원래대로 미션 정보 창(안내는 닫음). TownController.MapUi.MissionOpenGuide
         /// </summary>
         public Func<MissionDef, (string Title, string Body)> OpenGuide;
+        /// <summary>
+        /// 지역 단추 몬스터 레벨 범위 안내 (GitHub #41 사용자 요청 2026-12-03, 원작에 없음 — 원작 필드 단추는 이름 · 이동뿐): 미션 권장 레벨(#22)과 같은 창 · 같은 상호작용 —
+        /// 열린 지역 단추에 마우스를 올리면 안내, 누르면 바로 이동(안내는 닫음). 맵 단추만 (비행장 · 요괴왕의 탑 없음). null = 안내 없음(배치 없음 — 부르는 쪽이 Error 로그).
+        /// TownController.MapUi.FieldLevelGuide
+        /// </summary>
+        public Func<CityZones.Field, (string Title, string Body)?> FieldGuide;
 
         readonly ItemTip _tip;
         readonly Dictionary<Label, Color> _txtColor = new Dictionary<Label, Color>();
@@ -91,6 +97,11 @@ namespace GhostX.Client.UI.Hud
                 p.SetText($"ID_ZONE_TXT_FIELD{f.Index}", f.Name);
                 p.Get($"ID_ZONE_TXT_FIELD{f.Index}")?.style.Apply(st => st.unityTextAlign = TextAnchor.MiddleCenter);
                 p.OnClick($"ID_ZONE_BTN_FIELD{f.Index}", () => PressField(field));
+                if (f.Kind == CityZones.FieldKind.Map && p.Get($"ID_ZONE_BTN_FIELD{f.Index}") is { } fb)   // #41 몬스터 레벨 범위 안내
+                {
+                    fb.RegisterCallback<PointerEnterEvent>(_ => ShowFieldTip(field, fb));
+                    fb.RegisterCallback<PointerLeaveEvent>(_ => _tip?.Hide());
+                }
             }
             for (int i = 1; i <= BottomSlots + TopSlots; i++)
             {
@@ -179,6 +190,16 @@ namespace GhostX.Client.UI.Hud
             if (btn == null) return;
             var (title, body) = guide(m);
             _tip.ShowText(title, body, btn.worldBound);
+        }
+
+        /// <summary>#41 지역 단추 몬스터 레벨 범위 (#22 미션 안내와 같은 원작 설명창 틀)</summary>
+        void ShowFieldTip(CityZones.Field f, VisualElement btn)
+        {
+            if (!Visible || _cur == null || btn == null || btn.resolvedStyle.display == DisplayStyle.None) { _tip?.Hide(); return; }
+            if (FieldGuide == null) { Debug.LogError($"[GhostX] 시티맵: 지역 {f.Name} 몬스터 레벨 안내(FieldGuide) 함수가 연결 안 됨 → 안내 못 띄움"); return; }
+            var g = FieldGuide(f);
+            if (g == null) { _tip?.Hide(); return; }
+            _tip.ShowText(g.Value.Title, g.Value.Body, btn.worldBound);
         }
 
         /// <summary>열린 지역 단추: 지금 맵 · 조립된 마을 맵 · (다른 지역에 갈 수 있으면) 비행장. 요괴왕의 탑은 숨김</summary>

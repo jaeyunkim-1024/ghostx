@@ -313,6 +313,7 @@ public sealed partial class GameWorld : IHostedService
         var room = p.Room;
         if (!room.Remove(p)) return;
         SafeOnLeaveRoom(p);   // 대화 · 장면 보호 풂 (GameWorld.SafeState.cs)
+        p.ChatTyping = false;   // 채팅 입력 중 「...」 (#43) — 새 맵에서는 클라가 상태를 다시 보냄
         MissionOnLeave(p, room);   // 클리어 · 실패 전에 미션을 떠나면 포기 = 실패 결과 (GameWorld.Mission.cs, 방 이동은 제외)
         if (p.Ready) room.Broadcast(new S2C_EntityDespawn { EntityId = p.CharId });
         if (room.IsInstance && room.Count == 0)
@@ -431,6 +432,7 @@ public sealed partial class GameWorld : IHostedService
                 OnChat(p, c);
                 break;
             case C2S_Emote em: OnEmote(p, em); break;   // 감정 표현 F5~F8 (GameWorld.Emote.cs, QA-25)
+            case C2S_ChatTyping ct: OnChatTyping(p, ct); break;   // 채팅 입력 중 「...」 (GameWorld.Emote.cs, #43)
             case C2S_GamePause gp: OnGamePause(p, gp.On); break;   // ESC 메뉴 멈춤 (GameWorld.Pause.cs, QA 47)
             case C2S_SafeState sst: OnSafeState(p, sst); break;   // 퀘스트 대화 · 이벤트 장면 보호 (GameWorld.SafeState.cs, 사용자 지정 2026-11-30)
             case C2S_PartyInvite pi: OnPartyInvite(p, pi.TargetId); break;

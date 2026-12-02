@@ -45,6 +45,11 @@
 .unity-base-text-field__input > .unity-text-element {
     color: var(--gx-text);
 }
+/* 입력칸 커서 색 = 밝은 글자색 (#43 2026-12-03: 기본 테마 커서 색이 어두운 채팅 배경 위에서 안 보여 「Enter 뒤 포커스가 늦게 잡힘」으로 보였을 수 있음 — 추정 수정) */
+.unity-base-text-field__input,
+.unity-base-text-field__input > .unity-text-element {
+    --unity-cursor-color: var(--gx-text);
+}
 .unity-base-text-field:focus > .unity-base-text-field__input {
     border-color: var(--gx-accent);
 }

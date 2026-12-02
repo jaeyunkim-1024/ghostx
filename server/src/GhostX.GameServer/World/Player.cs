@@ -11,6 +11,10 @@ public sealed class Player
     public long CharId { get; }
     /// <summary>관리자 CHAR_RENAME 으로 바뀔 수 있음</summary>
     public string Name { get; set; }
+    /// <summary>채팅 입력 중 「...」 (#43, GameWorld.Emote.cs) — 맵을 떠나면 false</summary>
+    public bool ChatTyping { get; set; }
+    /// <summary>마지막으로 「입력 중」을 중계한 시각 (연타 제한)</summary>
+    public DateTime ChatTypingOnAt { get; set; } = DateTime.MinValue;
     public byte Gender { get; }
     public int AppearanceId { get; }
     public short Level { get; set; }

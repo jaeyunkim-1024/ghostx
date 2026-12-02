@@ -16,8 +16,12 @@ namespace GhostX.Shared.Rules
         public const byte BankContainer = 3;
         /// <summary>창고 칸 그림 수 (원작 petbank.xml BANKSLOT1~8)</summary>
         public const int BankSlotsMax = 8;
-        /// <summary>처음 열린 칸 (원작 q_08019 "요괴병기 보관은 2개까지 가능해")</summary>
-        public const int BankSlotsStart = 2;
+        /// <summary>
+        /// 처음 열린 칸 = 8 (전부). 원작은 2 (q_08019 "요괴병기 보관은 2개까지 가능해") — 사용자 결정 2026-12-03 「프리서버라 요괴병기 칸 다 품」:
+        /// 새 캐릭터도 처음부터 8칸 (DB 기본값 migration 034, 운영 DB 기존 캐릭터는 이미 8). 창고 NPC 확장은 칸 수 ≥ BankSlotsByGold 라 늘 「더이상 확장이 불가능합니다.」(s_01557).
+        /// NPC 대사(q_08019 등)의 "2개까지" · "5개까지" 는 원작 대사 그대로 둠
+        /// </summary>
+        public const int BankSlotsStart = BankSlotsMax;
         /// <summary>돈으로 늘릴 수 있는 끝 (원작 q_08019 "보관함을 5개까지 늘려주실 거야") — 6~8 칸은 원작 캐시 아이템 「요괴병기 창고 3칸 증가」(기간제, s_00709)</summary>
         public const int BankSlotsByGold = 5;
 

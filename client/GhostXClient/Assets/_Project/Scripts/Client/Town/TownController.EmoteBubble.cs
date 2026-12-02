@@ -21,6 +21,11 @@ namespace GhostX.Client.Town
     {
         /// <summary>원작 말풍선 보이는 시간 (0x7f294a mov [edi+0x1820], 3.0f)</summary>
         const float EmoteBubbleSeconds = 3f;
+        /// <summary>
+        /// 채팅 말풍선만 3.0 → 4.5초 (GitHub #43 사용자 요청 2026-12-03 「채팅창 말풍선이 너무 금방 사라져. 1.5초 정도 더 늦게」 — 리메이크 개선).
+        /// 감정 표현(F5~F8) 말풍선은 원작 3초 그대로. 다음 말이 오면 같은 칸을 바로 바꿔 씀(원작 0x72c982 — 그대로)
+        /// </summary>
+        const float ChatBubbleSeconds = EmoteBubbleSeconds + 1.5f;
         const float BubbleGapPx = 2f;
         /// <summary>
         /// 말풍선 모양 = 왼쪽 아래 채팅창과 같은 배경 · 같은 글씨 (2026-11-30 사용자 「말풍선 혼자 너무 튐 — 채팅창과 같은 배경에 같은 글씨로」).
@@ -35,15 +40,17 @@ namespace GhostX.Client.Town
             public VisualElement Root, Box, Tail;
             public Label Text;
             public float Until;
+            /// <summary>지금 보이는 글이 채팅 입력 중 「...」 (#43 — 시간 만료 없음)</summary>
+            public bool Dots;
         }
 
         readonly Dictionary<CharacterView, EmoteBubbleUi> _emoteBubbles = new Dictionary<CharacterView, EmoteBubbleUi>();
         VisualElement _bubbleLayer;
 
         /// <summary>그 캐릭터 머리 위 말풍선에 글 (같은 캐릭터에 또 오면 바꿔 쓰고 시간을 다시 — 원작 0x72c982 같은 주인 찾기 → 0x7f28d0)</summary>
-        void ShowEmoteBubble(CharacterView v, string text) => ShowEmoteBubble(v, text, UiKit.Text);
+        void ShowEmoteBubble(CharacterView v, string text) => ShowEmoteBubble(v, text, UiKit.Text, EmoteBubbleSeconds);
 
-        void ShowEmoteBubble(CharacterView v, string text, Color color)
+        void ShowEmoteBubble(CharacterView v, string text, Color color, float seconds)
         {
             if (v == null || Hud == null || string.IsNullOrEmpty(text)) return;
             if (!_emoteBubbles.TryGetValue(v, out var b))
@@ -56,7 +63,8 @@ namespace GhostX.Client.Town
             b.Text.style.color = color;
             var oh = Hud.Original;
             if (oh != null) b.Text.style.fontSize = Mathf.Round(oh.ChatTextScreenPx);
-            b.Until = Time.time + EmoteBubbleSeconds;
+            b.Until = Time.time + seconds;
+            b.Dots = false;
             b.Root.style.display = DisplayStyle.Flex;
             b.Root.style.visibility = Visibility.Hidden;   // 첫 배치 전 한 프레임 (크기를 알아야 자리를 잡음)
         }
@@ -78,7 +86,7 @@ namespace GhostX.Client.Town
             if (view == null) return;   // 다른 맵 · 안 보이는 캐릭터 (채팅창에만)
             var text = c.Text.Trim();
             if (text.Length > ChatBubbleMaxChars) text = text.Substring(0, ChatBubbleMaxChars) + "…";
-            ShowEmoteBubble(view, text, Hud.ChatColorOf(c));
+            ShowEmoteBubble(view, text, Hud.ChatColorOf(c), ChatBubbleSeconds);   // #43 채팅만 4.5초
         }
 
         EmoteBubbleUi BuildEmoteBubble()
@@ -150,6 +158,8 @@ namespace GhostX.Client.Town
                 var v = kv.Key; var b = kv.Value;
                 if (v == null) { b.Root.RemoveFromHierarchy(); (gone ??= new List<CharacterView>()).Add(v); continue; }
                 if (b.Root.style.display == DisplayStyle.None) continue;
+                // #43: 채팅 · 감정 말풍선 시간이 끝났는데 아직 입력 중이면 다시 「...」 (채팅 전용 모드에서 보낸 뒤 계속 입력)
+                if (Time.time >= b.Until && !b.Dots && _typingViews.Contains(v) && !v.IsDead) { ShowTypingDots(v); continue; }
                 if (Time.time >= b.Until || v.IsDead || cam == null || _bubbleLayer.panel == null) { b.Root.style.display = DisplayStyle.None; continue; }
                 float w = b.Root.resolvedStyle.width, h = b.Root.resolvedStyle.height;
                 if (float.IsNaN(w) || float.IsNaN(h) || w <= 0f || h <= 0f) continue;   // 아직 배치 전 (다음 프레임)
@@ -178,6 +188,7 @@ namespace GhostX.Client.Town
                 b.Root.style.visibility = Visibility.Visible;
             }
             if (gone != null) foreach (var v in gone) _emoteBubbles.Remove(v);
+            _typingViews.RemoveWhere(v => v == null);   // 사라진 캐릭터 (맵 이동 · 퇴장 — Despawn)
         }
     }
 }

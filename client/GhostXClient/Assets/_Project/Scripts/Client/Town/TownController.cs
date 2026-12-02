@@ -253,6 +253,7 @@ namespace GhostX.Client.Town
                     if (HandleTutorial(msg)) break;   // 튜토리얼 고르기 결과 (TownController.Tutorial.cs — C1)
                     if (HandleSceneSeen(msg)) break;  // 본 이벤트 장면 목록 S2C_SceneSeenList (TownController.QuestFx.cs — QA-40)
                     if (HandleKeys(msg)) break;       // 감정 표현 S2C_Emote (TownController.Keys.cs — QA-25)
+                    if (HandleChatTyping(msg)) break; // 채팅 입력 중 「...」 S2C_ChatTyping (TownController.ChatTyping.cs — #43)
                     if (HandleMapUi(msg)) break;   // 시티맵 · 미션 기록 보기 (TownController.MapUi.cs, 소비 안 함)
                     if (HandleMission(msg)) break;     // 미션 입장 · 결과 · 랭킹 · 파티원 부활 (TownController.Mission.cs)
                     if (HandleSocial(msg)) break;      // 거래 · 친구 · 쪽지 · 마켓 · 크루 · 귓속말 실패 (TownController.Social.cs)

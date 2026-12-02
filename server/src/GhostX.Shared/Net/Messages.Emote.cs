@@ -21,14 +21,35 @@ namespace GhostX.Shared.Net
         public byte No { get; set; }
     }
 
+    // 0x0112~0x0113 채팅 입력 중 「...」 말풍선 (GitHub #43 사용자 요청 2026-12-03 — 원작엔 없음, 리메이크 개선. 프로토콜 38)
+    // 채팅 칸에 포커스가 잡힌 동안 내 머리 위 말풍선(감정 · 채팅과 같은 칸)에 「...」. 상태가 바뀔 때만 보냄, 서버는 같은 맵 다른 사람에게 중계
+
+    /// <summary>내 채팅 입력 상태 (true = 입력 중 · false = 끝/취소)</summary>
+    [MemoryPackable]
+    public partial class C2S_ChatTyping
+    {
+        public bool Typing { get; set; }
+    }
+
+    /// <summary>같은 방 다른 사람에게 (보낸 사람 제외 — 내 것은 클라가 바로 그림)</summary>
+    [MemoryPackable]
+    public partial class S2C_ChatTyping
+    {
+        public long EntityId { get; set; }
+        public bool Typing { get; set; }
+    }
+
     public static partial class MessageRegistry
     {
         public const ushort Emote = 0x010A, EmoteBroadcast = 0x010B;
+        public const ushort ChatTyping = 0x0112, ChatTypingBroadcast = 0x0113;
 
         static void AddEmote()
         {
             Add<C2S_Emote>(Emote);
             Add<S2C_Emote>(EmoteBroadcast);
+            Add<C2S_ChatTyping>(ChatTyping);
+            Add<S2C_ChatTyping>(ChatTypingBroadcast);
         }
     }
 }

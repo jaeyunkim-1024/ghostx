@@ -107,6 +107,7 @@ namespace GhostX.Client.Town
                 IsLocked = m => !GhostX.Shared.Rules.MissionRules.Open(m, S != null ? S.Level : 1, q => GhostX.Client.Quest.QuestLog.Of(S).IsDone(q)),
                 LockGuide = MissionLockGuide,
                 OpenGuide = MissionOpenGuide,   // #22 열린 미션 권장 레벨
+                FieldGuide = FieldLevelGuide,   // #41 지역 단추 몬스터 레벨 범위
             };
             _missionInfo = new MapUiMissionInfo(root)
             {
@@ -197,6 +198,22 @@ namespace GhostX.Client.Town
             if (string.IsNullOrEmpty(m.Title)) Debug.LogError($"[GhostX] 시티맵 권장 레벨 안내: 미션 {m.Id} 제목이 missions.csv 에 없음");
             if (m.RecMin <= 0) Debug.LogError($"[GhostX] 시티맵 권장 레벨 안내: 미션 {m.Id} 의 rec_min 이 없음 (missions.csv — gen_missions.py 다시)");
             return (m.IsDungeon ? m.Title : $"MISSION {m.Id}  {m.Title}", $"권장 레벨 <color={LockQuest}>{m.RecLevelText}</color> (지금 Lv. {lv})");
+        }
+
+        /// <summary>
+        /// #41 지역 단추 몬스터 레벨 범위 (사용자 요청 2026-12-03, 원작에 없음): 제목 = 지역 이름, 본문 「몬스터 레벨 Lv. 12~14 (지금 Lv. N)」 (같으면 「Lv. 3」).
+        /// 범위 = CityZones.RegionLevelRange (spawns × monsters level, 보스 뺌 — 열림 규칙의 대표 레벨과 같은 맵 묶음). 배치가 없으면 Error 로그 · 안내 없음
+        /// </summary>
+        (string Title, string Body)? FieldLevelGuide(CityZones.Field f)
+        {
+            var r = CityZones.RegionLevelRange(ClientData.Data, f);
+            if (r == null)
+            {
+                Debug.LogError($"[GhostX] 시티맵 몬스터 레벨 안내: 지역 {f.Name}(맵 {f.MapId}) 맵 묶음에 배치된 일반 몬스터가 없음 (spawns.csv · monsters.csv) → 안내 못 띄움");
+                return null;
+            }
+            int lv = S != null ? S.Level : 1;
+            return (f.Name, $"몬스터 레벨 <color={LockQuest}>{CityZones.LevelRangeText(r.Value.Min, r.Value.Max)}</color> (지금 Lv. {lv})");
         }
 
         static string QuestTitle(int id)

@@ -196,6 +196,8 @@ namespace GhostX.Client.Town
         }
 
         public bool IsTyping => _typing || OtherTyping();
+        /// <summary>채팅 칸에 포커스가 있는 동안(입력 중) — 머리 위 「...」 말풍선 (#43, TownController.ChatTyping.cs). 다른 창 입력칸은 안 셈</summary>
+        public bool ChatInputTyping => _typing;
 
         /// <summary>다른 창의 입력칸(거래 돈 · 쪽지 · 마켓 검색 등 — TownController.Social.cs)이 입력 중인지. 입력 중이면 게임 키·이동·채팅 Enter 를 막음</summary>
         public readonly List<Func<bool>> TypingSources = new List<Func<bool>>();
@@ -393,7 +395,12 @@ namespace GhostX.Client.Town
         void SetupChatInput(TextField tf)
         {
             tf.focusable = false;
-            tf.RegisterCallback<FocusInEvent>(_ => _typing = true);
+            tf.RegisterCallback<FocusInEvent>(_ =>
+            {
+                _typing = true;
+                if (_diagPending && _diagFocusAt < 0f) { _diagFocusAt = Time.realtimeSinceStartup; _diagFocusFrame = Time.frameCount; }
+                ShowCaretNow(tf);   // #43 포커스 순간 바로 다시 그리기 (커서 색 = ClientTheme.tss)
+            });
             tf.RegisterCallback<FocusOutEvent>(e =>
             {
                 // #49 3차(12-02 Player.log: 연 그 프레임에 FocusOut 4회): TextField 는 포커스를 안쪽 글자 칸에 넘김 — 입력칸 안쪽으로 옮겨 가는 FocusOut 은 입력 끝이 아님.
@@ -418,7 +425,9 @@ namespace GhostX.Client.Town
                     return;
                 }
                 _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount;
+                DiagFlush("첫 글자 없이 입력 끝");
             });
+            tf.RegisterCallback<KeyDownEvent>(DiagFirstKey, TrickleDown.TrickleDown);   // #43 진단: 첫 글자 시각
             tf.RegisterCallback<KeyDownEvent>(_ => ClampChatSelection(tf), TrickleDown.TrickleDown);   // 글자 넣기(안쪽 글자 칸 BubbleUp) 전에 커서 바로잡기
             tf.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
             tf.RegisterCallback<NavigationSubmitEvent>(e => { if (OpeningEnter()) { e.StopImmediatePropagation(); tf.focusController?.IgnoreEvent(e); } }, TrickleDown.TrickleDown);
@@ -470,6 +479,58 @@ namespace GhostX.Client.Town
 
         static string ElemName(VisualElement v) => v == null ? "없음" : (string.IsNullOrEmpty(v.name) ? v.GetType().Name : $"{v.GetType().Name}#{v.name}");
 
+        // ---- #43 A 진단 (2026-12-03 사용자 「엔터 누르면 한참 뒤에 포커스 잡힘」): Enter 눌림 → 포커스 → 커서 그린 프레임 → 첫 글자 시각(ms)을 채팅을 열 때만 1줄.
+        //   Player.log 에 시각이 없어 간격을 못 쟀음 — 원인 확정용. 커서 즉시 표시(ShowCaretNow)는 추정 수정 (이슈 댓글 · HANDOFF 에 명시)
+        bool _diagPending;
+        float _diagEnterAt = -1f, _diagFocusAt = -1f, _diagShownAt = -1f;
+        int _diagEnterFrame, _diagFocusFrame, _diagShownFrame;
+
+        static string Ms(float from, float to) => from < 0f || to < 0f ? "없음" : $"{(to - from) * 1000f:F0}ms";
+
+        void DiagStart()
+        {
+            _diagPending = true;
+            _diagEnterAt = Time.realtimeSinceStartup; _diagEnterFrame = Time.frameCount;
+            _diagFocusAt = _diagShownAt = -1f;
+        }
+
+        /// <summary>포커스 뒤 첫 Update = 그 앞 프레임 그리기에 커서가 그려짐 (UI Toolkit 은 커서를 깜빡이지 않음 — 포커스가 있으면 늘 그림)</summary>
+        void DiagTickShown()
+        {
+            if (!_diagPending || _diagFocusAt < 0f || _diagShownAt >= 0f || Time.frameCount <= _diagFocusFrame) return;
+            if (!ChatInputFocused()) return;
+            _diagShownAt = Time.realtimeSinceStartup; _diagShownFrame = Time.frameCount;
+        }
+
+        void DiagFirstKey(KeyDownEvent e)
+        {
+            if (!_diagPending) return;
+            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) return;   // 연 Enter · 보내기 Enter
+            if (e.keyCode == KeyCode.None && e.character == '\0') return;
+            if (e.keyCode is KeyCode.LeftShift or KeyCode.RightShift or KeyCode.LeftControl or KeyCode.RightControl or KeyCode.LeftAlt or KeyCode.RightAlt) return;
+            DiagFlush("첫 글자");
+        }
+
+        void DiagFlush(string end)
+        {
+            if (!_diagPending) return;
+            _diagPending = false;
+            float now = Time.realtimeSinceStartup;
+            Debug.Log($"[GhostX] 채팅 열기 시간 (#43 진단) — Enter→포커스 {Ms(_diagEnterAt, _diagFocusAt)} ({(_diagFocusAt < 0f ? "-" : (_diagFocusFrame - _diagEnterFrame).ToString())}프레임) · Enter→커서 그린 프레임 {Ms(_diagEnterAt, _diagShownAt)} ({(_diagShownAt < 0f ? "-" : (_diagShownFrame - _diagEnterFrame).ToString())}프레임) · Enter→{end} {Ms(_diagEnterAt, now)} ({Time.frameCount - _diagEnterFrame}프레임)");
+        }
+
+        /// <summary>
+        /// #43 A 추정 수정: 채팅 칸(원작 chat.xml ID_CHAT_EDT_INPUT)은 배경 투명 · 글자색만 지정이라 커서 색이 Unity 기본 런타임 테마(--unity-cursor-color)에 맡겨져
+        /// 어두운 채팅 배경 위에서 커서가 잘 안 보였을 수 있음 → 커서 색은 ClientTheme.tss 에서 밝은 글자색(--gx-text)으로 지정(코드 cursorColor 는 6000.3 에서 폐기 예정),
+        /// 여기서는 포커스 순간 칸을 바로 다시 그리게만 함. (UI Toolkit 6000.3 커서는 깜빡임이 없어 「깜빡임 리셋」 할 것은 없음 — 포커스가 있으면 늘 그림)
+        /// </summary>
+        static void ShowCaretNow(TextField tf)
+        {
+            if (tf == null) return;
+            tf.MarkDirtyRepaint();
+            tf.Q<TextElement>()?.MarkDirtyRepaint();
+        }
+
         void BeginTyping()
         {
             if (_input == null) return;
@@ -477,6 +538,7 @@ namespace GhostX.Client.Town
             _chatRefocusLeft = 2;
             _input.focusable = true;
             ClampChatSelection(_input);   // 커서가 옛 길이에 남아 있으면 커서가 안 보이고 글자도 안 들어감 (12-02 Player.log)
+            ShowCaretNow(_input);   // #43 포커스 전에도 한 번 (같은 프레임 그리기)
             _input.Focus();
             // 포커스가 같은 프레임에 안 붙는 경우(다른 창 요소가 포커스를 쥐고 있던 직후 등) 다음 프레임에 한 번 더 (2026-11-30 사용자 「Enter 로 채팅창 포커스」)
             _input.schedule.Execute(() =>
@@ -782,15 +844,19 @@ namespace GhostX.Client.Town
             if (_input == null) return;
             var kb = Keyboard.current;
             // 입력 중 표시만 남고 실제 포커스는 빠진 경우(창이 닫히며 FocusOut 없이 포커스가 사라짐 등) → 입력 중 해제. 이게 남으면 Enter 로 채팅창이 안 열림 (2026-11-30 사용자)
-            if (_typing && !ChatInputFocused()) { _typing = false; _input.focusable = false; }
+            if (_typing && !ChatInputFocused()) { _typing = false; _input.focusable = false; DiagFlush("첫 글자 없이 포커스 빠짐"); }
+            DiagTickShown();   // #43 진단
+            // #43: Alt+Enter = 전체 화면 바꾸기(GameSettings) — 채팅 입력을 열지 않음 (12-03 Player.log: Alt+Enter 마다 「채팅 입력 시작」)
+            bool alt = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
             // Enter(숫자패드 Enter 포함): 입력 시작 (방금 Enter 로 보내고 닫은 같은 프레임에는 다시 열지 않음)
-            if (kb != null && !IsTyping && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && Time.frameCount > _chatClosedFrame + 1
+            if (kb != null && !IsTyping && !alt && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && Time.frameCount > _chatClosedFrame + 1
                 && !(EnterTaken != null && EnterTaken()) && Time.frameCount > GhostX.Client.UI.Hud.NpcDialogPanel.KeyEnterFrame + 1)   // QA-25 대화창이 Enter 를 먹음
             {
                 if (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed) SetChatMode(true);   // QA-25 Ctrl+Enter = 채팅 전용 모드로 입력 시작
+                DiagStart();   // #43 진단: Enter 누른 시각
                 BeginTyping();
             }
-            else if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && !_typing)
+            else if (kb != null && !alt && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && !_typing)
             {
                 // Enter 를 눌렀는데 채팅을 안 연 이유 (12-02 사용자 「Enter 만 눌러도 포커스가 안 생김」 — 다음 Player.log 로 원인 확정용)
                 var f = _root?.focusController?.focusedElement as VisualElement;
