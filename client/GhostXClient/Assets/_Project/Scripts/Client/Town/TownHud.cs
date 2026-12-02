@@ -714,7 +714,7 @@ namespace GhostX.Client.Town
 
         void BuildTopRight()
         {
-            // 사용자 지정 2026-12-03: 오른쪽 위 = KST 현재 시각(HH:mm:ss, 24시간제) 한 줄 → 그 아래 닉네임 · 맵 이름 (같은 글꼴 · 크기 · 색, 오른쪽 맞춤)
+            // 사용자 지정 2026-12-03: 오른쪽 위 = KST 현재 날짜 · 시각(yy-MM-dd (요일) HH:mm:ss, 24시간제 — 12-03 날짜 · 요일 추가) 한 줄 → 그 아래 닉네임 · 맵 이름 (같은 글꼴 · 크기 · 색, 오른쪽 맞춤)
             var col = new VisualElement { pickingMode = PickingMode.Ignore, name = "TopRightInfo" };
             col.style.position = Position.Absolute;
             col.style.right = 12; col.style.top = 10;
@@ -749,8 +749,12 @@ namespace GhostX.Client.Town
             long sec = kst.Ticks / System.TimeSpan.TicksPerSecond;
             if (sec == _clockSec) return;
             _clockSec = sec;
-            _clock.text = kst.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);   // 00:00:00 ~ 23:59:59
+            // 사용자 지정 12-03: 'yy-MM-dd (요일) HH:mm:ss' 예) 26-12-03 (목) 03:01:30 — 요일은 KST 날짜 기준, 문화권 무관 직접 표
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            _clock.text = kst.ToString("yy-MM-dd", inv) + " (" + KstWeekdays[(int)kst.DayOfWeek] + ") " + kst.ToString("HH:mm:ss", inv);
         }
+
+        static readonly string[] KstWeekdays = { "일", "월", "화", "수", "목", "금", "토" };   // DayOfWeek.Sunday = 0
 
         /// <summary>예전 '던전 나가기' 버튼 표시용 — 버튼을 없앤 뒤엔 하는 일 없음(호출하는 쪽 유지용)</summary>
         public void SetDungeonMode(bool inDungeon) { }
