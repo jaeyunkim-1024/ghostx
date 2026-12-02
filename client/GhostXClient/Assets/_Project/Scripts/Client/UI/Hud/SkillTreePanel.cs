@@ -260,6 +260,9 @@ namespace GhostX.Client.UI.Hud
             int left = SkillTreeRules.Remaining(d, it.ItemId, lv, it.ArmSkills);
             lines.Add(Col(left >= n.Cost, $"소모 포인트: {n.Cost}"));                                   // s_00525 / s_00526
             if (sk != null && sk.Mp > 0) lines.Add($"GP소모량: <color=#73FF73>{sk.Mp}</color>");          // s_00527
+            // #45 (12-03): 마지막 줄 = 원작 스킬 설명 (중국판 exe 0x6b15a7 lea eax,[ebx+0x168] — GP소모량 줄 다음에 붙임, list_skill comment).
+            // 글 = skills.csv desc (한국판 list_skill.gml comment 그대로). 폭 230 에서 줄바꿈
+            if (sk != null && !string.IsNullOrEmpty(sk.Desc)) lines.Add(sk.Desc);
             _tipText.text = string.Join("\n", lines);
             _tip.style.left = at.x + SkillTreeRules.NodeSize + 4;
             _tip.style.top = at.y;

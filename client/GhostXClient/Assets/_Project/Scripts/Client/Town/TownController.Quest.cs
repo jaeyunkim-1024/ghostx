@@ -505,6 +505,7 @@ namespace GhostX.Client.Town
             if (his == null) { Debug.LogError("[GhostX] 진행창 ID_PROGRESSQUEST_HIS_QUEST 가 없음"); return; }
             var d = ClientData.Data;
             int mission = MissionIdOfMap(_mapId);   // 원작 규칙: 미션 맵 = 미션×10000 + 맵, 4자리 보스 맵(1007 등)은 미션 맵 표 (C2 2026-11-29)
+            Hud.Original.BeginQuestRefill();   // #44 다시 채우는 동안 스크롤 값 저장 안 함 (맵 이동 · 같은 맵 갱신 모두)
             his.Clear();
             int shown = 0, ready = 0;
             var ids = new List<int>(log.Active.Keys);
@@ -544,6 +545,7 @@ namespace GhostX.Client.Town
             if (mission == 0) AddGuideLines(his, log);
             else AddMissionPhoneLines(his, log, mission);
             panel.SetText("ID_PROGRESSQUEST_TXT_TITLE", $"퀘스트 진행창 ({ready}/{shown})");   // s_00571
+            Hud.Original.EndQuestRefill();     // #44 기억한 스크롤 위치로 (배치 끝난 뒤 GeometryChangedEvent 에서 다시, 내용이 짧으면 끝으로 클램프)
         }
 
         static int MissionIdOfMap(int mapId) => ClientData.Data.MissionOfMap(mapId)?.Id ?? (mapId >= 10000 ? mapId / 10000 : 0);

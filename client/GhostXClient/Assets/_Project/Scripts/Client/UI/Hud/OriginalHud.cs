@@ -23,8 +23,17 @@ namespace GhostX.Client.UI.Hud
         readonly VisualElement[] _skillDark = new VisualElement[8];
         readonly Label _skillTip;
         readonly string[] _skillNames = new string[8];
+        /// <summary>#45 (12-03): 스킬 칸 1~8 의 스킬 ID — 말풍선 설명(SkillDef.Desc)을 찾음 (RefreshSkillIcons)</summary>
+        readonly int[] _skillIds = new int[8];
         readonly VisualElement _dot;
         bool _minimapOn = true, _questOn = true;
+        // #44 (12-03 사용자 「퀘스트창 스크롤한 상태에서 맵 이동하면 맨 위로」): 맵을 옮기면 씬을 새로 불러와 HUD 를 새로 만듦 →
+        // 진행창 스크롤 위치 · 진행창 켜짐/꺼짐 · 미니맵 켜짐/꺼짐을 게임을 켜 둔 동안(정적 필드) 기억. 게임을 다시 켜면 맨 위 · 켜짐 (WinDrag s_dragOffset 과 같은 방식)
+        static float s_questScrollY;
+        static bool? s_questOn, s_minimapOn;
+        ScrollView _questHis;
+        /// <summary>목록을 다시 채우거나 창을 다시 보이는 중 — 이때 바뀐 스크롤 값은 저장하지 않고, 배치가 끝날 때마다 저장값으로 되돌림. 사용자 휠·누름이 오면 풀림</summary>
+        bool _questRestoring = true;
         int _mapId = -1, _weaponId = -1;
         Rect _mapBounds;
         float _s = 1f;
@@ -206,8 +215,57 @@ namespace GhostX.Client.UI.Hud
             // 원작 ID 이름은 OPTION 이지만 단추 그림(Ghost-x_ic2.png 191,115~226,255)은 가방 — 옵션은 ESC 시스템 메뉴(23 문서). 그림대로 가방을 엶
             Menu.OnClick("ID_PHONEMENU_BTN_OPTION", () => { if (OnBag != null) OnBag(); else Debug.LogError("[GhostX] 메뉴 가방 단추: 가방 창 연결 없음 (TownController.Items)"); });
 
+            // #44: 앞 맵에서 끈 진행창 · 미니맵은 꺼진 채로 (기억 없으면 지금처럼 켜짐), 진행창 스크롤 저장 · 복원 연결
+            HookQuestScroll();
+            if (s_questOn == false) SetQuestVisible(false);
+            if (s_minimapOn == false) SetMinimapVisible(false);
+
             root.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             Relayout();
+        }
+
+        // ------------------------------------------------------------------ 진행창 스크롤 기억 (#44)
+
+        void HookQuestScroll()
+        {
+            _questHis = Quest.Get<ScrollView>("ID_PROGRESSQUEST_HIS_QUEST");
+            if (_questHis == null) { Debug.LogError("[GhostX] 진행창 ID_PROGRESSQUEST_HIS_QUEST 가 없어 스크롤 위치를 기억하지 못함 (#44)"); return; }
+            // 사용자가 직접 스크롤할 때만 저장: 휠 · 누름(끌기)이 오면 복원 상태를 풀고, 그 뒤 값 바뀜을 저장.
+            // 창이 숨겨지는 순간 등 배치가 0 인 때 ScrollView 가 0 으로 맞추는 값은 저장하지 않음
+            _questHis.RegisterCallback<WheelEvent>(_ => _questRestoring = false, TrickleDown.TrickleDown);
+            _questHis.RegisterCallback<PointerDownEvent>(_ => _questRestoring = false, TrickleDown.TrickleDown);
+            _questHis.verticalScroller.valueChanged += v =>
+            {
+                if (_questRestoring) return;
+                float content = _questHis.contentContainer.layout.height, view = _questHis.contentViewport.layout.height;
+                if (float.IsNaN(content) || float.IsNaN(view) || content <= 0 || view <= 0) return;
+                s_questScrollY = v;
+            };
+            // 복원 = 새 줄 배치가 끝나 높이가 확정된 뒤(GeometryChangedEvent). schedule.Execute 로 바로 넣으면 줄바꿈 높이 전이라 끝값이 틀림 (TownHud.ChatScrollToEnd 와 같은 이유)
+            _questHis.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => { if (_questRestoring) ApplyQuestScroll(); });
+            _questHis.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => { if (_questRestoring) ApplyQuestScroll(); });
+        }
+
+        /// <summary>진행창 목록을 비우고 다시 채우기 전 (TownController.DrawQuestProgress) — 그동안 바뀌는 스크롤 값은 저장하지 않음</summary>
+        public void BeginQuestRefill() => _questRestoring = true;
+
+        /// <summary>진행창 목록을 다 채운 뒤 — 기억한 위치로 (배치가 끝나면 GeometryChangedEvent 에서 다시 맞춤). 새 퀘스트가 생겨도 자동으로 옮기지 않음</summary>
+        public void EndQuestRefill()
+        {
+            _questRestoring = true;
+            ApplyQuestScroll();
+        }
+
+        /// <summary>기억한 위치 적용. 내용이 짧아져 그만큼 못 내려가면 끝까지 내린 위치 (맨 위로 돌리지 않음). 저장값은 사용자 값 그대로 둠</summary>
+        void ApplyQuestScroll()
+        {
+            if (_questHis == null) return;
+            float max = _questHis.contentContainer.layout.height - _questHis.contentViewport.layout.height;
+            if (float.IsNaN(max)) return;
+            max = Mathf.Max(0f, max);
+            var sc = _questHis.verticalScroller;
+            if (sc.highValue < max) sc.highValue = max;   // ScrollView 가 끝값을 아직 안 고친 경우
+            sc.value = Mathf.Min(s_questScrollY, max);
         }
 
         /// <summary>왼쪽 아래 채팅창 배율 · 글자 크기 (2026-11-30 사용자 「채팅 UI 너무 작아서 불편, 글씨도 작음」 — 원작 chat.xml 크기 × 1.35, 글자 12 → 14)</summary>
@@ -233,6 +291,8 @@ namespace GhostX.Client.UI.Hud
         void SetQuestVisible(bool on)
         {
             _questOn = on;
+            s_questOn = on;   // #44 맵을 옮겨도 유지
+            if (on) _questRestoring = true;   // #44 다시 보일 때 배치가 끝나면 기억한 스크롤 위치로
             Quest.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
@@ -301,6 +361,7 @@ namespace GhostX.Client.UI.Hud
         void SetMinimapVisible(bool on)
         {
             _minimapOn = on;
+            s_minimapOn = on;   // #44 맵을 옮겨도 유지 (진행창 자리도 미니맵 상태를 따름 — Relayout QuestPtWithMinimap)
             Minimap.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             Relayout();
         }
@@ -310,9 +371,18 @@ namespace GhostX.Client.UI.Hud
             if (_skillTip == null) return;
             var name = _skillNames[slot];
             if (!on || string.IsNullOrEmpty(name)) { _skillTip.style.display = DisplayStyle.None; return; }
-            _skillTip.text = name;
+            // #45 (12-03 게시판 68 「스킬 설명 없음」): 이름 아래 원작 설명(skills.csv desc — 한국판 list_skill.gml comment 그대로).
+            // 원작 HUD 스킬 칸 말풍선에 설명이 나왔는지는 미확인 — 신고 자리라서 추천안으로 넣음 (스킬 트리 말풍선은 원작 확인 0x6b15a7)
+            string desc = _skillIds[slot] != 0 && ClientData.Data.Skills.TryGetValue(_skillIds[slot], out var sk) ? sk.Desc : "";
+            bool hasDesc = !string.IsNullOrEmpty(desc);
+            _skillTip.text = hasDesc ? name + "\n" + desc : name;
+            // 절대 위치 Label 은 스킬 칸 패널 폭 안에서 줄바꿈되므로 설명이 있으면 폭을 230 으로 고정, 이름만이면 예전처럼 한 줄
+            _skillTip.style.whiteSpace = hasDesc ? WhiteSpace.Normal : WhiteSpace.NoWrap;
+            _skillTip.style.width = hasDesc ? new StyleLength(230f) : new StyleLength(StyleKeyword.Auto);
             _skillTip.style.left = (slot % 4) * 34;
-            _skillTip.style.top = slot < 4 ? -22 : 88;
+            // 윗줄(Q W E R)은 칸 위에 말풍선 아래 끝을 맞춤 — 설명으로 두 줄 이상이 돼도 칸을 가리지 않게 (예전 한 줄 top −22 = 아래 끝 −4)
+            _skillTip.style.top = slot < 4 ? -4 : 88;
+            _skillTip.style.translate = new Translate(0, slot < 4 ? Length.Percent(-100) : Length.Percent(0));
             _skillTip.style.display = DisplayStyle.Flex;
         }
 
@@ -397,6 +467,7 @@ namespace GhostX.Client.UI.Hud
                     _skillDark[i][0].style.backgroundImage = dark != null ? new StyleBackground(dark) : new StyleBackground(StyleKeyword.None);
                 }
                 _skillNames[i] = id != 0 && ClientData.Data.Skills.TryGetValue(id, out var sk) ? sk.Name : null;
+                _skillIds[i] = id;   // #45 말풍선 설명
             }
         }
 

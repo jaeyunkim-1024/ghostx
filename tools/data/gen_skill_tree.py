@@ -195,7 +195,8 @@ def main():
         extra[sid] = dict(id=sid, name=name, user="player", coef=round(dmul / 10.0, 2), flat=dadd,
                           elem_coef=round(emul / 10.0, 2), elem_flat=eadd, mp=mp,   # #12 요력 몫 (gen_weapon_skills 와 같은 규칙)
                           cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
-                          level=level, anim=anim, hits=hits, form=form, atktype=atk, fx=fx)
+                          level=level, anim=anim, hits=hits, form=form, atktype=atk, fx=fx,
+                          desc=gws.skill_desc(sid))   # #45 (12-03) 원작 설명 — gen_weapon_skills.skill_desc (출처 → 원작 ID → 판별 스킬 표)
         if level != [x[4] for x in node_rows if x[2] == sid][0]:
             notes.append(f"스킬 {sid} {r['ko_name']}: 습득 레벨 {level} ≠ 트리 REQLEV")
 
@@ -224,10 +225,11 @@ def main():
     with open(os.path.join(DATA, "skills_tree.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 스킬 트리로만 얻는 스킬 (2Lv·3Lv·갈래 스킬·트리 전용 패시브). tools/data/gen_skill_tree.py 로 생성 — 손으로 고치지 말 것\n"
                 "# 열·값 규칙 = skills.csv (gen_weapon_skills.py 와 같음: master/skill.csv 한국판 value). 2Lv·3Lv 동작·타격·이펙트 = 1Lv 와 같음\n"
-                "# (중국판 exe 스킬 동작 스위치 0x424c49 가 같은 갈래로 보냄 — 21 문서 §6). form 8 = 패시브·버프(효과는 사용자 결정 대기, 20 문서)\n")
+                "# (중국판 exe 스킬 동작 스위치 0x424c49 가 같은 갈래로 보냄 — 21 문서 §6). form 8 = 패시브·버프(효과는 사용자 결정 대기, 20 문서)\n"
+                "# desc = 원작 스킬 설명 (#45 12-03 — 한국판 list_skill.gml comment 그대로, gen_weapon_skills.skill_desc)\n")
         f.write(",".join(COLS) + "\n")
         for sid in sorted(extra):
-            f.write(",".join(str(extra[sid][k]) for k in COLS) + "\n")
+            f.write(",".join(gws.csv_cell(extra[sid][k]) for k in COLS) + "\n")   # 설명 글 쉼표 → 따옴표 (#45)
     sys.stdout.buffer.write((f"트리 {len(tree_ids)} · 칸 {len(node_rows)} · 요괴병기 칸 {len(slot_rows)} · 새 스킬 {len(extra)} "
                              f"(동작 있는 스킬 {sum(1 for x in extra.values() if x['form'] != 8)})\n").encode("utf-8"))
 

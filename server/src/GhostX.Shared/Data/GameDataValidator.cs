@@ -67,6 +67,8 @@ namespace GhostX.Shared.Data
             {
                 string w = $"skills.csv 스킬 {s.Id}";
                 if (s.Coef < 0 || s.Flat < 0 || s.Mp < 0 || s.Cooldown < 0 || s.Cast < 0) e.Add($"{w}: 음수 값");
+                // #45 (12-03): 원작 요괴병기 스킬(9자리 ID — skills.csv 생성 행 · skills_tree.csv)은 원작 설명이 있어야 함 (말풍선 표시, gen_weapon_skills.skill_desc)
+                if (s.User == SkillUser.Player && s.Id >= 100000000 && s.Desc.Length == 0) e.Add($"{w}: 원작 스킬인데 설명(desc)이 비어 있음");
                 if (!s.Usable) continue;   // 패시브 · 형태 전환 자체는 판정 값 없음 (형태 전용 스킬은 #23 부터 씀 → 판정 값 검사)
                 if (s.Form == 1 && !Rules.WeaponFormRules.FormOnlyId(s.Id)) e.Add($"{w}: form 1(형태 전용)인데 원작 번호 규칙(번호 % 1000만 ≥ 10만)과 안 맞음");
                 if (s.Shape == SkillShape.Single && s.Range <= 0) e.Add($"{w}: single 인데 range ≤ 0");

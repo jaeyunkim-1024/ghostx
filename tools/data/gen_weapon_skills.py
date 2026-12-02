@@ -17,11 +17,59 @@ ARMXML = {"KR": (os.path.join(WS, "02.Content", "00.Blender", "00.원본모델",
 DATA = os.path.join(ROOT, "data")
 ARM_ASSETS = os.path.join(DATA, "arm_assets.csv")
 DOGAM = os.path.join(WS, "02.Content", "99.Etc", "01.GhostX_Encyclopedia", "data.js")   # 중국판 출신 슬롯 (아래 arm_skill_slots)
+# #45 (12-03) 스킬 설명 desc 열 — 원작 스킬 표 comment. 한국판 = list_skill.gml(0xE2 XOR · cp949) comment 글 그대로,
+#   중국판 = list_skill.xml comment 문자열 번호(l_xxxxx) → StringTable/l_string_table.xml Korean 열
+SKILLXML = {"KR": os.path.join(WS, "02.Content", "00.Blender", "00.원본모델", "raw", "interface", "list_skill.gml"),
+            "CN": os.path.join(WS, "02.Content", "00.Blender", "02.중국판원본모델", "raw", "interface", "list_skill.xml")}
+STRTAB_CN = os.path.join(WS, "02.Content", "00.Blender", "02.중국판원본모델", "raw", "StringTable", "l_string_table.xml")
 
 
 def read_csv(path):
     with open(path, encoding="utf-8-sig") as f:
         return list(csv.DictReader(l for l in f if not l.startswith("#")))
+
+
+def csv_cell(v):
+    """쉼표·따옴표가 든 칸은 큰따옴표로 감쌈 (CsvTable 규칙 — 설명 글에 쉼표가 있음. 줄바꿈은 데이터 칸 금지)"""
+    v = str(v)
+    if "\n" in v or "\r" in v:
+        raise SystemExit(f"데이터 칸에 줄바꿈: {v!r}")
+    return '"' + v.replace('"', '""') + '"' if ("," in v or '"' in v) else v
+
+
+_DESC = None
+
+def skill_desc(sid):
+    """리메이크 스킬 ID → 원작 설명 (#45 12-03). 출처·원작 ID 는 gen_skill_assets.py 와 같은 규칙:
+    master/skill.csv source 둘다·한국판 → KR, 중국판 → CN (원작 ID = id_remap.csv table=skill new_id → cn_id, 없으면 그대로).
+    KR = 한국판 list_skill.gml comment (리메이크 플레이어 스킬 289개 전부 있음, 겹치는 286개는 중국판 문자열표 Korean 과 글자까지 같음 — 12-03 대조).
+    KR 에 글이 없으면 같은 엔진 중국판 list_skill.xml comment → l_string_table Korean. 둘 다 없으면 오류 (빈 설명으로 몰래 넣지 않음)"""
+    global _DESC
+    if _DESC is None:
+        import html
+        def comments(text):
+            out = {}
+            for m in re.finditer(r'<skill id="(\d+)"([^>]*)>', text):
+                c = re.search(r'\scomment="([^"]*)"', m.group(2))
+                out.setdefault(int(m.group(1)), html.unescape(c.group(1)).strip() if c else "")
+            return out
+        kr = comments(bytes(x ^ 0xE2 for x in open(SKILLXML["KR"], "rb").read()).decode("cp949"))
+        cn = comments(open(SKILLXML["CN"], "rb").read().decode("utf-8"))
+        st = open(STRTAB_CN, encoding="utf-8").read()
+        tab = {i: html.unescape(k).strip() for i, k in re.findall(r"<Id>(l_\d+)</Id>\s*<Korean>(.*?)</Korean>", st, re.S)}
+        cn = {k: tab.get(v, "") for k, v in cn.items()}
+        master = {int(r["id"]): r["source"].strip() for r in read_csv(MASTER)}
+        remap = {int(r["new_id"]): int(r["cn_id"]) for r in read_csv(REMAP) if r["table"].strip() == "skill" and r["new_id"] and r["cn_id"]}
+        _DESC = (kr, cn, master, remap)
+    kr, cn, master, remap = _DESC
+    origin = {"둘다": "KR", "한국판": "KR", "중국판": "CN"}.get(master.get(sid, ""))
+    if origin is None:
+        raise SystemExit(f"스킬 {sid}: master/skill.csv 출처(source)를 모름 — 설명을 찾을 판을 정할 수 없음")
+    orig = remap.get(sid, sid) if origin == "CN" else sid
+    d = (kr.get(orig) or cn.get(orig, "")) if origin == "KR" else cn.get(orig, "")
+    if not d:
+        raise SystemExit(f"스킬 {sid} (원작 {origin} {orig}): 원작 스킬 표에 설명(comment)이 없음 — 빈 설명으로 넣지 않음")
+    return d
 
 
 def arm_skill_slots(weapons):
@@ -215,11 +263,12 @@ def main():
                          elem_coef=round(emul / 10.0, 2), elem_flat=eadd, mp=mp,   # #12 (12-02): 요력 몫 = 원작 elementmulti ÷ 10 · elementadditional (value 4 · 6번째)
                          cooldown=round(cool * 0.0875, 1), cast=0, shape=shape, range=round(rng, 2), radius=round(rad, 2),
                          level=level, anim=anim, hits=";".join("%.2f" % h for h in hits), form=form, atktype=atk,
-                         fx=(special[0] if special else "" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)), src=src))
+                         fx=(special[0] if special else "" if form in (8, 9) else "ask_%d_%d_sl" % (sid // 100000000, sid % 100)),
+                         desc=skill_desc(sid), src=src))   # #45 원작 설명
     return rows, links
 
 SKILL_COLS = ["id", "name", "user", "coef", "flat", "elem_coef", "elem_flat", "mp", "cooldown", "cast", "shape", "range", "radius",
-              "level", "anim", "hits", "form", "atktype", "fx"]
+              "level", "anim", "hits", "form", "atktype", "fx", "desc"]   # desc = #45 (12-03) 원작 스킬 설명 (리메이크 손 행 = 빈 칸)
 
 
 def write_skills(rows):
@@ -240,17 +289,17 @@ def write_skills(rows):
         d = dict(zip(old_hdr, next(csv.reader([l]))))
         if int(d["id"]) >= 100000000:   # 생성 행 → 처음 만난 자리에 새 생성 행 전부
             if not put:
-                out.extend(",".join(str(r[k]) for k in SKILL_COLS) for r in rows)
+                out.extend(",".join(csv_cell(r[k]) for k in SKILL_COLS) for r in rows)
                 put = True
             continue
         d.setdefault("elem_coef", "0")
         d.setdefault("elem_flat", "0")
-        out.append(",".join(d.get(k, "") for k in SKILL_COLS))
+        out.append(",".join(csv_cell(d.get(k, "")) for k in SKILL_COLS))
     if not put:
-        out.extend(",".join(str(r[k]) for k in SKILL_COLS) for r in rows)
+        out.extend(",".join(csv_cell(r[k]) for k in SKILL_COLS) for r in rows)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
-    sys.stdout.buffer.write(f"skills.csv: 생성 행 {len(rows)} 줄 씀 (요력 몫 있는 행 {sum(1 for r in rows if r['elem_coef'] or r['elem_flat'])})\n".encode("utf-8"))
+    sys.stdout.buffer.write(f"skills.csv: 생성 행 {len(rows)} 줄 씀 (요력 몫 있는 행 {sum(1 for r in rows if r['elem_coef'] or r['elem_flat'])}, 설명 있는 행 {sum(1 for r in rows if r['desc'])})\n".encode("utf-8"))
 
 
 if __name__ == "__main__":

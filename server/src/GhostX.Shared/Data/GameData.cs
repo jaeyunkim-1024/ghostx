@@ -139,6 +139,7 @@ namespace GhostX.Shared.Data
                 s.ElemCoef = r.Float("elem_coef"); s.ElemFlat = r.Float("elem_flat");   // #12 요력 몫 (gen_weapon_skills.py · gen_skill_tree.py — 열이 없으면 로드 오류, 몰래 0 으로 두지 않음)
                 s.Anim = r.StrOr("anim", "");
                 s.Fx = r.StrOr("fx", "");
+                s.Desc = r.StrOr("desc", "");   // #45 (12-03) 원작 스킬 설명 (리메이크 손 행 3001~3901 = 빈 칸 — 원작 스킬 빈 칸은 GameDataValidator 가 잡음)
                 if (r.HasColumn("form")) s.Form = r.Int("form");
                 if (r.HasColumn("atktype")) s.AtkType = r.Int("atktype");
                 var hs = r.StrOr("hits", "");

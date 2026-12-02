@@ -141,6 +141,8 @@ namespace GhostX.Shared.Data
         public int AtkType { get; set; }
         /// <summary>원작 이펙트 묶음 이름 (effect/&lt;Fx&gt;.pps)</summary>
         public string Fx { get; set; } = "";
+        /// <summary>#45 (12-03): 원작 스킬 설명 (skills.csv desc — 한국판 list_skill.gml comment 그대로). 스킬 트리 말풍선 마지막 줄 · HUD 스킬 칸 말풍선</summary>
+        public string Desc { get; set; } = "";
         /// <summary>
         /// 맞은 몬스터 띄우기 높이(원작 패킷 정수, 0 = 안 띄움)·시간(ms). skill_knock.csv 가 동작(Anim) 이름으로 줌.
         /// 원작 클라 처리 = 중국판 exe 0x524d50 (포물선 최고 = 높이 × 1.25). 값은 영상 기준 추정 (사용자 결정 2026-11-26)
