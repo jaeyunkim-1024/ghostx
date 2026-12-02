@@ -596,6 +596,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/drops/{monsterId}/{group}/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set"];
+        post?: never;
+        delete: operations["revert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/drops/{monsterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["table"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1033,6 +1065,64 @@ export interface components {
             mapId: number;
             /** Format: date-time */
             deletedAt?: string | null;
+        };
+        DropItemView: {
+            /** Format: int32 */
+            itemId: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            countMax: number;
+            /** Format: int32 */
+            csvWeight: number;
+            /** Format: double */
+            weight: number;
+            weightOverridden: boolean;
+            allowed: boolean;
+            /** Format: double */
+            csvRate: number;
+            /** Format: double */
+            rate: number;
+            canRevert: boolean;
+        };
+        DropGroupView: {
+            /** Format: int32 */
+            group: number;
+            /** Format: double */
+            csvChance: number;
+            /** Format: double */
+            chance: number;
+            chanceOverridden: boolean;
+            /** Format: double */
+            effectiveChance: number;
+            items: components["schemas"]["DropItemView"][];
+        };
+        DropTable: {
+            /** Format: int32 */
+            monsterId: number;
+            /** Format: double */
+            dropMult: number;
+            dropMultOverridden: boolean;
+            /** Format: int32 */
+            contentPhase: number;
+            groups: components["schemas"]["DropGroupView"][];
+        };
+        RateRequest: {
+            /** Format: double */
+            percent: number;
+        };
+        KeyChange: {
+            key: string;
+            /** Format: double */
+            oldValue?: number | null;
+            /** Format: double */
+            newValue?: number | null;
+        };
+        DropSaved: {
+            changes: components["schemas"]["KeyChange"][];
+            /** Format: int64 */
+            reloadCommandId?: number | null;
+            table: components["schemas"]["DropTable"];
         };
     };
     responses: never;
@@ -2000,6 +2090,80 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageAccountRow"];
+                };
+            };
+        };
+    };
+    set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monsterId: number;
+                group: number;
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DropSaved"];
+                };
+            };
+        };
+    };
+    revert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monsterId: number;
+                group: number;
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DropSaved"];
+                };
+            };
+        };
+    };
+    table: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monsterId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DropTable"];
                 };
             };
         };

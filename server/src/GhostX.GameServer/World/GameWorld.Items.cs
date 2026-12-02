@@ -88,7 +88,8 @@ public sealed partial class GameWorld
         // 아이템: 1회만 굴림 (파티원 각자 따로 굴리지 않음) → 바닥 상자 (원작 — 03-몬스터_전투_UI.md §6-1).
         var items = DropRoller.Roll(m.Def, rng, Settings.DropMult,
             g => Settings.DropGroupChance.TryGetValue((m.Def.Id, g), out var c) ? c : (float?)null,
-            Settings.ContentPhase >= 2 ? null : id => !_data.Items.TryGetValue(id, out var it) || it.Phase <= Settings.ContentPhase);   // 운영값 content.phase: 단계 1 이면 2차(중국판 전용) 아이템은 굴리지 않음 (QUEST 2026-11-29)
+            Settings.ContentPhase >= 2 ? null : id => !_data.Items.TryGetValue(id, out var it) || it.Phase <= Settings.ContentPhase,   // 운영값 content.phase: 단계 1 이면 2차(중국판 전용) 아이템은 굴리지 않음 (QUEST 2026-11-29)
+            Settings.DropItemWeight.Count == 0 ? null : (g, item) => Settings.DropWeightFor(m.Def.Id, g, item));   // #29 운영값 drop.{몬스터}.g{그룹}.w{아이템} (관리자 「몬스터 드롭」)
         if (items.Count == 0) return;
         var now = DateTime.UtcNow;
         var owners = killer.Party != null ? killer.Party.Members.Select(x => x.CharId).ToHashSet() : new HashSet<long> { killer.CharId };

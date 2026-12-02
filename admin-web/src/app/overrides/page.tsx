@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, formatDate, Override } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
-import { MetaIndex, monsterName, useMeta } from "@/lib/meta";
+import { itemName, MetaIndex, monsterName, useMeta } from "@/lib/meta";
 import { Message, Notice, toNotice } from "@/components/Message";
 import { Help, Pager, Picker, slicePage } from "@/components/Ui";
 
@@ -31,6 +31,8 @@ type KindKey = (typeof KINDS)[number]["k"];
 
 /** 키 → 한글 설명 (덮어쓴 값 표) */
 function describeKey(meta: MetaIndex | null, key: string): string {
+  const dw = key.match(/^drop\.(\d+)\.g(\d+)\.w(\d+)$/);   // #29 몬스터 드롭 화면
+  if (dw) return `드롭 weight — ${monsterName(meta, Number(dw[1]))} · ${itemName(meta, Number(dw[3]))} (그룹 ${dw[2]} · 몬스터 드롭 화면)`;
   const m = key.match(/^(drop|respawn|bp)\.(\d+)(?:\.g(\d+)|\.(min|max))?$/);
   if (m) {
     const name = monsterName(meta, Number(m[2]));

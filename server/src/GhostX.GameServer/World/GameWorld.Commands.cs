@@ -322,10 +322,33 @@ public sealed partial class GameWorld
             if (Settings.Apply(r.SettingKey, r.Value)) n++;
             else _log.LogWarning("모르는 운영값 키 무시: {Key}", r.SettingKey);
         }
-        _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 퀘스트 드롭×{QuestDrop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개)",
-            n, Settings.DropMult, Settings.QuestDropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count);
+        n -= CheckDropItemWeights();   // #29 drops.csv 에 없는 몬스터 · 그룹 · 아이템 weight 는 Error 로그 후 뺌
+        _log.LogInformation("운영값 적용 {Count}개 · 드롭×{Drop} 퀘스트 드롭×{QuestDrop} 경험치×{Exp} 돈(원)×{Gold} 리스폰×{Respawn} BP×{Bp} (몬스터별 BP {BpN}개 · 드롭 그룹 확률 {GroupN}개 · 드롭 아이템 weight {WeightN}개 중 드롭 안 함 {OffN}개)",
+            n, Settings.DropMult, Settings.QuestDropMult, Settings.ExpMult, Settings.GoldMult, Settings.RespawnMult, Settings.BpMult, Settings.BpMin.Count + Settings.BpMax.Count,
+            Settings.DropGroupChance.Count, Settings.DropItemWeight.Count, Settings.DropItemWeight.Values.Count(w => w == 0));
         OnDamageTuningOverridesApplied();   // #12 · #14 데미지 배율 basic.dmg_pct · skill.dmg_pct · skill.falloff_min_pct (GameWorld.DamageBalance.cs)
         OnCharStatsOverridesApplied();   // 캐릭터 스탯 계수 stat.* → 접속 중 캐릭터 능력치 다시 (GameWorld.Equip.cs)
+    }
+
+    /// <summary>
+    /// #29 운영값 drop.{몬스터}.g{그룹}.w{아이템} 이 drops.csv 의 실제 줄을 가리키는지 검사 — 아니면 Error 로그 + 뺌 (굴림에 아무 영향 없는 키라 몰래 무시하지 않고 알림).
+    /// 뺀 개수를 돌려줌
+    /// </summary>
+    int CheckDropItemWeights()
+    {
+        var bad = new List<(int Monster, int Group, int Item)>();
+        foreach (var k in Settings.DropItemWeight.Keys)
+        {
+            var ok = _data.Monsters.TryGetValue(k.Monster, out var def)
+                && def.Drops.Any(g => g.Group == k.Group && g.Entries.Any(e => e.ItemId == k.Item));
+            if (!ok) bad.Add(k);
+        }
+        foreach (var k in bad)
+        {
+            Settings.DropItemWeight.Remove(k);
+            _log.LogError("드롭 아이템 weight 운영값 drop.{Monster}.g{Group}.w{Item} — drops.csv 에 그 몬스터 · 그룹 · 아이템 줄이 없어 무시함 (관리자 화면에서 지울 것)", k.Monster, k.Group, k.Item);
+        }
+        return bad.Count;
     }
 
     /// <summary>서버 시작 시 live_override 읽기 (로직 스레드 시작 전이라 바로 적용)</summary>

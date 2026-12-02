@@ -63,7 +63,7 @@ public sealed class Drop
 
 /// <summary>
 /// 운영값 (관리자 대시보드 live_override → W14 가 읽어 넣음). 키 규칙은 관리자 트랙과 같음:
-/// drop.mult, drop.{몬스터}.g{그룹}, quest.drop.mult(퀘스트 목표 드롭), yocheon.entry.bp(요천교 입장 BP), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
+/// drop.mult, drop.{몬스터}.g{그룹}, drop.{몬스터}.g{그룹}.w{아이템}(#29 아이템 weight), quest.drop.mult(퀘스트 목표 드롭), yocheon.entry.bp(요천교 입장 BP), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
 /// 로직 스레드에서만 읽고 쓴다.
 /// </summary>
 public sealed class RuntimeSettings
@@ -80,6 +80,12 @@ public sealed class RuntimeSettings
     public Dictionary<int, int> BpMax { get; } = new();
     /// <summary>(몬스터 id, 드롭 그룹) → 그 그룹 chance (CSV 대신 이 값, 그 위에 DropMult 가 곱해짐)</summary>
     public Dictionary<(int Monster, int Group), float> DropGroupChance { get; } = new();
+    /// <summary>
+    /// #29 (2026-12-02 관리자 「몬스터 드롭」 화면): (몬스터 id, 드롭 그룹, 아이템 id) → 그룹 안 weight (CSV weight 대신, 0 = 드롭 안 함).
+    /// 운영값 drop.{몬스터}.g{그룹}.w{아이템} (0 이상 · 10억 이하). 그룹 아이템이 전부 0 이면 그룹 안 나옴 (Shared DropRoller.Roll itemWeight)
+    /// </summary>
+    public Dictionary<(int Monster, int Group, int Item), double> DropItemWeight { get; } = new();
+    public const double DropItemWeightMax = 1_000_000_000;
     /// <summary>몬스터 id → 리스폰 초 (CSV 대신 이 값, 그 위에 RespawnMult 가 곱해짐)</summary>
     public Dictionary<int, float> RespawnSeconds { get; } = new();
     /// <summary>캐릭터 스탯 계수 "stat.{char_stats.csv 열}" (EQUIP 2026-11-28 사용자 결정 S1 — GameWorld.Equip.cs 가 csv 값 위에 덮어씀)</summary>
@@ -118,6 +124,7 @@ public sealed class RuntimeSettings
         YocheonEntryBp = YocheonEntryBpDefault;
         DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
         DropGroupChance.Clear();
+        DropItemWeight.Clear();
         RespawnSeconds.Clear();
         BpMin.Clear();
         BpMax.Clear();
@@ -172,6 +179,13 @@ public sealed class RuntimeSettings
             if (value == 1) { MissionCapOff.Remove(mis); return true; }
             return false;
         }
+        // #29 drop.{몬스터}.g{그룹}.w{아이템}: 아이템 weight (0 = 드롭 안 함). 범위 밖이면 모르는 키로 로그 (drops.csv 에 있는지는 GameWorld.ApplyOverrides 가 검사)
+        if (parts.Length == 4 && parts[0] == "drop" && int.TryParse(parts[1], out var wm) && parts[2].Length > 1 && parts[2][0] == 'g'
+            && int.TryParse(parts[2].Substring(1), out var wg) && parts[3].Length > 1 && parts[3][0] == 'w' && int.TryParse(parts[3].Substring(1), out var wi))
+        {
+            if (double.IsNaN(value) || value < 0 || value > DropItemWeightMax) return false;
+            DropItemWeight[(wm, wg, wi)] = value; return true;
+        }
         if (parts.Length == 3 && parts[0] == "drop" && int.TryParse(parts[1], out var mon) && parts[2].Length > 1 && parts[2][0] == 'g'
             && int.TryParse(parts[2].Substring(1), out var g))
         {
@@ -189,6 +203,10 @@ public sealed class RuntimeSettings
         }
         return false;
     }
+
+    /// <summary>#29 그 몬스터 · 그룹 · 아이템의 운영값 weight (없으면 null = CSV)</summary>
+    public double? DropWeightFor(int monsterId, int group, int itemId) =>
+        DropItemWeight.Count > 0 && DropItemWeight.TryGetValue((monsterId, group, itemId), out var w) ? w : null;
 
     /// <summary>처치 BP 범위: CSV → live_override(bp.{몬스터}.min/max, 한쪽만 있으면 다른 쪽은 CSV). min&gt;max 면 max 로 맞춤</summary>
     public (int Min, int Max) BpRangeFor(int monsterId, int csvMin, int csvMax)

@@ -1464,6 +1464,143 @@
           }
         }
       }
+    },
+    "/admin/drops/{monsterId}/{group}/{itemId}": {
+      "put": {
+        "tags": [
+          "drop-table-controller"
+        ],
+        "operationId": "set",
+        "parameters": [
+          {
+            "name": "monsterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropSaved"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drop-table-controller"
+        ],
+        "operationId": "revert",
+        "parameters": [
+          {
+            "name": "monsterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/drops/{monsterId}": {
+      "get": {
+        "tags": [
+          "drop-table-controller"
+        ],
+        "operationId": "table",
+        "parameters": [
+          {
+            "name": "monsterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropTable"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2880,6 +3017,193 @@
           "gender",
           "level",
           "mapId"
+        ]
+      },
+      "DropItemView": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "countMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "csvWeight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double"
+          },
+          "weightOverridden": {
+            "type": "boolean"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "csvRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "canRevert": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed",
+          "canRevert",
+          "count",
+          "countMax",
+          "csvRate",
+          "csvWeight",
+          "itemId",
+          "rate",
+          "weight",
+          "weightOverridden"
+        ]
+      },
+      "DropGroupView": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "csvChance": {
+            "type": "number",
+            "format": "double"
+          },
+          "chance": {
+            "type": "number",
+            "format": "double"
+          },
+          "chanceOverridden": {
+            "type": "boolean"
+          },
+          "effectiveChance": {
+            "type": "number",
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropItemView"
+            }
+          }
+        },
+        "required": [
+          "chance",
+          "chanceOverridden",
+          "csvChance",
+          "effectiveChance",
+          "group",
+          "items"
+        ]
+      },
+      "DropTable": {
+        "type": "object",
+        "properties": {
+          "monsterId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dropMult": {
+            "type": "number",
+            "format": "double"
+          },
+          "dropMultOverridden": {
+            "type": "boolean"
+          },
+          "contentPhase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropGroupView"
+            }
+          }
+        },
+        "required": [
+          "contentPhase",
+          "dropMult",
+          "dropMultOverridden",
+          "groups",
+          "monsterId"
+        ]
+      },
+      "RateRequest": {
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "required": [
+          "percent"
+        ]
+      },
+      "KeyChange": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "oldValue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "newValue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "DropSaved": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyChange"
+            }
+          },
+          "reloadCommandId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "table": {
+            "$ref": "#/components/schemas/DropTable"
+          }
+        },
+        "required": [
+          "changes",
+          "table"
         ]
       }
     }

@@ -25,6 +25,7 @@ import java.time.LocalDateTime
  *   drop.mult            전체 드롭 확률 배율 (0~100)
  *   quest.drop.mult      퀘스트 진행 중에만 나오는 퀘스트 아이템(목표 드롭 수집) 확률 배율 (0~100, 2026-11-30)
  *   drop.{몬스터}.g{그룹}  해당 몬스터·그룹 드롭 확률 (0~1)
+ *   drop.{몬스터}.g{그룹}.w{아이템} 그 그룹 안 아이템 weight (0~10억, 0 = 드롭 안 함 — drops.csv 에 있는 몬스터 · 그룹 · 아이템만). 관리자 「몬스터 드롭」 화면 (#29 2026-12-02, DropTableController)
  *   respawn.mult         전체 리스폰 시간 배율 (0~100)
  *   respawn.{몬스터}      해당 몬스터 리스폰 초 (0 이상 — CSV 리젠 0(한 번만) 배치도 이 초로 리젠, 0 = 리젠 안 함. 2026-11-30)
  *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
@@ -138,8 +139,17 @@ class OverrideController(
 			if (v != 0.0 && v != 1.0) badRequest("미션 보정 값은 0(보정 없음) 또는 1(보정 있음)입니다.")
 			return
 		}
+		// #29 아이템 weight drop.{몬스터}.g{그룹}.w{아이템} — 게임 서버 RuntimeSettings.DropItemWeight
+		DROP_WEIGHT.matchEntire(key)?.let { dw ->
+			val (mid, gid, iid) = dw.destructured
+			val mon = meta.monster(mid.toInt()) ?: badRequest("몬스터 $mid 이 data/monsters.csv 에 없습니다.")
+			val grp = mon.drops.firstOrNull { it.group == gid.toInt() } ?: badRequest("몬스터 ${mon.id} ${mon.name} 의 드롭 그룹 $gid 이 data/drops.csv 에 없습니다.")
+			if (grp.items.none { it.itemId == iid.toInt() }) badRequest("아이템 $iid 이 몬스터 ${mon.id} ${mon.name} 드롭 그룹 $gid 에 없습니다 (data/drops.csv).")
+			if (v < 0 || v > DropMath.WEIGHT_MAX) badRequest("드롭 weight 는 0~1,000,000,000 입니다 (0 = 드롭 안 함).")
+			return
+		}
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / mission.overlevel_pct / mission.overlevel_min_pct / mission.overlevel.{미션} / combat.player_var_min_pct·max_pct / combat.mob_var_min_pct·max_pct / drop.{몬스터}.g{그룹} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
+			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / mission.overlevel_pct / mission.overlevel_min_pct / mission.overlevel.{미션} / combat.player_var_min_pct·max_pct / combat.mob_var_min_pct·max_pct / drop.{몬스터}.g{그룹} / drop.{몬스터}.g{그룹}.w{아이템} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
 		val (kind, target, group, bound) = m.destructured
 		when {
@@ -177,6 +187,8 @@ class OverrideController(
 	companion object {
 		val KEY = Regex("""^(drop|respawn|exp|gold|bp)\.(mult|\d{1,9})(?:\.g(\d{1,3})|\.(min|max))?$""")
 		/** #16 미션별 능력치 제한 보정 있음/없음 mission.overlevel.{미션 번호} */
+		/** #29 드롭 그룹 안 아이템 weight drop.{몬스터}.g{그룹}.w{아이템} */
+		val DROP_WEIGHT = Regex("""^drop\.(\d{1,9})\.g(\d{1,3})\.w(\d{1,9})$""")
 		val MISSION_CAP = Regex("""^mission\.overlevel\.(\d{1,9})$""")
 		/** #25 데미지 랜덤 범위 combat.{player|mob}_var_{min|max}_pct */
 		val VAR = Regex("""^combat\.(player|mob)_var_(min|max)_pct$""")

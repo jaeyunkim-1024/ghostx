@@ -15,6 +15,11 @@ export type InviteRow = Schemas["InviteRow"];
 export type InviteAccount = Schemas["InviteAccount"];
 export type CharStatRow = Schemas["Row"];
 export type HistoryRow = Schemas["Entry"];
+/** #29 몬스터 드롭표 (DropTableController) */
+export type DropTable = Schemas["DropTable"];
+export type DropGroupView = Schemas["DropGroupView"];
+export type DropItemView = Schemas["DropItemView"];
+export type DropSaved = Schemas["DropSaved"];
 export type Page<T> = { items: T[]; total: number; page: number; size: number };
 
 /** 피드백 처리 상태 (028 · FeedbackController) — openapi.json 재생성 전이라 직접 적음 (관리자 서버 data class 와 같음) */
