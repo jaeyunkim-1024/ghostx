@@ -31,7 +31,7 @@ public class MissionAutoLeaveTests
         foreach (var r in Rows("quest_fx_scenes.csv"))
         {
             Assert.True(sceneTime.ContainsKey(r[2]), $"장면 {r[2]} 이 event_scenes.csv 에 없음");
-            if (r[0] == "mission") clear[r[1]] = sceneTime[r[2]];
+            if (r[0] == "mission") clear[r[1]] = clear.GetValueOrDefault(r[1]) + sceneTime[r[2]];   // #36: 같은 미션 둘째 줄부터 = 클리어 장면 다음에 이어 틂 (미션 11 = es52 + es53)
             else if (r[0] == "bossclear")
             {
                 var m = missionOfMap.TryGetValue(r[1], out var mm) ? mm : r[1];   // 키가 미션 번호인 줄(1001)도 있음

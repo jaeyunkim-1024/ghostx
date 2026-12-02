@@ -189,8 +189,27 @@ for mp, s, cq in BOSS_CLEAR_SCENES:
 srv_path = os.path.join(ROOT, 'tools', 'data', 'quest_fx_server_scenes.csv')
 with open(srv_path, encoding='utf-8') as f:
     srv_rows = list(csv.DictReader(l for l in f if not l.startswith('#')))
+# #36 (12-02 사용자 확정): map 칸이 「accept:퀘스트」 · 「mission:미션」이면 방 입장 대신 그 때 (대사가 방 입장과 안 맞는 장면 — 미션9-14_검수.md)
+#   mission 은 클리어 장면(MISSION_SCENES) 다음에 이어 틂 — 클라 QuestFxData 가 같은 미션의 둘째 줄부터 뒤따르는 장면으로 받음
 for r in srv_rows:
-    scene_links.append({'when': 'enter', 'key': int(r['map']), 'scene': int(r['scene']), 'cond_quest': int(r['cond_quest']),
+    if None in r:
+        errors.append(f'quest_fx_server_scenes.csv 장면 {r["scene"]}: 칸이 많음(근거에 쉼표?) → {r[None]}')
+    mk = r['map']
+    if ':' in mk:
+        when, key = mk.split(':', 1)
+        if when not in ('accept', 'mission'):
+            errors.append(f'quest_fx_server_scenes.csv 장면 {r["scene"]}: 모르는 때 {when} (accept · mission 만)')
+            continue
+        if when == 'accept' and any(l['when'] == 'accept' and l['key'] == int(key) for l in scene_links):
+            errors.append(f'quest_fx_server_scenes.csv 장면 {r["scene"]}: 퀘스트 {key} 수락 장면이 이미 있음')
+            continue
+        if when == 'mission' and int(key) not in MISSION_SCENES:
+            errors.append(f'quest_fx_server_scenes.csv 장면 {r["scene"]}: 미션 {key} 클리어 장면이 없어 뒤에 붙일 수 없음')
+            continue
+        scene_links.append({'when': when, 'key': int(key), 'scene': int(r['scene']), 'cond_quest': int(r['cond_quest']),
+                            'source': ('퀘스트 수락 직후' if when == 'accept' else '미션 클리어 장면 다음') + ' (원작 서버 장면 · #36) — ' + r['basis']})
+        continue
+    scene_links.append({'when': 'enter', 'key': int(mk), 'scene': int(r['scene']), 'cond_quest': int(r['cond_quest']),
                         'source': '무대 방 첫 입장 · 1회 — ' + r['basis']})
 for r in scene_links:
     r.setdefault('cond_quest', 0)
@@ -203,6 +222,7 @@ STAGE_SCENES = [
     (150, 26, '미션 29 클리어 장면 — 원작 0x49b3cf 가 맵 26 을 불러 틈 (리메이크 게임 맵에 없음)'),
     (39, 90155, '퀘스트 191 수락 장면 — 배우 자리(원작 x 71~89)가 90155 걷는 칸 (수락 맵 90155, 다른 곳(휴대폰 등)에서 받으면 불러옴)'),
     (141, 290229, '퀘스트 1240 완료 장면 — 루나 「성벽 서측2를 통해서 히말라야로」 · 배우 자리 = 290229(성벽서측1) 걷는 칸, 완료 NPC 맵 290242 걷는 칸 밖(0/11)'),
+    (53, 110323, '#36 (12-02) 미션 11 클리어 장면 es52 다음 양호실 트위너 「마왕의 그림자」 — 배우 자리 (-11 -3) · (-9 -2) = 110323(의무실) 걷는 칸, 클리어는 110013 에서 나므로 불러옴'),
 ]
 stage_rows = [{'scene': s, 'stage_map': m, 'basis': b} for s, m, b in STAGE_SCENES]
 
@@ -500,7 +520,7 @@ write('quest_fx_points.csv', [
     '조사 지점 (ready 의 obj 0 = 이 code, 지점이 있는 맵에서만 ready 적용). 위치 = 중국판 interface/list_maptriggerlist.xml (cm → 게임 좌표). ' + COMMON,
 ], ['quest', 'code', 'map', 'x', 'y', 'z'], points)
 write('quest_fx_scenes.csv', [
-    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음) · trigger = 조사 성공 · map = 그 맵에 들어오면 3초 입력 잠금 뒤(원작 맵 입장 줄 「4 0」 · 「7 3 N」, 0x5709c3) · bossclear = 그 방 보스 처치(미션 끝) 직후 결과 전에(0x5735b0, key = 맵 번호) · enter = 원작 서버가 보내던 장면(0x591dd5) — 그 방(key = 맵)에 처음 들어갈 때 캐릭터마다 한 번(같은 방에 여럿이면 들어올 때마다 번호 작은 것 하나, 표 tools/data/quest_fx_server_scenes.csv). ' + COMMON,
+    '퀘스트·미션 → 이벤트 장면 (원작 exe 하드코딩 표 + trigger_cfg escene). when accept = 수락 직후 · finish = 완료 직후 · mission = 미션 클리어 뒤(원작 클리어 보상 상자 창을 닫을 때 0x48b570 → 0x49b0e0, key = 미션 번호 — QA-FLOW 11-29 정정: 예전 "미션 입장"은 잘못 읽음. 같은 미션 줄이 여럿이면 둘째 줄부터 클리어 장면 다음에 차례로 — #36) · trigger = 조사 성공 · map = 그 맵에 들어오면 3초 입력 잠금 뒤(원작 맵 입장 줄 「4 0」 · 「7 3 N」, 0x5709c3) · bossclear = 그 방 보스 처치(미션 끝) 직후 결과 전에(0x5735b0, key = 맵 번호) · enter = 원작 서버가 보내던 장면(0x591dd5) — 그 방(key = 맵)에 처음 들어갈 때 캐릭터마다 한 번(같은 방에 여럿이면 들어올 때마다 번호 작은 것 하나, 표 tools/data/quest_fx_server_scenes.csv). ' + COMMON,
     'cond_quest: 0 = 조건 없음 · map 줄 = 그 퀘스트를 받았거나 끝냈으면 안 틈 · bossclear 줄 = 그 퀘스트가 진행 중일 때만 틈 (원작 = 안내 퀘스트 [0x88f400] 비교) · enter 줄 = 그 퀘스트를 받았거나 끝낸 뒤에만 틈',
 ], ['when', 'key', 'scene', 'source', 'cond_quest'], scene_links)
 write('scene_stage_maps.csv', [

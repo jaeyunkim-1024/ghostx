@@ -289,18 +289,28 @@ namespace GhostX.Client.Quest
             // QA-SCENE 2026-11-29 (QA #30): 지금 방에서 틀면 카메라가 무대 맵 좌표를 찍어 배경 · 배우 없이 회색 → 리메이크는 맵을 따로 불러오지 않으므로
             //   무대 맵(미션 방은 원래 맵 = 번호 % 10000)에 들어갈 때까지 기다렸다가 틈. 미션 1 은 클리어 뒤 귀환 맵(ok_map 120)이 곧 무대.
             // QA-40: 장면 전용 무대 맵이 있는 장면(미션 10 → 906 · 29 → 26, data/scene_stage_maps.csv)은 바로 틂 — 그 맵을 장면 동안 불러옴(QuestFxStage, 원작 0x553290)
-            if (QuestFxData.StageMapOf(s) != 0) { QueueScene(s, $"미션 {m} 클리어 (무대 맵 {QuestFxData.StageMapOf(s)} 불러옴)"); return; }
+            // #36 (12-02): 클리어 장면 다음에 이어 트는 장면(미션 11 → es53 양호실 트위너) — 각자 무대 맵이 있으면 QuestFxStage 가 불러옴
+            var follow = QuestFxData.MissionFollowScenes(m);
+            if (QuestFxData.StageMapOf(s) != 0)
+            {
+                QueueScene(s, $"미션 {m} 클리어 (무대 맵 {QuestFxData.StageMapOf(s)} 불러옴)");
+                foreach (var f in follow) QueueScene(f, $"미션 {m} 클리어 장면 es{s} 다음");
+                return;
+            }
             int stage = StageMapOfMission(m);
             if (stage != 0 && MapBase(mapId) != stage)
             {
                 bool exists = false;
                 foreach (var id in GhostX.Client.ClientData.Data.Maps.Keys) if (MapBase(id) == stage) { exists = true; break; }
                 if (!exists) { Debug.LogError($"[GhostX] 미션 {m} 클리어 장면 es{s}: 원작 무대 맵 {stage} 이 리메이크 맵 표에 없음 → 장면을 못 틈 (맵 조립 필요 — 대조표 이벤트장면_원작대조.md)"); return; }
+                // s_stageScenes 는 뒤에서부터 꺼내므로 뒤따르는 장면을 먼저(거꾸로) 넣고 클리어 장면을 마지막에 → 클리어 장면 · 뒤따르는 장면 순으로 틂
+                for (int i = follow.Count - 1; i >= 0; i--) s_stageScenes.Add((follow[i], stage));
                 s_stageScenes.Add((s, stage));
                 Debug.Log($"[GhostX] 미션 {m} 클리어 → 이벤트 장면 es{s} 은 원작 무대 맵 {stage} 장면 — 그 맵에 들어가면 틈 (지금 맵 {mapId})");
                 return;
             }
             QueueScene(s, $"미션 {m} 클리어");
+            foreach (var f in follow) QueueScene(f, $"미션 {m} 클리어 장면 es{s} 다음");
         }
 
         /// <summary>미션 클리어 장면의 원작 무대 맵 (0x49b153 · 0x49b234 · 0x49b39a · 0x49b3cf 의 0x553290 인자), 없으면 0 = 지금 맵</summary>

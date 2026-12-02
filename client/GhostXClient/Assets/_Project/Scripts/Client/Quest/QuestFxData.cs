@@ -139,6 +139,17 @@ namespace GhostX.Client.Quest
         static readonly Dictionary<int, List<(int scene, int cond)>> s_enter = new Dictionary<int, List<(int scene, int cond)>>();
 
         /// <summary>
+        /// #36 (12-02): 미션 클리어 장면 다음에 이어 트는 장면들 (quest_fx_scenes.csv 같은 미션 번호의 둘째 줄부터, 표 순서) — 미션 11 → es52 다음 es53(양호실 트위너)
+        /// </summary>
+        public static IReadOnlyList<int> MissionFollowScenes(int mission)
+        {
+            Load();
+            return s_missionFollow.TryGetValue(mission, out var l) ? (IReadOnlyList<int>)l : Array.Empty<int>();
+        }
+
+        static readonly Dictionary<int, List<int>> s_missionFollow = new Dictionary<int, List<int>>();
+
+        /// <summary>
         /// QA-40: 장면 전용 무대 맵 (data/scene_stage_maps.csv — 원작 0x553290 처럼 장면 동안만 그 맵을 불러와 그 위에서 틂). 없으면 0 = 지금 맵.
         /// 표가 없으면 Error 한 번 · 0 (다른 연출은 그대로 — 이 표는 Ok 판정에 넣지 않음)
         /// </summary>
@@ -240,6 +251,13 @@ namespace GhostX.Client.Quest
                         if (!s_enter.TryGetValue(r.Int("key"), out var el)) s_enter[r.Int("key")] = el = new List<(int, int)>();
                         el.Add((r.Int("scene"), r.HasColumn("cond_quest") ? r.Int("cond_quest") : 0));
                         el.Sort((a, b) => a.scene.CompareTo(b.scene));
+                        continue;
+                    }
+                    if (r.Str("when") == "mission" && s_links.ContainsKey(key))
+                    {
+                        // #36: 같은 미션 둘째 줄부터 = 클리어 장면 다음에 이어 틂 (표 순서)
+                        if (!s_missionFollow.TryGetValue(r.Int("key"), out var fl)) s_missionFollow[r.Int("key")] = fl = new List<int>();
+                        fl.Add(r.Int("scene"));
                         continue;
                     }
                     if (s_links.ContainsKey(key)) Debug.LogError($"[GhostX] {r.Where}: 장면 연결 {key} 중복 → 앞 줄 씀");
