@@ -420,7 +420,7 @@ namespace GhostX.Client.UI.Hud
 
         public void SetChannelLabel(bool party) => Chat.SetText("ID_CHAT_TXT_OPTION", party ? "[파티채팅]" : "[전체채팅]");
 
-        /// <summary>미니맵 내용 (MAPUI — TownController.MapUi 가 Self · Party 를 연결)</summary>
+        /// <summary>미니맵 내용 (MAPUI — TownController.MapUi 가 Self · FillMarks 를 연결)</summary>
         public MapUiMinimap MinimapView { get; private set; }
 
         /// <summary>M 키 = 미니맵 켜고 끄기 (원작 keyinfo M · exe 0x474b32 슬롯 6 토글)</summary>

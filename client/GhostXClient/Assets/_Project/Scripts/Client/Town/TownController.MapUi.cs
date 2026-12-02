@@ -49,17 +49,35 @@ namespace GhostX.Client.Town
             if (mm != null)
             {
                 mm.Self = () => _meView != null ? _meView.transform : null;
-                mm.Party = PartyMinimapPositions;
+                mm.FillMarks = FillMinimapMarks;
             }
         }
 
-        /// <summary>같은 맵에 보이는 파티원 위치 (나 빼고) — 미니맵 SPR_PARTY</summary>
-        IEnumerable<Vector3> PartyMinimapPositions()
+        /// <summary>
+        /// 미니맵 움직이는 표시 (나 빼고, 같은 맵 = 이 맵에 스폰된 개체): 파티원(원작 SPR_PARTY) · 다른 캐릭터 · 살아 있는 몬스터 · 보스
+        /// (사용자 요청 12-02 — 보스 = 클라 data monsters.csv boss 열). 죽은 몬스터(Dead)는 바로 빠짐
+        /// </summary>
+        void FillMinimapMarks(List<MapUiMinimap.Mark> list)
         {
-            if (S == null || !S.InParty) yield break;
-            foreach (var m in S.Party.Members)
-                if (m.CharId != S.CharId && _others.TryGetValue(m.CharId, out var r) && r != null && r.View != null)
-                    yield return r.View.transform.position;
+            if (S == null) return;
+            foreach (var kv in _others)
+            {
+                var r = kv.Value;
+                if (r == null || r.View == null || !r.gameObject.activeInHierarchy) continue;
+                MapUiMinimap.MarkKind kind;
+                if (r.Kind == EntityKind.Monster)
+                {
+                    if (r.Dead) continue;
+                    kind = ClientData.Data.Monsters.TryGetValue(r.MonsterId, out var def) && def.Boss ? MapUiMinimap.MarkKind.Boss : MapUiMinimap.MarkKind.Monster;
+                }
+                else if (r.Kind == EntityKind.Player)
+                {
+                    if (r.Id == S.CharId) continue;
+                    kind = IsPartyMember(r.Id) ? MapUiMinimap.MarkKind.Party : MapUiMinimap.MarkKind.Player;
+                }
+                else continue;
+                list.Add(new MapUiMinimap.Mark { Kind = kind, Pos = r.transform.position, Id = r.Id });
+            }
         }
 
         /// <summary>DamageBatch: 내가 때린 몬스터가 보스면 원작 보스 정보 갱신 (exe 0x485710 — 표시 여부 = 때린 사람이 나)</summary>
