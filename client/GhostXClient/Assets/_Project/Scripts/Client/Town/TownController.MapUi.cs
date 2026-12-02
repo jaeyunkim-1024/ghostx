@@ -113,6 +113,7 @@ namespace GhostX.Client.Town
             {
                 Viewer = () => S,   // 아이템 칸 설명창 (피드백 18 후속)
                 OnStart = StartMission,
+                CanBoss = MissionBossVisible, OnBoss = StartMissionBoss,   // [BOSS] 클리어한 미션 보스 방 바로 (TownController.MissionBoss.cs, 12-03)
                 OnRanking = id =>
                 {
                     Debug.LogWarning($"[GhostX] 미션 {id} 랭킹보기: 랭킹 창(mission_ranking.xml)은 MISSION 작업 몫이라 아직 없음");

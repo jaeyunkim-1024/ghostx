@@ -81,6 +81,7 @@ public sealed partial class GameWorld : IHostedService
         InitFieldRooms();   // 필드 맵 상시 룸 + 몬스터 (GameWorld.Field.cs, C7)
         AddQuestReturnExits();   // 출구 없는 퀘스트 맵 들어온 자리 「D 나간다」 (GameWorld.QuestExit.cs, QA 52)
         FixMissionArrivals();    // 미션 방 입장 위치가 내용 없는 칸 묶음이면 고쳐 씀 + Error (GameWorld.MissionArrival.cs, 피드백 22)
+        CheckMissionBossRooms(); // 미션 상세창 [BOSS] 보스 방을 못 정하는 미션 Error (GameWorld.MissionBossEntry.cs, 12-03)
     }
 
     /// <summary>이 맵에서 걸을 수 있는 곳인지 (판정 자료가 없으면 넓은 경계만)</summary>
@@ -446,7 +447,7 @@ public sealed partial class GameWorld : IHostedService
             case C2S_PartyMatchCancel: OnPartyMatchCancel(p); break;
             case C2S_DungeonEnterReq de: OnDungeonShortcut(p, de.MapId); break;   // 예전 '던전 바로가기' — 기본 거절 (QA 12)
             case C2S_DungeonLeave: OnDungeonLeave(p); break;
-            case C2S_MissionStart mst: OnMissionStart(p, mst.MissionId); break;   // 미션 (GameWorld.Mission.cs)
+            case C2S_MissionStart mst: OnMissionStart(p, mst.MissionId, mst.Boss); break;   // 미션 (GameWorld.Mission.cs · [BOSS] = GameWorld.MissionBossEntry.cs)
             case C2S_MissionRecordsReq: OnMissionRecords(p); break;
             case C2S_MissionRankingReq mrk: OnMissionRanking(p, mrk.MissionId); break;
             case C2S_PartyRevive prv: OnPartyRevive(p, prv.TargetId); break;
@@ -616,7 +617,8 @@ public sealed partial class GameWorld : IHostedService
     /// 던전 입장 (설계 §3-5 line ~311): 파티장(혼자면 본인)이 마을 포털 근처에서 요청 →
     /// 파티원 전원 같은 마을·포털 근처·생존 확인 → 인스턴스 룸 생성 → 전원 마을에서 빼고 던전 EnterMap
     /// </summary>
-    void OnDungeonEnter(Player p, int mapId)
+    /// <param name="at">입장 자리 (null = maps.csv 입장 위치) · bossRush = 미션 상세창 [BOSS] 진행 (GameWorld.MissionBossEntry.cs)</param>
+    void OnDungeonEnter(Player p, int mapId, (float X, float Z)? at = null, bool bossRush = false)
     {
         if (p.Room.IsInstance) { DungeonResult(p, DungeonResultCode.AlreadyInDungeon, "이미 던전 안에 있습니다."); return; }
         if (!_data.Maps.TryGetValue(mapId, out var map) || map.Kind != MapKind.Dungeon) { DungeonResult(p, DungeonResultCode.BadMap, "들어갈 수 없는 던전입니다."); return; }
@@ -641,9 +643,9 @@ public sealed partial class GameWorld : IHostedService
         foreach (var m in members)
         {
             DungeonResult(m, DungeonResultCode.Ok, "던전에 입장합니다.", map.Id, room.InstanceId);
-            MovePlayerTo(m, room, map.SpawnX, map.SpawnZ, (short)map.Dir);
+            MovePlayerTo(m, room, at?.X ?? map.SpawnX, at?.Z ?? map.SpawnZ, (short)map.Dir);
         }
-        OnMissionInstanceCreated(room, members);   // 미션 진행 시작 (GameWorld.Mission.cs)
+        OnMissionInstanceCreated(room, members, bossRush);   // 미션 진행 시작 (GameWorld.Mission.cs)
         p.Party?.Send(p.Party.ToState());   // 파티원 맵 표시 갱신
     }
 

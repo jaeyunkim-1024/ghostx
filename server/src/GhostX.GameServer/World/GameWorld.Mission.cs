@@ -46,6 +46,8 @@ public sealed partial class GameWorld
         public readonly Dictionary<long, MissionHold> Holds = new();
         /// <summary>유예만 남고 사람이 없어 멈춘 진행의 마지막 틱 시각 (시각 미루기용, 멈추지 않았으면 null)</summary>
         public DateTime? FrozenLast;
+        /// <summary>미션 상세창 [BOSS] 로 보스 방부터 시작한 다시 돌기 — 점수 · 퍼펙트 · High Score · 랭킹 기록 안 함 (GameWorld.MissionBossEntry.cs, 12-03)</summary>
+        public bool BossRush;
         public MissionStat StatOf(long charId) => Stats.TryGetValue(charId, out var s) ? s : Stats[charId] = new MissionStat();
         public int PlayerCount => Rooms.Values.Sum(r => r.Count);
     }
@@ -68,7 +70,7 @@ public sealed partial class GameWorld
     }
 
     /// <summary>미션 창 [시작] (원작 0x7677). 성공·실패 모두 S2C_DungeonEnterResult</summary>
-    void OnMissionStart(Player p, int missionId)
+    void OnMissionStart(Player p, int missionId, bool boss = false)
     {
         if (!_data.Missions.TryGetValue(missionId, out var m)) { DungeonResult(p, DungeonResultCode.NoMission, "없는 미션입니다."); return; }
         // 콘텐츠 단계 (운영값 content.phase, 기본 1 — QUEST): 2차(중국판 전용) 미션은 단계 2 부터
@@ -96,6 +98,7 @@ public sealed partial class GameWorld
             DungeonResult(p, DungeonResultCode.QuestNotDone, low == p ? $"레벨 {m.Level} 이상만 시작할 수 있는 미션입니다." : $"{low.Name}님의 레벨이 낮아 시작할 수 없는 미션입니다. (레벨 {m.Level} 이상)");
             return;
         }
+        if (boss) { MissionBossStart(p, m); return; }   // 미션 상세창 [BOSS] — 클리어 · 보스 방 검증 뒤 보스 방부터 (GameWorld.MissionBossEntry.cs)
         int entry = MissionEntryMap(m);
         if (entry == 0)
         {
@@ -107,7 +110,7 @@ public sealed partial class GameWorld
     }
 
     /// <summary>OnDungeonEnter 가 인스턴스를 만들고 파티원을 옮긴 직후 부름 → 미션 진행 시작</summary>
-    void OnMissionInstanceCreated(Room room, List<Player> members)
+    void OnMissionInstanceCreated(Room room, List<Player> members, bool bossRush = false)
     {
         var m = _data.MissionOfMap(room.MapId);
         if (m == null)
@@ -115,11 +118,13 @@ public sealed partial class GameWorld
             _log.LogError("던전 맵 {Map} 이 미션 표(mission_maps.csv)에 없음 — 미션 결과·귀환 없이 진행", room.MapId);
             return;
         }
-        var run = new MissionRun { Id = ++_nextMissionRunId, Def = m, PartySize = members.Count };
+        var run = new MissionRun { Id = ++_nextMissionRunId, Def = m, PartySize = members.Count, BossRush = bossRush };
         run.Rooms[room.MapId] = room;
         _missionByRoom[room.InstanceId] = run;
         foreach (var p in members) run.StatOf(p.CharId);
-        if (room.MapId != m.StartMap)
+        if (bossRush)
+            _log.LogInformation("미션 {Mission} {Title} 진행 {Run} [BOSS] 보스 방 {Map} 부터 시작 · {Count}명 — 점수 · 퍼펙트 · 랭킹 기록 안 함", m.Id, m.Title, run.Id, room.MapId, members.Count);
+        else if (room.MapId != m.StartMap)
             _log.LogInformation("미션 {Mission} {Title} 진행 {Run}: 원작 시작 맵 {Start} 이 조립 안 돼 {Map} 부터 시작 (원작과 다름)", m.Id, m.Title, run.Id, m.StartMap, room.MapId);
         else
             _log.LogInformation("미션 {Mission} {Title} 진행 {Run} 시작 · {Count}명", m.Id, m.Title, run.Id, members.Count);
@@ -347,6 +352,7 @@ public sealed partial class GameWorld
             // 점수 = 사용자 결정 M1 (처치율 · 보스율은 파티 합, 콤보 · 사망은 개인 — data/tuning.csv mission.*)
             int score = MissionRules.Score(run.Def, _data.Tuning.Mission, kills, boss, s.MaxCombo, seconds, s.Deaths);
             var checks = MissionRules.PerfectChecks(run.Def, score, seconds, s.Deaths);
+            if (run.BossRush) { score = 0; checks = default; }   // [BOSS] = 정상 진행 아님 → 점수 · 퍼펙트 없음 (기록도 안 함 — res.NoRecord, 12-03)
             byte kind = MissionRules.Kind(true, checks);
             // 결과 EXP = 사용자 결정 M2 (권장 레벨 필요 경험치 × 30% · 60%) — 사용자 결정 2026-11-30 피드백 19: 캐릭터마다 그 미션 첫 클리어만, 반복 클리어 0.
             // 첫 클리어인지는 character_mission.cleared (SaveMissionRecord 의 DB 트랜잭션) 로 판정 → 지급 · 결과 창 EXP 칸은 거기서
@@ -358,6 +364,7 @@ public sealed partial class GameWorld
                 MonsterKills = (short)Math.Min(kills, short.MaxValue), BossKills = (short)Math.Min(boss, short.MaxValue),   // 파티 합 (M3)
                 Seconds = seconds, QuestPercent = 100, Score = score, Exp = 0,
                 ScoreOk = checks.ScoreOk, TimeOk = checks.TimeOk, NoDeathOk = checks.NoDeathOk,
+                NoRecord = run.BossRush,
             };
             if (deferred.TryGetValue(p.CharId, out var inv)) { MissionClearDeferStart(p, run, res, exp, inv); continue; }
             SaveMissionRecord(p, res, exp);
@@ -390,6 +397,7 @@ public sealed partial class GameWorld
     /// 그때 이미 접속을 끊었으면 결과 EXP 를 바로 저장</param>
     void SaveMissionRecord(Player p, S2C_MissionResult res, long firstExp, bool sendResult = true)
     {
+        if (res.NoRecord) { MissionBossRushResult(p, res, sendResult); return; }   // [BOSS] 진행: 기록 저장 없이 결과만 (GameWorld.MissionBossEntry.cs, 12-03)
         long charId = p.CharId; int mid = res.MissionId;
         byte earned = res.Kind == MissionRules.Perfect ? RewardEarnedBit : (byte)0;
         RunDb(p, "mission-clear", async (c, tx) =>

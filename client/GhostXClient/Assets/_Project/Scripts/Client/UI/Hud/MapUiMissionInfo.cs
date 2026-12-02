@@ -19,6 +19,7 @@ namespace GhostX.Client.UI.Hud
     /// - 퍼펙트 조건: 있는 조건만 위 줄부터 (s_00422~424), 달성한 줄 = REDLINE, 클리어했으면 CLEARMARK (exe 0x7a4850 · 0x7a28ee)
     /// - [시작] = 원작 0x7677 → C2S_MissionStart (서버 판정 · 결과는 S2C_DungeonEnterResult). 창 닫음
     /// - [랭킹보기] = 랭킹 창(MISSION 작업자 N) 아직 없음 → 안내
+    /// - [BOSS] = 원작에 없는 리메이크 개선 (2026-12-03 사용자 요청): 클리어한 미션만 [시작] 오른쪽에 → C2S_MissionStart.Boss (보스 방부터 다시 돌기, 기록 없음)
     /// 이 창은 MAPUI(시티맵) 흐름용 — MISSION 작업자의 미션 창(MissionWindow)이 생기면 그쪽으로 합칠 것.
     /// </summary>
     public sealed class MapUiMissionInfo
@@ -39,6 +40,16 @@ namespace GhostX.Client.UI.Hud
         /// <summary>[시작] → 미션 키</summary>
         public Action<int> OnStart;
         public Action<int> OnRanking;
+        /// <summary>
+        /// [BOSS] (2026-12-03 사용자 요청, 원작에 없음): 보이는지(클리어한 미션 · 보스 방 있음 — Shared MissionBossEntryRules.ButtonVisible) · 누름 → 미션 키.
+        /// [시작]과 같은 그림 · 크기 · 글꼴 · 색 (OriginalPanel.CloneButton), 순서 [시작][BOSS] — 보일 때만 [시작]을 왼쪽 칸으로 옮기고 설명 글을 단추 줄 위까지로 줄임
+        /// </summary>
+        public Func<MissionDef, bool> CanBoss;
+        public Action<int> OnBoss;
+        const string BossBtn = "GX_MISSION_BTN_BOSS";
+        /// <summary>원작 [시작] 자리 x (mission.xml 402~492) · [BOSS] 가 보일 때 [시작] x (BOSS 가 원작 [시작] 자리, 사이 4px) · 설명 글 칸 위 · 원작 높이 · 단추 줄 위 2px 까지 높이</summary>
+        const int StartX = 402, StartXWithBoss = 402 - 90 - 4, StoryH = 59, StoryHWithBoss = 221 - 2 - 173;
+        readonly VisualElement _bossBtn;
 
         public bool Visible => _layer.style.display == DisplayStyle.Flex;
         public int MissionId => _m != null ? _m.Id : 0;
@@ -64,6 +75,12 @@ namespace GhostX.Client.UI.Hud
             _story.style.marginLeft = 0; _story.style.marginTop = 0; _story.style.paddingLeft = 0; _story.style.paddingTop = 0;
             if (his != null) his.Add(_story);
             _p.OnClick("ID_MISSION_BTN_START", () => { var id = MissionId; Close(); if (id != 0) OnStart?.Invoke(id); });
+            _bossBtn = _p.CloneButton("ID_MISSION_BTN_START", BossBtn, StartX, "BOSS");   // 못 만들면 CloneButton 이 Error — 단추 없이 엶
+            if (_bossBtn != null)
+            {
+                _bossBtn.style.display = DisplayStyle.None;
+                _p.OnClick(BossBtn, () => { var id = MissionId; Close(); if (id != 0) OnBoss?.Invoke(id); });
+            }
             _p.OnClick("ID_MISSION_BTN_RANKING", () => { if (_m != null) OnRanking?.Invoke(_m.Id); });
             _p.OnClick("ID_MISSION_BTN_CLOSE", Close);
             // 필요 · 보상 아이템 칸 마우스 올림 = 아이템 설명창 (가방과 같은 InventoryPanel.Describe, 보상 등급 · 노란 옵션 = 원작 표 값 — 피드백 18 후속)
@@ -149,6 +166,17 @@ namespace GhostX.Client.UI.Hud
             }
             _p.Show("ID_MISSION_SPR_CLEARMARK", cleared);
             _p.SetText("ID_MISSION_TXT_MYSCORE", (rec != null ? rec.BestScore : 0).ToString());   // 영상: 기록 없으면 0
+            LayoutBoss(_bossBtn != null && CanBoss != null && CanBoss(m));
+        }
+
+        /// <summary>[BOSS] 보임: [시작]을 왼쪽 칸으로 · BOSS = 원작 [시작] 자리 · 설명 글(스크롤)은 단추 줄 위까지. 숨김: 원작 배치 그대로</summary>
+        void LayoutBoss(bool boss)
+        {
+            if (_bossBtn != null) _bossBtn.style.display = boss ? DisplayStyle.Flex : DisplayStyle.None;
+            var start = _p.Get("ID_MISSION_BTN_START");
+            if (start != null) start.style.left = boss ? StartXWithBoss : StartX;
+            var his = _p.Get("ID_MISSION_HIS_STORY");
+            if (his != null) his.style.height = boss ? StoryHWithBoss : StoryH;
         }
 
         static Sprite PicOf(MissionDef m)

@@ -66,6 +66,7 @@ namespace GhostX.Client.UI.Hud
                 if (e == null) continue;
                 e.name = id;
                 _els[id] = e;
+                if (n.Name == "button") _buttonNodes[id] = n;   // 같은 그림 단추 하나 더 (OriginalPanel.Clone.cs)
                 if (hide != null && hide.Contains(id)) e.style.display = DisplayStyle.None;
                 Root.Add(e);
                 WinDragNote(n, id, e, hidden);   // 창 끌기: 위쪽 영역 후보 (WINDRAG)

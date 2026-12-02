@@ -59,6 +59,11 @@ namespace GhostX.Shared.Net
     public partial class C2S_MissionStart
     {
         public int MissionId { get; set; }
+        /// <summary>
+        /// 미션 상세창 [BOSS] (2026-12-03 사용자 요청, 원작에 없음 — 프로토콜 40): 클리어한 미션을 시작 방 대신 보스 방부터 다시 돌기.
+        /// 서버가 클리어 여부 · 보스 방(Shared MissionBossEntryRules)을 검증. 점수 · 퍼펙트 · High Score · 랭킹은 기록 안 함
+        /// </summary>
+        public bool Boss { get; set; }
     }
 
     /// <summary>미션 맵(방)에 들어감 — 미션 시작 첫 방이면 First (클라가 mission_title 을 띄움, 원작은 입장 트리거)</summary>
@@ -95,6 +100,9 @@ namespace GhostX.Shared.Net
         public bool ScoreOk { get; set; }
         public bool TimeOk { get; set; }
         public bool NoDeathOk { get; set; }
+        /// <summary>서버 안에서만 (보내지 않음): [BOSS] 로 들어온 진행의 결과 — 기록(character_mission 점수 · 퍼펙트 · High Score · 랭킹 · 클리어 수)을 저장하지 않음</summary>
+        [MemoryPackIgnore]
+        public bool NoRecord { get; set; }
     }
 
     [MemoryPackable]
