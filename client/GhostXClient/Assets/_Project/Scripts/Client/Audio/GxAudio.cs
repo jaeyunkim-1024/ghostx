@@ -293,6 +293,36 @@ namespace GhostX.Client.Audio
             if (!sceneFlat) v = Mathf.Min(1f, v * SfxVolume);
             if (v <= 0.001f) return;
             s_i.Source().PlayOneShot(clip, Gain(v));
+            LogArrivalSound(name, v, at.HasValue);
+        }
+
+        // ---- 진단 (12-02 사용자 제보: "맵 도착 순간 「D 들어간다」 안내 소리(띠리릭)가 2~4번 남").
+        // 코드 전수 확인 결과 D 안내(KeyPrompt · TownHud.SetExitPrompt · OriginalHud.SetGuide)는 소리를 내지 않음 (KeyPrompt.OnShown 구독자 0 —
+        // 처음 만든 7e612b1 부터). 효과음은 전부 이 Play 한 곳을 지나므로, 맵 도착 뒤 몇 초 동안 실제로 난 소리 이름 · 부른 곳을 남겨 원인 소리를 특정한다.
+        // 소리 자체 · 음량 · 좌우는 안 건드림 (로그만)
+        const float ArrivalLogSec = 6f;
+        static float s_arrivedAt = -1000f;
+        static int s_arrivalMap;
+
+        static void LogArrivalSound(string name, float v, bool threeD)
+        {
+            float t = Time.unscaledTime - s_arrivedAt;
+            if (t < 0f || t > ArrivalLogSec) return;
+            Debug.Log($"[GhostX] 소리 진단: 맵 {s_arrivalMap} 도착 {t:0.00}초 뒤 「{name}」 재생 (음량 {v:0.00}, {(threeD ? "3D" : "2D")}) · 부른 곳 {Caller()}");
+        }
+
+        /// <summary>Play 를 부른 코드 (GxAudio 밖 첫 두 단계) — 진단 로그용</summary>
+        static string Caller()
+        {
+            var st = new System.Diagnostics.StackTrace(2, false);
+            var parts = new List<string>();
+            for (int i = 0; i < st.FrameCount && parts.Count < 2; i++)
+            {
+                var m = st.GetFrame(i)?.GetMethod();
+                if (m == null || m.DeclaringType == typeof(GxAudio)) continue;
+                parts.Add($"{m.DeclaringType?.Name}.{m.Name}");
+            }
+            return parts.Count == 0 ? "알 수 없음" : string.Join(" ← ", parts);
         }
 
         /// <summary>
@@ -450,6 +480,7 @@ namespace GhostX.Client.Audio
                 if (area != _bgmArea && !area.gameObject.scene.name.StartsWith("Stage_", System.StringComparison.Ordinal))
                 {
                     _bgmArea = area;
+                    s_arrivedAt = Time.unscaledTime; s_arrivalMap = area.MapId;   // 소리 진단 시작 (LogArrivalSound)
                     var (rule, name, vol) = BgmFor(area.MapId);
                     ApplyMapLoop(area.MapId);
                     // 맵 1(로비): 원작 0x555caa 는 0x4d1410 결과에 따라 곡을 안 바꾸는 갈래가 있음(조건 뜻 미확인) → 시작화면 곡이 이미 bgm_1 이면 끊지 않음 (예전 동작 유지)
