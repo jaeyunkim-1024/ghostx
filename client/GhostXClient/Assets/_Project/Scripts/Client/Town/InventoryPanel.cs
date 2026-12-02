@@ -1036,7 +1036,7 @@ namespace GhostX.Client.Town
                 case ItemType.Weapon: lines.Add($"요괴병기 · {ClientData.FamilyName(d.Family)}"); break;
                 case ItemType.Armor: lines.Add("방어구"); break;
                 case ItemType.Accessory: lines.Add("장신구"); break;
-                case ItemType.Material: lines.Add("재료"); break;
+                case ItemType.Material: lines.Add("재료"); AddDropSourceLines(lines, d.Id); break;
                 case ItemType.Revive: lines.Add("부활 (쓰러졌을 때 사용 여부를 묻습니다)"); break;
                 case ItemType.Cube:
                     // 원작 큐브 설명창 (exe 0x71efa6·0x723faf): 설명 l_06693 + "연성가능 요괴병기" 목록 + "충전: %d/%d"
@@ -1076,6 +1076,19 @@ namespace GhostX.Client.Town
             if (d.Crit > 0) lines.Add($"치명타 +{d.Crit * 100f:0.#}%");
             if (d.Stack > 1) lines.Add($"최대 {d.Stack}개까지 겹침");
             return string.Join("\n", lines);
+        }
+
+        /// <summary>
+        /// 재료 「얻는 곳」 (GitHub #31, 12-02 사용자 — 원작엔 없음): 떨어뜨리는 몬스터 이름 Lv · 맵/미션 이름('작은따옴표'), 드롭률 숫자 없음.
+        /// 몬스터 3줄 · 곳 2개까지(넘치면 "외 N종" · "외 N곳") — Shared DropSourceRules (drops.csv · spawns.csv, 콘텐츠 단계 밖 · 배치 없는 몬스터 뺌).
+        /// 떨어뜨리는 몬스터가 없으면(퀘스트 · 상점으로만 얻음) 줄을 넣지 않음. 생성 창 재료 칸 설명창도 이 줄을 씀 (ArmCreateTab)
+        /// </summary>
+        static void AddDropSourceLines(List<string> lines, int itemId)
+        {
+            var src = DropSourceRules.Lines(ClientData.Data, itemId, GhostX.Client.Quest.QuestLog.CurrentContentPhase);
+            if (src.Count == 0) return;
+            lines.Add(Colored("얻는 곳", TipGray));
+            foreach (var s in src) lines.Add("  " + s);
         }
 
         /// <summary>

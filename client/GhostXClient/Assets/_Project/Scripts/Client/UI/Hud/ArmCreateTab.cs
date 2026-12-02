@@ -36,10 +36,13 @@ namespace GhostX.Client.UI.Hud
         GameObject _pet;
         int _petWeapon;
         float _yesUntil = -1f;
+        /// <summary>재료 줄 마우스 올림 = 가방과 같은 아이템 설명창 (재료 「얻는 곳」 몬스터 · 맵 — GitHub #31). 원작 ITEM1 · ITEM2 칸 배치는 그대로</summary>
+        readonly GhostX.Client.Town.ItemTip _tip;
 
         public ArmCreateTab(ArmMenuPanel host, VisualElement parent) : base(host, parent, "pet_create.xml", Hidden)
         {
             if (!P.Loaded) return;
+            _tip = new GhostX.Client.Town.ItemTip(parent);   // 창보다 뒤에 만들어 위에 뜸 (보일 때 BringToFront)
             _list = Box(ListRect, PickingMode.Position);
             _list.RegisterCallback<WheelEvent>(e => { _scroll = Mathf.Clamp(_scroll + (e.delta.y > 0 ? 1 : -1), 0, Math.Max(0, _rows.Count - Rows)); DrawList(); e.StopPropagation(); });
             // 고른 요괴병기 정보 칸 (원작 창 오른쪽 위 격자 칸 726~982 × 100~356 — 견본 글 자리는 추정)
@@ -96,7 +99,7 @@ namespace GhostX.Client.UI.Hud
         }
 
         public override void Show() { base.Show(); _stage.Active = true; }
-        public override void Hide() { base.Hide(); _stage.Active = false; }
+        public override void Hide() { base.Hide(); _stage.Active = false; _tip?.Hide(); }
 
         void Sort(int col)
         {
@@ -166,6 +169,7 @@ namespace GhostX.Client.UI.Hud
         void ShowDetail()
         {
             _info.Clear(); _skills.Clear();
+            _tip?.Hide();
             SetHistory("ID_PETCREATE_HIS_COMMENT", "", Color.white);
             SetHistory("ID_PETCREATE_HIS_ITEM1", "", Color.white);
             SetHistory("ID_PETCREATE_HIS_ITEM2", "", Color.white);
@@ -220,19 +224,31 @@ namespace GhostX.Client.UI.Hud
             {
                 int have = BagCount(m.ItemId);
                 d.Items.TryGetValue(m.ItemId, out var md);
-                return (Text: $"{md?.Name ?? m.ItemId.ToString()} ({have}/0/{m.Count})", Ok: have >= m.Count);
+                if (md == null) Debug.LogError($"[GhostX] 요괴병기 생성 재료 {m.ItemId} 가 items.csv · arm_items.csv 에 없음 ({ClientData.WeaponName(w)}) — 이름 · 설명창 없이 번호로 보임");
+                return (Item: m.ItemId, Text: $"{md?.Name ?? m.ItemId.ToString()} ({have}/0/{m.Count})", Ok: have >= m.Count);
             }).ToList();
             int half = (lines.Count + 1) / 2;
             FillMats("ID_PETCREATE_HIS_ITEM1", lines.Take(half));
             FillMats("ID_PETCREATE_HIS_ITEM2", lines.Skip(half));
         }
 
-        void FillMats(string id, IEnumerable<(string Text, bool Ok)> lines)
+        void FillMats(string id, IEnumerable<(int Item, string Text, bool Ok)> lines)
         {
             var sv = P.Get<ScrollView>(id);
             if (sv == null) return;
             sv.Clear();
-            foreach (var (t, ok) in lines) sv.Add(Text(t, 12, ok ? Color.white : new Color(1f, 0.45f, 0.45f)));
+            foreach (var (item, t, ok) in lines)
+            {
+                var l = Text(t, 12, ok ? Color.white : new Color(1f, 0.45f, 0.45f));
+                // 재료 줄 마우스 올림 = 아이템 설명창 (이름 · 「얻는 곳」 몬스터 Lv · 맵/미션 — #31)
+                if (ClientData.Data.Items.ContainsKey(item))
+                {
+                    l.pickingMode = PickingMode.Position;
+                    l.RegisterCallback<PointerEnterEvent>(_ => _tip.ShowItem(new ItemSlotInfo { ItemId = item, Count = 1 }, S, l.worldBound));
+                    l.RegisterCallback<PointerLeaveEvent>(_ => _tip.Hide());
+                }
+                sv.Add(l);
+            }
         }
 
         void SetHistory(string id, string text, Color c)

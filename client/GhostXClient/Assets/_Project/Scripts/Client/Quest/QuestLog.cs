@@ -32,6 +32,8 @@ namespace GhostX.Client.Quest
         public readonly HashSet<int> Offered = new HashSet<int>();
         /// <summary>서버 콘텐츠 단계 (운영값 content.phase — 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지). 이보다 큰 phase 퀘스트 · 미션은 목록에서 뺌 (진행 중인 것은 그대로)</summary>
         public int ContentPhase { get; private set; } = 1;
+        /// <summary>지금 로그인의 콘텐츠 단계 — 기록을 새로 만들지 않고 읽기만 (아이템 설명창 「얻는 곳」 #31 — 남의 SessionState 로 Of 를 부르면 기록이 비워짐)</summary>
+        public static int CurrentContentPhase => s_cur?.ContentPhase ?? 1;
         public bool InPhase(QuestDef q) => q.Phase <= ContentPhase;
         /// <summary>시간 제한 퀘스트 → 끝나는 시각 (Time.realtimeSinceStartup 기준, 서버 남은 초로 맞춤)</summary>
         readonly Dictionary<int, float> _deadline = new Dictionary<int, float>();
