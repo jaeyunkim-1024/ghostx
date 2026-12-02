@@ -175,10 +175,12 @@ namespace GhostX.Client.UI
         public void ShowSideAtBar(VisualElement e) => ShowAtBar(e, false);
 
         /// <summary>
-        /// 몬스터 데미지 숫자 자리 (사용자 결정 2026-12-02, GitHub #11 "숫자가 공격 시 몬스터 체력바 위에서 수직으로 페이드아웃 되면서 올라가고"):
-        /// HP 막대 위 — 가로 = 막대 가운데, 숫자 아랫변 = 막대 윗변 − 2px. 떠오름 · 흐려짐 · 기울임은 TownHud 가 marginTop · opacity · rotate 로
+        /// 몬스터 데미지 숫자 자리 (사용자 확정 시안 08-데미지_크기_시안, 2026-12-02 #11):
+        /// 이름 글자 줄 사각형의 왼쪽 위 모서리 — 숫자 가운데 x = 글자 줄 왼쪽 끝, 숫자 요소 아랫변 = 글자 줄 윗변
+        /// (translate −50% · −100%, 세로 미세 위치 · 떠오름 · 흐려짐 · 기울임은 TownHud 가 marginTop · opacity · rotate 로).
+        /// 이름 글자보다 뒤에 그림(Root 맨 앞에 넣음) — "몬스터 이름 뒤에서 시작하듯이"
         /// </summary>
-        public void ShowAboveBar(VisualElement e) => ShowAtBar(e, true);
+        public void ShowBehindName(VisualElement e) => ShowAtBar(e, true);
 
         void ShowAtBar(VisualElement e, bool above)
         {
@@ -186,7 +188,8 @@ namespace GhostX.Client.UI
             if (e == null) return;
             e.style.position = Position.Absolute;
             e.style.translate = above ? new Translate(Length.Percent(-50), Length.Percent(-100)) : new Translate(0, Length.Percent(-50));
-            Root.Add(e);
+            if (above) Root.Insert(0, e);   // 이름 글자 · 칭호보다 뒤
+            else Root.Add(e);
             _side = e;
             _sideAtBar = true;
             _sideAbove = above;
@@ -197,6 +200,7 @@ namespace GhostX.Client.UI
                 _barHooked = true;
                 Root.RegisterCallback<GeometryChangedEvent>(_ => { if (_side != null && _sideAtBar) PlaceAtBar(_side); });
                 _barRoot.RegisterCallback<GeometryChangedEvent>(_ => { if (_side != null && _sideAtBar) PlaceAtBar(_side); });
+                _row.RegisterCallback<GeometryChangedEvent>(_ => { if (_side != null && _sideAtBar) PlaceAtBar(_side); });
             }
         }
 
@@ -204,14 +208,16 @@ namespace GhostX.Client.UI
 
         void PlaceAtBar(VisualElement e)
         {
-            var b = _barRoot.layout;
-            if (float.IsNaN(b.width) || b.width <= 0f) return;
             if (_sideAbove)
             {
-                e.style.left = Mathf.Round(b.x + b.width * 0.5f);
-                e.style.top = Mathf.Round(b.y - 2f);
+                var rw = _row.layout;
+                if (float.IsNaN(rw.width) || rw.width <= 0f) return;
+                e.style.left = Mathf.Round(rw.x);
+                e.style.top = Mathf.Round(rw.y);
                 return;
             }
+            var b = _barRoot.layout;
+            if (float.IsNaN(b.width) || b.width <= 0f) return;
             e.style.left = Mathf.Round(b.xMax + 6f);
             e.style.top = Mathf.Round(b.y + b.height * 0.5f);
         }

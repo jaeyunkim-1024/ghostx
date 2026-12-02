@@ -30,7 +30,7 @@ namespace GhostX.Client.UI
         static readonly Dictionary<string, Atlas> s_atlas = new Dictionary<string, Atlas>();
 
         /// <summary>미리 아틀라스에 넣는 글자 (숫자·COMBO·CRITICAL·MISS·부호)</summary>
-        const string Preload = "0123456789+-COMBRITLAS";
+        const string Preload = "0123456789+-,COMBRITLAS";   // ',' = 천 단위 (몬스터 숫자 #11)
 
         static Atlas Load(string resPath)
         {
@@ -72,6 +72,9 @@ namespace GhostX.Client.UI
         int _outlinePx = 1;
         float _skewDeg;
         float _spacingEm;
+        // 몬스터 데미지 숫자 스티커 모양 (사용자 확정 시안 08-데미지_크기_시안 12-02, #11) — 기본 꺼짐(콤보 · 캐릭터 숫자 그대로)
+        bool _wobble;              // 글자마다 번갈아 ±3~6° 회전 + 높이 ±0.04em
+        bool _outlineFollowsAlpha; // 외곽선도 채우기 색의 위→아래 알파를 따라 투명해짐
 
         public GradientText(string fontResPath)
         {
@@ -83,6 +86,16 @@ namespace GhostX.Client.UI
         public bool Ready => _a != null;
         public float TextWidth { get; private set; }
         public float TextHeight { get; private set; }
+        /// <summary>요소 위쪽에서 기준선(숫자 아랫단)까지 px</summary>
+        public float BaselineY { get; private set; }
+
+        /// <summary>글자별 흔들림 · 외곽선 알파 따라가기 (몬스터 데미지 숫자 #11). Style 뒤에 부름</summary>
+        public GradientText Sticker(bool wobble, bool outlineFollowsAlpha)
+        {
+            _wobble = wobble; _outlineFollowsAlpha = outlineFollowsAlpha;
+            MarkDirtyRepaint();
+            return this;
+        }
 
         /// <param name="sizePx">글자 크기(px, 글꼴 pointSize 기준)</param>
         public GradientText Style(float sizePx, Color top, Color mid, Color bottom, float midAt,
@@ -116,6 +129,7 @@ namespace GhostX.Client.UI
             float skewExtra = Mathf.Tan(Mathf.Abs(_skewDeg) * Mathf.Deg2Rad) * Asc;
             TextWidth = Mathf.Ceil(pen + skewExtra + _outlinePx * 2 + 2);
             TextHeight = Mathf.Ceil(h + _outlinePx * 2 + 2);
+            BaselineY = Mathf.Round(_outlinePx + 1 + Asc);
             style.width = TextWidth;
             style.height = TextHeight;
             MarkDirtyRepaint();
@@ -164,7 +178,17 @@ namespace GhostX.Client.UI
                 float yTop = baseline - m.horizontalBearingY * k + oy;
                 float x1 = x0 + m.width * k, yBot = yTop + m.height * k;
                 float u0 = r.x / W, u1 = (r.x + r.width) / W, vTop = (r.y + r.height) / H, vBot = r.y / H;
-                if (outline) Quad(x0, x1, yTop, yBot, u0, u1, vTop, vBot, baseline, tanSkew, _outline, _outline);
+                int first = _v.Count;
+                if (outline)
+                {
+                    if (_outlineFollowsAlpha)
+                    {
+                        var oa = _outline; oa.a *= ColorAt(yTop, capTop, baseline).a;
+                        var ob = _outline; ob.a *= ColorAt(yBot, capTop, baseline).a;
+                        Quad(x0, x1, yTop, yBot, u0, u1, vTop, vBot, baseline, tanSkew, oa, ob);
+                    }
+                    else Quad(x0, x1, yTop, yBot, u0, u1, vTop, vBot, baseline, tanSkew, _outline, _outline);
+                }
                 else
                 {
                     // 위→아래 그라데이션: midAt 지점에서 둘로 나눠 3색
@@ -176,6 +200,23 @@ namespace GhostX.Client.UI
                         Quad(x0, x1, yMid, yBot, u0, u1, vMid, vBot, baseline, tanSkew, _mid, ColorAt(yBot, capTop, baseline));
                     }
                     else Quad(x0, x1, yTop, yBot, u0, u1, vTop, vBot, baseline, tanSkew, ColorAt(yTop, capTop, baseline), ColorAt(yBot, capTop, baseline));
+                }
+                if (_wobble && _v.Count > first)
+                {
+                    // 시안 stickerNum: 각 = (i 홀수 ? + : −)(3 + (i·37 mod 4))°, 높이 = ((i·53 mod 5) − 2)·0.02em. 글자 칸 가운데 기준 회전
+                    //   (외곽선 8방향도 같은 글자 칸 가운데라 채우기와 함께 돎)
+                    float ang = (i % 2 == 1 ? 1f : -1f) * (3 + (i * 37) % 4) * Mathf.Deg2Rad;
+                    float dy = ((i * 53) % 5 - 2) * 0.02f * _size;
+                    float cx = pen + m.horizontalBearingX * k + m.width * k * 0.5f;
+                    float cy = baseline - m.horizontalBearingY * k + m.height * k * 0.5f;
+                    float c = Mathf.Cos(ang), sn = Mathf.Sin(ang);
+                    for (int vi = first; vi < _v.Count; vi++)
+                    {
+                        var v = _v[vi];
+                        float dx = v.position.x - cx, dyy = v.position.y - cy;
+                        v.position = new Vector3(cx + dx * c - dyy * sn, cy + dx * sn + dyy * c + dy, v.position.z);
+                        _v[vi] = v;
+                    }
                 }
                 pen += m.horizontalAdvance * k + _spacingEm * _size;
             }

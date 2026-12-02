@@ -357,8 +357,8 @@ namespace GhostX.Lookdev
             Slide(f, "타격 이펙트", 0.5f, 3f, () => Edit.effects.hitFxScale, v => Edit.effects.hitFxScale = v);
             Slide(f, "요괴병기 스킬 이펙트", 0.5f, 3f, () => Edit.effects.skillFxScale, v => Edit.effects.skillFxScale = v);
             Slide(f, "기본 공격 · 대쉬 궤적", 0.5f, 3f, () => Edit.effects.trailFxScale, v => Edit.effects.trailFxScale = v);
-            // 숫자 크기 (사용자 결정 12-02 #11, 1 = 몬스터 13px · 캐릭터 20px) — 다음에 뜨는 숫자부터
-            Slide(f, "몬스터 데미지 숫자", 0.5f, 3f, () => Edit.effects.damageNumScale, v => Edit.effects.damageNumScale = v);
+            // 숫자 크기 (사용자 확정 12-02 #11: 몬스터 3.8 = 50px · 캐릭터 1 = 20px 그대로) — 다음에 뜨는 숫자부터
+            Slide(f, "몬스터 데미지 숫자", 0.5f, 5f, () => Edit.effects.damageNumScale, v => Edit.effects.damageNumScale = v);
             Slide(f, "캐릭터 피해 · 회복 숫자", 0.5f, 3f, () => Edit.effects.vitalNumScale, v => Edit.effects.vitalNumScale = v);
         }
 

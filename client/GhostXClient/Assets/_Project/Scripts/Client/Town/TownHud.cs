@@ -145,8 +145,9 @@ namespace GhostX.Client.Town
             public bool Swap;
             /// <summary>이름표 오른쪽 '머리 옆' 칸에 붙은 숫자 (몬스터) — 자리는 이름표가 정하고, 여기서는 떠오름만</summary>
             public bool Side;
-            /// <summary>몬스터 HP 막대 위 숫자 (사용자 결정 12-02 #11): 수직으로 떠오르며 흐려짐 — 자리는 이름표(NamePlate.ShowAboveBar)</summary>
+            /// <summary>몬스터 숫자 (사용자 확정 12-02 #11): 이름 왼쪽 위에서 수직으로 떠오르며 흐려짐 — 자리는 이름표(NamePlate.ShowBehindName)</summary>
             public bool Above;
+            public float BaseTop;   // Above: 떠오르기 전 marginTop (숫자 아랫단을 이름 글자 윗부분에 살짝 겹치게)
             public CharacterView Follow;
             public float Height, RisePx;
         }
@@ -847,9 +848,10 @@ namespace GhostX.Client.Town
                     }
                     if (f.Above)
                     {
-                        // #11 (12-02): 막대 위에서 수직으로 떠오르며(감속) 흐려짐 — 앞 35% 는 진하게, 나머지 동안 0 까지
+                        // #11 확정 시안(12-02): 이름 왼쪽 위에서 수직으로 떠오르며(감속 1-(1-u)^3, 시안 cubic-bezier(.33,1,.68,1) 근사) 흐려짐 — 앞 25% 는 진하게, 나머지 동안 0 까지
                         float u = Mathf.Clamp01(f.Age / f.Life);
-                        f.E.style.marginTop = Mathf.Round(-(1f - (1f - u) * (1f - u)) * f.RisePx);
+                        float iu = 1f - u;
+                        f.E.style.marginTop = Mathf.Round(f.BaseTop - (1f - iu * iu * iu) * f.RisePx);
                         f.E.style.opacity = 1f - Mathf.Clamp01((u - AboveFadeFrom) / (1f - AboveFadeFrom));
                         continue;
                     }
@@ -1053,11 +1055,65 @@ namespace GhostX.Client.Town
         const float TargetNumSizeRatio = 1.02f / 1.25f;
         const float TargetNumSkew = -12f * 0.45f;
         const float SwapLife = 0.55f, SwapRiseEm = 0.9f;
-        // 몬스터 숫자 움직임 — 사용자 결정 2026-12-02 (GitHub #11): "숫자가 공격 시 몬스터 체력바 위에 수직으로 페이드아웃 되면서 올라가고
-        //   살짝 좌우로 기울어지면서 나오게". 자리 = HP 막대 위 가운데(NamePlate.ShowAboveBar), 0.8초 동안 1.2em 떠오르며(감속) 35% 지점부터 흐려짐,
-        //   기울기 = 숫자마다 왼쪽 또는 오른쪽 4~8° 무작위(글꼴 기울임 −5.4° 와 별개, 회전). 값은 사용자 문장 기준 정한 값 — 원작 아님(룩뎁 영역).
-        //   C 바꿔치기(같은 대상 앞 숫자 바로 지움)는 그대로.
-        const float AboveLife = 0.8f, AboveRiseEm = 1.2f, AboveFadeFrom = 0.35f, AboveTiltMin = 4f, AboveTiltMax = 8f;
+        // ---- 몬스터가 받은 숫자 — 사용자 최종 확정 시안 01.Rebuild/08-데미지_크기_시안.html (2026-12-02, GitHub #11). 몬스터만, 캐릭터 숫자는 그대로.
+        //   글꼴 = 공통 도현체, 크기 = 13px × damageNumScale(기본 3.8 → 50px), 단색 + 얇은 어두운 외곽(시안 0.11em 가운데 선 → 바깥 0.055em),
+        //   아래 진하고 위로 갈수록 투명(시안 mask: 아래 40% 불투명 → 맨 위 40%, 외곽선도 함께), 글자마다 번갈아 ±3~6° · 높이 살짝 다름 · 글자 간격 −0.07em,
+        //   색 = 데미지 크기: 5,000 미만 흰 · 20,000 미만 노랑(몬스터 이름색) · 이상 빨강, MISS 흰. 천 단위 컴마.
+        //   자리 = 이름 글자 줄 왼쪽 위 모서리(NamePlate.ShowBehindName, 이름 글자보다 뒤), 숫자 아랫단만 이름 윗부분에 살짝 겹침,
+        //   전체 −20°(왼쪽) 기울임, 0.8초 동안 1.2em 떠오르며(감속) 25% 지점부터 흐려짐. C 바꿔치기(같은 대상 앞 숫자 바로 지움) 그대로.
+        //   원작 아님(그래픽 · UI = 사용자 룩뎁 결정 영역).
+        public const string MonNumFont = "GhostXFonts/DoHyeon-Regular";
+        const float AboveLife = 0.8f, AboveRiseEm = 1.2f, AboveFadeFrom = 0.25f, AboveTiltDeg = -20f;
+        const float MonNumSpacingEm = -0.07f, MonNumOutlineEm = 0.055f;
+        const long MonNumTierYellow = 5000, MonNumTierRed = 20000;
+        static readonly Color MonNumWhite = GradientText.Hex("#f2f4f7"), MonNumWhiteOl = GradientText.Hex("#1a1e26");
+        static readonly Color MonNumYellow = GradientText.Hex("#ebc738"), MonNumYellowOl = GradientText.Hex("#2e1f00");   // = MonsterNameColor
+        static readonly Color MonNumRed = GradientText.Hex("#ee2424"), MonNumRedOl = GradientText.Hex("#300303");
+
+        static void MonNumColors(long amount, bool miss, out Color fill, out Color outline)
+        {
+            if (miss || amount < MonNumTierYellow) { fill = MonNumWhite; outline = MonNumWhiteOl; }
+            else if (amount < MonNumTierRed) { fill = MonNumYellow; outline = MonNumYellowOl; }
+            else { fill = MonNumRed; outline = MonNumRedOl; }
+        }
+
+        static Color WithA(Color c, float a) { c.a = a; return c; }
+
+        /// <summary>몬스터 숫자 (확정 시안 #11) — 이름표가 있으면 이름 왼쪽 위 · 이름 뒤, 없으면 몸 위 예전 자리</summary>
+        void ShowMonsterNumber(CharacterView target, long amount, NumKind kind)
+        {
+            bool miss = kind == NumKind.Miss;
+            float size = Mathf.Round(16f * TargetNumSizeRatio * NumScale(false));
+            var g = new GradientText(MonNumFont);
+            if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
+            MonNumColors(amount, miss, out var fill, out var ol);
+            // 위(capTop) 40% → 가운데 90% → 아래(기준선) 100% 불투명 (시안: 아래 40% 불투명, 맨 위 40%)
+            g.Style(size, WithA(fill, 0.4f), WithA(fill, 0.9f), fill, 0.5f,
+                    ol, Mathf.Max(1, Mathf.RoundToInt(size * MonNumOutlineEm)), 0f, MonNumSpacingEm);
+            g.Sticker(wobble: true, outlineFollowsAlpha: true);
+            g.Text = miss ? "MISS" : Math.Max(0L, amount).ToString("N0");
+            Tag tag = null;
+            bool side = _tags.TryGetValue(target, out tag) && tag.Plate != null;
+            float baseTop = 0f;
+            if (side)
+            {
+                tag.Plate.ShowBehindName(g);
+                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+                g.style.rotate = new Rotate(new Angle(AboveTiltDeg, AngleUnit.Degree));
+                // 요소 아랫변 = 글자 줄 윗변 → 숫자 기준선을 이름 글자 윗부분(글자 줄 위 여백 ≈ 이름 크기 × 0.2) + 0.04em 아래로 = 살짝 겹침
+                baseTop = (g.TextHeight - g.BaselineY) + NamePlate.TextSize * 0.2f + size * 0.04f;
+                g.style.marginTop = Mathf.Round(baseTop);
+            }
+            else { g.style.position = Position.Absolute; _fxLayer.Add(g); }
+            var f = new Floater
+            {
+                E = g, Life = side ? AboveLife : SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
+                Swap = true, Side = side, Above = side, BaseTop = baseTop, Follow = target, Height = target.NameHeight,
+                RisePx = (side ? AboveRiseEm : SwapRiseEm) * size,
+            };
+            _floaters.Add(f);
+            _swapByTarget[target] = f;
+        }
 
         /// <summary>숫자 크기 배율 (render_profile.json effects.damageNumScale · vitalNumScale, 사용자 결정 12-02 #11 — 1 = 13px · 20px)</summary>
         static float NumScale(bool vital)
@@ -1092,10 +1148,10 @@ namespace GhostX.Client.Town
                 if (_floaters.Remove(old)) old.E.RemoveFromHierarchy();
                 _swapByTarget.Remove(target);
             }
+            // 몬스터 = 확정 시안 #11 (12-02) 새 모양. 그 밖(내 GP 상승)은 아래 예전 그대로 — "캐릭터 수치는 원래대로" (사용자)
+            if (target.Kind == EntityKind.Monster) { ShowMonsterNumber(target, amount, kind); return; }
             KindColors(kind, out var hi, out var mid, out var lo);
-            // 크기 배율은 몬스터 숫자만 (사용자 12-02 #11 "캐릭터 수치는 원래대로, 몬스터 수치만") — 내 GP 상승은 13px 그대로
-            bool mon = target.Kind == EntityKind.Monster;
-            float size = Mathf.Round(16f * TargetNumSizeRatio * (mon ? NumScale(false) : 1f));
+            float size = Mathf.Round(16f * TargetNumSizeRatio);
             var g = new GradientText(VitalFont);
             if (!g.Ready) return;   // 글꼴 Error 는 GradientText 가 남김
             g.Style(size, GradientText.Mix(hi, 0.55f, mid), mid, GradientText.Mix(mid, 0.7f, lo), 0.5f,
@@ -1108,20 +1164,14 @@ namespace GhostX.Client.Town
             bool side = target.Kind == EntityKind.Monster && _tags.TryGetValue(target, out tag) && tag.Plate != null;
             // 몬스터: 레벨·이름 글자 줄 오른쪽 +6px, 세로 = 그 줄 가운데 (사용자 확정 2026-11-26:
             //   "캐릭터 체력 숫자·몬스터 데미지 둘 다 레벨과 이름 있는 라인에 맞춰서") — 캐릭터 빨강·초록과 같은 ShowSide
-            // → 12-02 #11 사용자 결정으로 바뀜: HP 막대 위 가운데에서 수직으로 떠오르며 흐려짐 + 좌우 살짝 기울임 (AboveLife 위 주석)
-            if (side)
-            {
-                tag.Plate.ShowAboveBar(g);
-                g.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-                float tilt = UnityEngine.Random.Range(AboveTiltMin, AboveTiltMax) * (UnityEngine.Random.value < 0.5f ? -1f : 1f);
-                g.style.rotate = new Rotate(new Angle(tilt, AngleUnit.Degree));
-            }
+            //   (12-02 #11 부터 몬스터는 ShowMonsterNumber — 여기는 몬스터 아닌 대상만)
+            if (side) tag.Plate.ShowSide(g);
             else { g.style.position = Position.Absolute; _fxLayer.Add(g); }
             var f = new Floater
             {
-                E = g, Life = side ? AboveLife : SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
-                Swap = true, Side = side, Above = side, Follow = target, Height = target.NameHeight,
-                RisePx = (side ? AboveRiseEm : SwapRiseEm) * size,
+                E = g, Life = SwapLife, HalfW = g.TextWidth * 0.5f, HalfH = g.TextHeight * 0.5f,
+                Swap = true, Side = side, Follow = target, Height = target.NameHeight,
+                RisePx = SwapRiseEm * size,
             };
             _floaters.Add(f);
             _swapByTarget[target] = f;
