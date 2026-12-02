@@ -388,11 +388,30 @@ namespace GhostX.Client.Town
         {
             tf.focusable = false;
             tf.RegisterCallback<FocusInEvent>(_ => _typing = true);
-            tf.RegisterCallback<FocusOutEvent>(_ =>
+            tf.RegisterCallback<FocusOutEvent>(e =>
             {
+                // #49 3차(12-02 Player.log: 연 그 프레임에 FocusOut 4회): TextField 는 포커스를 안쪽 글자 칸에 넘김 — 입력칸 안쪽으로 옮겨 가는 FocusOut 은 입력 끝이 아님.
+                // 예전에는 이것까지 「입력 끝」으로 보고 focusable=false 로 잠가 다음 프레임 재시도(BeginTyping)도 막혀 Enter 로는 포커스가 안 남았음 (마우스는 클릭 기본 동작이 다시 포커스를 줘서 됨)
+                var to = e.relatedTarget as VisualElement;
+                if (to != null && (to == tf || tf.Contains(to))) return;
+                if (Time.frameCount <= _chatOpenedFrame + 1 && _chatRefocusLeft > 0)
+                {
+                    _chatRefocusLeft--;
+                    Debug.LogWarning($"[GhostX] 채팅 입력칸을 연 직후 포커스가 빠짐(프레임 {_chatOpenedFrame} → {Time.frameCount}, {ElemName(e.target as VisualElement)} → {ElemName(to)}) — 다음 프레임에 다시 포커스 (#49)");
+                    tf.schedule.Execute(() =>
+                    {
+                        if (ChatInputFocused()) return;
+                        tf.focusable = true; tf.Focus();
+                        tf.schedule.Execute(() =>
+                        {
+                            if (ChatInputFocused()) return;
+                            _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount;
+                            Debug.LogError("[GhostX] 채팅 입력칸 포커스 다시 주기 실패 — Enter 로 채팅 입력이 안 열림 (#49)");
+                        }).StartingIn(100);
+                    });
+                    return;
+                }
                 _typing = false; tf.focusable = false; _chatClosedFrame = Time.frameCount;
-                if (Time.frameCount <= _chatOpenedFrame + 1)   // #49 같은 증상이 다시 나면 원인을 바로 보도록 (정상이면 안 찍힘)
-                    Debug.LogWarning($"[GhostX] 채팅 입력칸을 연 직후(프레임 {_chatOpenedFrame} → {Time.frameCount}) 포커스가 빠짐 — Enter 채팅 포커스 확인 필요 (#49)");
             });
             tf.RegisterCallback<KeyDownEvent>(OnInputKey, TrickleDown.TrickleDown);
             tf.RegisterCallback<NavigationSubmitEvent>(e => { if (OpeningEnter()) { e.StopImmediatePropagation(); tf.focusController?.IgnoreEvent(e); } }, TrickleDown.TrickleDown);
@@ -412,10 +431,16 @@ namespace GhostX.Client.Town
         /// </summary>
         bool OpeningEnter() => Time.frameCount <= _chatOpenedFrame + 1;
 
+        /// <summary>연 직후 포커스가 빠졌을 때 다시 주는 남은 횟수 (#49 3차)</summary>
+        int _chatRefocusLeft;
+
+        static string ElemName(VisualElement v) => v == null ? "없음" : (string.IsNullOrEmpty(v.name) ? v.GetType().Name : $"{v.GetType().Name}#{v.name}");
+
         void BeginTyping()
         {
             if (_input == null) return;
             _chatOpenedFrame = Time.frameCount;
+            _chatRefocusLeft = 2;
             _input.focusable = true;
             _input.Focus();
             // 포커스가 같은 프레임에 안 붙는 경우(다른 창 요소가 포커스를 쥐고 있던 직후 등) 다음 프레임에 한 번 더 (2026-11-30 사용자 「Enter 로 채팅창 포커스」)
