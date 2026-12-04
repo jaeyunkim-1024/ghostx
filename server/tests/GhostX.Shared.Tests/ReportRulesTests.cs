@@ -36,23 +36,14 @@ public class ReportRulesTests
     }
 
     [Fact]
-    public void Outside_mission_prefers_active_mission_quest_then_guide_then_map_only()
+    public void Outside_mission_is_map_only_even_with_mission_quests()
     {
         var d = Repo();
-        // 퀘스트 1 = 미션 1 퀘스트 (quests.csv mission 1) — 진행 중이면 그 미션
-        var m = ReportRules.CurrentMission(d, 121, new[] { 1 }, _ => false, out var inMission);
+        // 12-04 사용자 확정: 미션 밖이면 받은 미션 퀘스트 · 강행돌파 안내가 있어도 미션을 붙이지 않음 → 맵만
+        var m = ReportRules.CurrentMission(d, 121, new[] { 1 }, _ => true, out var inMission);
         Assert.False(inMission);
-        Assert.Equal(1, m!.Id);
-        Assert.Equal("미션 1 상가를 구해라 - 화이트오로라 기지(121)", ReportRules.Title(m, "화이트오로라 기지", 121));
-
-        // 진행 중 미션 퀘스트 없음 → 강행돌파 안내 첫 미션(번호 순)
-        var g = ReportRules.CurrentMission(d, 121, Array.Empty<int>(), x => x.Id == 3 || x.Id == 5, out _);
-        Assert.Equal(3, g!.Id);
-
-        // 둘 다 없음 → 맵만
-        var none = ReportRules.CurrentMission(d, 121, Array.Empty<int>(), _ => false, out _);
-        Assert.Null(none);
-        Assert.Equal("화이트오로라 기지(121)", ReportRules.Title(none, "화이트오로라 기지", 121));
+        Assert.Null(m);
+        Assert.Equal("화이트오로라 기지(121)", ReportRules.Title(m, "화이트오로라 기지", 121));
     }
 
     [Fact]

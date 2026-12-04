@@ -11,8 +11,7 @@ namespace GhostX.Shared.Rules
     /// 제목 · 본문 짜는 규칙을 한 곳에 (클라 TownController.Report 가 씀, Shared 테스트로 검증).
     /// 제목:
     ///   - 미션(던전) 안 = 「미션 이름 - 지금 맵 이름(맵id)」
-    ///   - 미션 밖 = 「진행 중인 미션 - 지금 맵 이름(맵id)」. 진행 중인 미션 = ① 받아 둔(진행 중) 미션 퀘스트(quests.csv mission ≠ 0)의 미션 중 번호가 가장 작은 것,
-    ///     없으면 ② 진행창 「미션! 강행돌파!」 안내 첫 미션(들어갈 수 있고 아직 안 깬 미션 — MissionRules.GuideListed, 번호 순). 둘 다 없으면 「지금 맵 이름(맵id)」만
+    ///   - 미션 밖 = 「지금 맵 이름(맵id)」만 (12-04 사용자 확정 — 받은 퀘스트로 미션을 추정해 붙이지 않음)
     ///   - 미션 이름 = 본편(1~999) 「미션 N 제목」, 추가 던전(1000~) 「제목」 (원작 mission.xml 표기 — QuestPlaceRules.MissionLabel 과 같은 갈래 + 제목)
     /// 본문 = 사용자 글 + 진단 정보 + 최근 클라 로그(4000자 안에 들어가는 만큼 최근 줄부터). 토큰 · 서버 주소 · IP · 메일 · 내 PC 사용자 폴더 이름은 가림(Scrub).
     /// </summary>
@@ -46,29 +45,15 @@ namespace GhostX.Shared.Rules
         }
 
         /// <summary>
-        /// 제목에 붙일 미션. inMission = 지금 미션(던전) 안인지.
-        /// 미션 밖: 진행 중 미션 퀘스트의 가장 작은 미션 → 없으면 guideListed 가 true 인 첫 미션(번호 순) → 없으면 null
+        /// 제목에 붙일 미션 = **지금 들어와 있는 미션 맵의 미션만** (12-04 사용자 확정). 미션 밖이면 null → 제목은 「맵이름(맵id)」만.
+        /// 받아 둔 퀘스트 · 진행창 안내 미션으로 추정해 붙이지 말 것 (퀘스트가 여러 미션에 걸치면 틀린 제목이 됨 — v1.0.15 의 잘못된 해석, 사용자 지적).
+        /// activeQuests · guideListed 는 쓰지 않음(호출부 호환용).
         /// </summary>
         public static MissionDef? CurrentMission(GameData d, int mapId, IEnumerable<int> activeQuests, Func<MissionDef, bool> guideListed, out bool inMission)
         {
             var here = MissionAt(d, mapId);
             inMission = here != null;
-            if (here != null) return here;
-
-            MissionDef? best = null;
-            foreach (var qid in activeQuests)
-            {
-                if (!d.Quests.TryGetValue(qid, out var q) || q.Mission == 0) continue;
-                if (!d.Missions.TryGetValue(q.Mission, out var m)) continue;
-                if (best == null || m.Id < best.Id) best = m;
-            }
-            if (best != null) return best;
-
-            var list = new List<MissionDef>(d.Missions.Values);
-            list.Sort((a, b) => a.Id.CompareTo(b.Id));
-            foreach (var m in list)
-                if (guideListed != null && guideListed(m)) return m;
-            return null;
+            return here;
         }
 
         /// <summary>제목 「미션 - 맵이름(맵id)」 또는 「맵이름(맵id)」. TitleMax 를 넘으면 앞(미션 이름) 쪽을 … 로 줄여 맵 표기는 남김</summary>

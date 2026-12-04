@@ -191,17 +191,12 @@ namespace GhostX.Client.Town
         }
 
         /// <summary>
-        /// 자동 제목 (Shared ReportRules): 미션 안 = 그 미션, 밖 = 진행 중 미션 퀘스트의 미션 → 없으면 진행창 「미션! 강행돌파!」 첫 미션(들어갈 수 있고 아직 안 깸) → 없으면 맵만
+        /// 자동 제목 (Shared ReportRules): 지금 미션 맵 안 = 「그 미션 - 맵(id)」, 미션 밖 = 「맵(id)」만 (12-04 사용자 확정 — 받은 퀘스트로 미션 추정 X)
         /// </summary>
         string ReportTitle(out GhostX.Shared.Data.MissionDef mission, out bool inMission)
         {
             var d = ClientData.Data;
-            var log = QLog;
-            var active = log != null ? new List<int>(log.Active.Keys) : new List<int>();
-            active.Sort();
-            mission = ReportRules.CurrentMission(d, _mapId, active,
-                m => log != null && m.Phase <= log.ContentPhase && MissionEnterable(d, m) && MissionRules.GuideListed(m, S.Level, q => log.IsDone(q)),
-                out inMission);
+            mission = ReportRules.CurrentMission(d, _mapId, System.Array.Empty<int>(), null, out inMission);
             return ReportRules.Title(mission, QuestNames.Map(_mapId), _mapId);
         }
 
