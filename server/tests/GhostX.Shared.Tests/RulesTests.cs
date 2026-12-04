@@ -111,7 +111,7 @@ public class RulesTests
         var past10 = ExpRules.Add(d, 10, 0, 3150 * 25 + 100);     // 예전 만렙 10 에서도 계속 오름
         Assert.Equal(11, past10.Level);
         Assert.Equal(100, past10.Exp);
-        var top = ExpRules.Add(d, 1, 0, 151846754L);             // 누적 = 만렙 60 (B안 2026-12-04 — Lv13+ × L/12 곡선)
+        var top = ExpRules.Add(d, 1, 0, 205274036L);             // 누적 = 만렙 60 (B안 2026-12-04 — Lv13+ × L/12 곡선 · 12-04 후속 Lv50~59 × 1.7)
         Assert.Equal(60, top.Level);
         Assert.Equal(0, top.Exp);
         var capped = ExpRules.Add(d, 60, 0, 500);

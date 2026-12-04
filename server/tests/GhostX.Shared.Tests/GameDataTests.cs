@@ -67,16 +67,22 @@ public class GameDataTests
         //   B안 (2026-12-04 적용): Lv13 부터 × (L ÷ 12) 곡선 (gen_exp.py) — Lv1~12 는 그대로
         Assert.Equal(25, d.Tuning.ExpK);
         Assert.Equal(9740 * 25, d.ExpRows.Where(r => r.Level < 10).Sum(r => r.Need));
-        Assert.Equal(151846754L, d.ExpRows.Sum(r => r.Need));
+        Assert.Equal(205274036L, d.ExpRows.Sum(r => r.Need));        // 12-04 후속: Lv50~59 × 1.7 더 (B안만 = 151,846,754)
         Assert.Equal(59, d.ExpRows.Count);
         foreach (var r in d.ExpRows)
         {
             long b = (long)(Math.Round(50 * Math.Pow(r.Level, 1.8) / 10, MidpointRounding.AwayFromZero) * 10) * 25;
-            Assert.Equal(r.Level <= 12 ? b : (long)Math.Round(b * r.Level / 12.0, MidpointRounding.AwayFromZero), r.Need);
+            long want = r.Level <= 12 ? b
+                : r.Level < 50 ? (long)Math.Round(b * r.Level / 12.0, MidpointRounding.AwayFromZero)
+                : (b * r.Level * 17 + 60) / 120;   // 12-04 후속 §6: Lv50~59 × L/12 × 1.7 (정수 반올림 — gen_exp.py 와 같음)
+            Assert.Equal(want, r.Need);
         }
         Assert.Equal(109500, d.ExpToNext(12));                // Lv12 까지 예전 표와 같음 (4,380 × 25)
         Assert.Equal(855208, d.ExpToNext(25));                // 16,420 × 25 × 25/12
         Assert.Equal(457917, d.ExpToNext(20));                // 미션별_적정_레벨.md §4-4 B안 Lv20
+        Assert.Equal(5626833, d.ExpToNext(49));               // Lv49 까지 B안 그대로 (× L/12)
+        Assert.Equal(10122083, d.ExpToNext(50));              // 12-04 후속 §6: Lv50~59 × L/12 × 1.7 (57,160 × 25 × 50/12 × 1.7)
+        Assert.Equal(16089792, d.ExpToNext(59));
         Assert.Equal(-1, d.ExpToNext(60));
 
         // 던전 = 원작 악마의 발톱3(10010004) 배치 그대로: 미글 9 · 앨리오 4 · 드라크 6 · 모스키 1 (설계 §6-3 의 A30 B15 C6 대신, 2026-11-25)

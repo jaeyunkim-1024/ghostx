@@ -1,4 +1,4 @@
-using GhostX.Shared.Data;
+﻿using GhostX.Shared.Data;
 using GhostX.Shared.Rules;
 
 namespace GhostX.Shared.Tests;
@@ -18,8 +18,11 @@ public class MissionLevelCap16Tests
         Assert.Equal(19, D.Missions[8].CapLevel);    // 표 「19~20」 (진입 18)
         Assert.Equal(18, D.Missions[7].CapLevel);    // 표 「18~20」 (진입 17)
         Assert.Equal(40, D.Missions[22].CapLevel);   // 표 「40 이상」
-        var m23 = D.Missions[23];                    // 표에 없는 본편 = 진입 + 2
-        Assert.Equal(m23.Level + 2, m23.CapLevel);
+        Assert.Equal(42, D.Missions[23].CapLevel);   // 표 「42~43」 (12-04 사용자 정리 23~37)
+        Assert.Equal(51, D.Missions[31].CapLevel);   // 표 「51~52」 (진입 50, 2차)
+        Assert.Equal(60, D.Missions[37].CapLevel);   // 표 「60」 (진입 58, 2차)
+        foreach (var m in D.Missions.Values.Where(x => !x.IsDungeon && x.Id >= 38))   // 표에 없는 본편 = 진입 + 2
+            Assert.Equal(m.Level + 2, m.CapLevel);
         foreach (var m in D.Missions.Values.Where(x => x.IsDungeon))   // 미궁 = 진입 + 2
             Assert.Equal(m.Level + 2, m.CapLevel);
         var t = D.Tuning.Mission;
@@ -33,8 +36,9 @@ public class MissionLevelCap16Tests
         Assert.Equal((8, 10, "Lv. 8~10"), (D.Missions[3].RecMin, D.Missions[3].RecMax, D.Missions[3].RecLevelText));
         Assert.Equal((19, 20, "Lv. 19~20"), (D.Missions[8].RecMin, D.Missions[8].RecMax, D.Missions[8].RecLevelText));
         Assert.Equal((40, 0, "Lv. 40 이상"), (D.Missions[22].RecMin, D.Missions[22].RecMax, D.Missions[22].RecLevelText));
-        var m23 = D.Missions[23];
-        Assert.Equal((m23.Level, m23.Level + 2), (m23.RecMin, m23.RecMax));
+        Assert.Equal((42, 43, "Lv. 42~43"), (D.Missions[23].RecMin, D.Missions[23].RecMax, D.Missions[23].RecLevelText));
+        Assert.Equal((44, 44, "Lv. 44"), (D.Missions[24].RecMin, D.Missions[24].RecMax, D.Missions[24].RecLevelText));
+        Assert.Equal((51, 52, "Lv. 51~52"), (D.Missions[31].RecMin, D.Missions[31].RecMax, D.Missions[31].RecLevelText));
         foreach (var m in D.Missions.Values.Where(x => x.IsDungeon))
             Assert.Equal((m.Level, m.Level + 2), (m.RecMin, m.RecMax));
     }

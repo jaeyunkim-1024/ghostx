@@ -9,6 +9,9 @@
   - **B안 (2026-11-30 사용자 확정 · 2026-12-04 적용)**: Lv13 부터 레벨대 곡선 × (L ÷ 12) — need(L) = 반올림(10 단위 반올림(50 × L^1.8) × k × max(1, L ÷ 12)).
     Lv1~12 는 예전과 같음. 몬스터 처치 경험치는 레벨 표와 따로 exp.mob_k 4 (gen_monsters.py) → 같은 레벨 사냥 레벨당 Lv10 386 · Lv20 642 · Lv30 964 · Lv40 1,285마리.
     근거 · 시뮬레이션 01.Rebuild/00.설계/미션별_적정_레벨.md §4 · §5. 기존 캐릭터 보정 = migration 036 (Lv13+ exp × L ÷ 12 내림 — 레벨 · 레벨 안 진행 비율 유지).
+  - **12-04 후속 (미션 23~37 원작 권고 레벨 — 사용자 정리, §1 · §6)**: Lv50~59 만 × 1.7 더 → need = 반올림(… × L ÷ 12 × 1.7).
+    원작 중국판 사막 도시(미션 30~37) 퀘스트 EXP 가 구간 필요량의 1.4~2.6배라 일반 퀘스트까지 하면 미션 35 에 만렙 → × 1.7 로 미션 1~37 적정 37/37 (Lv49 이하 그대로 — 1~29 결과 변화 0).
+    migration 036 이 Lv50~59 캐릭터 exp 를 × L × 1.7 ÷ 12 로 같이 보정.
 쓰는 법: python -I tools/data/gen_exp.py → python -I -X utf8 tools/data/gen_monsters.py --exp-k-only <예전 mob_k>  (몬스터 exp 열만, hp · atk 등 그대로)
 """
 import csv, os
@@ -31,11 +34,17 @@ def base_need(level):
 
 
 CURVE_DIV = 12   # B안: Lv13 부터 × (L ÷ 12) — Lv1~12 는 × 1
+HIGH_FROM, HIGH_NUM, HIGH_DEN = 50, 17, 10   # 12-04 후속: Lv50~59 만 × 1.7 더 (중국판 사막 도시 미션 30~37 원작 퀘스트 EXP 규모 — 미션별_적정_레벨.md §6)
 
 
 def need(level, k):
     b = base_need(level) * k
-    return b if level <= CURVE_DIV else (b * level + CURVE_DIV // 2) // CURVE_DIV   # 정수 반올림(0.5 올림 — 테스트 C# AwayFromZero 와 같음)
+    if level <= CURVE_DIV:
+        return b
+    num, den = level, CURVE_DIV
+    if level >= HIGH_FROM:
+        num, den = num * HIGH_NUM, den * HIGH_DEN
+    return (b * num + den // 2) // den   # 정수 반올림(0.5 올림 — 테스트 C# AwayFromZero 와 같음)
 
 
 def main():
@@ -44,6 +53,7 @@ def main():
         f.write("# 경험치 (설계 06 §6-4). tools/data/gen_exp.py 로 생성 — 손으로 고치지 말 것. need = 레벨 L → L+1 필요 EXP. 만렙 60 (player.csv max_level)\n")
         f.write(f"# need = 반올림(10 단위 반올림(50 × L^1.8) × k × max(1, L ÷ {CURVE_DIV})), k = {k} (data/tuning.csv exp.k — 사용자 결정 2026-11-28: 원작 표 없음 → 원작 퀘스트 EXP 규모에 맞춤, 09-결정_적용_수치.md)\n")
         f.write(f"# B안 (2026-11-30 사용자 확정 · 2026-12-04 적용): Lv13 부터 × (L ÷ {CURVE_DIV}) 레벨대 곡선 — 미션별_적정_레벨.md §4 · §5\n")
+        f.write(f"# 12-04 후속 (미션 23~37 원작 권고 레벨, 미션별_적정_레벨.md §1 · §6): Lv{HIGH_FROM}~59 는 × {HIGH_NUM / HIGH_DEN} 더 (중국판 사막 도시 원작 퀘스트 EXP 규모)\n")
         f.write("level,need\n")
         for L in range(1, MAX_LEVEL):
             f.write(f"{L},{need(L, k)}\n")
