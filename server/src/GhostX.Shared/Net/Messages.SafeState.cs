@@ -16,6 +16,9 @@ namespace GhostX.Shared.Net
         /// <summary>휴대폰 전화 대화창 (수락 제안 · 수락 뒤 대사 · 거절 대사 · 보고 대화 — 창이 닫힐 때까지) — Id = 퀘스트 번호 (피드백 #39 2026-12-01, 프로토콜 35).
         /// 서버가 건 전화(S2C_QuestPhoneCall · FinishPhone 달성)에만 인정, 한 번 쓰면 끝 (SafeStateRules.PhoneMaxSeconds)</summary>
         Phone = 3,
+        /// <summary>인게임 [리포트] 창 (단추를 누른 순간부터 창이 닫힐 때까지 — 보내기 완료 · 취소 · Esc · 실패 후 닫기) — Id 안 씀 (사용자 지정 2026-12-04, 프로토콜 44).
+        /// 원작에 없는 리메이크 기능 → 원작 근거 없음, NPC 대화 보호와 같은 수준 (SafeStateRules.ReportMaxSeconds)</summary>
+        Report = 4,
     }
 
     /// <summary>대화 · 장면 시작/끝 알림 (답장 없음 — 서버가 인정하지 않으면 Warning 로그, 보호 없음)</summary>

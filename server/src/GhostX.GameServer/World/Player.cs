@@ -90,9 +90,11 @@ public sealed class Player
     public DateTime SceneChainUntil { get; set; } = DateTime.MinValue;
 
     /// <summary>
-    /// 몬스터 상호작용 없음 = 미션 자동 나가기 중 · NPC 대화 보호 · 이벤트 장면 보호. 몬스터가 노리지 않고 피해 0, 공격 · 스킬 요청 거절
+    /// 몬스터 상호작용 없음 = 미션 자동 나가기 중 · NPC 대화 보호 · 이벤트 장면 보호 · 전화 대화창 · 리포트 창. 몬스터가 노리지 않고 피해 0, 공격 · 스킬 요청 거절
     /// </summary>
-    public bool Safe(DateTime now) => MissionLeaving || now < TalkSafeUntil || now < SceneSafeUntil || now < PhoneSafeUntil;
+    public bool Safe(DateTime now) => MissionLeaving || now < TalkSafeUntil || now < SceneSafeUntil || now < PhoneSafeUntil || now < ReportSafeUntil;
+    /// <summary>인게임 [리포트] 창 보호 끝 시각 (MinValue = 없음, 사용자 지정 2026-12-04 — SafeKind.Report)</summary>
+    public DateTime ReportSafeUntil { get; set; } = DateTime.MinValue;
     /// <summary>휴대폰 퀘스트 전화 창 보호 끝 시각 (서버가 전화를 건 순간부터 — 2026-11-30 사용자 「맵에서 전화 올 때도 상호작용 없어야」)</summary>
     public DateTime PhoneSafeUntil { get; set; } = DateTime.MinValue;
     public int PhoneSafeQuest { get; set; }

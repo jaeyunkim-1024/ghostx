@@ -113,6 +113,7 @@ namespace GhostX.Client.Town
 
         void CombatInput()
         {
+            if (ReportActive) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // [리포트] 찍기 · 창이 열린 동안 공격 · 스킬 잠금 (서버도 거절 — SafeKind.Report, 사용자 지정 12-04)
             if (S.Dead || (Hud != null && Hud.IsTyping)) return;
             if (_evolveScene != null) return;   // 진화 장면 중 (TownController.WeaponExp.cs)
             if (MissionLeaving) { _attackBufferedAt = -10f; _autoAttack = false; return; }   // 미션 클리어 뒤 자동 나가기 중 공격 · 스킬 · 대상 선택 잠금 (TownController.Mission, 사용자 결정 2026-11-30)

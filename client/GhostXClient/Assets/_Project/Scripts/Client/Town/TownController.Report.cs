@@ -16,12 +16,15 @@ namespace GhostX.Client.Town
     /// <summary>
     /// 인게임 [리포트] (사용자 요청 2026-12-04 — 원작에 없는 리메이크 기능).
     /// 자리 = 화면 왼쪽 아래 채팅창과 아래 가운데 물약(소모품) 칸 사이 (원작 HUD chat.xml 오른쪽 끝 ~ quick.xml 첫 칸 왼쪽 끝 가운데, 물약 칸과 같은 높이 가운데).
-    /// 모양 = 리메이크 HUD 판 계열(어두운 남색 반투명 + 왼쪽 청록 세로 줄 — TutorialGuidePanel · ReportPanel 과 같은 색), 글자 「리포트」 도현체.
+    /// 모양 = 빨간 칩(둥근 모서리 빨간 바탕 #D62E2E + 흰 글자 「리포트」 도현체, 마우스 올리면 조금 밝은 #EB4242 — 사용자 지정 12-04, 예전 남색 반투명 + 청록 줄은 없앰).
     /// 흐름: 누름 → 그 프레임 끝 화면을 찍음(창이 뜨기 전 화면) → 제목 · 진단 정보 · 최근 로그를 그 순간 값으로 잡아 둠 → 리포트 창(본문 · [보내기] [취소]).
     ///   [보내기] → 게임 서버에서 API 토큰 새로 받기(C2S_ApiTokenReq — 로그인한 그 계정) → API POST /feedback/form (분류 QA, 스크린샷 1장 JPEG).
     ///   성공 · 실패 = 화면 가운데 위 일시 알림(TownHud.Toast — 채팅 X). 실패는 Error 로그 + 창을 그대로 둠(쓴 글 유지, 다시 보내기).
     /// 제목 · 본문 규칙 = Shared ReportRules (미션 안 「미션 - 맵(id)」 · 밖 「진행 중 미션 - 맵(id)」 · 4000자 · 비밀값 · 주소 가림).
     /// 창이 열린 동안 키 = TownHud.TypingSources(창이 보이는 동안 내내 + 닫은 프레임 다음까지) → 이동 · 스킬 · 단축키 · Enter 채팅 · ESC 메뉴로 안 샘.
+    /// 보호 (사용자 지정 12-04 — 「리포트 보낼 땐 몬스터와 상호작용, 공격 아무것도 없어야 해, NPC 와 대화할 때처럼」): 단추를 누른 순간 C2S_SafeState(Report) → 서버가
+    /// 창이 닫힐 때까지(보내기 완료 · 취소 · Esc · 실패 후 닫기) 몬스터 상호작용 없음 · 내 공격 · 스킬 거절, 최대 180초(SafeStateRules.ReportMaxSeconds). 클라도 공격 입력 잠금(TownController.Combat).
+    /// 맵 이동 · 끊김 · 쓰러짐이면 서버가 풂 (GameWorld.SafeState.cs).
     /// </summary>
     public sealed partial class TownController
     {
@@ -29,6 +32,11 @@ namespace GhostX.Client.Town
         ReportPanel _report;
         int _reportClosedFrame = -10;
         bool _reportCapturing, _reportSending;
+        /// <summary>리포트 보호(SafeKind.Report) 켬 알림을 보냄 — 끝 알림은 한 번만</summary>
+        bool _reportSafe;
+
+        /// <summary>리포트를 찍는 중 · 창이 열린 동안 (공격 입력 잠금 — TownController.Combat)</summary>
+        bool ReportActive => _reportCapturing || (_report != null && _report.Visible);
         // 찍은 순간 값
         byte[] _reportJpg;
         string _reportTitle;
@@ -37,9 +45,9 @@ namespace GhostX.Client.Town
         /// <summary>보내는 중에 맵이 바뀌어(씬 다시 불러옴) 알림을 못 띄운 결과 — 다음 맵에서 띄움 (몰래 넘기지 않게)</summary>
         static (string text, bool ok)? s_reportPending;
 
-        static readonly Color ReportBg = new Color(0.02f, 0.05f, 0.09f, 0.78f);
-        static readonly Color ReportBgHover = new Color(0.05f, 0.16f, 0.2f, 0.88f);
-        static readonly Color ReportNeon = new Color(0.22f, 0.88f, 0.84f, 1f);
+        // 빨간 칩 + 흰 글자 (사용자 지정 12-04 — 「이상한 파란색 배경」 대신)
+        static readonly Color ReportBg = new Color32(0xD6, 0x2E, 0x2E, 0xFF);        // #D62E2E
+        static readonly Color ReportBgHover = new Color32(0xEB, 0x42, 0x42, 0xFF);   // #EB4242
 
         void InitReport()
         {
@@ -50,11 +58,7 @@ namespace GhostX.Client.Town
             s.position = Position.Absolute;
             s.backgroundColor = ReportBg;
             s.color = Color.white;
-            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 2;
-            s.borderLeftWidth = 3; s.borderTopWidth = 1; s.borderBottomWidth = 1; s.borderRightWidth = 0;
-            s.borderLeftColor = ReportNeon;
-            s.borderTopColor = new Color(ReportNeon.r, ReportNeon.g, ReportNeon.b, 0.55f);
-            s.borderBottomColor = new Color(ReportNeon.r, ReportNeon.g, ReportNeon.b, 0.25f);
+            s.borderLeftWidth = s.borderTopWidth = s.borderBottomWidth = s.borderRightWidth = 0;   // 둥근 모서리는 자리 잡을 때 배율로 (PlaceReportButton)
             s.marginLeft = s.marginRight = s.marginTop = s.marginBottom = 0;
             s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 0;
             s.unityTextAlign = TextAnchor.MiddleCenter;
@@ -118,6 +122,7 @@ namespace GhostX.Client.Town
             var s = _reportBtn.style;
             s.left = x; s.top = y; s.width = w; s.height = h;
             s.fontSize = Mathf.Max(12f, Mathf.Round(17f * k));
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = Mathf.Round(6f * k);   // 칩 둥근 모서리
             s.visibility = Visibility.Visible;
         }
 
@@ -128,7 +133,17 @@ namespace GhostX.Client.Town
             if (_reportCapturing || _reportSending || (_report != null && _report.Visible)) return;
             if (S == null) return;
             _reportCapturing = true;
+            ReportSafe(true);
             StartCoroutine(ReportCaptureRoutine());
+        }
+
+        /// <summary>리포트 창 동안 몬스터 상호작용 없음 (서버 GameWorld.SafeState.cs — 상한 · 쓰러짐 · 맵 이동은 서버가 판정)</summary>
+        void ReportSafe(bool on)
+        {
+            if (on == _reportSafe || _pump == null) return;
+            _reportSafe = on;
+            _pump.Send(new GhostX.Shared.Net.C2S_SafeState { Kind = GhostX.Shared.Net.SafeKind.Report, On = on });
+            Debug.Log(on ? "[GhostX] 리포트 보호 시작 알림 — 창이 닫힐 때까지 몬스터 상호작용 · 공격 없음" : "[GhostX] 리포트 보호 끝 알림 — 리포트 창 닫힘");
         }
 
         IEnumerator ReportCaptureRoutine()
@@ -149,6 +164,7 @@ namespace GhostX.Client.Town
             catch (Exception e)
             {
                 Debug.LogError($"[GhostX] 리포트: 화면을 찍지 못함 — 창을 열지 않음: {e}");
+                ReportSafe(false);
                 ReportToast("리포트 화면을 찍지 못했습니다. 다시 눌러 주세요.", false);
             }
             finally
@@ -260,6 +276,7 @@ namespace GhostX.Client.Town
             _report?.Close();
             _reportClosedFrame = Time.frameCount;
             _reportJpg = null; _reportDiag = null; _reportLogs = null;
+            ReportSafe(false);
         }
 
         async void SendReport(string userText)

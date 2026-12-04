@@ -13,6 +13,7 @@ namespace GhostX.GameServer.World;
 ///  - 대화: 클라 C2S_SafeState(Talk) → 같은 맵 · NPC 말 거는 거리 안일 때만, 최대 180초. 멀어짐 · 맵 이동 · 끊김 · 닫힘이면 풀림.
 ///  - 장면: 서버가 장면 계기를 보낸 뒤(SceneGrant) 30초 안 · 계기 하나에 3개까지, 장면 하나 최대 77초. 앞 장면 끝 뒤 5초 안 다음 장면도 인정.
 ///  - 전화: 서버가 전화를 건 순간 울림 보호 → 클라 C2S_SafeState(Phone) 로 대화창이 닫힐 때까지 (서버가 건 전화만 · 한 번, 최대 180초 — 피드백 #39 12-01).
+///  - 리포트: 클라 C2S_SafeState(Report) → [리포트] 창이 닫힐 때까지, 최대 180초 (사용자 지정 12-04 — 「NPC 와 대화할 때처럼」). 쓰러짐 · 맵 이동 · 끊김 · 상한이면 풀림.
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -110,6 +111,16 @@ public sealed partial class GameWorld
                 _log.LogInformation("전화 대화 보호 시작: {Name} 퀘스트 {Quest} (맵 {Map}) — 창이 닫힐 때까지 최대 {Sec}초 몬스터 상호작용 없음", p.Name, m.Id, p.Room?.MapId, SafeStateRules.PhoneMaxSeconds);
                 return;
 
+            case SafeKind.Report:
+                // 인게임 [리포트] 창 (사용자 지정 2026-12-04 — 리포트 보내는 동안 몬스터 상호작용 · 공격 없음, NPC 대화처럼). 원작에 없는 리메이크 기능
+                if (!m.On) { EndReportSafe(p, "리포트 창 닫힘"); return; }
+                if (now < p.ReportSafeUntil) return;   // 이미 리포트 창으로 보호 중 — 늘리지 않음 (상한 유지, 닫고 다시 눌러야)
+                if (!SafeStateRules.ReportAllowed(p.Dead, p.Ready)) { _log.LogWarning("리포트 보호 거절: {Name} 쓰러짐 · 맵 준비 전 (맵 {Map})", p.Name, p.Room?.MapId); return; }
+                p.ReportSafeUntil = now.AddSeconds(SafeStateRules.ReportMaxSeconds);
+                _safePlayers.Add(p);
+                _log.LogInformation("리포트 보호 시작: {Name} (맵 {Map}) — 리포트 창이 닫힐 때까지 최대 {Sec}초 몬스터 상호작용 없음", p.Name, p.Room?.MapId, SafeStateRules.ReportMaxSeconds);
+                return;
+
             default:
                 _log.LogWarning("보호 알림 거절: {Name} 모르는 종류 {Kind}", p.Name, (int)m.Kind);
                 return;
@@ -193,6 +204,13 @@ public sealed partial class GameWorld
         if (!p.PhoneTalking) EndPhoneSafe(p, reason);
     }
 
+    void EndReportSafe(Player p, string reason)
+    {
+        if (p.ReportSafeUntil == DateTime.MinValue) return;
+        p.ReportSafeUntil = DateTime.MinValue;
+        _log.LogInformation("리포트 보호 끝: {Name} — {Reason}", p.Name, reason);
+    }
+
     void EndTalkSafe(Player p, string reason)
     {
         if (p.TalkSafeUntil == DateTime.MinValue) return;
@@ -216,11 +234,12 @@ public sealed partial class GameWorld
         if (!_safePlayers.Remove(p)) return;
         EndTalkSafe(p, "맵 이동 · 접속 끊김");
         EndPhoneSafe(p, "맵 이동 · 접속 끊김");
+        EndReportSafe(p, "맵 이동 · 접속 끊김");
         if (p.SceneSafeUntil != DateTime.MinValue) { p.SceneSafeUntil = DateTime.MinValue; _log.LogInformation("장면 보호 끝: {Name} 장면 {Scene} — 맵 이동 · 접속 끊김", p.Name, p.SceneSafeId); }
         p.SceneChainUntil = DateTime.MinValue;
     }
 
-    /// <summary>RunTick 1초마다: 상한 넘음 · NPC 에게서 멀어짐 · 끊김 확인</summary>
+    /// <summary>RunTick 1초마다: 상한 넘음 · NPC 에게서 멀어짐 · 끊김 · (리포트) 쓰러짐 확인</summary>
     void SafeTick(DateTime now)
     {
         if (_safePlayers.Count == 0) return;
@@ -242,7 +261,12 @@ public sealed partial class GameWorld
                 if (p.PhoneTalking) _log.LogWarning("전화 보호 끝: {Name} 퀘스트 {Quest} — 대화창 상한 {Sec}초가 지남 (창은 열려 있어도 몬스터 상호작용 다시 생김)", p.Name, p.PhoneSafeQuest, SafeStateRules.PhoneMaxSeconds);
                 EndPhoneSafe(p, p.PhoneTalking ? "대화창 상한" : $"울림 상한 {SafeStateRules.PhoneRingSeconds}초 (대화창 알림 없음)");
             }
-            if (p.TalkSafeUntil == DateTime.MinValue && p.SceneSafeUntil == DateTime.MinValue && p.PhoneSafeUntil == DateTime.MinValue) _safePlayers.Remove(p);
+            if (p.ReportSafeUntil != DateTime.MinValue)
+            {
+                if (now >= p.ReportSafeUntil) { _log.LogWarning("리포트 보호 끝: {Name} — 상한 {Sec}초가 지남 (창은 열려 있어도 몬스터 상호작용 다시 생김)", p.Name, SafeStateRules.ReportMaxSeconds); p.ReportSafeUntil = DateTime.MinValue; }
+                else if (p.Dead) EndReportSafe(p, "쓰러짐");
+            }
+            if (p.TalkSafeUntil == DateTime.MinValue && p.SceneSafeUntil == DateTime.MinValue && p.PhoneSafeUntil == DateTime.MinValue && p.ReportSafeUntil == DateTime.MinValue) _safePlayers.Remove(p);
         }
     }
 }

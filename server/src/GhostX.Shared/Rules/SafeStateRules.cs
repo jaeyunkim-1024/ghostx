@@ -48,6 +48,15 @@ namespace GhostX.Shared.Rules
         public const float PhoneMaxSeconds = TalkMaxSeconds;
 
         /// <summary>
+        /// 인게임 [리포트] 창 한 번 보호 상한 (초, 사용자 지정 2026-12-04 — 「리포트 보낼 땐 몬스터와 상호작용 · 공격 아무것도 없어야 해, NPC 와 대화할 때처럼」).
+        /// 리포트는 원작에 없는 리메이크 기능이라 원작 숫자 없음 → NPC 대화 세션과 같은 값 (악용 방지도 대화 보호 수준). 다시 알려도 늘지 않음(닫고 다시 눌러야)
+        /// </summary>
+        public const float ReportMaxSeconds = TalkMaxSeconds;
+
+        /// <summary>리포트 창 보호 인정: 쓰러짐 · 맵 준비 전이면 안 됨 (대화 보호와 같은 조건 — 거리 조건은 상대가 없어 없음)</summary>
+        public static bool ReportAllowed(bool dead, bool ready) => !dead && ready;
+
+        /// <summary>
         /// 서버가 보고 전화를 거는 퀘스트 (클라 QA-48: finish/phone = 1 이고 자동 완료가 아님 → 달성 1초 뒤 휴대폰 보고 대화). 이때 전화 대화창 보호를 인정
         /// </summary>
         public static bool PhoneReportRings(bool finishPhone, bool finishAuto) => finishPhone && !finishAuto;
