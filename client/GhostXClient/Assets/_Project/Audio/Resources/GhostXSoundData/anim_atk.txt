@@ -1,0 +1,11 @@
+# 원작 sap atk(타격 프레임) 이벤트 (클립 길이 비율) — 대검 총 형태 연타 CA_X_B_ATK_1~5, 남 c10003 · 여 c20003. tools/ui/import_sounds.py 가 생성 — 손으로 고치지 말 것
+c10003_CA_X_B_ATK_1 0.125
+c10003_CA_X_B_ATK_2 0.1176
+c10003_CA_X_B_ATK_3 0.3913
+c10003_CA_X_B_ATK_4 0.1176
+c10003_CA_X_B_ATK_5 0.2857
+c20003_CA_X_B_ATK_1 0.125
+c20003_CA_X_B_ATK_2 0.125
+c20003_CA_X_B_ATK_3 0.3913
+c20003_CA_X_B_ATK_4 0.0588
+c20003_CA_X_B_ATK_5 0.2857

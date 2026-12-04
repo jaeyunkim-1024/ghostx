@@ -14,6 +14,7 @@ namespace GhostX.Client.Audio
     ///   기본 공격 n타 → atk_&lt;계열&gt;_&lt;n&gt; (0x427c00 의 atk_%d_%d, 계열 = [+0x1f0c]). 맨손(계열 0) CA_X_ATK_0 → c_kick
     ///   점프 공격 → atk_&lt;계열&gt;_&lt;10+n&gt; (추정: 한국판 파일 atk_1_11~13·2_11~12·3_11~12·5_11~13 이 계열별 JATK 타수와 정확히 같음)
     ///   대시 → atk_&lt;계열&gt;_7 (0x421e70 — 대시 공격으로 추정) · 형태 전환 연타 X_2_ATK_n → +20, X_2_JATK_n → +40 (파일 21~23·41~42, 추정)
+    ///   대검 총 형태 연타 CA_X_B_ATK_1~5 → 시작 무음(atk_3_21~25 원작 파일 없음), 타격 프레임(sap atk)에 atk_3_9 + 5타 ask_3_0_2 (0x41d05e · 0x41d076, #70 — AtkEvent)
     ///   스킬 → ask_&lt;계열&gt;_&lt;스킬번호 % 100&gt; (0x424bb0) · 점프 CA_JUMP1 → c_jump_1, CA_JUMP2 → c_jump_2 (0x422160)
     ///   쓰러짐 CA_KO_1 → c_ko (0x423d50) · 합체 c_combine_&lt;계열&gt; (0x4328a0) · 해제 c_free (0x432b40) — 이 둘은 CharacterView.SetArmed 가 냄 (QA-50)
     ///   요괴병기 교체 → c_pet_change (0x431360 유일 참조, 확인 — TownController.SwapWeapon 에서 냄) · 피격 CA_ATKD_n·KB → c_atkd (추정)
@@ -26,6 +27,8 @@ namespace GhostX.Client.Audio
     public sealed class GxAnimSound : MonoBehaviour
     {
         static Dictionary<string, float[]> s_foot;
+        static Dictionary<string, float[]> s_atk;
+        static readonly HashSet<string> s_atkMissing = new HashSet<string>();
         static Dictionary<string, int> s_skillByAnim;
 
         CharacterView _v;
@@ -40,19 +43,8 @@ namespace GhostX.Client.Audio
         static void LoadTables()
         {
             if (s_foot != null) return;
-            s_foot = new Dictionary<string, float[]>();
-            var ta = Resources.Load<TextAsset>("GhostXSoundData/anim_footprint");
-            if (ta == null) Debug.LogError("[GhostX] footprint 표 없음 (Resources/GhostXSoundData/anim_footprint) → python -I tools/ui/import_sounds.py");
-            else
-                foreach (var raw in ta.text.Split('\n'))
-                {
-                    var l = raw.Trim();
-                    if (l.Length == 0 || l[0] == '#') continue;
-                    var p = l.Split(' ');
-                    var r = new float[p.Length - 1];
-                    for (int i = 1; i < p.Length; i++) float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r[i - 1]);
-                    s_foot[p[0]] = r;
-                }
+            s_foot = LoadEventTable("anim_footprint", "footprint 표");
+            s_atk = LoadEventTable("anim_atk", "타격 프레임(atk) 표 — 대검 총 형태 총소리 안 남");
             s_skillByAnim = new Dictionary<string, int>();
             var data = ClientData.Data;
             if (data != null)
@@ -64,6 +56,26 @@ namespace GhostX.Client.Audio
                         // 같은 동작을 여러 스킬이 쓰면 -1 (시전한 스킬 ID 로 고름 — OnStart)
                         s_skillByAnim[a] = s_skillByAnim.TryGetValue(a, out var prev) && prev != sk.Id ? -1 : sk.Id;
                     }
+        }
+
+        /// <summary>"c10003_CA_X_B_RUN 0.3889 0.8889" 꼴 표 (tools/ui/import_sounds.py 가 원작 sap 에서 생성, 클립 길이 비율)</summary>
+        static Dictionary<string, float[]> LoadEventTable(string file, string what)
+        {
+            var d = new Dictionary<string, float[]>();
+            var ta = Resources.Load<TextAsset>("GhostXSoundData/" + file);
+            if (ta == null) { Debug.LogError($"[GhostX] {what} 없음 (Resources/GhostXSoundData/{file}) → python -I tools/ui/import_sounds.py"); return d; }
+            foreach (var raw in ta.text.Split('\n'))
+            {
+                var l = raw.Trim();
+                if (l.Length == 0 || l[0] == '#') continue;
+                var p = l.Split(' ');
+                var r = new float[p.Length - 1];
+                for (int i = 1; i < p.Length; i++)
+                    if (!float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r[i - 1]))
+                        Debug.LogError($"[GhostX] {file} 표 줄을 못 읽음: {l}");
+                d[p[0]] = r;
+            }
+            return d;
         }
 
         void LateUpdate()
@@ -83,6 +95,7 @@ namespace GhostX.Client.Audio
                     bool started = !was || t + 0.001f < prev;
                     if (started) OnStart(n);
                     Footprint(n, st, started ? -0.0001f : prev, t);
+                    AtkEvent(n, st, started ? -0.0001f : prev, t);
                     _on.Add(n);
                 }
                 else _on.Remove(n);
@@ -103,6 +116,35 @@ namespace GhostX.Client.Audio
                 float k = Mathf.Ceil(a - r);
                 if (k + r <= a) k += 1f;
                 if (k + r <= b) { Emit("c_run_1", true); break; }
+            }
+        }
+
+        /// <summary>
+        /// 대검 총 형태 연타 총소리 (#70). 원작 동작 이벤트 atk(타격 프레임) 처리 0x41c8ac~0x41d0ee: 타격 처리 다음, 클립이 CA_X_B_ATK_1~5 면
+        /// atk_3_9 (0x41d05e), CA_X_B_ATK_5 면 ask_3_0_2 추가 (0x41d076~0x41d0ee) — 둘 다 0x41e470 음량 1.0 (내 캐릭터 2D, 남 3D 6m, 좌우는 가운데 — GxAudio.Play).
+        /// 시각 = 원작 sap atk 이벤트 (anim_atk.txt, 남 c10003 · 여 c20003 따로). 공격 시작 소리 atk_3_21~25 는 원작 Sound 에도 없어 무음(OnStart).
+        /// 한 번 재생 클립이라 첫 바퀴의 타격 프레임만 (클립 길이를 넘겨 멈춰 있어도 다시 안 냄)
+        /// </summary>
+        void AtkEvent(string clip, AnimationState st, float prevTime, float time)
+        {
+            if (_v.Kind != EntityKind.Player) return;
+            var k = Key(clip);
+            if (!Num(k, "CA_X_B_ATK_", out var n) || n < 1 || n > 5) return;
+            if (!s_atk.TryGetValue(clip, out var rs))
+            {
+                if (s_atkMissing.Add(clip)) Debug.LogError($"[GhostX] 대검 총 형태 타격 프레임 표에 「{clip}」 없음 (Resources/GhostXSoundData/anim_atk) → python -I tools/ui/import_sounds.py — 이 클립 총소리 안 남");
+                return;
+            }
+            float len = st.length > 0.0001f ? st.length : 1f;
+            float a = prevTime / len, b = time / len;
+            if (b <= a) return;
+            foreach (var r in rs)
+            {
+                if (a < r && r <= b)
+                {
+                    Emit("atk_3_9", true);
+                    if (n == 5) Emit("ask_3_0_2", true);
+                }
             }
         }
 
@@ -135,6 +177,8 @@ namespace GhostX.Client.Audio
             else if (Num(k, "CA_X_JATK_", out n)) Emit($"atk_{fam}_{10 + n}", true);
             else if (Num(k, "CA_X_2_ATK_", out n)) Emit($"atk_{fam}_{20 + n}", true);
             else if (Num(k, "CA_X_2_JATK_", out n)) Emit($"atk_{fam}_{40 + n}", true);
+            // 대검 총 형태 연타: 원작 시작 소리 atk_3_21~25(0x428307 +20)는 한국판 · 중국판 Sound 모두 없음 → 무음. 총소리는 타격 프레임에서 (AtkEvent, #70)
+            else if (Num(k, "CA_X_B_ATK_", out n)) { }
             else if (k == "CA_X_DASH") Emit($"atk_{fam}_7", false);
             // 합체 CA_X_ARMS · 해제 CA_X_PET 소리는 동작이 아니라 원작 합체/해제 함수가 직접 냄 → CharacterView.SetArmed 에서 (QA-50 2026-11-30:
             // 원작 해제 0x432b40 도 0x432d69 에서 c_free 를 음량 0.9 로 냄 — 예전 "해제 소리 없음"은 잘못 본 것. 점프 중 Tab 처럼 동작이 안 걸려도 소리는 남)
