@@ -725,7 +725,6 @@ namespace GhostX.Client.Town
                 l.style.whiteSpace = WhiteSpace.NoWrap;
                 l.style.marginLeft = 0; l.style.marginRight = 0; l.style.marginTop = 0; l.style.marginBottom = 0;
                 l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
-                QuestTextOutline(l);
                 return l;
             }
             var title = Part(titleRich);
@@ -754,20 +753,8 @@ namespace GhostX.Client.Town
             l.style.whiteSpace = WhiteSpace.Normal;
             l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
             l.style.minHeight = 14;
-            QuestTextOutline(l);
+            // 12-04 v1.0.15 에 넣었던 검은 외곽선 1px 은 12px 글자를 뭉개 「글씨 안 보임」 → 사용자 지시로 원래대로 제거 (다시 넣지 말 것)
             his.Add(l);
-        }
-
-        /// <summary>
-        /// 진행창 글자 검은 외곽선 (12-04 사용자 「우측 퀘스트 창에 맵 이름 등 안내 표기하라고 했던 게 왜 없냐」 — 그래픽 개선, 원작 색 · 문장은 그대로).
-        /// 원인: 진행창 바탕(progressquest.xml SPR_BG1)이 반투명이라 화이트오로라 기지처럼 밝은 맵에선 바탕이 밝은 회색(RGB ≈ 166,166,151)이 되고,
-        /// 맵 · NPC · 대상 이름 [blue] #6FC8FF(대비 약 1.2:1) · 흰 글자(약 2.3:1) · 노란 미션·맵 표기 #EBC738 · 초록 머리말이 거의 안 보였음.
-        /// 다른 HUD 글자(TownHud · LootFx)와 같은 검은 외곽선 1px 로 어떤 바탕에서도 읽히게 함 — 색 태그가 섞인 한 줄 전체에 같이 적용
-        /// </summary>
-        internal static void QuestTextOutline(VisualElement l)
-        {
-            l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.9f);
-            l.style.unityTextOutlineWidth = 1f;
         }
 
         static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
