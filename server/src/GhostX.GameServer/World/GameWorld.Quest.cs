@@ -20,7 +20,7 @@ namespace GhostX.GameServer.World;
 ///   다시 걸 시각 = 상태 2 줄의 deadline_at (상태 2 에선 시간 제한이 없어 비어 있던 칸 — 스키마 변경 없음).
 /// - 시간 제한: 1초마다 검사 → 상태 5 + 실패 알림. 동시 1개 (−11).
 /// - DB: 수락·완료·포기는 RunDb 트랜잭션 뒤 메모리 반영(그동안 QuestBook.Busy), 처치 수 갱신은 메모리 먼저 + 저장 큐 (같은 큐라 순서 유지).
-/// item_log.reason 70 = 퀘스트 보상 (ref = 퀘스트 번호)
+/// item_log.reason 70 = 퀘스트 보상 (ref = 퀘스트 번호) · 71 = 레벨 정리로 완료 기록을 지운 퀘스트의 보상 회수 (GameWorld.QuestLevelFix.cs)
 /// </summary>
 public sealed partial class GameWorld
 {

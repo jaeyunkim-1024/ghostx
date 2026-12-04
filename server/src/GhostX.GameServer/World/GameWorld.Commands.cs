@@ -60,6 +60,8 @@ public sealed partial class GameWorld
                 case "SHUTDOWN_NOTICE": CmdShutdownNotice(cmd, done); break;
                 // 레벨 내리기 (2026-12-04 B안 경험치 곡선 — migration 036 이 넣음, GameWorld.LevelAdjust.cs)
                 case "CHAR_LEVEL_ADJUST": CmdLevelAdjust(cmd, done); break;
+                // 레벨 넘는 퀘스트 되돌리기 + 보상 아이템 회수 (2026-12-04 — migration 038 이 넣음, GameWorld.QuestLevelFix.cs)
+                case "CHAR_QUEST_LEVEL_FIX": CmdQuestLevelFix(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }
