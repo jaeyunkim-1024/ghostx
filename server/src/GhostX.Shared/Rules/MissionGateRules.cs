@@ -27,7 +27,7 @@ namespace GhostX.Shared.Rules
     ///      (이쪽에서도 되는 목표는 문을 여는 근거가 아님 — 미션 3 샛바라무 같은 여러 방 몬스터로 일찍 들어가 갇히지 않게, #49 면제 규칙과 같은 생각)
     ///      단 다른 문 너머에서도 되는 목표는 아직 안 받은 줄기 퀘스트의 다시 안 나오는 대상이 바로 너머에 있는 문을 열지 않음(미궁 보스 갈래)
     ///   ② 지금 받을 수 있는(CanAccept · 콘텐츠 단계) 줄기 퀘스트 중 「다음 차례」(시작 퀘스트 · 끝낸 줄기 퀘스트의 다음 · 곁가지)의
-    ///      받는 자리(휴대폰 = activate_map · 아직 전화 안 옴 / NPC = 수락 NPC 방)가 문 너머 구역
+    ///      받는 자리(휴대폰 = activate_map — 전화가 이미 왔어도 안 받았으면 그대로, #69 / NPC = 수락 NPC 방)가 문 너머 구역
     ///   ③ 달성(보고 전) 줄기 퀘스트의 보고 NPC 방(휴대폰 · 자동 보고 제외)이 문 너머 구역
     ///   붙잡기: 돌아올 수 없는 문은 이쪽에서만 할 일(다음 차례 퀘스트 받기 · 이쪽 목표 · 이쪽 보고)이 남은 사람이 있으면 ①②③ 이 있어도 닫아 둠 (HoldHere)
     ///   다시 돌기: 진행 안 사람이 모두 이 미션을 클리어했으면(클리어 퀘스트 완료 기록) 전부 열림. 파티에 첫 진행인 사람이 있으면 클리어한 사람의 퀘스트(다시 받은 클리어 퀘스트 등)는 근거로 안 씀.
@@ -72,7 +72,7 @@ namespace GhostX.Shared.Rules
         {
             public QuestRules.IQuestBook Book = null!;
             public int Level;
-            /// <summary>전화가 이미 온 퀘스트 (② 휴대폰 받는 자리)</summary>
+            /// <summary>전화가 이미 온 퀘스트 (붙잡기 HoldHere 만 — 어디서든 휴대폰 창으로 받으니 이쪽에 붙잡지 않음. ② 는 #69 부터 안 봄)</summary>
             public ICollection<int>? Offered;
             /// <summary>진행 중 퀘스트의 목표 칸별 수 (없으면 모든 목표를 아직 안 끝난 것으로 봄)</summary>
             public Func<int, byte[]?>? Counts;
@@ -383,7 +383,8 @@ namespace GhostX.Shared.Rules
                 {
                     int at = AcceptPlace(d, q);
                     if (at == 0 || !g.Region.Contains(at)) continue;
-                    if (q.AcceptPhone && who.Offered != null && who.Offered.Contains(q.Id)) continue;
+                    // 전화가 이미 온(거절 · 놓침 · 포기) 휴대폰 퀘스트도 근거로 씀 (GitHub #69, 12-05): 다시 전화는 그 방(activate_map)에서만 오므로
+                    // (GameWorld.Quest.CheckPhoneQuests 거절 10분 뒤) 빼면 나갔다 들어온 시작 방에서 문이 영영 안 열림 — 미션 5 95 · 미션 3 45 등 38건
                     if (!NextInLine(d, m, q, story, who.Book)) continue;
                     if (QuestRules.CanAccept(d, q, who.Level, who.Book) == QuestAcceptResult.Ok)
                         return $"② 퀘스트 {q.Id} {q.Title} 받는 자리({(q.AcceptPhone ? "전화" : "NPC")})가 문 너머 {at}";
