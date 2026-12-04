@@ -8,7 +8,9 @@
     원작 엔진 식: 값 = stat + (요괴병기 레벨 − 1) × statplus (중국판 exe 0x6fc12b~0x6fc1e9). 둘 다 없으면 빈 칸
   - evolve_to / evolve_level = 도감 data.js nanobots.arms[].evolve_to (원작 진화 루트, 확정 자료) — 진화 기능은 아직 없음(표만)
   - weapon_exp.csv = 요괴병기 레벨 L → L+1 필요 경험치. 원작 표는 서버에 있어 클라에 없음(추정) →
-    캐릭터 exp.csv 와 같은 식 50 × L^1.8 (10 단위 반올림) 을 58 까지 늘림. 최고 레벨 59 (2026-11-27 — 중국판 얼티밋 최고 level·진화 사슬.
+    **캐릭터 exp.csv 와 같은 표** (12-05 사용자 결정 — 원작 16 문서 「캐릭터와 같은 양 · 같은 식」, B안 곡선 · k 그대로 따라감.
+    예전 50 × L^1.8 (k 없음) + 처치 몫 ÷ mob_k 는 B안 뒤 요괴병기가 캐릭터보다 훨씬 빨라 폐기 — 미션별_적정_레벨.md §8).
+    exp.csv 를 먼저 만든 뒤(gen_exp.py) 이걸 돌릴 것. 1~58 까지. 최고 레벨 59 (2026-11-27 — 중국판 얼티밋 최고 level·진화 사슬.
     원작 NEXT 칸이 52 부터 "-" 인 것(exe 0x6fc2f2)은 표시 규칙일 뿐 상한 아님)
 쓰는 법: python -I tools/data/gen_weapon_levels.py   (만들 때 원작 list_arm level ↔ 도감 level 을 대조, 다르면 멈춤.
   빠진 무기·표 범위는 서버 데이터 검사(GameDataValidator → DataTool validate)가 봄)
@@ -39,8 +41,17 @@ def arm_attrs(text):
     return out
 
 
+_EXP = None
+
+
 def need(level):
-    return int(round(50 * level ** 1.8 / 10.0)) * 10
+    """캐릭터 exp.csv 의 같은 레벨 필요량 (12-05 — 요괴병기 = 캐릭터와 같은 표). 없으면 멈춤"""
+    global _EXP
+    if _EXP is None:
+        _EXP = {int(r["level"]): int(r["need"]) for r in read_csv(os.path.join(DATA, "exp.csv"))}
+    if level not in _EXP:
+        raise SystemExit(f"exp.csv 에 레벨 {level} 이 없음 — gen_exp.py 먼저")
+    return _EXP[level]
 
 
 def main():
@@ -124,7 +135,7 @@ def main():
     out2 = os.path.join(DATA, "weapon_exp.csv")
     with open(out2, "w", encoding="utf-8", newline="\n") as f:
         f.write("# 요괴병기 경험치 (tools/data/gen_weapon_levels.py 로 생성). need = 요괴병기 레벨 L → L+1 필요 EXP\n")
-        f.write("# 원작 표는 서버 자료라 없음(추정): 캐릭터 exp.csv 와 같은 식 50 × L^1.8 (10 단위 반올림). 최고 레벨 59 (중국판 얼티밋 list_arm·진화 사슬 최고 59). 정보 칸 NEXT 는 원작대로 52 부터 \"-\" (중국판 exe 0x6fc2f2) — 표시만\n")
+        f.write("# 원작 표는 서버 자료라 없음(추정): 캐릭터 exp.csv 와 같은 표 (12-05 사용자 결정 — 원작 「캐릭터와 같은 양 · 같은 식」, 처치 몫도 캐릭터와 같은 양). 최고 레벨 59 (중국판 얼티밋 list_arm·진화 사슬 최고 59). 정보 칸 NEXT 는 원작대로 52 부터 \"-\" (중국판 exe 0x6fc2f2) — 표시만\n")
         f.write("level,need\n")
         for L in range(1, MAX_LEVEL):
             f.write(f"{L},{need(L)}\n")

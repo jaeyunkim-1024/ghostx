@@ -8,7 +8,7 @@ namespace GhostX.GameServer.World;
 
 /// <summary>
 /// server_command CHAR_LEVEL_ADJUST {level, exp?, reason?} — 캐릭터 레벨 내리기 (2026-12-04 사용자 결정, B안 경험치 곡선과 함께 · migration 036 이 넣음).
-/// 규칙 = Shared LevelAdjustRules (스탯 · 패시브가 새 레벨을 넘으면 초기화, 초기화 남은 횟수 유지) + 퀘스트 정리 QuestLevelFixRules(12-04 후속 — 새 레벨로 받을 수 없는 퀘스트 되돌림 · 보상 아이템 회수). DB 만 바꾸므로 접속 중이면 먼저 접속을 끊고
+/// 규칙 = Shared LevelAdjustRules (스탯 · 패시브가 새 레벨을 넘으면 초기화, 초기화 남은 횟수 유지) + 퀘스트 정리 QuestLevelFixRules(12-04 후속 — 새 레벨로 받을 수 없는 퀘스트 되돌림 · 보상 아이템 회수) + 요괴병기 레벨 WeaponLevelAdjustRules(12-05 — GameWorld.ArmLevelAdjust.cs). DB 만 바꾸므로 접속 중이면 먼저 접속을 끊고
 /// (끊을 때 저장이 같은 저장 줄에 먼저 들어감) 나간 뒤 처리. 목표 레벨 이상이면 바꾸지 않고 완료(건너뜀)로 기록.
 /// </summary>
 public sealed partial class GameWorld
@@ -114,6 +114,8 @@ public sealed partial class GameWorld
             parts.Add($"초기화 쓴 횟수 능력치 {r.StatResetUsed}→{plan.StatResetUsed} · 스킬트리 {r.PassiveResetUsed}→{plan.PassiveResetUsed}");
             // 새 레벨로는 받을 수 없는 퀘스트 되돌리기 + 보상 아이템 회수 (12-04 사용자 지시 — 같은 트랜잭션, GameWorld.QuestLevelFix.cs · 전체 목록은 게임 로그)
             parts.Add("퀘스트 " + await QuestLevelFixDb(c, tx, cid, r.Name ?? "", plan.Level, cmd.CmdId, reason));
+            // 가진 요괴병기도 새 레벨에 맞게 내리기 (12-05 사용자 결정 — 12-04 에 놓친 것, GameWorld.ArmLevelAdjust.cs · WeaponLevelAdjustRules)
+            parts.Add("요괴병기 " + await ArmLevelAdjustDb(c, tx, cid, r.Name ?? "", plan.Level, reason));
             var msgAll = string.Join(" · ", parts);
             _log.LogInformation("레벨 조정 ({Reason}): {Summary}", reason, msgAll);
             return new WorkResult(true, msgAll);

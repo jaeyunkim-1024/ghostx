@@ -22,8 +22,8 @@ public class WeaponExpRulesTests
         Assert.Equal(8, d.WeaponLevels[10001].BaseLevel);   // 로렐라이
         Assert.Equal(1, d.WeaponLevels[10002].BaseLevel);   // 비류
         Assert.Equal((10005, 13), (d.WeaponLevels[10001].EvolveTo, d.WeaponLevels[10001].EvolveLevel));   // 로렐라이 → 옥토퍼스 Lv13
-        // 캐릭터 exp.csv 와 같은 곡선(캐릭터는 × k = 15 — 2026-11-28 PROPOSE, 요괴병기는 그대로), 최고 59 (중국판 얼티밋 최고 level·진화 사슬 — 2026-11-27, 52 는 NEXT "-" 표시 규칙)
-        for (int lv = 1; lv <= 9; lv++) Assert.Equal(d.ExpToNext(lv), d.WeaponExpToNext(lv) * d.Tuning.ExpK);
+        // 캐릭터 exp.csv 와 같은 표 (12-05 사용자 결정 — 원작 「캐릭터와 같은 양 · 같은 식」, B안 곡선 그대로), 최고 59 (중국판 얼티밋 최고 level·진화 사슬 — 2026-11-27, 52 는 NEXT "-" 표시 규칙)
+        for (int lv = 1; lv <= 58; lv++) Assert.Equal(d.ExpToNext(lv), d.WeaponExpToNext(lv));
         Assert.Equal(59, GameData.WeaponMaxLevel);
         Assert.Equal(52, GameData.WeaponNextHiddenLevel);
         Assert.Equal(-1, d.WeaponExpToNext(59));
@@ -58,13 +58,14 @@ public class WeaponExpRulesTests
     public void Add_levels_up_carries_over_and_stops_at_59()
     {
         var d = Repo();
-        var g = WeaponExpRules.Add(d, 8, 2100, 17);
+        long n8 = d.WeaponExpToNext(8);
+        var g = WeaponExpRules.Add(d, 8, n8 - 10, 17);
         Assert.Equal((9, 7L, 1), (g.Level, g.Exp, g.LevelsGained));
-        g = WeaponExpRules.Add(d, 1, 0, 50 + 170 + 5);   // 두 번 오름
+        g = WeaponExpRules.Add(d, 1, 0, d.WeaponExpToNext(1) + d.WeaponExpToNext(2) + 5);   // 두 번 오름
         Assert.Equal((3, 5L, 2), (g.Level, g.Exp, g.LevelsGained));
-        g = WeaponExpRules.Add(d, 52, 0, 61340 + 3);      // 52 넘어서도 오름 (NEXT 는 "-" 표시만)
+        g = WeaponExpRules.Add(d, 52, 0, d.WeaponExpToNext(52) + 3);      // 52 넘어서도 오름 (NEXT 는 "-" 표시만)
         Assert.Equal((53, 3L, 1), (g.Level, g.Exp, g.LevelsGained));
-        g = WeaponExpRules.Add(d, 58, 0, 10_000_000);
+        g = WeaponExpRules.Add(d, 58, 0, 1_000_000_000);
         Assert.Equal((59, 0L), (g.Level, g.Exp));
         g = WeaponExpRules.Add(d, 59, 0, 100);
         Assert.Equal((59, 0L, 0, 0L), (g.Level, g.Exp, g.LevelsGained, g.Added));

@@ -23,7 +23,7 @@ namespace GhostX.Shared.Data
         public long JewelCost { get; set; }
         /// <summary>캐릭터 경험치 배수 k (사용자 결정 2026-11-28 = 15) — exp.csv · monsters.csv exp 는 생성기가 이미 곱해 둠</summary>
         public int ExpK { get; set; } = 1;
-        /// <summary>몬스터 처치 경험치 배수 (tuning.csv exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표 k 25 와 따로 15 → 2026-12-04 B안 적용 4). 요괴병기 경험치는 처치 경험치 ÷ 이것</summary>
+        /// <summary>몬스터 처치 경험치 배수 (tuning.csv exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표 k 25 와 따로 15 → 2026-12-04 B안 적용 4). 요괴병기 경험치는 12-05 부터 처치 경험치와 같은 양(이것으로 나누지 않음 — 원작 「같은 양 · 같은 식」)</summary>
         public int MobExpK { get; set; } = 0;
         /// <summary>BP상점 추가 품목 → 값 (gen_npcs.py 가 npc_shops.csv 에 넣음 — 서버는 검사만)</summary>
         public Dictionary<int, int> BpShop { get; } = new Dictionary<int, int>();
@@ -163,7 +163,7 @@ namespace GhostX.Shared.Data
                         }
                     case "jewel.cost": t.JewelCost = v; break;
                     case "exp.k": t.ExpK = (int)v; break;   // 생성기(gen_exp.py)가 씀 — 서버는 검사만
-                    case "exp.mob_k": t.MobExpK = (int)v; break;   // 생성기 gen_monsters.py · 서버 요괴병기 경험치
+                    case "exp.mob_k": t.MobExpK = (int)v; break;   // 생성기 gen_monsters.py (요괴병기 경험치엔 12-05 부터 안 씀)
                     // 미션 점수 · 결과 EXP (MISSION — MissionRules)
                     case "mission.score_kill": t.Mission.ScoreKill = (int)v; break;
                     case "mission.score_boss": t.Mission.ScoreBoss = (int)v; break;

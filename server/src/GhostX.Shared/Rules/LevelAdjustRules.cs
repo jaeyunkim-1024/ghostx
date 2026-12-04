@@ -15,7 +15,7 @@ namespace GhostX.Shared.Rules
     ///   - 초기화 횟수: 받은 횟수가 레벨에서 계산되므로(1 + ⌊L ÷ 10⌋) 레벨이 내려가면 줄어듦 → 쓴 횟수를 같은 만큼 빼서 남은 횟수를 그대로 둠(0 아래로는 안 감).
     ///     이번 강제 초기화는 횟수를 쓰지 않음.
     ///   - 레벨 안 경험치: 0 ~ 새 레벨 필요량 − 1 로 자름.
-    ///   - 요괴병기 · 장비는 건드리지 않음 (데리고 다니는 칸 레벨 제한 ArmMenuRules.CanCarry 는 옮길 때만 보는 원작 규칙 — 보고서에 따로 적음).
+    ///   - 장비는 건드리지 않음. 요괴병기 레벨은 12-05 부터 WeaponLevelAdjustRules 가 같은 명령(CHAR_LEVEL_ADJUST)에서 같이 내림 (12-04 엔 놓침).
     /// </summary>
     public static class LevelAdjustRules
     {

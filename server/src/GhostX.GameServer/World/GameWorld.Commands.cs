@@ -62,6 +62,8 @@ public sealed partial class GameWorld
                 case "CHAR_LEVEL_ADJUST": CmdLevelAdjust(cmd, done); break;
                 // 레벨 넘는 퀘스트 되돌리기 + 보상 아이템 회수 (2026-12-04 — migration 038 이 넣음, GameWorld.QuestLevelFix.cs)
                 case "CHAR_QUEST_LEVEL_FIX": CmdQuestLevelFix(cmd, done); break;
+                // 요괴병기 레벨을 캐릭터 레벨에 맞게 내리기 (2026-12-05 — migration 039 이 넣음, GameWorld.ArmLevelAdjust.cs)
+                case "CHAR_ARM_LEVEL_ADJUST": CmdArmLevelAdjust(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }
