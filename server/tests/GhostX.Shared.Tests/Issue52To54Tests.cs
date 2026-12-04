@@ -96,12 +96,12 @@ public class Issue52To54Tests
     /// <summary>
     /// #54 재발 막기 (전수): 원작 보스 처치 장면(quest_fx_scenes.csv when bossclear)이 있는 조립된 미션 방마다 알림 대상(boss = 1 또는 장면 배우 몹 표)이 배치돼 있어야 함
     /// </summary>
-    /// <summary>같은 유형인데 알림 때를 아직 안 정한 방 (GitHub #55 — 10081915 es77, gen_quest_fx.py BOSS_CLEAR_NOTICE_PENDING 과 같음. 233325 es111 은 12-05 QuestRooms)</summary>
-    static readonly HashSet<int> PendingRooms = new() { 10081915 };
+    /// <summary>같은 유형인데 알림 때를 아직 안 정한 방 (gen_quest_fx.py BOSS_CLEAR_NOTICE_PENDING 과 같음). 12-05 로 비움 — 233325 es111 · 10081915 es77 모두 QuestRooms (#55)</summary>
+    static readonly HashSet<int> PendingRooms = new();
 
     /// <summary>
-    /// #55 (12-05 추천안): 퀘스트 달성 알림 방(QuestRooms)은 그 퀘스트에 그 방 처치 목표(type 6, code = 방)가 있고, 그 방이 그 퀘스트 미션의 방이며,
-    /// 퀘스트가 미션 클리어 퀘스트 완료 뒤에 받는 것이 아니어야 함(클리어 뒤 진행이면 12-03 규칙으로 클라가 장면 생략 — 10081915 · 365 가 그래서 미정)
+    /// #55 (12-05): 퀘스트 달성 알림 방(QuestRooms)은 그 퀘스트에 그 방 처치 목표(type 6, code = 방)가 있고, 그 방이 그 퀘스트 미션의 방이며,
+    /// 퀘스트가 미션 클리어 퀘스트 완료 뒤에 받는 것이면(늘 클리어한 미션 진행) 12-03 장면 생략 규칙의 예외 방(AlwaysPlayRooms)이어야 함 — 아니면 장면이 절대 안 나옴
     /// </summary>
     [Fact]
     public void Issue55_quest_notice_rooms_have_kill_objective_in_room()
@@ -109,6 +109,9 @@ public class Issue52To54Tests
         var d = Repo();
         Assert.True(RoomBossNoticeRules.IsQuestNotice(233325, 661));
         Assert.False(RoomBossNoticeRules.IsQuestNotice(233325, 710));   // 같은 방 미션퀘로는 안 틂
+        Assert.True(RoomBossNoticeRules.IsQuestNotice(10081915, 365));   // es77 (12-05 사용자 결정)
+        Assert.True(RoomBossNoticeRules.AlwaysPlaysScene(10081915));
+        Assert.False(RoomBossNoticeRules.AlwaysPlaysScene(233325));      // es111 은 생략 규칙 그대로
         foreach (var (map, qid) in RoomBossNoticeRules.QuestRooms)
         {
             Assert.True(d.Quests.TryGetValue(qid, out var q), $"퀘스트 {qid} 없음");
@@ -116,7 +119,10 @@ public class Issue52To54Tests
             var mission = d.MissionOfMap(map);
             Assert.NotNull(mission);
             Assert.True(d.MissionMapAssembled(map), $"방 {map} 조립 안 됨");
-            Assert.NotEqual(mission!.OkQuest, q.ReqQuest);
+            if (mission!.OkQuest == q.ReqQuest)
+                Assert.True(RoomBossNoticeRules.AlwaysPlaysScene(map), $"방 {map}: 퀘스트 {qid} 는 클리어 퀘스트 {mission.OkQuest} 뒤에만 진행 — 생략 규칙 예외(AlwaysPlayRooms)가 아니면 장면이 안 나옴");
+            else
+                Assert.False(RoomBossNoticeRules.AlwaysPlaysScene(map), $"방 {map}: 첫 진행에서 나오는 장면인데 생략 규칙 예외에 들어 있음");
             Assert.False(RoomBossNoticeRules.SceneActorMobs.ContainsKey(map), $"방 {map} 은 장면 배우 몹 표와 겹침");
             _out.WriteLine($"방 {map}: 퀘스트 {qid} {q.Title} 달성 → 방 보스 처치 알림 (미션 {mission.Id} 클리어 퀘스트 {mission.OkQuest})");
         }

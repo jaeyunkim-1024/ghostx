@@ -313,7 +313,9 @@ namespace GhostX.Client.Town
             int s = GhostX.Client.Quest.QuestFxData.SceneFor("bossclear", mapId);
             if (s == 0) return;
             int m = ClientData.Data.MissionOfMap(mapId)?.Id ?? 0;
-            if (ClearedBefore(m, null))
+            if (GhostX.Shared.Rules.RoomBossNoticeRules.AlwaysPlaysScene(mapId))
+                Debug.Log($"[GhostX] 방 {mapId} 보스 처치 장면 es{s}: 클리어한 미션이어도 원작처럼 틂 (생략 규칙 예외 — #55 12-05 사용자 결정)");
+            else if (ClearedBefore(m, null))
             {
                 Debug.Log($"[GhostX] 방 {mapId} 보스 처치 장면 es{s} 생략 — 미션 {m} 은 이미 클리어한 미션 (12-03 사용자 요청, 원작은 매번 틂) → 바로 결과");
                 return;

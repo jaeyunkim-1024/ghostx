@@ -97,6 +97,8 @@ namespace GhostX.Client.Town
                     if (c != null && c.Code >= 4000) r = c;
                 }
                 if (r != null && Usable(r.Code)) code = r.Code;
+                // #40 (12-05 사용자 결정, 원작에 없는 추가): 같은 맵 안 복귀 칸 — 출구가 아닐 때만 (Shared InMapHopRules, 서버 GameWorld.InMapHop)
+                if (code == 0 && InMapHopRules.Near(_mapId, p.x, p.z, p.y, InMapHopRules.PromptSlack) is { } hop) code = hop.Code;
                 LogCityExit(area, p, code);
             }
             // 출구가 아니고 말 걸 NPC 가 있으면 원작 안내 칸 4 「D 대화한다」 (TownController.Npc.cs, 창이 열려 있으면 숨김)
@@ -123,7 +125,8 @@ namespace GhostX.Client.Town
             // 원작 안내 칸 (info.png): 문 = 들어간다, 걸어 나감 = 나간다, 시티맵(4000+) = 맵선택 (칸 글자 확인, 어느 출구에 어느 칸인지는 추정)
             var kind = code == 0 ? null : WalkArea.ExitKind(code);
             // C3 11-29: 미션 방의 4xxx 출구(원작 route 로 다음 방 — 미션 7 70151 4001 → 1012 거리)는 시티맵이 아니라 방 이동 → 「나간다」(추정)
-            _exitVerb = kind == null ? null : kind == "door" ? "들어간다" : kind == "city" && !InDungeon ? "맵선택" : "나간다";
+            _exitVerb = kind == null ? null : InMapHopRules.IsHopCode(code) ? GhostX.Client.UI.Hud.KeyPrompt.HopVerb
+                      : kind == "door" ? "들어간다" : kind == "city" && !InDungeon ? "맵선택" : "나간다";
             // QA #16: 통제구역 요괴병기 고르기 = 「데려간다」 (원작은 D 안내 없이 가까이 가면 고름 — 중국판 11901 에 0x4857b0 호출 없음 · tyro 칸 5. 리메이크 D(결정 T7)에 맞는 원작 문구가 없어 es2 「데리고 나가 주세요」에 맞춘 추정)
             Hud.SetExitPrompt(_meView != null ? _meView.transform : null, _exitVerb ?? (talk ? "대화한다" : inv ? (TutorialChoosePrompt && !QuestInvestPrompt ? GhostX.Client.UI.Hud.KeyPrompt.ChooseVerb : "조사한다") : null));
         }
@@ -226,10 +229,49 @@ namespace GhostX.Client.Town
                 }
                 return false;
             }
+            if (InMapHopRules.IsHopCode(_exitCode)) { UseInMapHop(_exitCode); return true; }   // #40 같은 맵 안 복귀 칸
             // 시티맵 출구 = 원작 지역 선택 화면 (05-던전_입장_흐름.md §1). 예전의 "곧바로 던전 입장" 대체 동작은 없앰 (사용자 지적 2026-11-28)
             if (_exitCode >= 4000 && !InDungeon) { OpenCityMap(); return true; }   // C3 11-29: 미션 방 4xxx 출구는 서버 OnMissionExit 로 (Usable = MissionNextRoom)
             _pump.Send(new C2S_UseExit { Code = _exitCode });
             return true;
+        }
+
+        // ------------------------------------------------------------------ 같은 맵 안 복귀 칸 (GitHub #40, 12-05 사용자 결정 — 원작에 없는 추가, Shared InMapHopRules)
+
+        /// <summary>복귀 칸 요청 뒤 서버 자리 보정(S2C_MoveCorrect)을 도착으로 받는 시각 (Time.time) — 그 안의 보정은 도착 칸 바닥 기준 높이로 세움</summary>
+        float _hopUntil;
+        /// <summary>요청한 복귀 칸 (로그용)</summary>
+        int _hopCode;
+
+        /// <summary>
+        /// D: 페이드아웃 → 덮였을 때 서버에 요청(C2S_UseExit 복귀 칸 코드) → 서버가 같은 방 안 도착 자리로 S2C_MoveCorrect → 0.3초 뒤 페이드인.
+        /// 맵 이동이 아니라 맵 다시 불러오기 없음. 서버가 거절하면(자리 · 발 높이) 그 자리 그대로 (서버 경고 로그)
+        /// </summary>
+        void UseInMapHop(int code)
+        {
+            if (Time.time < _hopUntil) return;   // 이미 요청 중
+            var hop = InMapHopRules.Of(_mapId, code);
+            if (hop == null) { Debug.LogError($"[GhostX] 복귀 칸 {code}: 맵 {_mapId} 에 없음 (InMapHopRules)"); return; }
+            _hopCode = code;
+            _hopUntil = Time.time + 3f;
+            Debug.Log($"[GhostX] 복귀 칸 {code} 요청 — {hop.Note} (원작에 없는 추가, #40)");
+            GhostX.Client.UI.ScreenFade.Transition(() => _pump.Send(new C2S_UseExit { Code = code }), 0.3f);
+        }
+
+        /// <summary>
+        /// S2C_MoveCorrect (TownController.cs): 복귀 칸 요청 직후면 도착 칸 바닥 기준(GroundHeight.SampleArrival — 맵 입장 도착과 같은 #28 규칙)으로 세움.
+        /// 보통 보정(LocalPlayer.Correct)은 지금 발 높이에서 아래로 바닥을 찾아, 더 높은 지붕(38.31 → 44)으로 옮기면 지붕 아래에 섬
+        /// </summary>
+        void OnMoveCorrect(S2C_MoveCorrect c)
+        {
+            if (_me == null) return;
+            _me.Correct(c);
+            if (Time.time >= _hopUntil) return;
+            var hop = InMapHopRules.Of(_mapId, _hopCode);
+            if (hop == null || Mathf.Abs(c.X - hop.ToX) > 0.01f || Mathf.Abs(c.Z - hop.ToZ) > 0.01f) return;   // 복귀 칸 도착이 아닌 보통 보정
+            float y = GroundHeight.SampleArrival(c.X, c.Z);
+            _me.transform.position = new Vector3(c.X, y, c.Z);
+            Debug.Log($"[GhostX] 복귀 칸 {_hopCode} 도착 ({c.X:0.0}, {y:0.00}, {c.Z:0.0})");
         }
     }
 }

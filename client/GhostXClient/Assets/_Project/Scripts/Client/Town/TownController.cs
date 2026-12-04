@@ -190,7 +190,7 @@ namespace GhostX.Client.Town
                         if (_others.TryGetValue(m.EntityId, out var o)) o.Push(m.X, m.Z, m.Dir, m.State);
                     break;
                 case S2C_MoveCorrect c:
-                    _me?.Correct(c);
+                    OnMoveCorrect(c);   // 복귀 칸 도착 높이 포함 (TownController.Exits.cs — #40)
                     break;
 
                 // ---- 채팅 ----

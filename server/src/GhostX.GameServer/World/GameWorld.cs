@@ -337,6 +337,7 @@ public sealed partial class GameWorld : IHostedService
     {
         RemoveFromRoom(p);
         p.X = x; p.Z = z; p.Dir = dir;
+        p.FeetY = float.NaN;   // 새 맵 발 높이는 첫 이동 때 (#40)
         p.State = MoveState.Idle;
         p.Ready = false;
         p.Dirty = false;
@@ -359,6 +360,7 @@ public sealed partial class GameWorld : IHostedService
     void OnUseExit(Player p, int code)
     {
         void Notice(string text) => p.Session.Send(new S2C_SystemNotice { Text = text });
+        if (OnInMapHop(p, code)) return;   // 같은 맵 안 복귀 칸 (GameWorld.InMapHop.cs — #40, 원작에 없는 추가)
         if (OnTutorialExit(p, code)) return;   // 튜토리얼 방 출구 (GameWorld.Tutorial.cs — C1)
         if (p.Room.IsInstance) { OnMissionExit(p, code); return; }   // 미션 안 방 이동 (GameWorld.Mission.cs)
         if (p.Dead || !p.Ready || !IsSharedMap(p.Room.Map.Kind)) return;   // 마을 · 필드 출구 (C7)
@@ -709,6 +711,7 @@ public sealed partial class GameWorld : IHostedService
             return;
         }
         p.X = m.X; p.Z = m.Z;
+        p.FeetY = m.Y;   // #40 복귀 칸 판정 (GameWorld.InMapHop)
         p.Dir = (short)(((m.Dir % 360) + 360) % 360);
         p.State = m.State;
         p.LastMoveAt = now;

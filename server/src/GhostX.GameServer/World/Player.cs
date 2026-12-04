@@ -61,6 +61,8 @@ public sealed class Player
     public Party? Party { get; set; }
     public float X { get; set; }
     public float Z { get; set; }
+    /// <summary>마지막으로 받아 준 이동의 발 높이 (C2S_Move.Y, m) — 맵에 들어오면 NaN(아직 모름). 같은 맵 안 복귀 칸 판정용 (GameWorld.InMapHop, #40)</summary>
+    public float FeetY { get; set; } = float.NaN;
     public short Dir { get; set; }
     public MoveState State { get; set; }
     /// <summary>요괴병기 소환 상태 (접속마다 합체 전 상태로 시작, 저장 안 함)</summary>

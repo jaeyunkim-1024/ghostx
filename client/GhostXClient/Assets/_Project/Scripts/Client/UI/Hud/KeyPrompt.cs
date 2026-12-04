@@ -20,7 +20,12 @@ namespace GhostX.Client.UI.Hud
     public sealed class KeyPrompt : VisualElement
     {
         /// <summary>원작 안내 문구 5종 (info.png 칸 글자 — 한국판 raw/interface 확인)</summary>
-        public static readonly IReadOnlyList<string> Verbs = new[] { "나간다", "들어간다", "조사한다", "맵선택", "대화한다", ChooseVerb };
+        public static readonly IReadOnlyList<string> Verbs = new[] { "나간다", "들어간다", "조사한다", "맵선택", "대화한다", ChooseVerb, HopVerb };
+
+        /// <summary>
+        /// 같은 맵 안 복귀 칸 (GitHub #40, 12-05 사용자 결정 — Shared InMapHopRules). 원작에 없는 리메이크 추가라 원작 info.png 칸 글자 없음 → 리메이크 문구
+        /// </summary>
+        public const string HopVerb = "이동한다";
 
         /// <summary>
         /// 튜토리얼 통제구역 요괴병기 고르기 (QA-T2 #16). 원작 info.png 칸에 없는 리메이크 문구(추정) — 원작은 D 안내 없이 가까이 가면 고름

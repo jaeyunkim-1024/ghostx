@@ -11,8 +11,8 @@ namespace GhostX.Shared.Rules
     /// 전수 (보스 처치 장면 23 방 — 01.Rebuild/00.설계/미션1-20_검수.md · HANDOFF 12-03 #52~#54 절): boss = 1 이 없는 방 =
     ///   180225 고성입구 es89 (수호의 수레바퀴 180118, 다시 안 나옴) ← 이 표 ·
     ///   233325 제한시설 es111 (배우 몹 없음) ← QuestRooms (GitHub #55 추천안, 12-05 — 퀘스트 661 처치 목표를 그 방에서 채운 때) ·
-    ///   10081915 적혼의 관문 es77 (배우 몹이 다시 나옴) = 아직 미정 — 추천(퀘스트 365 달성 때)은 365 가 클리어 퀘스트 364 완료 뒤에만 받아져
-    ///     늘 「이미 클리어한 미션」 진행이라 12-03 사용자 규칙(클리어한 미션은 보스 처치 장면 생략)에 걸려 안 나옴 → 사용자 결정 필요 (#55 댓글) ·
+    ///   10081915 적혼의 관문 es77 (배우 몹이 다시 나옴) ← QuestRooms 퀘스트 365 (12-05 사용자 결정) — 365 는 클리어 퀘스트 364 완료 뒤에만 받아져 늘 「이미 클리어한 미션」
+    ///     진행이라 12-03 규칙(클리어한 미션은 보스 처치 장면 생략)의 예외로 둠 = AlwaysPlayRooms (원작처럼 틂) ·
     ///   1001 es31 = 리메이크 1001 은 필드 맵(미션 방 아님).
     /// 표 검사: GhostX.Shared.Tests Issue52To54Tests (조립된 미션 방의 보스 처치 장면마다 알림 대상이 있는지) · gen_quest_fx.py (같은 계산을 생성 때 출력).
     /// </summary>
@@ -31,7 +31,18 @@ namespace GhostX.Shared.Rules
         public static readonly IReadOnlyDictionary<int, int> QuestRooms = new Dictionary<int, int>
         {
             [233325] = 661,   // es111 제니아 「나 안 꺼내줄거야?」 — 퀘스트 661 「여자 목소리?」 제한 시설 요괴 30 정리 (클리어 퀘스트 667 보다 앞)
+            [10081915] = 365, // es77 — 퀘스트 365 「적혼의 관문」 (선행 364 · 적혼의 관문 요괴 50 처리 · finish_auto · 반복 불가). 12-05 사용자 결정 (#55)
         };
+
+        /// <summary>
+        /// 12-03 「클리어한 미션 재진입 시 보스 처치 장면 생략」(클라 TownController.Mission OnMissionBossCleared)의 예외 방 — 이미 클리어한 미션이어도 원작처럼 보스 처치 장면을 틂
+        /// (GitHub #55, 12-05 사용자 결정). 10081915 es77: 중국판 hmzy.exe 0x57374f~0x573861 은 조건 없이 es77 을 틀고, 알림 계기인 퀘스트 365 는 미션 1008 클리어 퀘스트 364 뒤에만 받아져
+        /// 생략 규칙대로면 절대 안 나옴. 365 는 반복 불가라 장면은 캐릭터당 한 번
+        /// </summary>
+        public static readonly HashSet<int> AlwaysPlayRooms = new HashSet<int> { 10081915 };
+
+        /// <summary>이 방의 보스 처치 장면은 이미 클리어한 미션이어도 틂 (AlwaysPlayRooms)</summary>
+        public static bool AlwaysPlaysScene(int mapId) => AlwaysPlayRooms.Contains(mapId);
 
         /// <summary>이 방에서 이 퀘스트가 달성되면 방 보스 처치 알림인지 (QuestRooms)</summary>
         public static bool IsQuestNotice(int mapId, int questId) => QuestRooms.TryGetValue(mapId, out var q) && q == questId;
