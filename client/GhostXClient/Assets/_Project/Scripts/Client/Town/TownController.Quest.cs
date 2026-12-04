@@ -675,6 +675,7 @@ namespace GhostX.Client.Town
 
         /// <summary>
         /// 진행창 제목 뒤 미션·맵 표기 (사용자 요청 2026-12-03, 리메이크 개선 — 원작 진행창엔 없음): 「 - 미션 N - '맵'」, 미션 밖이면 「 - '맵'」.
+        /// 12-04 사용자 「{미션} - {맵} - {몬스터}」: 뒤에 대상(처치 · 수집 몬스터 / NPC) 「 - 이름」 (Shared QuestPlaceRules.TargetName).
         /// 맵 = 지금 단계 목표를 해야 하는 맵 (Shared QuestPlaceRules — 남은 첫 목표의 몬스터 스폰 맵 · 지정 맵 · NPC 맵 · 조사 지점 맵, 달성 = 완료 NPC 맵),
         /// 여럿이면 지금 맵 → 퀘스트 미션 안 → 필드 순 첫째. 미션 표기 1~999 = 「미션 N」, 1000 이상(미궁·보스 던전) = 이름 (원작 mission.xml 표기).
         /// 덧붙인 부분만 노랑 #EBC738 (HUD 몬스터 이름 · 데미지 숫자 노랑 — TownHud.MonsterNameColor), 제목 색 · [메인스토리] 태그는 그대로. 같은 글꼴 · 크기(같은 Label).
@@ -690,12 +691,21 @@ namespace GhostX.Client.Town
                 return "";
             }
             if (map == QuestPlaceRules.None) return "";
-            var text = QuestPlaceRules.Suffix(QuestPlaceRules.MissionLabel(d, map), QuestNames.Map(map));
+            // 12-04 사용자 「퀘스트 제목 옆에 {미션} - {맵} - {몬스터}」: 처치 · 수집 = 그 맵에 배치된 목표 몬스터(번호 기준 — 같은 이름 필드판/미션판 안 섞음),
+            // 지정 맵 처치 = 그 맵 몬스터, NPC 대화 · 달성 = NPC 이름, 조사 = 대상 없음(맵까지만). 못 정하면 Error 로그 + 맵까지만
+            var target = QuestPlaceRules.TargetName(d, q, state, slot => log.Count(q.Id, slot), map, out var whyName);
+            if (target == null)
+            {
+                if (s_targetErr.Add(q.Id)) Debug.LogError($"[GhostX] 진행창 퀘스트 {q.Id} '{QuestRules.Plain(q.Title)}': 대상(몬스터 · NPC) 이름을 데이터로 정하지 못해 미션·맵까지만 표기 — {whyName}");
+                target = "";
+            }
+            var text = QuestPlaceRules.Suffix(QuestPlaceRules.MissionLabel(d, map), QuestNames.Map(map), target);
             return $"<color={QuestPlaceHex}>{text.Replace("<", "&lt;")}</color>";
         }
 
         const string QuestPlaceHex = "#EBC738";
         static readonly HashSet<int> s_placeErr = new HashSet<int>();
+        static readonly HashSet<int> s_targetErr = new HashSet<int>();
 
         /// <summary>
         /// 제목 줄 = 제목 + 미션·맵 표기를 같은 줄에 (12-03 사용자 「같은 선상」): 줄바꿈 없이 한 줄. 진행창 본문 폭(원작 history 250px)을 넘으면 제목 쪽 끝을 「…」 로 줄이고
@@ -715,6 +725,7 @@ namespace GhostX.Client.Town
                 l.style.whiteSpace = WhiteSpace.NoWrap;
                 l.style.marginLeft = 0; l.style.marginRight = 0; l.style.marginTop = 0; l.style.marginBottom = 0;
                 l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+                QuestTextOutline(l);
                 return l;
             }
             var title = Part(titleRich);
@@ -726,6 +737,10 @@ namespace GhostX.Client.Town
             {
                 var place = Part(placeRich);
                 place.style.flexShrink = 0;
+                // 12-04 대상(몬스터) 이름까지 붙으며 표기만으로 폭을 넘는 단계가 생김(1차 2337 중 어림 182) → 표기는 줄의 70% 까지, 넘으면 그 칸 안에서 다음 줄로
+                // (잘리지 않고 다 보임, 제목은 남은 30% 에서 「…」). 짧은 표기는 지금처럼 한 줄 그대로
+                place.style.maxWidth = Length.Percent(70);
+                place.style.whiteSpace = WhiteSpace.Normal;
                 row.Add(place);
             }
             his.Add(row);
@@ -739,7 +754,20 @@ namespace GhostX.Client.Town
             l.style.whiteSpace = WhiteSpace.Normal;
             l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
             l.style.minHeight = 14;
+            QuestTextOutline(l);
             his.Add(l);
+        }
+
+        /// <summary>
+        /// 진행창 글자 검은 외곽선 (12-04 사용자 「우측 퀘스트 창에 맵 이름 등 안내 표기하라고 했던 게 왜 없냐」 — 그래픽 개선, 원작 색 · 문장은 그대로).
+        /// 원인: 진행창 바탕(progressquest.xml SPR_BG1)이 반투명이라 화이트오로라 기지처럼 밝은 맵에선 바탕이 밝은 회색(RGB ≈ 166,166,151)이 되고,
+        /// 맵 · NPC · 대상 이름 [blue] #6FC8FF(대비 약 1.2:1) · 흰 글자(약 2.3:1) · 노란 미션·맵 표기 #EBC738 · 초록 머리말이 거의 안 보였음.
+        /// 다른 HUD 글자(TownHud · LootFx)와 같은 검은 외곽선 1px 로 어떤 바탕에서도 읽히게 함 — 색 태그가 섞인 한 줄 전체에 같이 적용
+        /// </summary>
+        internal static void QuestTextOutline(VisualElement l)
+        {
+            l.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.9f);
+            l.style.unityTextOutlineWidth = 1f;
         }
 
         static Color ColorOf(uint c) => new Color(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
