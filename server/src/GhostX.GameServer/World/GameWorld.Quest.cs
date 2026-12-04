@@ -580,7 +580,18 @@ public sealed partial class GameWorld
         // 원작: 실패(상태 5)한 퀘스트만 포기 가능 (s_00595 "실패한 퀘스트만 포기가 가능합니다." · 서버 −8)
         // 사용자 결정(12-01, 피드백 #32): 원작은 실패 시에만 → 언제든 포기 가능 (진행 · 달성 · 실패 구분 없음, QuestRules.CanGiveUp)
         if (!book.Loaded || book.Busy || !book.Active.TryGetValue(m.QuestId, out var e) || !QuestRules.CanGiveUp(e.State)) { Reply(QuestGiveUpResult.NotAllowed); return; }
-        long charId = p.CharId; int qid = m.QuestId;
+        GiveUpQuest(p, e, "포기 단추");
+    }
+
+    /// <summary>
+    /// 퀘스트 포기 공통 경로 — [포기] 단추(OnQuestGiveUp)와 실패 자동 포기(CheckQuestDeadlines, GitHub #69)가 같이 씀.
+    /// 결과(S2C_QuestGiveUpResult Ok)도 같아 클라는 포기 알림(s_01611 빨강, 화면 가운데 위)을 띄움. 부르기 전에 Loaded · !Busy · Active 확인할 것.
+    /// </summary>
+    void GiveUpQuest(Player p, QuestEntry e, string why)
+    {
+        var book = p.Quests;
+        void Reply(QuestGiveUpResult r) => p.Session.Send(new S2C_QuestGiveUpResult { Result = (sbyte)r, QuestId = e.QuestId });
+        long charId = p.CharId; int qid = e.QuestId;
         string before = QuestRules.StateKo(e.State);
         var room = p.Room;   // 미션 클리어 퀘스트 포기 뒤 다시 판정할 방 (DB 끝날 때 이미 옮겼을 수 있어 요청 때 방)
         // 휴대폰 퀘스트는 포기해도 "전화 온 퀘스트"(상태 2)로 남김 → 전화가 다시 오지 않고 휴대폰 퀘스트 창에서 다시 받음
@@ -601,7 +612,7 @@ public sealed partial class GameWorld
             book.Active.Remove(qid);
             if (keepOffered) book.Offered.Add(qid);
             Reply(QuestGiveUpResult.Ok);
-            _log.LogInformation("퀘스트 포기: {Name} (캐릭터 {Char}) {Quest} (포기 전 상태 {State})", p.Name, charId, qid, before);
+            _log.LogInformation("퀘스트 포기({Why}): {Name} (캐릭터 {Char}) {Quest} (포기 전 상태 {State})", why, p.Name, charId, qid, before);
             RecheckMissionClearAfterGiveUp(room, qid);   // 클리어 퀘스트를 포기해 보스 처치 뒤 기다리던 미션이 멈추지 않게 (GameWorld.MissionBoss.cs)
             MissionClearDeferCheck(p);   // 이슈 #33: 조사 퀘스트를 포기하면 미루던 결과 · 자동 퇴장 진행 (GameWorld.MissionClearDefer.cs)
         });
@@ -627,16 +638,31 @@ public sealed partial class GameWorld
         }
     }
 
-    /// <summary>시간 제한이 다 된 진행·달성 퀘스트 → 상태 5 (원작 s_01555 "시간 제한 퀘스트를 실패하였습니다.")</summary>
+    /// <summary>
+    /// 시간 제한이 다 된 진행·달성 퀘스트 → 상태 5 (원작 s_01555 "시간 제한 퀘스트를 실패하였습니다.") → 바로 자동 포기 (GitHub #69).
+    /// 원작은 실패(5)로 남겨 두고 휴대폰 창 [포기]로만 풀었음(22 §4-9). 실패로 남은 퀘스트는 완료 · 다시 받기가 안 되고 미션 방 닫힌 문도
+    /// 그 퀘스트에 붙잡혀(게시판 #97 · #85 미션 5 95 「지하철 역사 → 승강장」) 진행이 막힘 → 사용자 지시(12-05): 실패하면 자동 포기.
+    /// 포기는 [포기] 단추와 같은 경로(GiveUpQuest — 휴대폰 퀘스트는 상태 2 로 남아 휴대폰 창 · 다시 전화로 다시 받음).
+    /// 접속 전에 시간이 다 됐거나 예전에 실패로 저장된 줄(상태 5)도 접속 뒤 첫 검사에서 같이 포기(운영 DB 정리 — 마이그레이션 없음).
+    /// </summary>
     void CheckQuestDeadlines(Player p, DateTime now)
     {
-        foreach (var e in p.Quests.Active.Values)
+        var book = p.Quests;
+        foreach (var e in book.Active.Values)
         {
             if (e.Deadline == null || e.State == QuestState.Failed || e.Deadline.Value > now) continue;
             e.State = QuestState.Failed;
             p.Session.Send(new S2C_QuestProgress { Progress = Info(e), Slot = 0 });
             SaveQuestRow(p, e);
             _log.LogInformation("시간 제한 퀘스트 실패: {Name} (캐릭터 {Char}) 퀘스트 {Quest}", p.Name, p.CharId, e.QuestId);
+        }
+        // 실패 자동 포기 — 한 번에 하나(포기 DB 동안 Busy), 화면에 들어온 뒤(Ready)에만 (포기 알림이 보이게)
+        if (book.Busy || !p.Ready) return;
+        foreach (var e in book.Active.Values)
+        {
+            if (e.State != QuestState.Failed) continue;
+            GiveUpQuest(p, e, "실패 자동 포기");
+            return;
         }
     }
 

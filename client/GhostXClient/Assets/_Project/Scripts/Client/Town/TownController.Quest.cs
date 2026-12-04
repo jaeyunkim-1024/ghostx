@@ -338,7 +338,8 @@ namespace GhostX.Client.Town
                     else if (e.State == QuestState.Failed && before != QuestState.Failed)
                     {
                         Debug.Log($"[GhostX] 시간 제한 퀘스트 실패: {q.Id} {QuestRules.Plain(q.Title)}");
-                        CubeSystemMessage("시간 제한 퀘스트를 실패하였습니다.", Color.white);   // s_01555
+                        // s_01555 원작 문장 그대로, 자리 = 화면 가운데 위 알림(채팅 X). 바로 뒤 서버가 자동 포기 → 「'제목' 퀘스트를 포기하였습니다.」(s_01611 빨강) 이어서 뜸 (GitHub #69, 12-05)
+                        QuestNotice("시간 제한 퀘스트를 실패하였습니다.", Color.white);
                     }
                     // 처치·수집 1회마다는 알림 없음 (진행창 숫자만 — 사용자 규칙)
                     return true;
