@@ -11,9 +11,10 @@
 	# 게임 API 만 공개. Caddy 는 X-Forwarded-For 에 실제 접속 IP 를 넣음 → API(ASPNETCORE_FORWARDEDHEADERS_ENABLED)가 분당 요청 제한을 사람마다 적용
 	reverse_proxy 127.0.0.1:5000
 
-	# 요청 본문 상한 (가입·로그인·피드백 JSON 만 다룸 — 피드백 본문 최대 4000자)
+	# 요청 본문 상한: 가입·로그인·피드백 JSON 은 작음(본문 최대 4000자) — 피드백 사진 첨부 · 인게임 리포트(2026-12-04, 마이그레이션 037)는
+	# multipart 로 그림 4장 × 3MB + 글 = API FeedbackEndpoints.FormBytesMax(12.25MB). API 가 장 · 크기를 다시 검사하므로 여기는 그보다 조금 크게
 	request_body {
-		max_size 64KB
+		max_size 13MB
 	}
 
 	log {

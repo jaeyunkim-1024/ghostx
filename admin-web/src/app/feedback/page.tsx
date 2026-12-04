@@ -217,6 +217,16 @@ function FeedbackDetailView({ id, onChanged, onError }: { id: number; onChanged:
   return (
     <div className="panel" style={{ marginBottom: 0 }}>
       <div style={{ whiteSpace: "pre-wrap", marginBottom: 12 }}>{data.body}</div>
+      {(data.images ?? []).length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+          {data.images.map((iid) => (
+            <a key={iid} href={`/api/admin/feedback/images/${iid}`} target="_blank" rel="noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 관리자 서버가 쿠키 세션으로 주는 그림이라 next/image 최적화 대상 아님 */}
+              <img src={`/api/admin/feedback/images/${iid}`} alt={`첨부 사진 ${iid}`} style={{ maxWidth: "100%", maxHeight: 540, border: "1px solid var(--line)" }} />
+            </a>
+          ))}
+        </div>
+      )}
       {data.comments.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <h3 style={{ margin: "0 0 6px" }}>댓글 {data.comments.length}</h3>

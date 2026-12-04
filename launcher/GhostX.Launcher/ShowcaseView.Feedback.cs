@@ -14,6 +14,7 @@ namespace GhostX.Launcher;
 /// HTML 미리보기 gen_showcase_preview.py 의 BuildFeedback 은 같은 모양의 가짜 예시(동작 없음).
 /// 분류 탭(2026-12-01 사용자 피드백 #42, 031): 「QA」(QA · 고칠 점 — 처리 상태 칩 있음) · 「정보공유」(회원끼리 정보 공유 — 처리 상태가 의미 없어 칩 숨김).
 ///   목록 · 글쓰기는 지금 고른 탭 분류로, 수정 폼에서 분류를 옮길 수 있음. 기존 글은 전부 QA.
+/// 사진 첨부(2026-12-04, 037): 글쓰기 · 수정 폼 [사진 추가], 글 보기 = 본문 아래 그림 — ShowcaseView.FeedbackImages.cs. 인게임 [리포트] 글(스크린샷 1장)도 여기서 보임.
 /// </summary>
 public sealed partial class ShowcaseView
 {
@@ -242,6 +243,7 @@ public sealed partial class ShowcaseView
         _fb.Children.Add(head);
         var body = Text(post.Body, 15, "SInk"); body.Margin = new Thickness(4, 16, 4, 20);
         _fb.Children.Add(body);
+        _ = FbShowImagesAsync(_fb, post.Id, post.Images);   // 첨부 사진 (037) — 자리는 지금 바로, 그림은 받는 대로 (ShowcaseView.FeedbackImages.cs)
 
         var msg = FbStatus("");
         if (post.Mine)
@@ -418,6 +420,8 @@ public sealed partial class ShowcaseView
         Counts();
 
         var msg = FbStatus("");
+        var att = new FbAttach();
+        _fb.Children.Add(FbAttachEditor(att, post, msg));   // 사진 첨부 (037, ShowcaseView.FeedbackImages.cs)
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var ok = new Button { Style = Res<Style>("SPrimary"), Content = post == null ? "등록" : "수정 완료" };
         var cancel = new Button { Style = Res<Style>("SSecondary"), Content = "취소", Margin = new Thickness(8, 0, 0, 0) };
@@ -431,20 +435,34 @@ public sealed partial class ShowcaseView
             msg.Text = "보내는 중…"; msg.Foreground = B("SMuted");
             var tok = await _token();
             if (tok == null) { ok.IsEnabled = true; msg.Text = "로그인 정보를 확인하지 못했습니다 — 다시 로그인해 주세요."; msg.Foreground = B("SError"); return; }
+            var files = att.Added.Select(a => a.File).ToList();
             if (post == null)
             {
-                var r = await _api!.FeedbackCreateAsync(tok, t1, t2, category);
+                // 사진이 있으면 글과 사진을 한 번에(multipart — 하나라도 틀리면 글도 안 써짐), 없으면 예전 JSON 그대로
+                var r = files.Count > 0 ? await _api!.FeedbackCreateFormAsync(tok, t1, t2, category, files) : await _api!.FeedbackCreateAsync(tok, t1, t2, category);
                 ok.IsEnabled = true;
                 if (!r.Ok) { LauncherEnv.Error($"피드백 글 쓰기 실패: {r.Message}"); msg.Text = r.Message; msg.Foreground = B("SError"); return; }
-                LauncherEnv.Info($"피드백 글 씀: {r.Value!.Id} ({FbCategoryName(category)})");
+                LauncherEnv.Info($"피드백 글 씀: {r.Value!.Id} ({FbCategoryName(category)}, 사진 {files.Count}장)");
                 _fbCategory = category;   // 목록으로 돌아가면 쓴 글의 분류 탭
                 await FbPostAsync(r.Value.Id);
             }
             else
             {
                 var r = await _api!.FeedbackUpdateAsync(tok, post.Id, t1, t2, category);
+                if (!r.Ok) { ok.IsEnabled = true; LauncherEnv.Error($"피드백 글 {post.Id} 수정 실패: {r.Message}"); msg.Text = r.Message; msg.Foreground = B("SError"); return; }
+                // 글은 고쳐졌음 → 뺀 사진 지우고 새 사진 붙이기. 실패하면 그 자리에서 알리고 폼을 닫지 않음 (몰래 넘기지 않음)
+                foreach (var iid in att.Removed.ToList())
+                {
+                    var d = await _api.FeedbackImageDeleteAsync(tok, iid);
+                    if (!d.Ok && d.Status != 404) { ok.IsEnabled = true; LauncherEnv.Error($"피드백 글 {post.Id} 사진 {iid} 지우기 실패: {d.Message}"); msg.Text = "글은 고쳤지만 사진을 지우지 못했습니다: " + d.Message; msg.Foreground = B("SError"); return; }
+                    att.Removed.Remove(iid);
+                }
+                if (files.Count > 0)
+                {
+                    var a = await _api.FeedbackAddImagesAsync(tok, post.Id, files);
+                    if (!a.Ok) { ok.IsEnabled = true; LauncherEnv.Error($"피드백 글 {post.Id} 사진 붙이기 실패: {a.Message}"); msg.Text = "글은 고쳤지만 사진을 올리지 못했습니다: " + a.Message; msg.Foreground = B("SError"); return; }
+                }
                 ok.IsEnabled = true;
-                if (!r.Ok) { LauncherEnv.Error($"피드백 글 {post.Id} 수정 실패: {r.Message}"); msg.Text = r.Message; msg.Foreground = B("SError"); return; }
                 _fbCategory = category;
                 await FbPostAsync(post.Id);
             }

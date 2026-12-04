@@ -106,6 +106,7 @@ namespace GhostX.Client.Town
             UpdatePartyQ();        // 파티매칭 창 · 퀘스트 상세 창 ESC (TownController.PartyQ.cs)
             UpdateOption();        // ESC 시스템 메뉴 · 설정 · 도움말 F1 (TownController.Option.cs)
             UpdateKeys();          // F11 스크린샷 · F5~F8 감정 표현 · P 파티 수락 · J (TownController.Keys.cs, QA-25)
+            UpdateReport();        // [리포트] 단추 자리 · 리포트 창 Esc (TownController.Report.cs, 12-04)
             if (_targetId != 0 && Hud != null && _others.TryGetValue(_targetId, out var t))
                 Hud.SetTarget(t.Name, t.Level, t.Hp, t.MaxHp, t.Kind == EntityKind.Player && !IsPartyMember(t.Id) && (!S.InParty || S.IsLeader));
         }

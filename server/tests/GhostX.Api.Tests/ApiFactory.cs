@@ -27,6 +27,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public ApiFactory()
     {
         RateLimits.AuthPermitPerMinute = 100_000;
+        RateLimits.FeedbackPermitPerMinute = 100_000;   // 테스트 서버는 접속 IP 가 없어 한 칸(unknown)에 모임 — 사진 테스트가 요청이 많음
         ResetDatabase();
     }
 

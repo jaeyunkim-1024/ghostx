@@ -136,6 +136,7 @@ namespace GhostX.Client.Town
             InitTutorial();    // 튜토리얼 X파크 11~14 (TownController.Tutorial.cs — C1)
             if (_tut) gameObject.AddComponent<TutorialHost>().Tick = UpdateTutorial;
             InitLadder();      // 원작 사다리 전 맵 (TownController.Ladder.cs — QA-26)
+            InitReport();      // 왼쪽 아래 [리포트] — 스크린샷 + 본문 → 피드백 게시판 QA (TownController.Report.cs, 사용자 요청 12-04) — 다른 창보다 위
 
             foreach (var e in enter.Entities) Spawn(e);
 

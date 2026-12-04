@@ -13,7 +13,11 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.http.CacheControl
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import java.security.Principal
+import java.time.Duration
 import java.time.LocalDateTime
 
 /**
@@ -32,7 +36,8 @@ class FeedbackController(private val jdbc: JdbcClient, private val commands: Ser
 		val category: Int, val categoryLabel: String,
 	)
 	data class FeedbackComment(val commentId: Long, val author: String, val admin: Boolean, val body: String, val createdAt: LocalDateTime, val updatedAt: LocalDateTime?)
-	data class FeedbackDetail(val post: FeedbackRow, val body: String, val comments: List<FeedbackComment>)
+	/** images = 첨부 그림 번호 (037, 올린 순) — 그림은 GET /admin/feedback/images/{번호} (읽기만) */
+	data class FeedbackDetail(val post: FeedbackRow, val body: String, val comments: List<FeedbackComment>, val images: List<Long>)
 	/** counts = 상태별 글 수 (고른 분류 안), categoryCounts = 분류별 글 수 (전체) */
 	data class Page<T>(val items: List<T>, val total: Long, val page: Int, val size: Int, val counts: Map<Int, Long>, val categoryCounts: Map<Int, Long>)
 	/** status 0~3. 거절(3)이면 comment(거절 사유) 필수 — 관리자 댓글로 달림. 다른 상태에서 comment 를 주면 그것도 관리자 댓글로 달림 */
@@ -113,7 +118,23 @@ class FeedbackController(private val jdbc: JdbcClient, private val commands: Ser
 		).param("id", id).query { rs, _ ->
 			FeedbackComment(rs.getLong(1), rs.getString(2), rs.getInt(3) != 0, rs.getString(4), rs.getObject(5, LocalDateTime::class.java), rs.getObject(6, LocalDateTime::class.java))
 		}.list()
-		return FeedbackDetail(row, body, comments)
+		val images = jdbc.sql("SELECT image_id FROM feedback_image WHERE post_id = :id ORDER BY image_id").param("id", id).query { rs, _ -> rs.getLong(1) }.list()
+		return FeedbackDetail(row, body, comments, images)
+	}
+
+	/**
+	 * 첨부 그림 (037 — 런처 사진 첨부 · 인게임 리포트 스크린샷). 형식은 API 가 저장 때 앞 바이트로 판정한 mime 그대로, nosniff.
+	 * 관리자 웹 상세에서 &lt;img src="/api/admin/feedback/images/{번호}"&gt; 로 씀 (쿠키 세션 그대로 — 프록시 route.ts 가 바이트 · content-type · cache-control 을 넘김)
+	 */
+	@GetMapping("/images/{iid}")
+	fun image(@PathVariable iid: Long): ResponseEntity<ByteArray> {
+		val row = jdbc.sql("SELECT mime, data FROM feedback_image WHERE image_id = :iid").param("iid", iid)
+			.query { rs, _ -> rs.getString(1) to rs.getBytes(2) }.optional().orElseGet { notFound("피드백 사진 #$iid") }
+		return ResponseEntity.ok()
+			.contentType(MediaType.parseMediaType(row.first))
+			.cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+			.header("X-Content-Type-Options", "nosniff")
+			.body(row.second)
 	}
 
 	/** 상태 바꾸기. 거절 = 사유 필수 → 관리자 이름으로 댓글 자동 */

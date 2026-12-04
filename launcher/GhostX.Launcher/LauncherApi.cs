@@ -69,6 +69,8 @@ public sealed class LauncherApi
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public bool Mine { get; set; }
+        /// <summary>첨부 그림 번호 (037, 올린 순) — FeedbackImageAsync 로 받음</summary>
+        public List<long> Images { get; set; } = new();
         public List<FeedbackComment> Comments { get; set; } = new();
     }
     public sealed class Created { public long Id { get; set; } }
@@ -79,6 +81,95 @@ public sealed class LauncherApi
     public Task<Result<Created>> FeedbackCreateAsync(string token, string title, string body, int category, CancellationToken ct = default) => Send<Created>(HttpMethod.Post, "feedback", new { title, body, category }, ct, token);
     public Task<Result<Empty>> FeedbackUpdateAsync(string token, long id, string title, string body, int category, CancellationToken ct = default) => Send<Empty>(HttpMethod.Put, $"feedback/{id}", new { title, body, category }, ct, token);
     public Task<Result<Empty>> FeedbackDeleteAsync(string token, long id, CancellationToken ct = default) => Send<Empty>(HttpMethod.Delete, $"feedback/{id}", null, ct, token);
+    // ---- 사진 첨부 (037, 사용자 요청 2026-12-04 — 서버 FeedbackEndpoints CreateForm · AddImages · GetImage · DeleteImage) ----
+    public sealed record ImageFile(string Name, byte[] Data, string Mime);
+
+    /// <summary>사진 첨부 글쓰기 (multipart title · body · category · images) — 글과 그림을 서버가 한 번에 씀</summary>
+    public Task<Result<Created>> FeedbackCreateFormAsync(string token, string title, string body, int category, IReadOnlyList<ImageFile> images, CancellationToken ct = default)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(title), "title" },
+            { new StringContent(body), "body" },
+            { new StringContent(category.ToString()), "category" },
+        };
+        AddImages(form, images);
+        return SendUpload<Created>($"feedback/form", form, token, ct);
+    }
+
+    /// <summary>내 글에 사진 더 붙이기 (204)</summary>
+    public Task<Result<Empty>> FeedbackAddImagesAsync(string token, long postId, IReadOnlyList<ImageFile> images, CancellationToken ct = default)
+    {
+        var form = new MultipartFormDataContent();
+        AddImages(form, images);
+        return SendUpload<Empty>($"feedback/{postId}/images", form, token, ct);
+    }
+
+    public Task<Result<Empty>> FeedbackImageDeleteAsync(string token, long imageId, CancellationToken ct = default) => Send<Empty>(HttpMethod.Delete, $"feedback/images/{imageId}", null, ct, token);
+
+    static void AddImages(MultipartFormDataContent form, IReadOnlyList<ImageFile> images)
+    {
+        foreach (var img in images)
+        {
+            var part = new ByteArrayContent(img.Data);
+            part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(img.Mime);
+            form.Add(part, "images", img.Name);
+        }
+    }
+
+    /// <summary>그림 바이트 받기 (로그인 토큰 필요 — WPF Image 가 직접 못 받으므로 여기서 받아 넘김)</summary>
+    public async Task<Result<byte[]>> FeedbackImageAsync(string token, long imageId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"feedback/images/{imageId}");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            using var res = await Upload.SendAsync(req, ct);
+            if (res.IsSuccessStatusCode) return new Result<byte[]> { Ok = true, Value = await res.Content.ReadAsByteArrayAsync(ct), Status = (int)res.StatusCode };
+            return await ErrorOf<byte[]>(res, ct);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return Fail<byte[]>(0, "timeout", $"서버 응답 시간이 초과됐습니다 ({BaseUrl})."); }
+        catch (HttpRequestException e) { return Fail<byte[]>(0, "connect", $"서버에 연결할 수 없습니다 ({BaseUrl}). [{e.Message}]"); }
+    }
+
+    /// <summary>사진 올리기 · 받기용 — 몇 MB 를 보내므로 기본 10초보다 긴 90초 (같은 주소)</summary>
+    HttpClient Upload => _upload ??= new HttpClient { BaseAddress = _http.BaseAddress, Timeout = TimeSpan.FromSeconds(90) };
+    HttpClient? _upload;
+
+    async Task<Result<T>> SendUpload<T>(string path, MultipartFormDataContent form, string token, CancellationToken ct)
+    {
+        try
+        {
+            using (form)
+            using (var req = new HttpRequestMessage(HttpMethod.Post, path) { Content = form })
+            {
+                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                using var res = await Upload.SendAsync(req, ct);
+                if (!res.IsSuccessStatusCode) return await ErrorOf<T>(res, ct);
+                var text = await res.Content.ReadAsStringAsync(ct);
+                if (res.StatusCode == System.Net.HttpStatusCode.NoContent || text.Length == 0) return new Result<T> { Ok = true, Status = (int)res.StatusCode };
+                try
+                {
+                    var v = JsonSerializer.Deserialize<T>(text, Json);
+                    return v == null ? Fail<T>((int)res.StatusCode, "bad_response", "서버 응답이 비어 있습니다.") : new Result<T> { Ok = true, Value = v, Status = (int)res.StatusCode };
+                }
+                catch (JsonException e) { return Fail<T>((int)res.StatusCode, "bad_response", $"서버 응답을 읽지 못했습니다: {e.Message}"); }
+            }
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return Fail<T>(0, "timeout", $"사진을 보내는 중 시간이 초과됐습니다 ({BaseUrl})."); }
+        catch (HttpRequestException e) { return Fail<T>(0, "connect", $"서버에 연결할 수 없습니다 ({BaseUrl}). 서버가 켜져 있는지 확인해 주세요. [{e.Message}]"); }
+    }
+
+    static async Task<Result<T>> ErrorOf<T>(HttpResponseMessage res, CancellationToken ct)
+    {
+        var text = await res.Content.ReadAsStringAsync(ct);
+        ApiError? err = null;
+        try { err = JsonSerializer.Deserialize<ApiError>(text, Json); } catch (JsonException) { }
+        if (err != null && !string.IsNullOrWhiteSpace(err.Message)) return Fail<T>((int)res.StatusCode, err.Code, err.Message);
+        if (res.StatusCode == System.Net.HttpStatusCode.RequestEntityTooLarge) return Fail<T>(413, "too_large", "사진이 너무 큽니다. 한 장 3MB · 글 하나에 4장까지 올릴 수 있습니다.");
+        return Fail<T>((int)res.StatusCode, "http", $"서버 오류 (HTTP {(int)res.StatusCode}).");
+    }
+
     public Task<Result<Created>> CommentCreateAsync(string token, long postId, string body, CancellationToken ct = default) => Send<Created>(HttpMethod.Post, $"feedback/{postId}/comments", new { body }, ct, token);
     public Task<Result<Empty>> CommentUpdateAsync(string token, long id, string body, CancellationToken ct = default) => Send<Empty>(HttpMethod.Put, $"feedback/comments/{id}", new { body }, ct, token);
     public Task<Result<Empty>> CommentDeleteAsync(string token, long id, CancellationToken ct = default) => Send<Empty>(HttpMethod.Delete, $"feedback/comments/{id}", null, ct, token);

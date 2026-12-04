@@ -53,6 +53,30 @@ namespace GhostX.Client
         public static Task<ApiResult<EnterResponse>> Enter(long id) =>
             Send<EnterResponse>("POST", $"/characters/{id}/enter", null);
 
+        /// <summary>피드백 글 등록 응답 (API FeedbackEndpoints.CreateForm 201 {id})</summary>
+        public sealed class FeedbackCreated { public long Id { get; set; } }
+
+        /// <summary>
+        /// 인게임 리포트 (사용자 요청 2026-12-04): 피드백 게시판 QA 글 + 스크린샷 1장 (API POST /feedback/form, multipart — 마이그레이션 037).
+        /// token = 게임 서버가 지금 세션으로 새로 내준 액세스 토큰 (NetPump.RequestApiTokenAsync — 런처 토큰은 1시간이라 만료됐을 수 있음).
+        /// 몇백 KB 를 보내므로 시간 제한 60초
+        /// </summary>
+        public static async Task<ApiResult<FeedbackCreated>> PostFeedbackReport(string token, string title, string body, byte[] jpg)
+        {
+            var form = new WWWForm();
+            form.AddField("title", title, Encoding.UTF8);
+            form.AddField("body", body, Encoding.UTF8);
+            form.AddField("category", "0");   // 0 = QA (API FeedbackEndpoints.CategoryQa)
+            form.AddBinaryData("images", jpg, "report.jpg", "image/jpeg");
+            using (var req = UnityWebRequest.Post(ClientConfig.ApiBase + "/feedback/form", form))
+            {
+                req.downloadHandler = new DownloadHandlerBuffer();
+                req.SetRequestHeader("Authorization", "Bearer " + token);
+                req.timeout = 60;
+                return await Run<FeedbackCreated>(req, "POST", "/feedback/form");
+            }
+        }
+
         static async Task<ApiResult<T>> Send<T>(string method, string path, object body)
         {
             var url = ClientConfig.ApiBase + path;
@@ -66,7 +90,14 @@ namespace GhostX.Client
                 }
                 if (!string.IsNullOrEmpty(AccessToken)) req.SetRequestHeader("Authorization", "Bearer " + AccessToken);
                 req.timeout = 15;
+                return await Run<T>(req, method, path);
+            }
+        }
 
+        /// <summary>보내고 기다린 뒤 결과 해석 (JSON · multipart 공용)</summary>
+        static async Task<ApiResult<T>> Run<T>(UnityWebRequest req, string method, string path)
+        {
+            {
                 var tcs = new TaskCompletionSource<bool>();
                 req.SendWebRequest().completed += _ => tcs.TrySetResult(true);
                 await tcs.Task;

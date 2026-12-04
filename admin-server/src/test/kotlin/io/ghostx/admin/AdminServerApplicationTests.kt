@@ -94,8 +94,16 @@ class AdminServerApplicationTests {
 							body VARCHAR(1000) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, PRIMARY KEY (comment_id)
 						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
 					)
+					// 첨부 그림 (migration 037 과 같은 열 — FK 없이, 관리자 웹 사진 보기 테스트용)
+					s.execute(
+						"""CREATE TABLE IF NOT EXISTS feedback_image (
+							image_id BIGINT NOT NULL AUTO_INCREMENT, post_id BIGINT NOT NULL, mime VARCHAR(20) NOT NULL, size_bytes INT NOT NULL,
+							data MEDIUMBLOB NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (image_id)
+						) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"""
+					)
 					s.execute("TRUNCATE TABLE feedback_post")
 					s.execute("TRUNCATE TABLE feedback_comment")
+					s.execute("TRUNCATE TABLE feedback_image")
 					val hasInviteCol = s.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'account' AND column_name = 'invite_code'")
 						.use { rs -> rs.next(); rs.getInt(1) > 0 }
 					if (!hasInviteCol) s.execute("ALTER TABLE account ADD COLUMN invite_code VARCHAR(32) NULL")
@@ -410,6 +418,21 @@ class AdminServerApplicationTests {
 		val st = c.call("PATCH", "/admin/feedback/$info/status", """{"status":1}""")
 		assertEquals(200, st.statusCode(), st.body())
 		assertEquals("FEEDBACK_STATUS", lastCommand()["type"])
+
+		// 037 첨부 그림 (2026-12-04): 상세에 번호 목록, 그림은 바이트 그대로 · 저장된 mime · nosniff
+		val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+		jdbc.sql("INSERT INTO feedback_image (post_id, mime, size_bytes, data) VALUES (:p, 'image/png', :n, :d)")
+			.param("p", qa).param("n", png.size).param("d", png).update()
+		val iid = jdbc.sql("SELECT LAST_INSERT_ID()").query(Long::class.java).single()
+		assertContains(c.call("GET", "/admin/feedback/$qa").body(), "\"images\":[$iid]")
+		assertContains(c.call("GET", "/admin/feedback/$info").body(), "\"images\":[]")
+		val img = c.send(HttpRequest.newBuilder(URI.create("$base/admin/feedback/images/$iid")).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+		assertEquals(200, img.statusCode())
+		assertEquals("image/png", img.headers().firstValue("Content-Type").orElse(""))
+		assertEquals("nosniff", img.headers().firstValue("X-Content-Type-Options").orElse(""))
+		assertTrue(png.contentEquals(img.body()))
+		assertEquals(404, c.call("GET", "/admin/feedback/images/${iid + 999}").statusCode())
+		assertEquals(401, client().call("GET", "/admin/feedback/images/$iid").statusCode())
 	}
 
 	@Test

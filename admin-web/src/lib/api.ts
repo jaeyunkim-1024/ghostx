@@ -30,7 +30,8 @@ export type FeedbackRow = {
   category: number; categoryLabel: string;
 };
 export type FeedbackComment = { commentId: number; author: string; admin: boolean; body: string; createdAt: string; updatedAt?: string | null };
-export type FeedbackDetail = { post: FeedbackRow; body: string; comments: FeedbackComment[] };
+/** images = 첨부 그림 번호 (037 — 런처 사진 첨부 · 인게임 리포트 스크린샷), 그림 = /api/admin/feedback/images/{번호} */
+export type FeedbackDetail = { post: FeedbackRow; body: string; comments: FeedbackComment[]; images: number[] };
 export type FeedbackPage = Page<FeedbackRow> & { counts: Record<string, number>; categoryCounts: Record<string, number> };
 /** 피드백 분류 (031 — 런처 탭 이름과 같음). 처리 상태는 QA 에만 */
 export const FEEDBACK_CATEGORY = ["QA", "정보공유"] as const;

@@ -114,4 +114,72 @@ public class FeedbackTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{qa}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{info}")).StatusCode);
     }
+
+    // ---- 사진 첨부 (037, 사용자 요청 2026-12-04) ----
+
+    static readonly byte[] Png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52 };
+    static readonly byte[] Jpg = { 0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46 };
+
+    static MultipartFormDataContent Form(string? title, string? body, int? category, params (string Name, byte[] Data)[] files)
+    {
+        var f = new MultipartFormDataContent();
+        if (title != null) f.Add(new StringContent(title), "title");
+        if (body != null) f.Add(new StringContent(body), "body");
+        if (category != null) f.Add(new StringContent(category.Value.ToString()), "category");
+        foreach (var (name, data) in files)
+        {
+            var b = new ByteArrayContent(data);
+            b.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");   // 보낸 쪽 형식은 믿지 않음 — 앞 바이트로 판정
+            f.Add(b, "images", name);
+        }
+        return f;
+    }
+
+    /// <summary>사진 첨부 글쓰기(인게임 리포트도 같은 길) → 읽기 · 그림 받기 → 남은 못 지움 → 더 붙이기 · 장수 제한 → 지우기 → 글 삭제 = 그림도 CASCADE</summary>
+    [DbFact]
+    public async Task Images_attach_view_limit_and_cascade()
+    {
+        var a = await _f.RegisteredClientAsync();
+        var b = await _f.RegisteredClientAsync();
+
+        var res = await a.PostAsync("/feedback/form", Form("미션 1 상가를 구해라 - 루나의 방(10122)", "벽에 끼었어요", CategoryQa, ("shot.png", Png), ("shot2.jpg", Jpg)));
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var id = (await res.Content.ReadFromJsonAsync<Created>())!.Id;
+
+        var post = (await b.GetFromJsonAsync<Post>($"/feedback/{id}"))!;
+        Assert.Equal(CategoryQa, post.Category);
+        Assert.Equal(2, post.Images.Count);
+        var img = await b.GetAsync($"/feedback/images/{post.Images[0]}");
+        Assert.Equal(HttpStatusCode.OK, img.StatusCode);
+        Assert.Equal("image/png", img.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Png, await img.Content.ReadAsByteArrayAsync());
+        Assert.Equal("image/jpeg", (await b.GetAsync($"/feedback/images/{post.Images[1]}")).Content.Headers.ContentType!.MediaType);
+
+        // 그림이 아닌 파일 · 빈 제목 = 글도 안 씀 (한 트랜잭션)
+        int before = _f.Scalar<int>("SELECT COUNT(*) FROM feedback_post");
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync("/feedback/form", Form("x", "x", CategoryQa, ("a.png", System.Text.Encoding.UTF8.GetBytes("<html>"))))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync("/feedback/form", Form(" ", "x", CategoryQa, ("a.png", Png)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync("/feedback/form", Form("x", "x", CategoryQa, ("1.png", Png), ("2.png", Png), ("3.png", Png), ("4.png", Png), ("5.png", Png)))).StatusCode);
+        var big = new byte[ImageBytesMax + 1]; Png.CopyTo(big, 0);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync("/feedback/form", Form("x", "x", CategoryQa, ("big.png", big)))).StatusCode);
+        Assert.Equal(before, _f.Scalar<int>("SELECT COUNT(*) FROM feedback_post"));
+
+        // 남의 글에 붙이기 · 남의 그림 지우기 = 403
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.PostAsync($"/feedback/{id}/images", Form(null, null, null, ("x.png", Png)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.DeleteAsync($"/feedback/images/{post.Images[0]}")).StatusCode);
+
+        // 작성자: 2장 더 = 4장, 1장 더 = 거절, 1장 지움
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsync($"/feedback/{id}/images", Form(null, null, null, ("3.png", Png), ("4.jpg", Jpg)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsync($"/feedback/{id}/images", Form(null, null, null, ("5.png", Png)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/images/{post.Images[0]}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/feedback/images/{post.Images[0]}")).StatusCode);
+        Assert.Equal(3, (await a.GetFromJsonAsync<Post>($"/feedback/{id}"))!.Images.Count);
+
+        // 사진 없는 폼 글쓰기도 됨, 글 삭제 = 그림도 지움
+        var plain = await a.PostAsync("/feedback/form", Form("사진 없음", "본문", null));
+        Assert.Equal(HttpStatusCode.Created, plain.StatusCode);
+        Assert.Empty((await a.GetFromJsonAsync<Post>($"/feedback/{(await plain.Content.ReadFromJsonAsync<Created>())!.Id}"))!.Images);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/feedback/{id}")).StatusCode);
+        Assert.Equal(0, _f.Scalar<int>("SELECT COUNT(*) FROM feedback_image WHERE post_id = @id", new { id }));
+    }
 }

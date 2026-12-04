@@ -29,6 +29,8 @@ public sealed class GameSession
     public long AccountId { get; internal set; }
     public long CharId { get; internal set; }
     public string CharName { get; internal set; } = "";
+    /// <summary>마지막으로 API 토큰을 내준 때 (인게임 리포트 C2S_ApiTokenReq — 세션당 3초에 1번, TcpGameServer.OnApiToken)</summary>
+    internal DateTime LastApiToken { get; set; } = DateTime.MinValue;
 
     /// <summary>초당 받은 메시지 수 (초당 제한용)</summary>
     int _windowCount;

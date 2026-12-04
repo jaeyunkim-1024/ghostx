@@ -290,6 +290,7 @@ namespace GhostX.Shared.Net
             AddTitleShow(); // 0x010D 머리 위 이름표 칭호 (Messages.TitleShow.cs, 피드백 5 후속)
             AddScene();    // 0x0608~0x0609 이벤트 장면 본 기록 (Messages.Scene.cs, QA-40)
             AddSafeState(); // 0x010F 퀘스트 대화 · 이벤트 장면 보호 (Messages.SafeState.cs, 사용자 지정 2026-11-30)
+            AddReport();    // 0x0115~0x0116 인게임 리포트용 API 토큰 (Messages.Report.cs, 사용자 요청 2026-12-04)
         }
 
         static void Add<T>(ushort id)

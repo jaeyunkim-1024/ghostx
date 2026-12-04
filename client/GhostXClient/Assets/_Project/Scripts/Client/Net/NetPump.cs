@@ -206,7 +206,30 @@ namespace GhostX.Client.Net
         }
 
         static bool IsFlowMessage(object m) =>
-            m is S2C_HelloAck || m is S2C_AuthResult || m is S2C_EnterMap || m is S2C_Kick || m is S2C_Pong;
+            m is S2C_HelloAck || m is S2C_AuthResult || m is S2C_EnterMap || m is S2C_Kick || m is S2C_Pong || m is S2C_ApiToken;
+
+        // ---- 인게임 리포트 (사용자 요청 2026-12-04): 지금 게임 세션으로 API 액세스 토큰 새로 받기 (런처 토큰은 1시간 — 오래 플레이하면 만료) ----
+        TaskCompletionSource<S2C_ApiToken> _apiToken;
+
+        /// <summary>
+        /// 게임 서버에 API 토큰 요청 (C2S_ApiTokenReq → S2C_ApiToken). 성공 = (토큰, null), 실패 = (null, 한글 사유) — 실패를 몰래 넘기지 않게 호출한 쪽이 알림 · Error 로그.
+        /// 연결이 없거나 timeoutMs 안에 답이 없으면 실패
+        /// </summary>
+        public async Task<(string token, string error)> RequestApiTokenAsync(int timeoutMs = 10000)
+        {
+            if (Connection == null || Connection.IsClosed) return (null, "게임 서버와 연결이 끊겨 있습니다.");
+            _apiToken?.TrySetResult(null);   // 앞 요청이 남아 있으면 끝냄 (한 번에 하나)
+            var tcs = new TaskCompletionSource<S2C_ApiToken>();
+            _apiToken = tcs;
+            Send(new C2S_ApiTokenReq());
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
+            if (_apiToken == tcs) _apiToken = null;
+            if (done != tcs.Task) return (null, "게임 서버 응답이 없습니다 (인증 확인 시간 초과).");
+            var r = tcs.Task.Result;
+            if (r == null) return (null, "다른 요청 때문에 취소됐습니다. 다시 시도해 주세요.");
+            if (string.IsNullOrEmpty(r.Token)) return (null, string.IsNullOrEmpty(r.Error) ? "게임 서버가 인증을 내주지 않았습니다." : r.Error);
+            return (r.Token, null);
+        }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>자동 테스트(AutoPlay)용: 받은 모든 메시지를 먼저 보여 줌 (게임 처리에는 영향 없음)</summary>
@@ -229,6 +252,11 @@ namespace GhostX.Client.Net
                     State = SessionState.FromAuth(a, ClientData.Data);
                     return;
                 case S2C_Pong _:
+                    return;
+                case S2C_ApiToken at:   // 인게임 리포트 토큰 (RequestApiTokenAsync)
+                    if (_apiToken != null) _apiToken.TrySetResult(at);
+                    else Debug.LogWarning("[GhostX] 기다리는 요청이 없는 API 토큰 응답을 받음 (시간 초과 뒤 도착) — 버림");
+                    _apiToken = null;
                     return;
                 case S2C_Kick k:
                     Debug.Log($"[GhostX] 서버가 연결을 끊음 ({KickText(k.Reason)}): {k.Message}");

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using GhostX.GameServer.Auth;
+using GhostX.Server.Core.Auth;
 using GhostX.Shared;
 using GhostX.Shared.Data;
 using GhostX.Shared.Net;
@@ -65,10 +66,12 @@ public sealed class TcpGameServer : BackgroundService
     readonly TaskCompletionSource<int> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Socket? _listener;
 
+    readonly GxTokens _jwt;
+
     public TcpGameServer(IOptions<GameServerOptions> opt, GameData data, TicketGate tickets, CharacterStore store,
-                         GhostX.GameServer.World.GameWorld world, ILoggerFactory logs)
+                         GhostX.GameServer.World.GameWorld world, ILoggerFactory logs, GxTokens jwt)
     {
-        _opt = opt.Value; _data = data; _tickets = tickets; _store = store; _world = world; _logs = logs;
+        _opt = opt.Value; _data = data; _tickets = tickets; _store = store; _world = world; _logs = logs; _jwt = jwt;
         _log = logs.CreateLogger<TcpGameServer>();
     }
 
@@ -145,6 +148,10 @@ public sealed class TcpGameServer : BackgroundService
             case C2S_Auth a when s.State == GameSession.Phase.HelloDone:
                 return new ValueTask(OnAuthAsync(s, a));
 
+            case C2S_ApiTokenReq when s.State == GameSession.Phase.InGame:
+                OnApiToken(s);   // 인게임 리포트 (2026-12-04) — 월드 상태와 무관해 소켓 스레드에서 바로 답함
+                return default;
+
             default:
                 if (s.State == GameSession.Phase.InGame)
                 {
@@ -199,6 +206,26 @@ public sealed class TcpGameServer : BackgroundService
         _world.Join(s, loaded.Result);   // → 다음 틱에 S2C_EnterMap
         _log.LogInformation("입장 {Name} (계정 {Account}, 캐릭터 {Char}){Dup}", s.CharName, s.AccountId, s.CharId, old != null ? " — 기존 세션 밀어냄" : "");
     }
+
+    /// <summary>
+    /// 인게임 리포트 (사용자 요청 2026-12-04): 피드백 게시판 글은 API 가 받는데, 런처가 넘긴 액세스 토큰은 1시간이라 오래 플레이하면 만료돼 있음 →
+    /// 입장 티켓으로 인증된 지금 세션의 계정으로 새 액세스 토큰을 내줌 (같은 Jwt:Key · 같은 계정 → 클라가 이미 가진 권한 그대로). 세션당 3초에 1번
+    /// </summary>
+    void OnApiToken(GameSession s)
+    {
+        var now = DateTime.UtcNow;
+        if (now - s.LastApiToken < ApiTokenCooldown)
+        {
+            _log.LogInformation("API 토큰 요청 거절: {Name} (계정 {Account}) — 3초 안에 다시 요청", s.CharName, s.AccountId);
+            s.Send(new S2C_ApiToken { Error = "잠시 뒤 다시 시도해 주세요." });
+            return;
+        }
+        s.LastApiToken = now;
+        s.Send(new S2C_ApiToken { Token = _jwt.IssueAccess(s.AccountId), ExpiresInSeconds = (int)GxTokens.AccessLifetime.TotalSeconds });
+        _log.LogInformation("API 토큰 발급 (인게임 리포트): {Name} (계정 {Account}, 캐릭터 {Char})", s.CharName, s.AccountId, s.CharId);
+    }
+
+    static readonly TimeSpan ApiTokenCooldown = TimeSpan.FromSeconds(3);
 
     /// <summary>1초마다: 단계별 시간 초과·무응답 끊기, 사용한 티켓 정리</summary>
     async Task WatchdogAsync(CancellationToken stop)
