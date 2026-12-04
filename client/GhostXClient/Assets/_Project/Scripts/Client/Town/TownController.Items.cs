@@ -71,6 +71,8 @@ namespace GhostX.Client.Town
 
         void UpdateItems()
         {
+            // #59 탑승 합체 중 달리기 = 기본 × 1.6 (원작 0x421dad) — 합체 · 해제(Tab · 서버 알림 · 장면 강제 해제 등 어느 길이든)를 매 프레임 따라감
+            if (_me != null && _meView != null) _me.MoveSpeed = ClientData.MoveSpeed(S.FamilyId, _meView.Armed);
             var kb = Keyboard.current;
             bool typing = Hud != null && Hud.IsTyping || _inv != null && _inv.Typing;   // 가방 개수 창 입력 중엔 B·1~4 등 막음
             typing = typing || MapUiOpen;     // 전체 화면 시티맵이 열려 있으면 B · Tab · D · 1~4 · ESC(가방) 막음

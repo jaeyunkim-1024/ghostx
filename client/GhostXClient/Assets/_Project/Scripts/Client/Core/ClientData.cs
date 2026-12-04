@@ -35,11 +35,13 @@ namespace GhostX.Client
         public static string FamilyName(int familyId) =>
             Data.Families.TryGetValue(familyId, out var f) ? f.Name : "-";
 
-        /// <summary>이동 속도 m/s = 기본 × 계열 배율</summary>
-        public static float MoveSpeed(int familyId)
+        /// <summary>
+        /// 이동 속도 m/s = 기본 × 계열 배율. 탑승(계열 4) 합체 중이면 기본 × 1.6 (#59, 원작 0x421dad — Shared MountRules, 서버 이동 검사와 같은 값)
+        /// </summary>
+        public static float MoveSpeed(int familyId, bool armed = false)
         {
             var mul = Data.Families.TryGetValue(familyId, out var f) ? f.MoveMul : 1f;
-            return Data.Player.MoveSpeed * mul;
+            return GhostX.Shared.Rules.MountRules.RunSpeed(Data.Player.MoveSpeed * mul, Data.Player.MoveSpeed, familyId, armed);
         }
     }
 }

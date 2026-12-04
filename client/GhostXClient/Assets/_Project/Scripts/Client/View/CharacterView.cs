@@ -458,6 +458,7 @@ namespace GhostX.Client.View
             float fade = AnimClipPicker.FadeOf(Eff(k));
             if (_cancelFadeNext > 0f) { fade = Mathf.Max(fade, _cancelFadeNext); _cancelFadeNext = 0f; }
             if (_moveFadeNext > 0f) { fade = Mathf.Max(fade, _moveFadeNext); _moveFadeNext = 0f; }   // MOVE360 달리기 시작·멈춤 섞기
+            NoteMountFade(fade);   // #59 탈것도 같은 보간으로 (CharacterView.Mount.cs)
             return AnimClipPicker.Play(_anim, Picks(k), k, fade);
         }
 
@@ -803,6 +804,7 @@ namespace GhostX.Client.View
         {
             GroundFeetLate();
             ApplyTurnLate();   // MOVE360 회전 기울기
+            SyncMountLate();   // #59 탑승 합체 중 탈것 XA 동작 (CharacterView.Mount.cs)
             if (!_airHold || _pelvis == null || !IsJumping) return;
             var model = transform.Find("Model");
             if (model == null) return;
@@ -1329,6 +1331,7 @@ namespace GhostX.Client.View
             }
             foreach (var w in _weaponParts) if (w != null) Destroy(w);
             _weaponParts.Clear();
+            SetMountPart(null, null);
             if (_pet != null) { Destroy(_pet); _pet = null; _petAnim = null; }
             if (weapons == null || Kind != EntityKind.Player || weaponItemId <= 0) return;
             var model = transform.Find("Model");
@@ -1364,6 +1367,7 @@ namespace GhostX.Client.View
                 if (anim != null) { anim.playAutomatically = false; anim.Stop(); }
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 _weaponParts.Add(go);
+                if (familyId == MountFamily && string.IsNullOrEmpty(part.Bone)) SetMountPart(go, anim);   // #59 탈것 = 뼈 없는 부품 (CharacterView.Mount.cs)
             }
             PoseWeaponRest();   // 2026-12-02 용아 뒤집힘: 바인드 자세(동작 키와 Dummy01 90° 다름)로 보이지 않게 원작 쉬는 자세 XA_STAND 로
             ApplyArmedVisibility(!_dead);

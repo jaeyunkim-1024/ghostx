@@ -691,9 +691,11 @@ public sealed partial class GameWorld : IHostedService
         var elapsed = Math.Min((now - p.LastMoveAt).TotalSeconds, MaxMoveElapsed);
         var dx = m.X - p.X; var dz = m.Z - p.Z;
         var dist = MathF.Sqrt(dx * dx + dz * dz);
-        var allowed = p.MoveSpeed * (float)elapsed * MoveTolerance + MoveSlack;
+        // #59 탑승(계열 4) 합체 중 = 기본 땅 속도 × 1.6 (원작 0x421dad, MountRules) — 클라 ClientData.MoveSpeed 와 같은 값
+        var speed = MountRules.RunSpeed(p.MoveSpeed, _data.Player.MoveSpeed, p.FamilyId, p.Armed);
+        var allowed = speed * (float)elapsed * MoveTolerance + MoveSlack;
         // 대쉬 이동(원작 0x421e70: 달리기 속도 +0x1f44 × 2) — 대쉬 중이거나 대쉬가 막 끝난 묶음은 2배까지 (QA-25)
-        if (m.State == MoveState.Dash || p.State == MoveState.Dash) allowed = p.MoveSpeed * DashSpeedMul * (float)elapsed * MoveTolerance + MoveSlack;
+        if (m.State == MoveState.Dash || p.State == MoveState.Dash) allowed = speed * DashSpeedMul * (float)elapsed * MoveTolerance + MoveSlack;
         // 원작 칸 사이 z 틈 넘기(클라 MapWalkArea.Slide → Shared WalkArea.GapStep, 피드백 22)는 틈만큼 순간 이동 → 틈을 지난 묶음은 그만큼 여유
         if (dist > allowed && _walk.TryGetValue(p.Room.MapId, out var gapArea) && gapArea.CrossesGap(p.X, p.Z, m.X, m.Z)) allowed += WalkArea.GapZ;
 

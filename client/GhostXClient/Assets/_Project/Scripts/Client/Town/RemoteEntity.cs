@@ -153,7 +153,7 @@ namespace GhostX.Client.Town
             float yawRate = Mathf.DeltaAngle(_lastYaw, yaw) / dt;
             _lastPos = pos; _lastYaw = yaw;
             if (Kind != EntityKind.Player || ClientData.Data == null) return;
-            float full = ClientData.MoveSpeed(View.WeaponFamily);
+            float full = ClientData.MoveSpeed(View.WeaponFamily, View.Armed);   // #59 남의 탑승 합체 = 기본 × 1.6
             float speed01 = full > 0f ? _speedEst / full : 0f;
             View.SetTurnLean(yawRate, speed01);
             // 피드백 #47: 달린 지 0.3초 넘었는데 거의 안 움직임 = 벽 · 건물에 정면으로 막힘 (스틱 최저 속도 StickMinSpeedRatio 의 절반 아래) →
