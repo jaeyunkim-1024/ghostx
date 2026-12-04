@@ -9,7 +9,7 @@ namespace GhostX.Client.View
     public sealed partial class CharacterView
     {
         // ---------------------------------------------------------------- 대쉬 (원작 상태 0x1a, 0x421e70)
-        //   방향(8방향 중 4)으로 몸을 돌리고(vtable +0x88) 이동 속도 = 달리기 속도(+0x1f44) × 2 (0x421f0a~0x421f19), CA_X_DASH 속도 1.0 · 보간 0 (0x421f3d~0x421f7c).
+        //   방향(8방향 중 4)으로 몸을 돌리고(vtable +0x88) 이동 속도 = 땅 속도(+0x1f44) × 2 (0x421f0a~0x421f19 — 탑승 합체 1.6 배 없음, MountRules.DashSpeed), CA_X_DASH 속도 1.0 · 보간 0 (0x421f3d~0x421f7c).
         //   sap "stop" 이벤트(0x41d26f → 0x42b4c0)에서 이동이 멈추고 클립 끝에서 대기로. 대쉬 중엔 방향키 · 점프 · 스킬 무시(0x41eea5: 상태 0x1a 면 공격 키만 봄)
         //   → 리메이크는 스킬처럼 이동 잠금 + 내딛기 구간(LungeSpeedNow)으로 움직임 (LocalPlayer 가 앞 방향으로 적용)
         bool _dashing;
@@ -24,8 +24,11 @@ namespace GhostX.Client.View
         static float DashStop(int family, bool female) =>
             family == 1 ? 0.567f : family == 2 ? 0.500f : family == 3 ? 0.433f : family == 5 ? 0.467f : 0f;
 
-        /// <summary>내 캐릭터 대쉬 시작 (runSpeed = 지금 달리기 속도). 돌려줌: 시작했는지 (클립이 없으면 Error 후 false)</summary>
-        public bool StartDash(float runSpeed)
+        /// <summary>
+        /// 내 캐릭터 대쉬 시작 (dashSpeed = 대쉬 이동 속도 = ClientData.DashSpeed — Shared MountRules.DashSpeed, 서버 검사와 같은 값).
+        /// 돌려줌: 시작했는지 (클립이 없으면 Error 후 false)
+        /// </summary>
+        public bool StartDash(float dashSpeed)
         {
             if (_dead || _anim == null || Kind != EntityKind.Player || IsJumping || IsTransforming || IsSkillCasting || IsDashing) return false;
             float stop = DashStop(WeaponFamily, IsFemaleSet);
@@ -37,7 +40,7 @@ namespace GhostX.Client.View
             }
             if (IsAttacking) CancelAttack();   // 땅 공격(0xe) 중에도 대쉬는 됨 (원작 대쉬 검사 0x41ef1e 앞 제외 목록에 0xe 없음)
             PlayDashClip();
-            _lungeFrom = Time.time; _lungeTo = Time.time + stop; _lungeSpeed = runSpeed * 2f;
+            _lungeFrom = Time.time; _lungeTo = Time.time + stop; _lungeSpeed = dashSpeed;
             return true;
         }
 

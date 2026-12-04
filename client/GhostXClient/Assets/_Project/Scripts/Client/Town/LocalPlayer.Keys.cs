@@ -86,7 +86,7 @@ namespace GhostX.Client.Town
             var dir = Quaternion.Euler(0f, yaw, 0f) * new Vector3(screenDir.x, 0f, screenDir.y);
             var before = transform.rotation;
             transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-            if (!View.StartDash(MoveSpeed)) { transform.rotation = before; return false; }
+            if (!View.StartDash(ClientData.DashSpeed(View.WeaponFamily, View.Armed))) { transform.rotation = before; return false; }
             _autoRunOn = false;
             _vel = Vector3.zero;
             Debug.Log($"[GhostX] 대쉬 (방향키 두 번, 계열 {View.WeaponFamily})");
@@ -113,7 +113,7 @@ namespace GhostX.Client.Town
                 var dir = Quaternion.Euler(0f, yaw, 0f) * new Vector3(raw.x, 0f, raw.y).normalized;
                 transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
             }
-            if (!View.StartDash(MoveSpeed)) { transform.rotation = before; return false; }
+            if (!View.StartDash(ClientData.DashSpeed(View.WeaponFamily, View.Armed))) { transform.rotation = before; return false; }
             float lock_ = Time.unscaledTime + DashTapLockout;
             for (int i = 0; i < _tapLast.Length; i++) _tapLast[i] = lock_;
             _autoRunOn = false;

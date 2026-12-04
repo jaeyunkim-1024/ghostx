@@ -43,5 +43,12 @@ namespace GhostX.Client
             var mul = Data.Families.TryGetValue(familyId, out var f) ? f.MoveMul : 1f;
             return GhostX.Shared.Rules.MountRules.RunSpeed(Data.Player.MoveSpeed * mul, Data.Player.MoveSpeed, familyId, armed);
         }
+
+        /// <summary>대쉬 이동 속도 m/s = 평소 속도 × 2, 탑승 합체 중이면 기본 × 2 (1.6 배 없음 — 원작 0x421e70, Shared MountRules.DashSpeed · 서버 이동 검사와 같은 값)</summary>
+        public static float DashSpeed(int familyId, bool armed)
+        {
+            var mul = Data.Families.TryGetValue(familyId, out var f) ? f.MoveMul : 1f;
+            return GhostX.Shared.Rules.MountRules.DashSpeed(Data.Player.MoveSpeed * mul, Data.Player.MoveSpeed, familyId, armed);
+        }
     }
 }

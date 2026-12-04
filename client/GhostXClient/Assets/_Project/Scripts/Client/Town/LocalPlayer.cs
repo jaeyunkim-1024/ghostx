@@ -214,7 +214,9 @@ namespace GhostX.Client.Town
                 // × 스틱 기울기 비율. 원작도 공중에서 방향키로 방향을 바꾸고, 떼면 그 자리로 떨어짐 (0x41f526~0x41f5a6 · 0x42ac10)
                 // 사용자 결정 J1 (2026-11-28): 원작 땅 속도를 몰라(서버 스탯) 공중이 임시 땅 속도보다 느려 어색 → 세 값의 비율은 지키고
                 // 원작 공중 최고(낙하 3.6) = 땅 속도 × AirFallToGroundRatio(추정 1.0) 로 키움 (Move360Settings.AirSpeed)
-                float air = mv.AirSpeed(View.AirMoveSpeed, CharacterView.AirFallSpeed, MoveSpeed);
+                // 단, 탑승 합체 중엔 J1 을 쓰지 않고 원작 고정값 3.6 · 3.0 · 3.6 (땅 속도 × 1.6 과 무관 — 12-05 사용자 결정 원작처럼, Shared MountRules.AirSpeed)
+                float air = GhostX.Shared.Rules.MountRules.AirSpeed(mv.AirSpeed(View.AirMoveSpeed, CharacterView.AirFallSpeed, MoveSpeed),
+                                                                     View.AirPhase, View.WeaponFamily, View.Armed);
                 _vel = hasInput ? wish * (air * amount) : Vector3.zero;
             }
             else if (attacking || transforming || blocked || dead)

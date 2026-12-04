@@ -967,7 +967,12 @@ namespace GhostX.Client.View
         public const float FallGravity = 6.8f, Land2FallTime = 0.9f;
         public const float SecondJumpRiseLimit = 0.5f, SecondJumpFallWindow = 0.15f;
         /// <summary>공중 수평 속도 (m/s) — 1단 오름 3.2 · 2단 오름 2.6 · 낙하 3.6, 탑승 합체 3.6 · 3.0 · 3.6 (0x41563d~0x415693 · 0x4157b5~0x4157e5 · 0x415906)</summary>
-        public const float Air1Speed = 3.2f, Air1MountSpeed = 3.6f, Air2Speed = 2.6f, Air2MountSpeed = 3.0f, AirFallSpeed = 3.6f;
+        /// 탑승 합체 값은 Shared MountRules 한 곳 (12-05: 탑승 합체 중엔 J1 비율 없이 이 고정값 — LocalPlayer)
+        public const float Air1Speed = 3.2f, Air1MountSpeed = GhostX.Shared.Rules.MountRules.ArmedAirRise1, Air2Speed = 2.6f,
+            Air2MountSpeed = GhostX.Shared.Rules.MountRules.ArmedAirRise2, AirFallSpeed = 3.6f;
+
+        /// <summary>공중 단계 번호 (MountRules.AirSpeed 용): 0 = 1단 오름 · 1 = 2단 오름 · 2 = 낙하 · −1 = 땅</summary>
+        public int AirPhase => _phase == HopPhase.Rise1 ? 0 : _phase == HopPhase.Rise2 ? 1 : _phase == HopPhase.Fall ? 2 : -1;
 
         enum HopPhase { None, Rise1, Rise2, Fall }
         HopPhase _phase = HopPhase.None;
