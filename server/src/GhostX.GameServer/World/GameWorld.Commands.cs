@@ -58,6 +58,8 @@ public sealed partial class GameWorld
                 // 배포 안내 알림 · 10초 종료 (2026-12-03 — GameWorld.Resume.cs, 배포 스크립트 tools/dist/release.ps1)
                 case "NOTICE_ALL": CmdNoticeAll(cmd, done); break;
                 case "SHUTDOWN_NOTICE": CmdShutdownNotice(cmd, done); break;
+                // 레벨 내리기 (2026-12-04 B안 경험치 곡선 — migration 036 이 넣음, GameWorld.LevelAdjust.cs)
+                case "CHAR_LEVEL_ADJUST": CmdLevelAdjust(cmd, done); break;
                 default: Finish(cmd, done, false, $"알 수 없는 명령 '{cmd.Type}'"); break;
             }
         }

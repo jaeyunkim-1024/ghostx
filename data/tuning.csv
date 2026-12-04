@@ -13,6 +13,8 @@
 #   결과 EXP = 권장 레벨 → 다음 레벨 필요 경험치(data/exp.csv) × exp_complete_pct% (클리어) · exp_perfect_pct% (퍼펙트) · 실패 0 — 파티원 각자 · 캐릭터마다 그 미션 첫 클리어만, 반복 클리어 0 (사용자 결정 2026-11-30 피드백 19 — MissionRules.ExpFor)
 # exp.k = 캐릭터 경험치 배수 (사용자 결정 2026-11-28 k = 15 — 원작 표 없음, 원작 퀘스트 EXP 규모에 맞춤 → 2026-11-30 피드백 19 「경험치가 빨리 오름」 k = 25): exp.csv = 10 단위 반올림(50 × L^1.8) × k (tools/data/gen_exp.py),
 #   monsters.csv exp 도 × k (tools/data/gen_monsters.py). 바꾸면 두 생성기를 다시 돌리고, 기존 캐릭터 exp 는 마이그레이션으로 같은 비율 보정 (022 = × 15, 030 = 15 → 25). 요괴병기 경험치(weapon_exp)는 별개
+#   B안 (2026-11-30 사용자 확정 · 2026-12-04 적용, 미션별_적정_레벨.md §4 · §5): exp.csv Lv13 부터 × (L ÷ 12) 곡선(gen_exp.py) + exp.mob_k 15 → 4 + 미션 퍼펙트 결과 EXP 60 → 30% + 운영값 exp.mult 1.0 복귀(migration 036)
+#   → 같은 레벨 사냥 레벨당 Lv10 386 · Lv20 642 · Lv30 964 · Lv40 1,285마리 (레벨 표만 가팔라지고 몬스터 1마리 EXP 는 식 × 4). 기존 캐릭터 Lv13+ exp × L ÷ 12 (migration 036)
 # drop.* = 드롭 상자 시간 · 자동 줍기 (QA-35 2026-11-29, Shared DropPickupRules — 서버 줍기 판정 · 클라 DropBoxFx 연출이 같은 값). 원작 값(중국판 exe)은 그대로 두고 한 곳에서 고칠 수 있게 모음 — 근거 03-몬스터_전투_UI.md §6-6
 #   상자: 처치 → 출발 지연(착지점 거리 m × pop_delay_ms_per_m) → 튀어나옴 pop_ms → 바닥. 튀어나오는 중이라도 높이 ≤ pickup_height_cm 이고 상자 지금 위치가 캐릭터 수평 pickup_range_cm 안이면 바로 주움(원작 상태 ≤ 2) → suck_ms 동안 캐릭터로 빨려 들어감
 #   바꾸면 Shared 다시 빌드(StreamingAssets 복사 — 클라 연출) · 서버 다시 시작. 더 빠르게 하려면 pop_delay_ms_per_m · pop_ms · suck_ms 를 줄이면 됨
@@ -21,7 +23,7 @@
 # basic.* = 기본 공격 타격 범위 (QA-46 2026-11-30, Shared BasicAttackRules — 근거 38-기본공격_타격범위.md): 반지름 = 계열 기본 공격 사거리(families.csv attack_range) + 지연 여유 0.5m
 key,value,note
 exp.k,25,캐릭터 경험치 표(exp.csv) 배수
-exp.mob_k,15,몬스터 처치 경험치 배수 (사용자 결정 2026-11-30 피드백 19 B — 레벨 표만 k 25 · 몬스터 처치 경험치는 예전 15 → 사냥 레벨당 약 103마리)
+exp.mob_k,4,몬스터 처치 경험치 배수 (B안 2026-12-04 적용 — 15 → 4 · 레벨 표 Lv13+ × L/12 와 함께: 같은 레벨 사냥 레벨당 Lv10 386 · Lv20 642 · Lv30 964 · Lv40 1285마리)
 enchant.durability.2,5,고급
 enchant.durability.3,6,희귀
 enchant.durability.4,7,궁극
@@ -62,7 +64,7 @@ mission.time_full_pct,75,기준 시간의 이 % 이내면 시간 칸 가득
 mission.time_zero_pct,150,기준 시간의 이 % 이상이면 시간 칸 0
 mission.sec_per_mob,8,perfect_time 없을 때 몬스터 1마리당 기준 초
 mission.exp_complete_pct,30,클리어 결과 EXP = 다음 레벨 필요 × 30%
-mission.exp_perfect_pct,60,퍼펙트 결과 EXP = 다음 레벨 필요 × 60%
+mission.exp_perfect_pct,30,퍼펙트 결과 EXP = 다음 레벨 필요 × 30% (2026-12-04 사용자 결정 60 → 30 — 미궁 · 앞선 캐릭터 눈덩이 완화)
 mission.overlevel_pct,3,미션 방(본편 · 미궁) 안에서 캐릭터 레벨이 missions.csv cap_level 을 넘은 1레벨마다 플레이어가 주는 피해 − 이 % (레벨 차 보정도 cap_level 로 셈) · HP · 방어 · 받는 피해 · 경험치 · 드롭은 그대로 (이슈 #16 사용자 결정 2026-12-02 · 원작에 없음 · 운영값 live_override 로 조절)
 mission.overlevel_min_pct,70,위 감소의 바닥 % — 아무리 넘어도 피해 70% 아래로는 안 내려감 (이슈 #16 · 100 = 감소 끔)
 drop.pop_delay_ms_per_m,0,사용자 지정 0 = 처치 즉시 튀어나옴 (QA 35 회수 너무 느림 · 2026-11-29 · 원작 500 = 거리 × 0.5초 exe 0x4ebc7d)

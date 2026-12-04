@@ -6,7 +6,10 @@
   - need(L) = 10 단위 반올림(50 × L^1.8) × k, Lv1~59 (만렙 60 = player.csv max_level).
   - 몬스터 처치 경험치도 같은 k 를 곱함 (tools/data/gen_monsters.py — 이 표를 먼저 만든 뒤 돌릴 것). 요괴병기 경험치(weapon_exp.csv)는 별개 (gen_weapon_levels.py).
   - k 를 바꾸면 기존 캐릭터 exp 도 같은 비율로 보정하는 마이그레이션이 필요 (022 = × 15, 030 = 15 → 25 — 2026-11-30 피드백 19 사용자 결정 k = 25).
-쓰는 법: python -I tools/data/gen_exp.py → python -I -X utf8 tools/data/gen_monsters.py --exp-k-only <예전 k>  (몬스터 exp 열만, hp · atk 등 그대로)
+  - **B안 (2026-11-30 사용자 확정 · 2026-12-04 적용)**: Lv13 부터 레벨대 곡선 × (L ÷ 12) — need(L) = 반올림(10 단위 반올림(50 × L^1.8) × k × max(1, L ÷ 12)).
+    Lv1~12 는 예전과 같음. 몬스터 처치 경험치는 레벨 표와 따로 exp.mob_k 4 (gen_monsters.py) → 같은 레벨 사냥 레벨당 Lv10 386 · Lv20 642 · Lv30 964 · Lv40 1,285마리.
+    근거 · 시뮬레이션 01.Rebuild/00.설계/미션별_적정_레벨.md §4 · §5. 기존 캐릭터 보정 = migration 036 (Lv13+ exp × L ÷ 12 내림 — 레벨 · 레벨 안 진행 비율 유지).
+쓰는 법: python -I tools/data/gen_exp.py → python -I -X utf8 tools/data/gen_monsters.py --exp-k-only <예전 mob_k>  (몬스터 exp 열만, hp · atk 등 그대로)
 """
 import csv, os
 
@@ -27,15 +30,24 @@ def base_need(level):
     return int(round(50 * level ** 1.8 / 10)) * 10
 
 
+CURVE_DIV = 12   # B안: Lv13 부터 × (L ÷ 12) — Lv1~12 는 × 1
+
+
+def need(level, k):
+    b = base_need(level) * k
+    return b if level <= CURVE_DIV else (b * level + CURVE_DIV // 2) // CURVE_DIV   # 정수 반올림(0.5 올림 — 테스트 C# AwayFromZero 와 같음)
+
+
 def main():
     k = tuning_k()
     with open(os.path.join(DATA, "exp.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# 경험치 (설계 06 §6-4). tools/data/gen_exp.py 로 생성 — 손으로 고치지 말 것. need = 레벨 L → L+1 필요 EXP. 만렙 60 (player.csv max_level)\n")
-        f.write(f"# need = 10 단위 반올림(50 × L^1.8) × k, k = {k} (data/tuning.csv exp.k — 사용자 결정 2026-11-28: 원작 표 없음 → 원작 퀘스트 EXP 규모에 맞춤, 09-결정_적용_수치.md)\n")
+        f.write(f"# need = 반올림(10 단위 반올림(50 × L^1.8) × k × max(1, L ÷ {CURVE_DIV})), k = {k} (data/tuning.csv exp.k — 사용자 결정 2026-11-28: 원작 표 없음 → 원작 퀘스트 EXP 규모에 맞춤, 09-결정_적용_수치.md)\n")
+        f.write(f"# B안 (2026-11-30 사용자 확정 · 2026-12-04 적용): Lv13 부터 × (L ÷ {CURVE_DIV}) 레벨대 곡선 — 미션별_적정_레벨.md §4 · §5\n")
         f.write("level,need\n")
         for L in range(1, MAX_LEVEL):
-            f.write(f"{L},{base_need(L) * k}\n")
-    print(f"exp.csv Lv1~{MAX_LEVEL - 1} (k = {k}): Lv1 {base_need(1) * k} · Lv10 {base_need(10) * k} · Lv30 {base_need(30) * k} · Lv59 {base_need(59) * k}")
+            f.write(f"{L},{need(L, k)}\n")
+    print(f"exp.csv Lv1~{MAX_LEVEL - 1} (k = {k}, B안 L/{CURVE_DIV}): Lv1 {need(1, k)} · Lv10 {need(10, k)} · Lv20 {need(20, k)} · Lv30 {need(30, k)} · Lv40 {need(40, k)} · Lv59 {need(59, k)}")
 
 
 if __name__ == "__main__":

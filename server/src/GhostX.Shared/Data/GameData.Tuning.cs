@@ -23,7 +23,7 @@ namespace GhostX.Shared.Data
         public long JewelCost { get; set; }
         /// <summary>캐릭터 경험치 배수 k (사용자 결정 2026-11-28 = 15) — exp.csv · monsters.csv exp 는 생성기가 이미 곱해 둠</summary>
         public int ExpK { get; set; } = 1;
-        /// <summary>몬스터 처치 경험치 배수 (tuning.csv exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표 k 25 와 따로 15). 요괴병기 경험치는 처치 경험치 ÷ 이것</summary>
+        /// <summary>몬스터 처치 경험치 배수 (tuning.csv exp.mob_k — 2026-11-30 피드백 19 B: 레벨 표 k 25 와 따로 15 → 2026-12-04 B안 적용 4). 요괴병기 경험치는 처치 경험치 ÷ 이것</summary>
         public int MobExpK { get; set; } = 0;
         /// <summary>BP상점 추가 품목 → 값 (gen_npcs.py 가 npc_shops.csv 에 넣음 — 서버는 검사만)</summary>
         public Dictionary<int, int> BpShop { get; } = new Dictionary<int, int>();

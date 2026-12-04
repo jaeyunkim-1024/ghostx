@@ -345,7 +345,7 @@ public sealed partial class GameWorld
             var amount = ExpRules.ForMember(baseExp, members.Count, p.Level, m.Def.Level);
             if (amount <= 0) continue;
             AddExp(p, amount);
-            // 요괴병기 경험치 + 녹색 구슬 (GameWorld.WeaponExp.cs) · 패시브 맹훈련! — 몬스터 처치 경험치 배수 k(tuning.csv exp.mob_k = 15 — 11-30 피드백 19 B 로 레벨 표 exp.k 와 분리)는 빼서
+            // 요괴병기 경험치 + 녹색 구슬 (GameWorld.WeaponExp.cs) · 패시브 맹훈련! — 몬스터 처치 경험치 배수 k(tuning.csv exp.mob_k = 4 — 11-30 피드백 19 B 로 레벨 표 exp.k 와 분리, 12-04 B안 15 → 4)는 빼서
             // 요괴병기 성장 속도는 예전 그대로 (요괴병기 경험치 표 weapon_exp.csv 는 별개 — 사용자 지시)
             GrantWeaponExp(p, m, PassiveTreeRules.WeaponExp((int)Math.Max(1, Math.Round((double)amount / Math.Max(1, _data.Tuning.MobExpK), MidpointRounding.AwayFromZero)), p.PassiveBonus));
         }

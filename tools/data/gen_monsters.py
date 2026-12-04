@@ -22,6 +22,7 @@
     (같은 몬스터를 두 번 넣지 않음).
   - 스폰(spawns.csv)은 건드리지 않음 — 배치는 지역 작업 때.
   - 경험치 배수 k (data/tuning.csv exp.k = 15, 사용자 결정 2026-11-28 PROPOSE → 2026-11-30 피드백 19 = 25, --exp-k-only 로 exp 열만 바꿈): 처치 exp = 위 식 × k (exp.csv 도 같은 k — gen_exp.py).
+    → 11-30 피드백 19 B: 몬스터는 따로 exp.mob_k 15 → **B안 2026-12-04 적용 mob_k 4** (exp.csv 는 Lv13+ × L/12 곡선 — gen_exp.py). 처치 exp = 위 식 × mob_k.
   - **주의 (2026-11-28 PROPOSE 발견)**: EQUIP 작업으로 player.csv atk_per_lv = 0 이 된 뒤 이 스크립트를 다시 돌리면 hp 식(캐릭터ATK(L) 비례)이
     레벨이 올라도 거의 안 늘어남(Lv59 일반 hp 94). 지금 monsters.csv = 그 전 생성값 + exp × 15 만 바꾼 것. hp 식을 스탯 포인트 기준으로 고치기 전엔 다시 돌리지 말 것 (결정 필요).
   - **밸런스 (피드백 9, 2026-11-30)**: hp · atk 는 이 스크립트 값 위에 tools/data/balance_monsters.py 가 레벨별로 다시 맞춤
@@ -229,7 +230,8 @@ def exp_k_only(old_k):
     q = lambda s: '"' + s.replace('"', '""') + '"' if ("," in s or '"' in s) else s
     for i, l in enumerate(lines):
         if l.startswith(f"#   exp = 위 식 값 × k = {old_k} "):
-            lines[i] = l.replace(f"× k = {old_k} ", f"× k = {k} ", 1)
+            lines[i] = (f"#   exp = 위 식 값 × k = {k} (data/tuning.csv exp.mob_k — 레벨 표 exp.k 와 따로, B안 2026-12-04 적용 15 → 4: 레벨 표 Lv13+ × L/12 와 함께 · "
+                        "원작 표 없음 · 퀘스트 EXP 규모 맞춤, 미션별_적정_레벨.md §5). 유지 행 exp 도 × k")
             continue
         if not l or l.startswith("#"):
             continue
