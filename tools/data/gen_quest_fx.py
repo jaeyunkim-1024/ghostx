@@ -563,9 +563,11 @@ _rbn = {int(m.group(1)): sorted(int(x) for x in re.findall(r'\d+', m.group(2)))
         for m in re.finditer(r'\{\s*(\d+)\s*,\s*new\[\]\s*\{([^}]*)\}\s*\}', open(_rbn_path, encoding='utf-8').read())}
 # 원작 서버가 알림을 보낸 때를 몰라 아직 안 정한 방 (사용자 확정 대기 — 오류 대신 참고로): 방 → 이슈
 BOSS_CLEAR_NOTICE_PENDING = {
-    '233325': 'GitHub #55 — es111 배우 몹 없음 · 추천 = 퀘스트 661 달성 때',
-    '10081915': 'GitHub #55 — es77 배우 몹이 다시 나옴 · 추천 = 퀘스트 365 달성 때',
+    '10081915': 'GitHub #55 — es77 배우 몹이 다시 나옴 · 추천(퀘스트 365 달성 때)은 365 가 클리어 퀘스트 364 뒤라 12-03 「클리어한 미션 장면 생략」에 걸림 — 사용자 결정 대기',
 }
+# #55 (12-05): 퀘스트 달성 알림 방 = Shared RoomBossNoticeRules.QuestRooms ([방] = 퀘스트) — 그 퀘스트에 그 방 처치 목표(type 6)가 있어야 함
+_rbq = {m.group(1): m.group(2) for m in re.finditer(r'\[(\d+)\]\s*=\s*(\d+)\s*,', open(_rbn_path, encoding='utf-8').read())}
+_obj6 = {(r['quest'], r['code']) for r in _rows('quest_objectives.csv') if r['type'] == '6'}
 _bc_ok = 0
 for r in scene_links:
     if r['when'] != 'bossclear':
@@ -581,6 +583,12 @@ for r in scene_links:
     boss = sorted({int(x['monster_id']) for x in here if _mons.get(x['monster_id'], {}).get('boss') == '1'})
     models = {a['model'] for a in actors if str(a['scene']) == str(s) and a['kind'] == 'MOBINFO'}
     actor_mobs = sorted({int(x['monster_id']) for x in here if _mons.get(x['monster_id'], {}).get('model') in models})
+    if mp in _rbq and not boss and not _rbn.get(int(mp)):
+        if (_rbq[mp], mp) in _obj6:
+            _bc_ok += 1
+        else:
+            errors.append(f'보스 처치 장면 방 {mp} es{s}: 퀘스트 달성 알림 표(RoomBossNoticeRules.QuestRooms) 퀘스트 {_rbq[mp]} 에 이 방 처치 목표(type 6)가 없음 (#55)')
+        continue
     want = [] if boss else actor_mobs
     have = _rbn.get(int(mp), [])
     if want != have:

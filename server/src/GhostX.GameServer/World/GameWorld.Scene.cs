@@ -82,6 +82,18 @@ public sealed partial class GameWorld
         NoticeRoomBossDown(room);
     }
 
+    /// <summary>
+    /// QuestOnKill 이 그 방 처치 목표(type 6)를 채워 퀘스트가 달성됐을 때 부름 (GitHub #55, 12-05 추천안): 원작 보스 처치 장면이 있는데 boss = 1 · 장면 배우 몹이 없는 방
+    /// (233325 제한시설 es111 ← 퀘스트 661)이면 방 보스 처치 알림. 진행 · 클리어 판정은 건드리지 않음. 이미 클리어한 미션이면 클라가 장면 생략 (3dbdc37)
+    /// </summary>
+    void OnSceneQuestAchieved(Room room, GhostX.Shared.Data.QuestDef q)
+    {
+        if (!RoomBossNoticeRules.IsQuestNotice(room.MapId, q.Id)) return;
+        if (MissionOf(room) is not { } run || run.Over) return;
+        _log.LogInformation("미션 {Mission} 방 {Map}: 퀘스트 {Quest} {Title} 달성 — 원작 보스 처치 장면 방이라 방 보스 처치 알림 판정 (#55)", run.Def.Id, room.MapId, q.Id, q.Title);
+        NoticeRoomBossDown(room);
+    }
+
     /// <summary>OnDungeonCleared 가 부름: 이 방에 보스 처치 알림을 이미 보냈으면 true (기록은 지움 — 인스턴스가 끝나면 다시 안 씀)</summary>
     bool RoomBossNoticed(Room room) => _roomBossNoticed.Remove(room.InstanceId);
 }

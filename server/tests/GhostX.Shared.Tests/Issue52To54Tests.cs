@@ -96,8 +96,31 @@ public class Issue52To54Tests
     /// <summary>
     /// #54 재발 막기 (전수): 원작 보스 처치 장면(quest_fx_scenes.csv when bossclear)이 있는 조립된 미션 방마다 알림 대상(boss = 1 또는 장면 배우 몹 표)이 배치돼 있어야 함
     /// </summary>
-    /// <summary>같은 유형인데 원작 서버가 알림을 보낸 때를 몰라 아직 안 정한 방 (GitHub #55 — 233325 es111 · 10081915 es77, gen_quest_fx.py BOSS_CLEAR_NOTICE_PENDING 과 같음)</summary>
-    static readonly HashSet<int> PendingRooms = new() { 233325, 10081915 };
+    /// <summary>같은 유형인데 알림 때를 아직 안 정한 방 (GitHub #55 — 10081915 es77, gen_quest_fx.py BOSS_CLEAR_NOTICE_PENDING 과 같음. 233325 es111 은 12-05 QuestRooms)</summary>
+    static readonly HashSet<int> PendingRooms = new() { 10081915 };
+
+    /// <summary>
+    /// #55 (12-05 추천안): 퀘스트 달성 알림 방(QuestRooms)은 그 퀘스트에 그 방 처치 목표(type 6, code = 방)가 있고, 그 방이 그 퀘스트 미션의 방이며,
+    /// 퀘스트가 미션 클리어 퀘스트 완료 뒤에 받는 것이 아니어야 함(클리어 뒤 진행이면 12-03 규칙으로 클라가 장면 생략 — 10081915 · 365 가 그래서 미정)
+    /// </summary>
+    [Fact]
+    public void Issue55_quest_notice_rooms_have_kill_objective_in_room()
+    {
+        var d = Repo();
+        Assert.True(RoomBossNoticeRules.IsQuestNotice(233325, 661));
+        Assert.False(RoomBossNoticeRules.IsQuestNotice(233325, 710));   // 같은 방 미션퀘로는 안 틂
+        foreach (var (map, qid) in RoomBossNoticeRules.QuestRooms)
+        {
+            Assert.True(d.Quests.TryGetValue(qid, out var q), $"퀘스트 {qid} 없음");
+            Assert.Contains(q!.Objectives, o => o.Type == 6 && o.Code == map && o.Count > 0);
+            var mission = d.MissionOfMap(map);
+            Assert.NotNull(mission);
+            Assert.True(d.MissionMapAssembled(map), $"방 {map} 조립 안 됨");
+            Assert.NotEqual(mission!.OkQuest, q.ReqQuest);
+            Assert.False(RoomBossNoticeRules.SceneActorMobs.ContainsKey(map), $"방 {map} 은 장면 배우 몹 표와 겹침");
+            _out.WriteLine($"방 {map}: 퀘스트 {qid} {q.Title} 달성 → 방 보스 처치 알림 (미션 {mission.Id} 클리어 퀘스트 {mission.OkQuest})");
+        }
+    }
 
     [Fact]
     public void Issue54_every_assembled_boss_clear_room_has_notice_target()
@@ -120,8 +143,9 @@ public class Issue52To54Tests
             rooms++;
             var targets = d.Spawns.Where(s => s.MapId == map && d.Monsters.TryGetValue(s.MonsterId, out var md) && RoomBossNoticeRules.IsTarget(map, s.MonsterId, md.Boss))
                                   .Select(s => s.MonsterId).Distinct().ToList();
-            _out.WriteLine($"방 {map} es{c[isc]}: 알림 대상 {string.Join(" · ", targets)}");
-            if (targets.Count == 0) missing.Add($"{map} es{c[isc]}");
+            bool questNotice = RoomBossNoticeRules.QuestRooms.ContainsKey(map);   // #55 퀘스트 달성 알림 방
+            _out.WriteLine($"방 {map} es{c[isc]}: 알림 대상 {string.Join(" · ", targets)}{(questNotice ? $" · 퀘스트 {RoomBossNoticeRules.QuestRooms[map]} 달성" : "")}");
+            if (targets.Count == 0 && !questNotice) missing.Add($"{map} es{c[isc]}");
         }
         Assert.True(rooms >= 20, $"조립된 보스 처치 장면 방이 너무 적음 ({rooms})");
         Assert.True(missing.Count == 0, "알림 대상이 없어 보스 처치 장면이 안 나오는 방: " + string.Join(", ", missing));

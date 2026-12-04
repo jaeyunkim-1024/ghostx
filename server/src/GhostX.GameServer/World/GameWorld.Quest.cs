@@ -237,7 +237,9 @@ public sealed partial class GameWorld
                         6 => o.Code == m.Room.MapId,
                         _ => false,
                     };
-                    if (hit) AddQuestCount(p, q, e, o);
+                    if (!hit) continue;
+                    AddQuestCount(p, q, e, o);
+                    if (o.Type == 6 && e.State != QuestState.Progress) OnSceneQuestAchieved(m.Room, q);   // #55: 233325 퀘스트 661 달성 → 방 보스 처치 알림 (GameWorld.Scene.cs)
                 }
             }
         }
