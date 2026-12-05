@@ -313,6 +313,28 @@ public class Issue50And51MissionGateTests
         Assert.Contains(m8, e => e.StartsWith("#51") && e.Contains("방 1014 "));     // 1014 갇힘
     }
 
+    /// <summary>F-30 (게시판 #107 · #108): 미궁 홍염 804 달성 → 보고 비샤포 10021016 은 10020003 (보스 방 문 2001 칸 안)</summary>
+    [Fact]
+    public void Labyrinth1002_report_804_reachable_and_boss_door_closed()
+    {
+        var d = Load();
+        var m = d.Missions[1002];
+        var gates = Gates(d, m);
+        foreach (var g in gates) _out.WriteLine($"문 {g.From} → {g.To} {KindText(g)} 너머 {string.Join(",", g.Region)}");
+        var book = new SimBook();
+        foreach (var q in d.Quests.Values) if (!MissionGateRules.IsStory(m, q, 1)) book.Done.Add(q.Id);
+        book.Done.Add(803);
+        book.Ready.Add(804);   // 804 달성 · 보고 대기
+        var who = new MissionGateRules.Member { Book = book, Level = 17 };
+        foreach (var g in gates) _out.WriteLine($"  804 달성: {g.From} → {g.To} = {MissionGateRules.OpenReason(d, m, g, new[] { who }, 1) ?? "닫힘"}");
+        var reach = Closure(d, m, new[] { m.StartMap }, gates, who);
+        _out.WriteLine("804 달성 때 닿는 방: " + string.Join(",", reach.OrderBy(x => x)));
+        Assert.Contains(10020003, reach);   // 보고 비샤포 방에 갈 수 있어야
+        var boss = gates.SingleOrDefault(x => x.From == 10020003 && x.To == 10020004);
+        Assert.NotNull(boss);               // 비샤포가 보스 방 문 칸 안 → 보고 전엔 닫혀 있어야 D 가 대화로
+        Assert.Null(MissionGateRules.OpenReason(d, m, boss!, new[] { who }, 1));
+    }
+
     [Fact]
     public void Mission8_gate_to_1014_closed_until_quest_and_open_on_replay()
     {

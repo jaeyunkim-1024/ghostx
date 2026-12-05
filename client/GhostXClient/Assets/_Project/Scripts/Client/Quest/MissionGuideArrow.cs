@@ -28,15 +28,26 @@ namespace GhostX.Client.Quest
         readonly Texture2D[] _tex = new Texture2D[5];
         float _timer;
         int _shownDir = -1;
+        readonly bool _fallback;
+
+        /// <summary>
+        /// F-30 (게시판 #107 · #108, 사용자 결정 12-05 — 원작에 없는 리메이크 안내): 원작 안내 줄(guide.xml)이 하나도 없는 미션 방에서
+        /// 퀘스트가 필요로 하는 다른 방으로 가는 열린 출구 자리 (TownController.GuideExitTarget, 없으면 null).
+        /// 그 출구가 FallbackNear 보다 멀면 같은 원작 화살표 그림으로 화면 기준 방향(위 = 카메라 앞 · 아래 · 왼 · 오른)을 깜빡여 보여 줌
+        /// </summary>
+        public static System.Func<Vector3, Vector3?> FallbackTarget;
+        /// <summary>이보다 가까우면 출구 표지(화살표 · 이름)가 보이므로 안내 안 함 (m)</summary>
+        const float FallbackNear = 15f;
 
         public MissionGuideArrow(VisualElement uiRoot, int mapId)
         {
             _root = uiRoot;
             _rows = QuestFxData.GuideOf(mapId);
+            _fallback = _rows.Count == 0 && ClientData.Data?.MissionOfMap(mapId) != null;
             _img = new VisualElement { name = "mission-guide-arrow", pickingMode = PickingMode.Ignore };
             _img.style.position = Position.Absolute;
             _img.style.display = DisplayStyle.None;
-            if (_rows.Count > 0)
+            if (_rows.Count > 0 || _fallback)
             {
                 for (int d = 1; d <= 4; d++) _tex[d] = HudArt.Tex("arrow" + d);   // 없으면 HudArt 가 Error (반입 안내)
                 uiRoot?.Add(_img);
@@ -48,7 +59,7 @@ namespace GhostX.Client.Quest
         /// <summary>매 프레임. quest·state = 지금 안내 상태 (QuestFx.SetGuide), me = 내 위치 (게임 좌표)</summary>
         public void Tick(float dt, int quest, int state, Vector3 me, bool hidden)
         {
-            if (_rows.Count == 0) return;
+            if (_rows.Count == 0 && !_fallback) return;
             int dir = 0;
             if (!hidden)
                 foreach (var g in _rows)
@@ -59,6 +70,7 @@ namespace GhostX.Client.Quest
                     dir = g.Dir;
                     break;
                 }
+            if (!hidden && _fallback && FallbackTarget != null) dir = FallbackDir(me);
             // 원작 타이머는 표시 여부와 상관없이 매 프레임 돎 (0x72a0c0)
             // 사용자 개선 12-02 「너무 늦게 깜빡여 없는 것처럼 느껴짐 → 2초마다」: 원작 6초 주기(앞 2초 두 번 깜빡 · 4초 꺼짐) → 2초 주기(앞 1초 한 번 깜빡 · 1초 꺼짐)
             _timer += dt;
@@ -80,6 +92,22 @@ namespace GhostX.Client.Quest
             _img.style.width = s; _img.style.height = s;
             _img.style.opacity = a;
             _img.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>F-30: 출구 자리까지 방향 → 화살표 칸 (카메라 앞 = 1 위 · 뒤 = 2 아래 · 왼 = 3 · 오른 = 4). 없거나 가까우면 0</summary>
+        static int FallbackDir(Vector3 me)
+        {
+            var t = FallbackTarget(me);
+            var cam = Camera.main;
+            if (t == null || cam == null) return 0;
+            var v = t.Value - me;
+            v.y = 0f;
+            if (v.magnitude < FallbackNear) return 0;
+            var fwd = cam.transform.forward; fwd.y = 0f;
+            var right = cam.transform.right; right.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f || right.sqrMagnitude < 1e-4f) return 0;
+            float f = Vector3.Dot(v, fwd.normalized), r = Vector3.Dot(v, right.normalized);
+            return Mathf.Abs(f) >= Mathf.Abs(r) ? (f > 0 ? 1 : 2) : (r > 0 ? 4 : 3);
         }
 
         void Hide()

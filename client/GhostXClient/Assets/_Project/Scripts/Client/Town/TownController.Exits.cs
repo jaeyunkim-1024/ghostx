@@ -35,6 +35,8 @@ namespace GhostX.Client.Town
             PortalMarkers.GateVersion = () => ((QuestLog.Of(session).Version * 256 + (session != null ? session.Level : 0)) * 31 + (session != null ? session.GateTicketsVersion : 0)) * 31 + (session != null ? session.MissionGatesVersion : 0);
             // #50 · #51: 미션 방 원작 닫힌 문 (서버 S2C_MissionGates) — 그 출구 표지 숨김
             PortalMarkers.MissionExitClosed = (map, ev) => MissionExitClosed(session, map, ev);
+            // F-30 (게시판 #107 · #108, 사용자 결정 12-05): 원작 안내 화살표 줄이 없는 미션 방에서 퀘스트가 필요한 방으로 가는 열린 출구 방향
+            GhostX.Client.Quest.MissionGuideArrow.FallbackTarget = me => GuideExitTarget(session, me);
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -192,6 +194,60 @@ namespace GhostX.Client.Town
             var m = ClientData.Data.MissionOfMap(map);
             var here = m?.MapOf(map);
             return here != null && here.Exits.TryGetValue(ev, out var to) && s.MissionGatesClosed.Contains(to);
+        }
+
+        /// <summary>
+        /// F-30 (사용자 결정 12-05 — 원작에 없는 리메이크 안내): 지금 미션 방에서 이 미션 줄기 퀘스트가 필요로 하는 방
+        /// (진행 중 = 목표 방, 달성 = 보고 방 — Shared MissionFlowRules.QuestTargets)이 다른 방이면, 그 방으로 닿는 열린 출구 칸 가운데 (가장 가까운 것).
+        /// 필요한 방이 지금 방이거나 없으면 null. 닫힌 문(서버 S2C_MissionGates)은 안 고름
+        /// </summary>
+        Vector3? GuideExitTarget(GhostX.Client.Net.SessionState s, Vector3 me)
+        {
+            var d = ClientData.Data;
+            var area = MapWalkArea.Current;
+            var m = d?.MissionOfMap(_mapId);
+            var here = m?.MapOf(_mapId);
+            if (here == null || area == null || s == null || here.Exits.Count == 0) return null;
+            var log = QuestLog.Of(s);
+            var need = new HashSet<int>();
+            foreach (var kv in log.Active)
+            {
+                if (!d.Quests.TryGetValue(kv.Key, out var q) || q.Mission != m.Id) continue;
+                var stage = kv.Value.State == QuestState.Ready ? MissionFlowStage.Achieved
+                          : kv.Value.State == QuestState.Progress ? MissionFlowStage.Accepted : (MissionFlowStage?)null;
+                if (stage == null) continue;
+                foreach (var t in MissionFlowRules.QuestTargets(d, m, q, stage.Value))
+                {
+                    if (t == _mapId) return null;   // 여기서 할 일이 있음
+                    need.Add(t);
+                }
+            }
+            if (need.Count == 0) return null;
+            Vector3? best = null;
+            float bestD = float.MaxValue;
+            foreach (var kv in here.Exits)
+            {
+                if (MissionExitClosed(s, _mapId, kv.Key)) continue;
+                // 그 출구 너머에서 지금 방을 다시 지나지 않고 닿는 방 (되돌아가 다른 출구로 도는 길은 그 출구가 따로 맞음)
+                var reach = new HashSet<int> { kv.Value };
+                var st = new Stack<int>(reach);
+                while (st.Count > 0)
+                {
+                    var room = m.MapOf(st.Pop());
+                    if (room == null) continue;
+                    foreach (var to in room.Exits.Values)
+                        if (to != _mapId && m.MapOf(to) != null && reach.Add(to)) st.Push(to);
+                }
+                if (!need.Overlaps(reach)) continue;
+                foreach (var r in area.Rects)
+                {
+                    if (r.Code == 0 || r.Code % 1000 != kv.Key) continue;
+                    var c = new Vector3((r.X0 + r.X1) * 0.5f, me.y, (r.Z0 + r.Z1) * 0.5f);
+                    float dd = (c - me).sqrMagnitude;
+                    if (dd < bestD) { bestD = dd; best = c; }
+                }
+            }
+            return best;
         }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>
