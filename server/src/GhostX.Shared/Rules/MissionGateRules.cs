@@ -65,6 +65,8 @@ namespace GhostX.Shared.Rules
             public HashSet<int> Outside = new HashSet<int>();
             /// <summary>문 너머 구역 안 다시 안 나오는 이야기 대상(줄기 퀘스트 처치 · 드롭 목표, respawn 0) 방</summary>
             public HashSet<int> OneShotRooms = new HashSet<int>();
+            /// <summary>F-06: 너머가 빈 방(몬스터 배치 · 미션 NPC 없음)뿐이라 닫는 원작 flag 0 문 — 아래 정리에서 대상 없음으로 빼지 않음</summary>
+            public bool EmptyBeyond;
         }
 
         /// <summary>판정에 넘기는 진행 안 한 사람 (서버 Player 에서 채움, 테스트는 시험 기록)</summary>
@@ -109,7 +111,11 @@ namespace GhostX.Shared.Rules
                     g.Region.ExceptWith(ReachAll(d, m, roots, new HashSet<(int, int)> { (from, to) }));
                 }
                 g.OneShotRooms = new HashSet<int>(g.Region.Where(oneShot.Contains));
-                if (g.NoReturn || g.OneShotRooms.Count > 0) list.Add(g);
+                // F-06 (게시판 #80, 12-05): 너머가 빈 방(몬스터 배치 · 미션 NPC 없음)뿐인 원작 flag 0 문도 닫음 — 미션 11 110011 → 110014 통제구역은
+                //   퀘스트 228 「통제구역 입구를 열어본다」 완료 대사가 「쳇, 열리지 않잖아」(원작에서 닫힌 문). 할 것이 있는 방 쪽 문은 예전대로(넓히면 문 +38)
+                bool emptyBeyond = g.Region.Count > 0 && g.Region.All(r => !d.Spawns.Any(s => s.MapId == r) && !d.MissionNpcs.Values.Any(n => n.MapId == r));
+                g.EmptyBeyond = emptyBeyond && !g.NoReturn && g.OneShotRooms.Count == 0;
+                if (g.NoReturn || g.OneShotRooms.Count > 0 || emptyBeyond) list.Add(g);
             }
             // (다) 리메이크 규칙 출구(원작 route 없음 — C2 rule_exits)가 위 문들을 닫으면 돌아올 수 없는 곳으로 들어가는 것 (미션 15 150196 → 150197:
             //     150197 의 출구는 flag 0 문 150197 → 150198 뿐 — 원작엔 150196 → 150197 문 자체가 없어 서버가 옮겼을 곳). 닫은 문 때문에 새로 생기는 갇힘만 — 원래부터 한쪽 길인 규칙 출구는 그대로
@@ -158,7 +164,7 @@ namespace GhostX.Shared.Rules
                     g.Direct = ReachAll(d, m, new[] { g.To }, skip);
                     g.Direct.IntersectWith(g.Region);
                 }
-                if (list.RemoveAll(x => x.Region.Count == 0 || (x.Kind == GateKind.OneShot && x.OneShotRooms.Count == 0)) == 0) break;
+                if (list.RemoveAll(x => x.Region.Count == 0 || (x.Kind == GateKind.OneShot && x.OneShotRooms.Count == 0 && !x.EmptyBeyond)) == 0) break;
             }
             return list;
         }

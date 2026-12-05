@@ -361,6 +361,20 @@ public class Issue50And51MissionGateTests
         Assert.NotNull(r2);
     }
 
+    /// <summary>F-06 (게시판 #80): 미션 11 통제구역 문(110011 → 110014, 원작 flag 0 · 너머 빈 방)은 첫 진행에서 닫힘 — 퀘스트 228 「쳇, 열리지 않잖아」</summary>
+    [Fact]
+    public void Mission11_control_zone_door_closed_on_first_run()
+    {
+        var d = Load();
+        var m = d.Missions[11];
+        var g = Gates(d, m).SingleOrDefault(x => x.From == 110011 && x.To == 110014);
+        Assert.NotNull(g);
+        var book = new SimBook();
+        foreach (var q in d.Quests.Values) if (!MissionGateRules.IsStory(m, q, 1)) book.Done.Add(q.Id);
+        book.Progress.Add(228);
+        Assert.Null(MissionGateRules.OpenReason(d, m, g!, new[] { new MissionGateRules.Member { Book = book, Level = 25 } }, 1));
+    }
+
     [Fact]
     public void Mission8_gate_to_1014_closed_until_quest_and_open_on_replay()
     {
