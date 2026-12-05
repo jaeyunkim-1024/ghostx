@@ -27,6 +27,7 @@ namespace GhostX.Client.Town
                     Gender = _selfGender,
                     Family = S != null ? S.FamilyId : 0,
                     Weapon = S != null ? S.WeaponItemId : 0,
+                    WeaponName = S != null ? GhostX.Client.UI.Hud.ArmText.Name(S.Equipped(0)) : "",
                     Armed = _meView != null && _meView.Armed,
                     Costumes = SelfCostumes(),
                 },

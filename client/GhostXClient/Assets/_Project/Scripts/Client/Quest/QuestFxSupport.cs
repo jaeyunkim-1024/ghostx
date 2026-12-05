@@ -32,6 +32,8 @@ namespace GhostX.Client.Quest
         public struct SelfInfo
         {
             public string Name;
+            /// <summary>F-10: 장착 요괴병기 이름 (원작 장면 대사 %J 자리 — 지은 이름 ArmName, 없으면 요괴병기 이름)</summary>
+            public string WeaponName;
             public byte Gender;
             public int Family, Weapon;
             public bool Armed;

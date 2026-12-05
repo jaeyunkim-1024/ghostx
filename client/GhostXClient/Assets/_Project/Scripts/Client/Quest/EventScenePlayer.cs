@@ -630,8 +630,11 @@ namespace GhostX.Client.Quest
 
         void ShowText(QuestFxData.Act a)
         {
-            var me = _ctx.Self != null ? _ctx.Self().Name : "";
-            var text = (a.Text ?? "").Replace("%s", me ?? "");
+            var self = _ctx.Self != null ? _ctx.Self() : default;
+            var me = self.Name ?? "";
+            // F-10 (게시판 #92, 12-05): %J = 장착 요괴병기 이름 (원작 es17 · 19 · 24 · 32 · 57 · 75 대사). 장착 안 했으면 「요괴병기」
+            var pet = string.IsNullOrEmpty(self.WeaponName) ? "요괴병기" : self.WeaponName;
+            var text = (a.Text ?? "").Replace("%s", me).Replace("%J", pet);
             int colon = text.IndexOf(':');
             string speaker = colon > 0 ? text.Substring(0, colon).Trim() : "";
             string body = colon > 0 ? text.Substring(colon + 1).Trim() : text.Trim();
