@@ -36,6 +36,12 @@ namespace GhostX.Client.Quest
         /// 그 출구가 FallbackNear 보다 멀면 같은 원작 화살표 그림으로 화면 기준 방향(위 = 카메라 앞 · 아래 · 왼 · 오른)을 깜빡여 보여 줌
         /// </summary>
         public static System.Func<Vector3, Vector3?> FallbackTarget;
+        /// <summary>
+        /// F-07 (게시판 #86, 12-05 — 원작에 없는 리메이크 보정): 내 위치가 아직 닫힌 미션 문(서버 S2C_MissionGates) 가까이면 true → 원작 안내 화살표(GO)를 끔.
+        /// 미션 6 승강장 퀘스트 118 원작 안내 범위(x −128 ~ −9 왼쪽)가 객실 문(x −126, 120 때 열림)까지 덮어 닫힌 문 앞에서도 GO 가 문을 가리켰음
+        /// </summary>
+        public static System.Func<Vector3, bool> NearClosedExit;
+        public const float ClosedExitNear = 12f;
         /// <summary>이보다 가까우면 출구 표지(화살표 · 이름)가 보이므로 안내 안 함 (m)</summary>
         const float FallbackNear = 15f;
 
@@ -71,6 +77,7 @@ namespace GhostX.Client.Quest
                     break;
                 }
             if (!hidden && _fallback && FallbackTarget != null) dir = FallbackDir(me);
+            if (dir != 0 && NearClosedExit != null && NearClosedExit(me)) dir = 0;   // F-07 닫힌 문 앞에서는 GO 끔
             // 원작 타이머는 표시 여부와 상관없이 매 프레임 돎 (0x72a0c0)
             // 사용자 개선 12-02 「너무 늦게 깜빡여 없는 것처럼 느껴짐 → 2초마다」: 원작 6초 주기(앞 2초 두 번 깜빡 · 4초 꺼짐) → 2초 주기(앞 1초 한 번 깜빡 · 1초 꺼짐)
             _timer += dt;

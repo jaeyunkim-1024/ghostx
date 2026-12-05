@@ -37,6 +37,7 @@ namespace GhostX.Client.Town
             PortalMarkers.MissionExitClosed = (map, ev) => MissionExitClosed(session, map, ev);
             // F-30 (게시판 #107 · #108, 사용자 결정 12-05): 원작 안내 화살표 줄이 없는 미션 방에서 퀘스트가 필요한 방으로 가는 열린 출구 방향
             GhostX.Client.Quest.MissionGuideArrow.FallbackTarget = me => GuideExitTarget(session, me);
+            GhostX.Client.Quest.MissionGuideArrow.NearClosedExit = me => NearClosedMissionExit(session, me);
             if (Hud == null) return;
             var name = ClientData.Data.Maps.TryGetValue(_mapId, out var md) ? md.Name : null;
             if (string.IsNullOrEmpty(name)) return;
@@ -248,6 +249,27 @@ namespace GhostX.Client.Town
                 }
             }
             return best;
+        }
+
+        /// <summary>F-07: 내 위치에서 아직 닫힌 미션 문 출구 칸까지 (칸 밖 거리) MissionGuideArrow.ClosedExitNear 안인지</summary>
+        bool NearClosedMissionExit(GhostX.Client.Net.SessionState s, Vector3 me)
+        {
+            var area = MapWalkArea.Current;
+            var here = ClientData.Data?.MissionOfMap(_mapId)?.MapOf(_mapId);
+            if (here == null || area == null) return false;
+            float near2 = GhostX.Client.Quest.MissionGuideArrow.ClosedExitNear * GhostX.Client.Quest.MissionGuideArrow.ClosedExitNear;
+            foreach (var kv in here.Exits)
+            {
+                if (!MissionExitClosed(s, _mapId, kv.Key)) continue;
+                foreach (var r in area.Rects)
+                {
+                    if (r.Code == 0 || r.Code % 1000 != kv.Key) continue;
+                    float dx = me.x < r.X0 ? r.X0 - me.x : me.x > r.X1 ? me.x - r.X1 : 0f;
+                    float dz = me.z < r.Z0 ? r.Z0 - me.z : me.z > r.Z1 ? me.z - r.Z1 : 0f;
+                    if (dx * dx + dz * dz < near2) return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>진단: 시티맵 출구에 5m 안으로 처음 다가갔을 때 한 번만 판정 결과를 남김</summary>

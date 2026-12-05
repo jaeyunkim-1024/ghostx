@@ -139,7 +139,7 @@ namespace GhostX.Client.Quest
 
         /// <summary>
         /// 개체 동작: [show] = 불투명 · [hide] = 숨김 · 그 밖(OBJ_ON · OBJ_OFF · OB_OPEN · OB_CLOSE) = 개체 모델의 그 이름 클립.
-        /// OBJ_ON 은 반복, 나머지는 끝 자세 유지 (추정 — 원작 개체 동작 반복 여부 미확인)
+        /// OBJ_ON 은 반복(OBJ_OFF 도 있는 상태 쌍 모델은 끝 자세 유지 — F-11), 나머지는 끝 자세 유지 (추정 — 원작 개체 동작 반복 여부 미확인)
         /// </summary>
         public static void Motion(int key, string what, string who)
         {
@@ -149,11 +149,15 @@ namespace GhostX.Client.Quest
             if (go == null) return;
             if (!go.activeSelf) go.SetActive(true);
             var anim = go.GetComponentInChildren<Animation>(true);
+            // F-11 (게시판 #81, 12-05): OBJ_ON · OBJ_OFF 를 둘 다 가진 모델(봉인의 궤 b_sealmr_01 = 2초 열림 · 닫힘 자세, 레버 · 코어 컨테이너)은 상태 쌍 →
+            //   OBJ_ON 도 끝 자세 유지. 반복하면 궤가 2초마다 다시 닫혀 es50 의 제니아를 가렸음. OBJ_ON 만 있는 모델(t_bostage_02)은 예전대로 반복
+            bool statePair = false;
+            if (anim != null) foreach (AnimationState s in anim) if (s.name.EndsWith("OBJ_OFF", StringComparison.OrdinalIgnoreCase)) { statePair = true; break; }
             if (anim != null)
                 foreach (AnimationState s in anim)
                 {
                     if (!s.name.EndsWith(what, StringComparison.OrdinalIgnoreCase)) continue;
-                    s.wrapMode = string.Equals(what, "OBJ_ON", StringComparison.OrdinalIgnoreCase) ? WrapMode.Loop : WrapMode.ClampForever;
+                    s.wrapMode = string.Equals(what, "OBJ_ON", StringComparison.OrdinalIgnoreCase) && !statePair ? WrapMode.Loop : WrapMode.ClampForever;
                     anim.Stop(); s.time = 0f; anim.Play(s.name);
                     return;
                 }

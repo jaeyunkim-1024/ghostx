@@ -361,6 +361,32 @@ public class Issue50And51MissionGateTests
         Assert.NotNull(r2);
     }
 
+    /// <summary>F-07 (게시판 #86): 미션 6 승강장 → 지옥객실(1011) 문 — 118 · 119 중엔 닫힘(목표가 승강장), 120(하이잭 삼형제 = 1011) 받으면 열림</summary>
+    [Fact]
+    public void Mission6_subway_car_door_opens_for_120()
+    {
+        var d = Load();
+        var m = d.Missions[6];
+        var gates = Gates(d, m);
+        foreach (var x in gates) _out.WriteLine($"문 {x.From} → {x.To} {KindText(x)}");
+        var g = gates.SingleOrDefault(x => x.From == 60103 && x.To == 1011);
+        Assert.NotNull(g);
+        var book = new SimBook();
+        foreach (var q in d.Quests.Values) if (!MissionGateRules.IsStory(m, q, 1)) book.Done.Add(q.Id);
+        foreach (var q in new[] { 112, 113, 114, 115, 116, 117 }) book.Done.Add(q);
+        var who = new MissionGateRules.Member { Book = book, Level = 15 };
+        foreach (var (q, st) in new[] { (118, "P"), (118, "R"), (119, "P"), (119, "R"), (120, "P") })
+        {
+            book.Progress.Clear(); book.Ready.Clear();
+            if (q > 118) book.Done.Add(118);
+            if (q > 119) book.Done.Add(119);
+            (st == "P" ? book.Progress : book.Ready).Add(q);
+            _out.WriteLine($"{q} {(st == "P" ? "진행" : "달성")}: {MissionGateRules.OpenReason(d, m, g!, new[] { who }, 1) ?? "닫힘"}");
+        }
+        book.Progress.Clear(); book.Progress.Add(120);
+        Assert.NotNull(MissionGateRules.OpenReason(d, m, g!, new[] { who }, 1));
+    }
+
     /// <summary>F-06 (게시판 #80): 미션 11 통제구역 문(110011 → 110014, 원작 flag 0 · 너머 빈 방)은 첫 진행에서 닫힘 — 퀘스트 228 「쳇, 열리지 않잖아」</summary>
     [Fact]
     public void Mission11_control_zone_door_closed_on_first_run()
