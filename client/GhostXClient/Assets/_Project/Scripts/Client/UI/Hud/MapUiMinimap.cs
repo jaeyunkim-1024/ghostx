@@ -405,6 +405,19 @@ namespace GhostX.Client.UI.Hud
             return -1;
         }
 
+        /// <summary>
+        /// F-09 (게시판 #103, 12-05): 원작 반쪽 맵(154 = 15층 · 43층 관제실 등)에서 그 자리(게임 좌표)가 속한 반쪽의 원작 미니맵 이름. 반쪽 맵이 아니거나 이름이 없으면 null
+        /// </summary>
+        public static string SectionName(int mapId, Vector3 game)
+        {
+            int sec = SectionOf(mapId, -game.x);
+            if (sec < 0) return null;
+            var rows = RowsOf(mapId);
+            if (rows == null) return null;
+            foreach (var r in rows) if (r.Section == sec && r.Layer == 0 && !string.IsNullOrEmpty(r.Name)) return r.Name;
+            return null;
+        }
+
         static List<Row> RowsOf(int mapId)
         {
             if (s_rows == null)

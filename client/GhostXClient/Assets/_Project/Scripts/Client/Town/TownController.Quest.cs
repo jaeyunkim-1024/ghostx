@@ -700,8 +700,29 @@ namespace GhostX.Client.Town
                 if (s_targetErr.Add(q.Id)) Debug.LogError($"[GhostX] 진행창 퀘스트 {q.Id} '{QuestRules.Plain(q.Title)}': 대상(몬스터 · NPC) 이름을 데이터로 정하지 못해 미션·맵까지만 표기 — {whyName}");
                 target = "";
             }
-            var text = QuestPlaceRules.Suffix(QuestPlaceRules.MissionLabel(d, map), QuestNames.Map(map), target);
+            var text = QuestPlaceRules.Suffix(QuestPlaceRules.MissionLabel(d, map), PlaceMapName(q, state, log, map), target);
             return $"<color={QuestPlaceHex}>{text.Replace("<", "&lt;")}</color>";
+        }
+
+        /// <summary>
+        /// F-09 (게시판 #103, 12-05): 진행창 장소 맵 이름 — 원작 반쪽 맵(154 한 맵을 15층 · 43층 관제실 두 판으로 씀)에서 남은 조사 목표 지점이 있으면
+        /// 그 지점 반쪽의 원작 미니맵 이름(퀘스트 182 「43층 관제실 서버」 → '43층 관제실'). 그 밖은 maps.csv 이름
+        /// </summary>
+        static string PlaceMapName(QuestDef q, QuestState state, QuestLog log, int map)
+        {
+            if (state == QuestState.Progress)
+                foreach (var o in q.Objectives)
+                {
+                    if (o.Type != 4 || log.Count(q.Id, o.Slot) >= o.Count) continue;
+                    foreach (var t in q.TriggerPoints)
+                        if (t.Code == o.Code && t.MapId == map && t.HasPos)
+                        {
+                            var sec = GhostX.Client.UI.Hud.MapUiMinimap.SectionName(map, new Vector3(t.X, t.Y, t.Z));
+                            if (!string.IsNullOrEmpty(sec)) return sec;
+                        }
+                    break;   // 남은 첫 목표만 (QuestPlaceRules 와 같은 순서)
+                }
+            return QuestNames.Map(map);
         }
 
         const string QuestPlaceHex = "#EBC738";
