@@ -52,14 +52,37 @@ def read_routes(src):
         a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
         x, y, z = (float(v) for v in a["pos"].split())
         rows.append([int(a["map"]), int(a["event"]), int(a["tomap"]), int(a["flag"]), a["name"].strip(), num(-x), num(y), num(-z)])
-    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    # #56 (12-05): 같은 출구에 route 가 둘 이상이면 게임에 있는 맵으로 가는 route 를 앞에 둠 — 원작 202 event 203 은
+    #   tomap 1(없는 맵) · 203 두 줄이라 처음 것(1)을 목적지로 쓰면 D 안내가 안 뜸 (PortalMarkers.RouteTo · 판정 json route 모두 첫 줄 사용)
+    known = game_map_ids()
+    rows.sort(key=lambda r: (r[0], r[1], not is_known_map(r[2], known), r[2]))
     return rows
+
+
+def game_map_ids():
+    """data/maps.csv 의 맵 번호 (게임에 있는 맵)"""
+    ids = set()
+    with open(os.path.join(REPO, "data", "maps.csv"), encoding="utf-8") as f:
+        for line in f:
+            head = line.split(",", 1)[0].strip()
+            if head.isdigit():
+                ids.add(int(head))
+    return ids
+
+
+def is_known_map(to, known):
+    """tomap 0 = 시티맵(지역 선택), 그 밖에는 data/maps.csv 에 있는 맵"""
+    return to == 0 or to in known
 
 
 def route_index(rows):
     """(맵, event) → route dict (판정 json exits[].route 형식). 같은 키가 둘이면 처음 것 (정렬: tomap 작은 것)"""
     idx = {}
+    known = game_map_ids()
     for mp, ev, to, fl, name, x, y, z in rows:
+        prev = idx.get((mp, ev))
+        if prev is not None and is_known_map(prev["toMap"], known) and not is_known_map(to, known):
+            continue   # #56: 게임에 없는 맵(202 event 203 의 tomap 1)은 다른 목적지(alt)로도 남기지 않음
         r = idx.setdefault((mp, ev), {"event": ev, "toMap": to, "flag": fl, "name": name, "pos": [float(x), float(y), float(z)]})
         # FIN-A 11-29: 같은 출구에 다른 목적지 route 가 또 있으면 alt 로 남김 (한국판 121 event 1 → 119 · 1001 코어칩 저장고 두 판).
         #   서버가 진행 중 퀘스트 목표가 있는 판으로 보냄 (GameWorld.QuestRoute.cs, 추정 — 원작 서버 규칙 자료 없음)
