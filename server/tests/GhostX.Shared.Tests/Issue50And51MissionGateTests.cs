@@ -335,6 +335,32 @@ public class Issue50And51MissionGateTests
         Assert.Null(MissionGateRules.OpenReason(d, m, boss!, new[] { who }, 1));
     }
 
+    /// <summary>F-03 (게시판 #88 · #91): 미궁 1014 · 1015 — 1번 퀘스트(831 · 834) 중엔 보스 방(915, 출구 없음 · 2번 퀘스트 보스) 문이 닫혀 있어야</summary>
+    [Theory]
+    [InlineData(1014, 830, 831, 832, 10140918, 10140915)]
+    [InlineData(1015, 833, 834, 835, 10150918, 10150915)]
+    public void Labyrinth_boss_room_closed_during_first_quest(int mission, int start, int q1, int q2, int entry, int bossRoom)
+    {
+        var d = Load();
+        var m = d.Missions[mission];
+        var gates = Gates(d, m);
+        foreach (var g in gates) _out.WriteLine($"문 {g.From} → {g.To} {KindText(g)} 너머 {string.Join(",", g.Region)} 대상방 {string.Join(",", g.OneShotRooms)}");
+        var gate = gates.SingleOrDefault(x => x.From == entry && x.To == bossRoom);
+        Assert.NotNull(gate);
+        var book = new SimBook();
+        foreach (var q in d.Quests.Values) if (!MissionGateRules.IsStory(m, q, 1)) book.Done.Add(q.Id);
+        book.Done.Add(start);
+        book.Progress.Add(q1);
+        var who = new MissionGateRules.Member { Book = book, Level = 45 };
+        var r1 = MissionGateRules.OpenReason(d, m, gate!, new[] { who }, 1);
+        _out.WriteLine($"{q1} 진행 중: {r1 ?? "닫힘"}");
+        Assert.Null(r1);
+        book.Progress.Remove(q1); book.Done.Add(q1); book.Progress.Add(q2);
+        var r2 = MissionGateRules.OpenReason(d, m, gate!, new[] { who }, 1);
+        _out.WriteLine($"{q2} 진행 중: {r2 ?? "닫힘"}");
+        Assert.NotNull(r2);
+    }
+
     [Fact]
     public void Mission8_gate_to_1014_closed_until_quest_and_open_on_replay()
     {

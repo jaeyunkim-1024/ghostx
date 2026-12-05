@@ -259,11 +259,20 @@ namespace GhostX.Shared.Rules
             foreach (var s in d.Spawns)
             {
                 if (m.MapOf(s.MapId) == null || !d.MissionMapAssembled(s.MapId) || !d.Monsters.TryGetValue(s.MonsterId, out var md) || !QuestRules.MonsterMatches(q, o.Code, md)) continue;
-                if ((s.Respawn ?? md.Respawn) > 0f) return new HashSet<int>();
+                float re = s.Respawn ?? md.Respawn;
+                // 긴 리스폰(OneShotRespawnSeconds 이상)은 출구 없는 방(먼저 잡으면 갇히는 곳)일 때만 다시 안 나오는 것으로 봄 — 넓히면 미션 28 등 문 구조가 바뀜(Gate_table 테스트)
+                bool longInDeadEnd = re >= OneShotRespawnSeconds && m.MapOf(s.MapId)!.Exits.Count == 0;
+                if (re > 0f && !longInDeadEnd) return new HashSet<int>();
                 set.Add(s.MapId);
             }
             return set;
         }
+
+        /// <summary>
+        /// F-03 (게시판 #88 · #91, 12-05): 이 값(초) 이상 리스폰은 한 진행 안에서 다시 안 나오는 것으로 봄 — 원작 미궁 1014 · 1015 보스 배치는 respawn 10000(약 2.8시간)이라
+        /// 「다시 나옴」으로 세어 1번 퀘스트(831 · 834) 중 보스 방 문이 열렸고, 먼저 잡으면 2번 퀘스트 보스가 없어 출구 없는 방에 갇혔음
+        /// </summary>
+        public const float OneShotRespawnSeconds = 3600f;
 
         /// <summary>목표 한 칸이 필요로 하는 조립된 같은 미션 방 (MissionFlowRules 와 같은 판정)</summary>
         public static List<int> ObjectiveRooms(GameData d, MissionDef m, QuestDef q, QuestObjectiveDef o)
