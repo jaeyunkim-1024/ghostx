@@ -453,7 +453,8 @@ public sealed partial class GameWorld
 
             if (m.AiPhase == Monster.Phase.Return)
             {
-                bool home = StepToward(m, m.HomeX, m.HomeZ, m.Def.MoveSpeed * 1.5f * dt, 0.2f);
+                float rs = MonsterMoveRules.Speed(m.Def);
+                bool home = rs > 0f ? StepToward(m, m.HomeX, m.HomeZ, rs * 1.5f * dt, 0.2f) : false;
                 // 걷기 판정에 완전히 막혀 못 돌아가면 제자리로 옮김 (멈춰 버리지 않게)
                 if (!home && m.State == MoveState.Idle) { m.X = m.HomeX; m.Z = m.HomeZ; home = true; }
                 if (home)
@@ -483,7 +484,13 @@ public sealed partial class GameWorld
             var dist = Dist(m.X, m.Z, target.X, target.Z);
             if (dist > m.Def.AttackRange)
             {
-                StepToward(m, target.X, target.Z, m.Def.MoveSpeed * dt, m.Def.AttackRange * ChaseStopRatio);
+                float cs = MonsterMoveRules.Speed(m.Def);   // F-05: 걷기 동작 없는 모델은 제자리 (사거리 밖이면 바라보기만)
+                if (cs > 0f) StepToward(m, target.X, target.Z, cs * dt, m.Def.AttackRange * ChaseStopRatio);
+                else
+                {
+                    if (m.State != MoveState.Idle) { m.State = MoveState.Idle; m.Dirty = true; }
+                    FaceToward(m, target.X, target.Z);
+                }
             }
             else
             {
