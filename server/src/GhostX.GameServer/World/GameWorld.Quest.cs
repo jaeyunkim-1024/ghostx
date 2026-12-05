@@ -521,10 +521,11 @@ public sealed partial class GameWorld
             if (changed.Count > 0) p.Session.Send(new S2C_InventoryDelta { Reason = InventoryReason.Quest, Changed = changed });
             if (optioned.Count > 0) OnItemOptionsChanged(p, optioned.ToArray());   // 노란 옵션 캐시 (GameWorld.Equip.cs — 미션 퍼펙트 보상과 같음)
             if (money != 0) { p.Session.Send(new S2C_GoldDelta { Delta = money, Gold = p.Gold }); AfterGoldChange(p, money); }
-            if (q.Exp > 0) AddExp(p, q.Exp);
+            long qexp = ScaleExp(q.Exp, Settings.QuestExpMult);   // 운영값 quest.exp.mult (12-05)
+            if (qexp > 0) AddExp(p, qexp);
             QuestCompleteReply(p, QuestCompleteResult.Ok, qid, new S2C_QuestCompleteResult
             {
-                Result = 0, QuestId = qid, Exp = q.Exp, Money = money,
+                Result = 0, QuestId = qid, Exp = qexp, Money = money,
                 Items = rewards.Select(r => new QuestRewardItem { ItemId = r.ItemId, Count = r.Count }).ToList(),
                 NextQuest = q.LinkQuest, AutoNext = q.AutoNext,
             });

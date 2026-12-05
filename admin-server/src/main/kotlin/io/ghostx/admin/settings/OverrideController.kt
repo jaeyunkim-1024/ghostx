@@ -28,7 +28,8 @@ import java.time.LocalDateTime
  *   drop.{몬스터}.g{그룹}.w{아이템} 그 그룹 안 아이템 weight (0~10억, 0 = 드롭 안 함 — drops.csv 에 있는 몬스터 · 그룹 · 아이템만). 관리자 「몬스터 드롭」 화면 (#29 2026-12-02, DropTableController)
  *   respawn.mult         전체 리스폰 시간 배율 (0~100)
  *   respawn.{몬스터}      해당 몬스터 리스폰 초 (0 이상 — CSV 리젠 0(한 번만) 배치도 이 초로 리젠, 0 = 리젠 안 함. 2026-11-30)
- *   exp.mult / gold.mult 경험치·골드 배율 (0~100)
+ *   exp.mult / gold.mult 경험치(몬스터 처치)·골드 배율 (0~100)
+ *   quest.exp.mult / mission.exp.mult / arm.exp.mult 퀘스트 보상 · 미션 결과 · 요괴병기 경험치 배율 (0~100, 2026-12-05 사용자 결정 「배율을 따로 둠」)
  *   bp.mult              처치 BP 배율 (0~100)
  *   bp.{몬스터}.min/max   해당 몬스터 처치 BP 최소·최대 (정수 0~1,000,000). 2026-11-25 결정: PvP 없음, BP = 사냥
  *   yocheon.entry.bp     요천교 입장 BP — 비샤포 [입장] 차원의 문 700 → 701 (정수 0~1,000,000, 없으면 500. 2026-12-01)
@@ -87,6 +88,10 @@ class OverrideController(
 	private fun validate(key: String, v: Double) {
 		if (!v.isFinite()) badRequest("값이 숫자가 아닙니다.")
 		// 콘텐츠 단계 (배포 계획: 1 = 1차 공통 + 한국판, 2 = 2차 중국판 전용까지) — 게임 서버 RuntimeSettings.ContentPhase (QUEST 2026-11-29)
+		if (key == "quest.exp.mult" || key == "mission.exp.mult" || key == "arm.exp.mult") {   // 경험치 항목별 배율 — 게임 서버 RuntimeSettings.QuestExpMult · MissionExpMult · ArmExpMult (12-05)
+			if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
+			return
+		}
 		if (key == "quest.drop.mult") {   // 퀘스트 목표 드롭 수집 배율 — 게임 서버 RuntimeSettings.QuestDropMult (2026-11-30 사용자)
 			if (v < 0 || v > 100) badRequest("배율은 0~100 입니다.")
 			return
@@ -149,7 +154,7 @@ class OverrideController(
 			return
 		}
 		val m = KEY.matchEntire(key) ?: badRequest(
-			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / mission.overlevel_pct / mission.overlevel_min_pct / mission.overlevel.{미션} / combat.player_var_min_pct·max_pct / combat.mob_var_min_pct·max_pct / drop.{몬스터}.g{그룹} / drop.{몬스터}.g{그룹}.w{아이템} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
+			"알 수 없는 키 '$key' — drop.mult / quest.drop.mult / quest.exp.mult / mission.exp.mult / arm.exp.mult / yocheon.entry.bp / basic.dmg_pct / skill.dmg_pct / skill.falloff_min_pct / mission.overlevel_pct / mission.overlevel_min_pct / mission.overlevel.{미션} / combat.player_var_min_pct·max_pct / combat.mob_var_min_pct·max_pct / drop.{몬스터}.g{그룹} / drop.{몬스터}.g{그룹}.w{아이템} / respawn.mult / respawn.{몬스터} / exp.mult / gold.mult / bp.mult / bp.{몬스터}.min·max"
 		)
 		val (kind, target, group, bound) = m.destructured
 		when {

@@ -63,7 +63,7 @@ public sealed class Drop
 
 /// <summary>
 /// 운영값 (관리자 대시보드 live_override → W14 가 읽어 넣음). 키 규칙은 관리자 트랙과 같음:
-/// drop.mult, drop.{몬스터}.g{그룹}, drop.{몬스터}.g{그룹}.w{아이템}(#29 아이템 weight), quest.drop.mult(퀘스트 목표 드롭), yocheon.entry.bp(요천교 입장 BP), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
+/// drop.mult, drop.{몬스터}.g{그룹}, drop.{몬스터}.g{그룹}.w{아이템}(#29 아이템 weight), quest.drop.mult(퀘스트 목표 드롭), quest.exp.mult · mission.exp.mult · arm.exp.mult(경험치 항목별, 12-05), yocheon.entry.bp(요천교 입장 BP), gold.mult, exp.mult, respawn.mult, respawn.{몬스터}, bp.mult, bp.{몬스터}.min/max. 기본 = 원본 CSV 그대로.
 /// 로직 스레드에서만 읽고 쓴다.
 /// </summary>
 public sealed class RuntimeSettings
@@ -75,6 +75,13 @@ public sealed class RuntimeSettings
     public float BpMult { get; set; } = 1f;
     /// <summary>퀘스트 진행 중에만 나오는 퀘스트 아이템(목표 종류 2 드롭 수집, 원작 prob 만분율) 확률 배율 — quest.drop.mult (사용자 결정 2026-11-30, drop.mult 와 따로)</summary>
     public float QuestDropMult { get; set; } = 1f;
+    /// <summary>
+    /// 경험치 항목별 배율 (사용자 결정 2026-12-05 「배율을 따로 둠」) — exp.mult(몬스터 처치)와 따로, 0~100:
+    /// quest.exp.mult = 퀘스트 보상 경험치 · mission.exp.mult = 미션 클리어 · 퍼펙트 결과 경험치 · arm.exp.mult = 요괴병기 경험치(처치로 받는 양에 곱함 — exp.mult 다음)
+    /// </summary>
+    public float QuestExpMult { get; set; } = 1f;
+    public float MissionExpMult { get; set; } = 1f;
+    public float ArmExpMult { get; set; } = 1f;
     /// <summary>몬스터 id → 처치 BP 최소·최대 (CSV 대신 이 값, 그 위에 BpMult)</summary>
     public Dictionary<int, int> BpMin { get; } = new();
     public Dictionary<int, int> BpMax { get; } = new();
@@ -122,7 +129,7 @@ public sealed class RuntimeSettings
         MissionCapOff.Clear();   // #16 미션별 보정 없음
         ContentPhase = 1;
         YocheonEntryBp = YocheonEntryBpDefault;
-        DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = 1f;
+        DropMult = GoldMult = ExpMult = RespawnMult = BpMult = QuestDropMult = QuestExpMult = MissionExpMult = ArmExpMult = 1f;
         DropGroupChance.Clear();
         DropItemWeight.Clear();
         RespawnSeconds.Clear();
@@ -142,6 +149,9 @@ public sealed class RuntimeSettings
             case "respawn.mult": RespawnMult = v; return true;
             case "bp.mult": BpMult = v; return true;
             case "quest.drop.mult": QuestDropMult = v; return true;
+            case "quest.exp.mult": QuestExpMult = v; return true;     // 12-05 경험치 항목별 배율
+            case "mission.exp.mult": MissionExpMult = v; return true;
+            case "arm.exp.mult": ArmExpMult = v; return true;
             case "yocheon.entry.bp":   // 요천교 입장 BP (2026-12-01) — 0~1,000,000 정수
                 if (value < 0 || value > 1_000_000 || value != Math.Floor(value)) return false;
                 YocheonEntryBp = (long)value; return true;

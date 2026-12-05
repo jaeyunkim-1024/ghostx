@@ -22,8 +22,18 @@ public sealed partial class GameWorld
         return w == null ? 1 : WeaponExpRules.LevelOf(_data, w.ItemId, w.ArmLevel);
     }
 
+    /// <summary>경험치 × 운영 배율 (반올림, 원래 값이 1 이상이고 배율 &gt; 0 이면 최소 1 — 배율 0 이면 0)</summary>
+    static long ScaleExp(long exp, float mult)
+    {
+        if (exp <= 0 || mult <= 0f) return 0;
+        return Math.Max(1L, (long)Math.Round(exp * (double)mult, MidpointRounding.AwayFromZero));
+    }
+
+    static int ScaleExp(int exp, float mult) => (int)Math.Min(int.MaxValue, ScaleExp((long)exp, mult));
+
     void GrantWeaponExp(Player p, Monster m, int amount)
     {
+        amount = ScaleExp(amount, Settings.ArmExpMult);   // 운영값 arm.exp.mult (12-05 — 처치 경험치 × exp.mult 다음에 곱함)
         if (amount <= 0) return;
         var w = p.EquippedAt(BagPlanner.EquipWeapon);
         if (w == null) return;

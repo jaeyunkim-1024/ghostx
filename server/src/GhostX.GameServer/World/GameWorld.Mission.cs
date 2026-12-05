@@ -422,7 +422,7 @@ public sealed partial class GameWorld
             if (!ok) _log.LogError("미션 {Mission} 기록 저장 실패 · {Name} (캐릭터 {Char}) — 결과 창은 보냄, 첫 클리어를 알 수 없어 결과 EXP {Exp} 지급 안 함", mid, p.Name, charId, firstExp);
             var (first, got) = ok ? ((bool, byte))r! : (false, (byte)0);
             res.FirstClear = first;
-            res.Exp = MissionRules.ExpFor(firstExp, first);
+            res.Exp = ScaleExp(MissionRules.ExpFor(firstExp, first), Settings.MissionExpMult);   // 운영값 mission.exp.mult (12-05)
             if (res.Exp > 0) AddExp(p, res.Exp);   // 파티원 각자 (레벨업 · S2C_ExpGain 은 AddExp)
             else if (ok && firstExp > 0) _log.LogInformation("미션 {Mission} 반복 클리어 · {Name} (캐릭터 {Char}) — 결과 EXP 0 (첫 클리어만, 사용자 결정 11-30)", mid, p.Name, charId);
             // 원작 s_01601 「새로운 맵이 열렸습니다.」 — 보스 처치 직후 화면 위 (05 문서 §5, 영상 02:30). 처음 깼을 때만 (추정: 새 미션이 열리는 때)

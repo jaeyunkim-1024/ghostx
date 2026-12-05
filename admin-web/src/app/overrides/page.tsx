@@ -15,7 +15,11 @@ const KINDS = [
   { k: "quest.drop.mult", label: "퀘스트 아이템 드롭 배율 (퀘스트 진행 중에만 나오는 것)", range: "0~100", mon: false },
   { k: "respawn.mult", label: "전체 리스폰 시간 배율", range: "0~100", mon: false },
   { k: "respawn.mon", label: "몬스터 리스폰 초 (원작 리젠 없음 배치도 이 초로 리젠 · 0 = 리젠 안 함)", range: "0 이상", mon: true },
-  { k: "exp.mult", label: "경험치 배율", range: "0~100", mon: false },
+  { k: "exp.mult", label: "경험치 배율 (몬스터 처치)", range: "0~100", mon: false },
+  // 12-05 사용자 결정 「배율을 따로 둠」 — 게임 서버 RuntimeSettings.QuestExpMult · MissionExpMult · ArmExpMult
+  { k: "quest.exp.mult", label: "퀘스트 보상 경험치 배율", range: "0~100", mon: false },
+  { k: "mission.exp.mult", label: "미션 결과(클리어 · 퍼펙트) 경험치 배율", range: "0~100", mon: false },
+  { k: "arm.exp.mult", label: "요괴병기 경험치 배율 (처치 경험치 × 경험치 배율 다음에 곱함)", range: "0~100", mon: false },
   { k: "gold.mult", label: "돈(원) 배율", range: "0~100", mon: false },
   { k: "bp.mult", label: "처치 BP 배율", range: "0~100", mon: false },
   { k: "bp.mon", label: "몬스터 처치 BP 최소 · 최대", range: "0~1,000,000 정수", mon: true },
